@@ -73,7 +73,13 @@ module.exports = (_env = {}, argv = {}) => {
           { from: 'dev/marketing/assets/images/web', to: 'assets/images/web', noErrorOnMissing: true },
           { from: 'dev/assets/images/web/mkt-footer-bg-1.jpg', to: 'assets/images/web/mkt-footer-bg-1.jpg'
           },
-        ]
+        ].map(pattern => ({
+          ...pattern,
+          globOptions: {
+            ...(pattern.globOptions || {}),
+            ignore: [...((pattern.globOptions || {}).ignore || []), '**/[Tt][Hh][Uu][Mm][Bb][Ss].[Dd][Bb]'],
+          },
+        }))
       })
     ],
     // App dev server stays on 4173. Marketing dev server stays on 4174.

@@ -3,13 +3,18 @@ param(
     [switch]$All,[switch]$App,[switch]$Marketing,[switch]$Backend,
     [switch]$RestartAPI,[switch]$RestartWorker,[string]$EnvPatchFile,
     [switch]$DryRun,[switch]$Execute,[switch]$Status,[switch]$Rollback,
-    [string]$CommitMessage,[string]$ApprovedPathsFile,[switch]$LocalPackage,
+    [string]$CommitMessage,[string]$ApprovedPathsFile,[switch]$LocalPackage,[switch]$Routine,
     [string]$ReleaseId,[string]$ConfigFile=(Join-Path $PSScriptRoot 'release/targets.json')
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'release/Release.Common.ps1')
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $config=Get-Content -LiteralPath $ConfigFile -Raw | ConvertFrom-Json
+if($Routine){
+    . (Join-Path $PSScriptRoot 'release/Release.Workflow.ps1')
+    Invoke-RoutineRelease -Root $root -Config $config -CommitMessage $CommitMessage
+    return
+}
 if ($DryRun -and $Execute) { throw 'DryRun and Execute cannot be combined.' }
 if ($All) { $App=$true; $Marketing=$true; $Backend=$true }
 $publishing=($App -or $Marketing -or $Backend)

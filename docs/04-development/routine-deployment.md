@@ -1,0 +1,31 @@
+# Routine StratOps deployment
+
+From `C:\DX\warzone-recovery`, the only routine command is:
+
+```powershell
+.\deploy.ps1 "My commit message"
+```
+
+This invokes routine mode in the existing `scripts/release-stratops.ps1` runner, using its shared target verification, controlled SSM backend mechanism, changed-object S3 planning, asset validation and health checks. It needs no approval manifest, credential package, private-console block or protected-runner reinstallation. Credential management remains separate; generic environment patching stays disabled. It creates no AWS resources and never selects unrelated PM2 services.
+
+The command validates the repository/main branch/origin and configured AWS account, renews expired SSO only when the CLI specifically identifies SSO expiry, and continues after browser authentication. Proxy, IAM, account, configuration and unrelated AWS errors do not trigger speculative login or bypasses. It displays a potential incremental S3/storage/transfer/EC2/CloudFront usage notice before deployment requests. Source scanning excludes environment files, generated/runtime/output directories, temporary files, backups and OS thumbnails while retaining credential/path checks and refusing unrelated staged changes. Both frontends build before Git publication; existing app JavaScript/CSS, GLB and complete Cesium validation and marketing verification remain mandatory. `Thumbs.db` is ignored by both Webpack copy configurations and removed only from the two build output trees, with path/reparse guards. Existing `.gitignore` already excludes it.
+
+Eligible pending source is committed with the supplied message and pushed without force. No changes means no new commit. Controlled SSM updates EC2 using the already-installed runner: it retains its SYSTEM/PM2 identity checks, runtime-report preservation, dependency-change detection and affected-service selection. A matching healthy backend with no pending environment activation is not redeployed. Only changed site objects upload, assets precede HTML, prior objects/backups remain, and only changed distributions invalidate. Public homepage/clean URLs/backend health are checked. Optional NOTAM unavailability/quota failures are reported separately.
+
+## Recovery is part of that command
+
+The existing `.generated/stratops-releases` journal and backups are retained. The known incomplete release `20261129T142053Z-48c78b18` has backend attempted, no site plan and `Complete=false`; local HEAD is `4f4801a40f7a52c620605adce039657435d71a7a`. Before adopting that release, routine mode requires live controlled preflight to confirm the saved backend commit and healthy verified PM2 processes. It records the reconciliation and proceeds with the unfinished website work. It does not reset Git, roll back a healthy backend, delete the journal, reinstall the runner or assume that `BackendAttempted=true` means success. If newly committed deployment fixes advance HEAD, the backend operation uses its own fresh operation ID; the existing runner selects affected services from actual runtime changes, so deployment-script-only changes do not restart services.
+
+On retry, saved source/build fingerprints prevent publishing changed or mismatched bytes. Successful builds are reused; failed builds can rerun before publication. An owned staged index from a failed commit is accepted only when its paths and blob contents still match. A commit completed just before journal persistence is reconciled by parent, message, changed paths and blob hashes. Push retries verify GitHub first and do not duplicate commits. A recorded SSM command is polled again instead of resubmitted. Upload intent is never treated as proof: remote object contents are checked against the expected new object or retained original before retrying. A completed website is verified without reuploading it. Stable CloudFront caller references and saved invalidation IDs prevent duplicate invalidations after uncertain responses.
+
+Safety stops remain for genuinely ambiguous states: unknown SSM submission without a recorded command ID, a terminal backend failure, unrelated source/remote edits, unowned index contents, mismatched outputs or protected state, and unsupported older partial website journals lacking trustworthy source/output checkpoints. These are not silently marked successful or rolled back. A failed SSM operation may require targeted recovery of its actual failed stage; the command cannot safely guess whether an unrecorded remote operation ran. There is no claim that arbitrary backend corruption can be repaired automatically.
+
+Errors identify an authored stage, command category and numeric exit code without echoing native output, arguments, provider bodies or environment values. Existing protected-runner stage markers are propagated. Validation failures use exit 1; CLI failures retain their sanitized native exit.
+
+## Current verification boundary
+
+The local implementation was tested with mocked AWS/SSM/Git/HTTP/PM2 operations for normal publication, expired SSO, failed builds/commits/pushes/uploads, resumed publication, successful-site preservation, unchanged deployment, the exact legacy journal shape, SSM receipt reuse and safe source exclusions. Existing runtime/process/permission protections retain their regression coverage. Both frontend production builds and the existing app asset validator ran locally in the isolated validation workspace; they do not publish or refresh the root deployment outputs. The real routine command builds root outputs when required.
+
+Live STS failed at the configured proxy (`127.0.0.1:9`). Consequently the production journal has not been reconciled, no real AWS write or service action occurred, and production success is unverified. Running the one command performs fresh live checks and continuation; no separate manual journal edits or diagnostic commands are needed for the known state.
+
+Target discrepancy: the supplied prose uses marketing distribution `E1HY80WJLXYV4T` (zero). Existing `targets.json` uses `E1HY8OWJLXYV4T` (letter O). The established configuration was preserved rather than changed speculatively. Live CloudFront account/alias/enabled/origin and S3-owner checks must pass for `stratops.space` before any website upload.

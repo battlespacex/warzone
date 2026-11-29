@@ -2421,7 +2421,6 @@ svg:not(.icon-library) {
   gap: 22px;
 }
 
-
 .faq-item h3 {
   margin: 0;
   font: inherit;
@@ -2453,6 +2452,9 @@ svg:not(.icon-library) {
   flex: 0 0 22px;
   width: 22px;
   height: 22px;
+  transform: rotate(0deg);
+  transform-origin: center;
+  transition: transform .2s ease-in-out;
 }
 
 .faq-trigger i::before,
@@ -2463,22 +2465,21 @@ svg:not(.icon-library) {
   right: 0;
   top: 50%;
   height: 3px;
-  margin-top: -1px;
+  margin-top: -1.5px;
   background: var(--accent);
-  transition: transform .45s cubic-bezier(.2, .7, .2, 1), opacity .3s;
+  border-radius: 2px;
+}
+
+.faq-trigger i::before {
+  transform: rotate(0deg);
 }
 
 .faq-trigger i::after {
   transform: rotate(90deg);
 }
 
-.faq-item.is-open .faq-trigger i::after {
-  transform: rotate(0deg);
-  opacity: 0;
-}
-
-.faq-item.is-open .faq-trigger i::before {
-  transform: rotate(180deg);
+.faq-item.is-open .faq-trigger i {
+  transform: rotate(135deg);
 }
 
 .faq-panel {
@@ -2501,7 +2502,7 @@ svg:not(.icon-library) {
 
 .has-js .faq-panel {
   grid-template-rows: 0fr;
-  transition: grid-template-rows .5s cubic-bezier(.2, .7, .2, 1);
+  transition: grid-template-rows 1.5s cubic-bezier(.2, .7, .2, 1);
 }
 
 .has-js .faq-panel>div {
@@ -2512,7 +2513,7 @@ svg:not(.icon-library) {
 .has-js .faq-panel p {
   opacity: 0;
   transform: translateY(-6px);
-  transition: opacity .35s ease, transform .5s cubic-bezier(.2, .7, .2, 1);
+  transition: opacity .35s ease, transform 1.5s cubic-bezier(.2, .7, .2, 1);
 }
 
 .has-js .faq-item.is-open .faq-panel {

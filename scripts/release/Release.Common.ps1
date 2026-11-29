@@ -47,12 +47,19 @@ function Get-OptionalNotamHealth {
 function Invoke-ReleaseNative {
     param([string]$Program, [string[]]$Arguments)
     # Never echo native output on failure: Git/npm/AWS errors can contain private URLs.
-    if (!(Get-Command $Program -ErrorAction SilentlyContinue)) { throw 'Required release executable is unavailable; stopped.' }
+    if (!(Get-Command $Program -ErrorAction SilentlyContinue)) { $failure=[InvalidOperationException]::new('Required release executable unavailable.');$failure.Data['StratOpsNativeExitCode']=127;$failure.Data['StratOpsCategory']='native';throw $failure }
     $saved = $ErrorActionPreference
-    try { $ErrorActionPreference = 'Continue'; $result = & $Program @Arguments 2>$null; $code = $LASTEXITCODE }
+    try { $ErrorActionPreference = 'Continue'; $result = & $Program @Arguments 2>&1; $code = $LASTEXITCODE }
     finally { $ErrorActionPreference = $saved }
-    if ($code -ne 0) { $failure=New-Object InvalidOperationException 'Native release command failed; inspect privately.'; $failure.Data['StratOpsNativeExitCode']=[int]$code; throw $failure }
-    return ($result | Out-String).Trim()
+    if ($code -ne 0) {
+        $category=switch -Regex ([IO.Path]::GetFileNameWithoutExtension($Program)){'^aws$'{'aws';break};'^git$'{'git';break};'^npm$'{'build-or-dependencies';break};'^node$'{'validation';break};default{'native'}}
+        $failure=New-Object InvalidOperationException ('Release command failed stage='+$script:ReleaseValidationStage+' category='+$category+' exit='+$code)
+        $failure.Data['StratOpsNativeExitCode']=[int]$code;$failure.Data['StratOpsCategory']=$category
+        # Inspect captured output only to recognize authentication expiry. Never echo it.
+        if($category -eq 'aws' -and ($result|Out-String) -match '(?i)SSO.*(expired|invalid|does not exist)|Token has expired|Error loading SSO Token|UnauthorizedException.*(token|session)'){$failure.Data['StratOpsSsoExpired']=$true}
+        throw $failure
+    }
+    return ($result | Where-Object {$_ -isnot [Management.Automation.ErrorRecord]} | Out-String).Trim()
 }
 function Write-ReleaseJson {
     param($Value, [string]$Path)
@@ -167,39 +174,55 @@ function Get-SitePlan {
     return $plan
 }
 function Publish-SitePlan {
-    param($Config, $Site, $Plan, [string]$JournalPath, $Journal)
+    param($Config, $Site, $Plan, [string]$JournalPath, $Journal,[switch]$SkipInvalidation)
     foreach ($item in @($Plan | Sort-Object @{Expression={ $_.Key -match '\.html$' }},Key)) {
         if ((Get-FileHash -LiteralPath $item.Source).Hash -ne $item.SHA256) { throw 'Build changed after release planning.' }
         # Journal intent first; a killed process/uncertain network response still has a rollback entry.
         $item.Uploaded = $true; Write-ReleaseJson $Journal $JournalPath
         $null = Invoke-ReleaseAws $Config @('s3','cp',$item.Source,"s3://$($Site.Bucket)/$($item.Key)",'--content-type',$item.ContentType,'--cache-control',$item.CacheControl,'--only-show-errors')
     }
-    if (@($Plan).Count) {
+    if (@($Plan).Count -and !$SkipInvalidation) {
         # One wildcard path per changed distribution, no invalidation for a no-op release.
         $id = Invoke-ReleaseAws $Config @('cloudfront','create-invalidation','--distribution-id',$Site.Distribution,'--paths','/*','--query','Invalidation.Id','--output','text')
         $null = Invoke-ReleaseAws $Config @('cloudfront','wait','invalidation-completed','--distribution-id',$Site.Distribution,'--id',$id)
     }
 }
 function Invoke-ControlledBackend {
-    param($Config, [string]$Action, [string]$ReleaseId, [string]$Commit, [string]$Services, [string]$ArtifactHash='none')
+    param($Config, [string]$Action, [string]$ReleaseId, [string]$Commit, [string]$Services, [string]$ArtifactHash='none',[string]$CommandRecordPath)
     if ($Config.DocumentVersion -notmatch '^\d+$' -or $Config.DocumentHash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Pin the installed SSM document numeric version and SHA256 before execution.' }
     # file:// avoids Windows PowerShell 5.1 stripping embedded native JSON quotes.
     $parameterFile=[IO.Path]::GetTempFileName()
     try {
     Write-ReleaseJson @{Action=@($Action);ReleaseId=@($ReleaseId);Commit=@($Commit);Services=@($Services);ArtifactHash=@($ArtifactHash)} $parameterFile
-    $sent = Invoke-ReleaseAws $Config @('ssm','send-command','--document-name',$Config.Document,'--document-version',$Config.DocumentVersion,'--document-hash',$Config.DocumentHash,'--document-hash-type','Sha256','--instance-ids',$Config.InstanceId,'--parameters',('file://'+$parameterFile),'--timeout-seconds','600','--output','json') | ConvertFrom-Json
-    $command = $sent.Command.CommandId
+    Set-ReleaseValidationStage 'ssm.record'
+    $record=$null
+    if($CommandRecordPath -and (Test-Path -LiteralPath $CommandRecordPath)){
+        $record=Get-Content -LiteralPath $CommandRecordPath -Raw|ConvertFrom-Json
+        foreach($field in @('Action','ReleaseId','Commit','Services','ArtifactHash')){if($record.$field -cne (Get-Variable -Name $field -ValueOnly)){throw 'Saved SSM operation differs from requested release.'}}
+        if($record.Instance -ne $Config.InstanceId -or $record.Account -ne $Config.ExpectedAccountId -or $record.DocumentHash -ne $Config.DocumentHash -or !$record.CommandId){throw 'Uncertain SSM submission; stop instead of submitting a duplicate.'}
+        $command=$record.CommandId
+    }else{
+        if($CommandRecordPath){$record=[pscustomobject]@{Action=$Action;ReleaseId=$ReleaseId;Commit=$Commit;Services=$Services;ArtifactHash=$ArtifactHash;Instance=$Config.InstanceId;Account=$Config.ExpectedAccountId;DocumentHash=$Config.DocumentHash;CommandId=$null};Write-ReleaseJson $record $CommandRecordPath}
+        Set-ReleaseValidationStage 'ssm.submit'
+        $sent = Invoke-ReleaseAws $Config @('ssm','send-command','--document-name',$Config.Document,'--document-version',$Config.DocumentVersion,'--document-hash',$Config.DocumentHash,'--document-hash-type','Sha256','--instance-ids',$Config.InstanceId,'--parameters',('file://'+$parameterFile),'--timeout-seconds','600','--output','json') | ConvertFrom-Json
+        $command = $sent.Command.CommandId
+        if($CommandRecordPath){$record.CommandId=$command;Write-ReleaseJson $record $CommandRecordPath}
+    }
     for ($attempt=0; $attempt -lt 240; $attempt++) {
+        Set-ReleaseValidationStage 'ssm.poll'
         Start-Sleep -Seconds 5
         try { $result = Invoke-ReleaseAws $Config @('ssm','get-command-invocation','--command-id',$command,'--instance-id',$Config.InstanceId,'--output','json') | ConvertFrom-Json } catch { if ($attempt -lt 3) { continue }; throw }
         if ($result.Status -in @('Pending','InProgress','Delayed')) { continue }
         if ($result.Status -ne 'Success') {
             $stderr=if($result.PSObject.Properties['StandardErrorContent']){[string]$result.StandardErrorContent}else{''}
             $marker=[regex]::Match($stderr,'(?m)^STRATOPS_VALIDATION_FAILED stage=([a-z][a-z0-9.-]{0,95})(?: native_exit=(-?\d{1,11}))?\r?$')
-            if($marker.Success){throw ('Controlled backend operation failed at stage '+$marker.Groups[1].Value+'. Stop; use read-only diagnostics.')}
-            throw 'Controlled backend operation failed before a sanitized stage was returned. Stop; inspect SSM status privately.'
+            $failure=[InvalidOperationException]::new($(if($marker.Success){'Controlled backend operation failed at stage '+$marker.Groups[1].Value}else{'Controlled backend operation failed before a sanitized stage was returned.'}))
+            $failure.Data['StratOpsCategory']='ssm'
+            if($marker.Success){$failure.Data['StratOpsStage']=$marker.Groups[1].Value;if($marker.Groups[2].Success){$failure.Data['StratOpsNativeExitCode']=[int]$marker.Groups[2].Value}}
+            throw $failure
         }
         # Protected runner emits one sanitized result, never native output or environment values.
+        Set-ReleaseValidationStage 'ssm.result'
         $safe = $result.StandardOutputContent.Trim() | ConvertFrom-Json
         if (!$safe.ok) { throw 'Backend did not return verified success.' }; return $safe
     }

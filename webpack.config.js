@@ -400,7 +400,13 @@ module.exports = (env, argv) => {
                         to: path.resolve(PROD_DIR, "assets/pdfjs/images"),
                         noErrorOnMissing: false,
                     },
-                ],
+                ].map(pattern => ({
+                    ...pattern,
+                    globOptions: {
+                        ...(pattern.globOptions || {}),
+                        ignore: [...((pattern.globOptions || {}).ignore || []), "**/[Tt][Hh][Uu][Mm][Bb][Ss].[Dd][Bb]"],
+                    },
+                })),
             })] : []),
 
             new HtmlWebpackPlugin({

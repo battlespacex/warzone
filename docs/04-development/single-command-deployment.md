@@ -1,5 +1,7 @@
 # StratOps single-command releases
 
+**Routine workflow:** use `.\deploy.ps1 "My commit message"` from the repository root. See [routine deployment and automatic continuation](routine-deployment.md). This supersedes the manual approval-file preparation below for normal source deployments; environment management remains separate.
+
 Current finalization workflow: [first complete release review](first-production-release-review.md). It supersedes the older strict optional-provider gate and environment-update examples below: generic automated environment patching is disabled, recognized provider availability failures are separate warnings, and a frozen reviewed candidate supports `-All -Execute`. The one-time NOTAC-only setup remains a separate nonpublishing private-console action.
 
 Implementation only. No production deployment, Git commit/push, IAM change, SSM registration, upload or restart was performed. The operator has configured the account/Git pins and reported matching local/EC2 HEADs; document installation/pinning remains pending. The attempted read-only STS check was blocked by this environment's proxy, so live IAM, artifact storage, SSM and PM2 behavior remain unverified. For the four runtime report-image deletions and the next installation commands, use [runtime report and runner installation](runtime-report-git-and-runner-installation.md).
