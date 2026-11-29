@@ -2239,7 +2239,7 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
     const metersPerPixel = getEventMarkerMetersPerPixel(entity, viewer);
     const distanceScale = getEventMarkerDistanceScale(entity, viewer);
     const radiusMeters = Math.max(1, metersPerPixel * Math.max(1, Number(sizePx) || 1) * Math.max(0.05, distanceScale) * 0.5);
-    const markerFillAlpha = Math.max(0.02, Math.min(1, Number(fillAlpha) || 0.82));
+    const markerFillAlpha = Math.max(0, Math.min(1, Number.isFinite(Number(fillAlpha)) ? Number(fillAlpha) : 0.82));
     const borderCss = cssVar("--warzone-event-marker-border-color", "currentColor");
     const borderAlpha = Math.max(0, Math.min(1, numberVar("--warzone-event-marker-border-alpha", 0.3)));
     const borderWidth = Math.max(1, numberVar(`--event-marker-ring-width-${String(severity || "medium").toLowerCase()}`, 2));
@@ -3456,7 +3456,7 @@ function createEventMarkerFillEntity(event, options = {}) {
         && showEventMarkers
         && !isCluster
         && getEventZoomState(window.__warzoneViewer) === ZOOM_UX_STATES.EVENT;
-    const fillAlpha = Math.max(0.02, Math.min(1, numberVar("--warzone-event-marker-fill-alpha", 0.82)));
+    const fillAlpha = Math.max(0, Math.min(1, numberVar("--warzone-event-marker-fill-alpha", 0.82)));
     const markerSizePx = getEventMarkerSizePx(count, event.weighted_activity_score || event._activityScore);
     const markerSquash = getEventMarkerPerspectiveSquash(window.__warzoneViewer);
     return {
@@ -3639,6 +3639,15 @@ function createEventEntity(event, options = {}) {
             radius,
             parent_ring_radius: radius,
             weapon_type: event.weapon_type,
+            replay_evidence: {
+                reported_origin_country:event.reported_origin_country || event.metadata?.reported_origin_country,
+                reported_origin_region:event.reported_origin_region || event.metadata?.reported_origin_region,
+                reported_responsible_party:event.reported_responsible_party || event.metadata?.reported_responsible_party,
+                source_references:event.source_references,
+                locationPrecision:event.location_precision,
+                locationMethod:event.location_method,
+                verificationState:event.verification_state,
+            },
             source_url: sourceUrl,
             satellite_context: event.satellite_context || null,
             satellite_available: event.satellite_available === true,
@@ -3835,6 +3844,7 @@ function buildPickedEventDetail(entity, screenPosition = null, viewer = null) {
     }
     return {
         entityId: String(entity?.id || "").trim(),
+        ...getEntityPropertyValue(entity, "replay_evidence", {}),
         id: String(getEntityPropertyValue(entity, "event_id", entity.id || "")),
         title: String(getEntityPropertyValue(entity, "display_title", getEntityPropertyValue(entity, "title", ""))),
         summary: String(getEntityPropertyValue(entity, "display_summary", getEntityPropertyValue(entity, "summary", ""))),
@@ -9438,6 +9448,20 @@ export async function initWarzoneGlobe(options = {}) {
         },
         clearAlertHighlight() {
             clearAlertHighlight(viewer);
+        },
+        async getReplayCountryAnchor(country) {
+            const geometry = await loadCountryGeometry(viewer);
+            const feature = geometry?.features?.find(item => [item.properties?.ISO_A2, item.properties?.ISO_A2_EH, item.properties?.ADM0_A3].includes(country));
+            const lon = Number(feature?.properties?.LABEL_X), lat = Number(feature?.properties?.LABEL_Y);
+            return Number.isFinite(lon) && Number.isFinite(lat) ? {lon, lat, country, name:feature.properties.ADMIN} : null;
+        },
+        createReplayImpactRings(lon, lat) {
+            const height=viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(lon,lat));
+            return [0,1,2].map(()=>{let ring;ring=viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat),ellipse:{
+                semiMajorAxis:new Cesium.CallbackProperty(()=>ring?.__replayRadius || 1,false),semiMinorAxis:new Cesium.CallbackProperty(()=>ring?.__replayRadius || 1,false),height:(Number.isFinite(height)?height:0)+20,
+                material:Cesium.Color.TRANSPARENT,outline:true,outlineColor:Cesium.Color.WHITE,
+            },polyline:{positions:new Cesium.CallbackProperty(()=>ring?.__replayPositions || [],false),width:2,material:Cesium.Color.WHITE,clampToGround:false}});
+            ring.__replayImpactAnchor={lon,lat,height:(Number.isFinite(height)?height:0)+20};return ring;});
         },
         animateMissileTrack(event) {
             return animateMissileTrack(viewer, event);

@@ -832,9 +832,7 @@ function bindPanel() {
         input.addEventListener("input", handleSpacingInput);
     });
     state.root.querySelector("[data-model-tuner-close]").addEventListener("click", () => {
-        removePreviewEntities();
-        state.root.remove();
-        state.root = null;
+        state.root.hidden = true;
         const launcher = document.getElementById("wz-model-tuner-launcher");
         if (launcher) launcher.hidden = false;
     });
@@ -851,6 +849,12 @@ function bindPanel() {
 
 export function initAircraftNavalModelTuner(viewer = window.__warzoneViewer) {
     if (!viewer) return false;
+    if (state.root) {
+        state.root.hidden = false;
+        const launcher = document.getElementById("wz-model-tuner-launcher");
+        if (launcher) launcher.hidden = true;
+        return true;
+    }
     if (state.root || document.getElementById(TUNER_ROOT_ID)) return true;
     state.viewer = viewer;
     state.categories = [

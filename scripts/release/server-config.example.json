@@ -1,0 +1,20 @@
+{
+  "Repository":"C:\\websites\\warzone-worker\\warzone",
+  "GitUrl":"REQUIRED",
+  "Branch":"main",
+  "Account":"REQUIRED",
+  "InstanceId":"i-010cc541b9ae47999",
+  "Region":"us-east-1",
+  "PrivateArtifactBucket":"",
+  "ArtifactPrefix":"stratops-deployment/",
+  "CertificateThumbprint":"",
+  "BackupRoot":"C:\\ProgramData\\StratOpsDeploy\\releases",
+  "KeepReleases":3,
+  "ApiHealthUrl":"http://127.0.0.1:8080/health",
+  "ApiNoticeUrl":"http://127.0.0.1:8080/notices?minLat=11&maxLat=43&minLon=23&maxLon=65&limit=1&military=all&status=live",
+  "AllowedEnvironment":{
+    "api":["CORS_ORIGIN","NOTICES_ENABLED","NOTAC_ENABLED","NOTAC_API_KEY"],
+    "worker":["NOTAC_ENABLED","NOTAC_API_KEY"],
+    "frontend":[]
+  }
+}

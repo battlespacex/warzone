@@ -1,0 +1,28 @@
+{
+    "Region":  "us-east-1",
+    "Profile":  "stratops-deploy",
+    "ExpectedAccountId":  "039106102647",
+    "Branch":  "main",
+    "GitRemote":  "origin",
+    "GitUrl":  "https://github.com/battlespacex/warzone.git",
+    "InstanceId":  "i-010cc541b9ae47999",
+    "Document":  "StratOps-BackendDeployment",
+    "DocumentVersion":  "1",
+    "DocumentHash":  "5e128b8280376c5d48e1cd28d5556167aa9b2eebd62fa60fbaa97cea481f2756",
+    "PrivateArtifactBucket":  "",
+    "PrivateArtifactPrefix":  "stratops-deployment/",
+    "RecipientCertificate":  "",
+    "KeepReleases":  3,
+    "App":  {
+                "Domain":  "app.stratops.space",
+                "Bucket":  "warzone.battlespacex.com",
+                "Distribution":  "E2EFV9935XX3MV",
+                "BuildDirectory":  "production"
+            },
+    "Marketing":  {
+                      "Domain":  "stratops.space",
+                      "Bucket":  "stratops-space-marketing",
+                      "Distribution":  "E1HY8OWJLXYV4T",
+                      "BuildDirectory":  "public-site"
+                  }
+}

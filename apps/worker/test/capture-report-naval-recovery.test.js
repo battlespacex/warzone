@@ -202,6 +202,18 @@ function captureHarness({ taint = '', rasterError = false, brandingError = false
     return { context, viewer, sourceCanvas, canvases, images, listeners };
 }
 
+test('capture failure never opens a destination and successful encoding precedes the file picker', async () => {
+    const h=captureHarness();let pickers=0;const order=[];
+    h.context.canUseSavePicker=()=>true;
+    h.context.window.alert=()=>{};
+    h.context.window.showSaveFilePicker=async()=>{pickers++;order.push('picker');return {createWritable:async()=>({write:async()=>order.push('write'),close:async()=>order.push('close')})};};
+    h.context.composeCaptureBlob=async()=>{throw Error('encoding failed');};
+    assert.equal(await h.context.captureShot(h.viewer),false);assert.equal(pickers,0);
+    h.context.composeCaptureBlob=async()=>{order.push('encoded');return new Blob(['encoded'],{type:'image/png'});};
+    assert.equal(await h.context.captureShot(h.viewer),true);
+    assert.deepEqual(order,['encoded','picker','write','close']);
+});
+
 test('capture retains full canvas resolution, both operational overlays and branding in the PNG pipeline', async () => {
     const h = captureHarness();
     const blob = await h.context.composeCaptureBlob(h.viewer);

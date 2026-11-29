@@ -104,10 +104,21 @@ test('native Save As writes once, picker dismissal remains editable, and cancell
  h.c.startNoticeCapture(h.viewer,notice());await h.elements[0].children[1].querySelector('[data-action="save"]').onclick();
  assert.equal(writes[0].type,'image/png');assert.equal(writes[1],'closed');assert.equal(writes.length,2);assert.equal(h.downloads.length,0);assert.equal(h.elements.length,0);
  const dismissed=harness();dismissed.c.canUseSavePicker=()=>true;dismissed.c.window.showSaveFilePicker=async()=>{const error=Error('dismissed');error.name='AbortError';throw error;};
- const close=dismissed.c.startNoticeCapture(dismissed.viewer,notice()),save=dismissed.elements[0].children[1].querySelector('[data-action="save"]');await save.onclick();assert.equal(save.disabled,false);assert.equal(dismissed.elements.length,1);assert.equal(dismissed.canvases.length,0);close();
- const pending=harness();let choose;pending.c.canUseSavePicker=()=>true;pending.c.window.showSaveFilePicker=()=>new Promise(resolve=>{choose=resolve;});
- const cancel=pending.c.startNoticeCapture(pending.viewer,notice()),saving=pending.elements[0].children[1].querySelector('[data-action="save"]').onclick();cancel();choose({});await saving;
+ const close=dismissed.c.startNoticeCapture(dismissed.viewer,notice()),save=dismissed.elements[0].children[1].querySelector('[data-action="save"]');await save.onclick();assert.equal(save.disabled,false);assert.equal(dismissed.elements.length,1);assert.equal(dismissed.canvases.length,1);close();
+ const pending=harness();let encoded,pickers=0;pending.c.canUseSavePicker=()=>true;pending.c.window.showSaveFilePicker=async()=>{pickers++;return {};};pending.c.composeNoticeCapture=()=>new Promise(resolve=>{encoded=resolve;});
+ const cancel=pending.c.startNoticeCapture(pending.viewer,notice()),saving=pending.elements[0].children[1].querySelector('[data-action="save"]').onclick();cancel();encoded(new Blob(['encoded'],{type:'image/png'}));await saving;assert.equal(pickers,0);
  assert.equal(pending.canvases.length,0);assert.equal(pending.elements.length,0);assert.equal(pending.viewer.scene.screenSpaceCameraController.enableInputs,true);
+});
+
+test('NOTAM capture failure cannot create an empty picker file and expired activation falls back to download',async()=>{
+ for(const options of [{logoError:true},{taint:true},{offscreen:true}]){
+  const h=harness(options);let pickers=0;h.c.canUseSavePicker=()=>true;h.c.window.showSaveFilePicker=async()=>{pickers++;};
+  h.c.startNoticeCapture(h.viewer,notice());await h.elements[0].children[1].querySelector('[data-action="save"]').onclick();
+  assert.equal(pickers,0);assert.equal(h.downloads.length,0);assert.equal(h.elements.length,1);
+ }
+ const h=harness();h.c.canUseSavePicker=()=>true;h.c.window.showSaveFilePicker=async()=>{throw Object.assign(Error('activation expired'),{name:'SecurityError'});};
+ h.c.startNoticeCapture(h.viewer,notice());await h.elements[0].children[1].querySelector('[data-action="save"]').onclick();
+ assert.equal(h.downloads.length,1);assert.equal(h.elements.length,0);
 });
 test('a framebuffer resolution change while loading branding cannot silently export different dimensions',async()=>{
  const h=harness();h.c.loadImage=async()=>{h.viewer.scene.canvas.width+=1;return {naturalWidth:400,naturalHeight:80};};

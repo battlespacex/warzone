@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-hotspots.js
 import * as Cesium from "cesium";
+import { mountEventReplayAction } from "./warzone-event-replay.js";
 import { requestSharedSceneRender } from "./warzone-animation-scheduler.js";
 import { isEventVisible } from "./warzone-layers.js";
 import {
@@ -546,6 +547,14 @@ function buildHotspotEventPopupDetail(event = {}) {
     const satelliteContext = getAvailableSatelliteContext(event);
     return {
         entityId: "",
+        locationPrecision: event.location_precision,
+        locationMethod: event.location_method,
+        verificationState: event.verification_state,
+        reported_origin_region: event.reported_origin_region,
+        reported_origin_country: event.reported_origin_country,
+        reported_responsible_party: event.reported_responsible_party,
+        metadata: event.metadata,
+        source_references: event.source_references,
         id: String(event?.id || ""),
         title: String(event?.display_title || event?.title || ""),
         displayTitle: String(event?.display_title || event?.title || ""),
@@ -866,6 +875,7 @@ function removeHotspotNode(node) {
         el?.remove?.();
         radiusEl?.remove?.();
         satelliteEl?.remove?.();
+        uxLabelEl?.__wzMapReplay?.remove?.();
         uxLabelEl?.remove?.();
     }, 280);
 }
@@ -970,6 +980,13 @@ function createClusterUxLabelEl() {
         if (event.key === "Enter" || event.key === " ") selectCluster(event);
     });
     return el;
+}
+function mountClusterReplay(el, cluster, rootEl) {
+    const items=cluster?.items || [];
+    if(!el.__wzMapReplay){el.__wzMapReplay=document.createElement('div');el.__wzMapReplay.className='wzhs-map-replay';rootEl.appendChild(el.__wzMapReplay);}
+    if(el.__wzReplayItems===items)return;
+    el.__wzReplayItems=items;el.__wzMapReplay.replaceChildren();
+    for(const event of items){const host=document.createElement('div');const action=mountEventReplayAction(host,event,{compact:true});if(action){action.querySelector('button').title=`Play: ${event.display_title || event.title || 'Event'} — illustrative replay`;el.__wzMapReplay.appendChild(host);}}
 }
 function renderClusterUxLabel(el, cluster, zoomState, number = "") {
     if (!el) return;
@@ -1329,6 +1346,7 @@ export function applyHotspotNodeAnchorPosition(node, projected, viewport) {
         !visible || node.satelliteAvailable !== true || node.satelliteLayerVisible === false
     );
     setElementHidden(node.uxLabelEl, !visible || node.uxLabelEligible === false);
+    setElementHidden(node.uxLabelEl?.__wzMapReplay, !visible);
     if (!visible) return false;
 
     const off = node.stackOffset || STACK_OFF[0];
@@ -1339,6 +1357,7 @@ export function applyHotspotNodeAnchorPosition(node, projected, viewport) {
         y + HOTSPOT_RADIUS_OFFSET.y + cssNumber("--warzone-satellite-imagery-offset-y-px", -28)
     );
     setAnchorCssPosition(node.uxLabelEl, x + HOTSPOT_RADIUS_OFFSET.x, y + HOTSPOT_RADIUS_OFFSET.y);
+    setAnchorCssPosition(node.uxLabelEl?.__wzMapReplay, x + HOTSPOT_RADIUS_OFFSET.x + 30, y + HOTSPOT_RADIUS_OFFSET.y + 28);
     if (node.radiusEl?.style) {
         const diameter = Math.max(0, Number(node.radiusSize || 0));
         const renderPadding = Math.max(0, Number(node.radiusRenderPadding || 0));
@@ -1658,6 +1677,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 applyHotspotRadiusModel(node.radiusEl, cluster);
                 syncHotspotRadiusSplitState(node.radiusEl, radiusSplitHidden);
                 renderClusterUxLabel(node.uxLabelEl, cluster, zoomState, clusterNumbers.get(cluster.id) || "");
+                mountClusterReplay(node.uxLabelEl, cluster, rootEl);
                 if (node.el && !cardsEnabled) {
                     node.el.remove();
                     node.el = null;
@@ -1697,6 +1717,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 }
                 const uxLabelEl = createClusterUxLabelEl();
                 renderClusterUxLabel(uxLabelEl, cluster, zoomState, clusterNumbers.get(cluster.id) || "");
+                mountClusterReplay(uxLabelEl, cluster, rootEl);
                 uxLabelEl.style.cssText = `left:0;top:0;z-index:${labelZi};`;
                 rootEl.appendChild(uxLabelEl);
                 const el = cardsEnabled ? createCardEl(cluster, handleToggle) : null;
@@ -1892,6 +1913,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 node.el?.remove?.();
                 node.radiusEl?.remove?.();
                 node.satelliteEl?.remove?.();
+                node.uxLabelEl?.__wzMapReplay?.remove?.();
                 node.uxLabelEl?.remove?.();
             }
             nodeMap.clear();
@@ -1910,6 +1932,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 node.el?.remove?.();
                 node.radiusEl?.remove?.();
                 node.satelliteEl?.remove?.();
+                node.uxLabelEl?.__wzMapReplay?.remove?.();
                 node.uxLabelEl?.remove?.();
             }
             nodeMap.clear();

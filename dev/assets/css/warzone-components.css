@@ -598,6 +598,47 @@
     outline-offset: 0.35rem;
 }
 
+.wzhs-cluster-label > .wz-event-replay {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+}
+.wzhs-event-replay {
+    padding: .25rem;
+    border: 0;
+    background: transparent;
+    color: var(--color-teal-glow);
+    font-size: var(--text-md);
+    line-height: 1;
+    cursor: pointer;
+}
+.wzhs-map-replay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    gap: .4rem;
+    transform: translate3d(var(--wzhs-anchor-x, 0px), var(--wzhs-anchor-y, 0px), 0);
+    pointer-events: auto;
+}
+.wzhs-cluster-label--locality > .wz-event-replay {
+    position: static;
+    align-self: center;
+    transform: none;
+}
+.wz-event-popup__actions > .wz-event-replay {
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+    gap: .5rem;
+}
+.wz-event-popup__actions .wz-event-replay > small {
+    flex-basis: 100%;
+}
+
 .wzhs-cluster-label--regional strong {
     font-size: var(--hotspot-label-size);
     font-weight: 800;
@@ -1898,7 +1939,7 @@
 .wz-orbital-regions__head {
     display: flex;
     flex-direction: column;
-    gap: .35rem;
+    gap: .7rem;
 }
 
 .wz-orbital-regions__head h3 {

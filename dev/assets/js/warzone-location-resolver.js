@@ -203,6 +203,12 @@ function tryDemonymLookup(text = "") {
     }
     return null;
 }
+// A country reference for a labelled illustration, never a launch-site resolver.
+export function resolveReplayCountryReference(value = "") {
+    const exact = tryExactLookup(value);
+    if (exact?.type === "country") return exact.country;
+    return tryDemonymLookup(value)?.country || "";
+}
 function tryRegionKeywordLookup(text = "") {
     const key = findRankedPhrase(slugify(text), REGION_PHRASE_LOOKUP);
     if (key) {

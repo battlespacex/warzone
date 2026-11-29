@@ -328,6 +328,8 @@ const LIVE_AIRCRAFT_ASSET_FILES = Object.freeze({
     "VIP-VC25": Object.freeze({ category: "vip", classification: "Presidential Airlift", model: "VIP-VC25.glb", icon: "Transport-C17.png" }),
     "Drone-Globalhawk": Object.freeze({ category: "drone", model: "Drone-Globalhawk.glb", icon: "Drone-Globalhawk.png" }),
     "Drone-MQ9": Object.freeze({ category: "drone", model: "Drone-MQ9.glb", icon: "Drone-MQ9.png" }),
+    "Drone-Heron": Object.freeze({ category: "drone", model: "Drone-Heron.glb", icon: "Drone-MQ9.png" }),
+    "Drone-Tengden": Object.freeze({ category: "drone", model: "Drone-Tengden.glb", icon: "Drone-MQ9.png" }),
 });
 const LIVE_AIRCRAFT_TUNER_CATEGORY_LABELS = Object.freeze({
     fighter: "Fighter",
@@ -843,6 +845,8 @@ const LIVE_AIRCRAFT_ASSET_SUFFIX_OVERRIDE_RULES = Object.freeze([
 // Dedicated identities take priority over broad role/country symbology. The
 // explicit visual substitutions below do not change the aircraft's identity.
 const LIVE_AIRCRAFT_EXACT_MODEL_RULES = Object.freeze([
+    { assetKey: "Drone-Heron", patterns: [/\b(?:heron(?:[\s-]+(?:1|tp))?|hron|eitan|machatz[\s-]?1|searcher(?:[\s-]+ii)?|harfang|eagle\s+system\s+i|ca(?:c|\s)ador)\b/i] },
+    { assetKey: "Drone-Tengden", patterns: [/\b(?:tb[\s-]?001[ab]?|tw[\s-]?328|twin[\s-]+tailed\s+scorpion|scorpion\s+[ab])\b/i] },
     { assetKey: "Heli-NH90", patterns: [/\bnh[\s-]?90\b/i, /\buh[\s-]?72[a-z]?\b/i] },
     { assetKey: "Tanker-A330-MRTT", patterns: [/\bil[\s-]?62[a-z0-9-]*\b/i] },
     { assetKey: "AWACS-E7", patterns: [/\b737[\s-]?700\b.*\b(?:aew|awacs)\b/i] },
@@ -887,7 +891,7 @@ const LIVE_AIRCRAFT_EXACT_MODEL_RULES = Object.freeze([
     { assetKey: "Heli-MI17", patterns: [/\bmi[\s-]?17[a-z0-9-]*\b/i] },
     { assetKey: "Heli-412", patterns: [/\bbell[\s-]?412[a-z0-9-]*\b/i] },
     { assetKey: "Drone-Globalhawk", patterns: [/\brq[\s-]?4[a-z0-9-]*\b/i, /\bglobal\s*hawk\b/i, /\bmq[\s-]?4c\b/i] },
-    { assetKey: "Drone-MQ9", patterns: [/\bmq[\s-]?9[a-z0-9-]*\b/i, /\breaper\b/i, /\bhron\b/i] },
+    { assetKey: "Drone-MQ9", patterns: [/\bmq[\s-]?9[a-z0-9-]*\b/i, /\breaper\b/i] },
     { assetKey: "ISR-P8", patterns: [/\bp[\s-]?8[a-z0-9-]*\b/i, /\bposeidon\b/i] },
     { assetKey: "ISR-RC135", patterns: [/\brc[\s-]?135[a-z0-9-]*\b/i, /\brivet joint\b/i, /\bcobra ball\b/i, /\bcombat sent\b/i] },
     { assetKey: "ISR-Gulfstream", patterns: [/\bgulfstream\b/i, /\bg(?:280|550|650)\b/i] },
@@ -1072,7 +1076,7 @@ function resolveExactAircraftModelAssetKey(track = {}) {
     const callsign = String(track.callsign || track.flight || track.ident || getTrackMetadata(track).callsign || getTrackMetadata(track).flight || getTrackMetadata(track).ident || "").trim().toUpperCase();
     // Callsign-only demonstrations never override a positively supplied type.
     const type = String(track.icao_type || track.type_code || track.type || track.model_name || track.description || getTrackMetadata(track).icao_type || getTrackMetadata(track).type || getTrackMetadata(track).model_name || getTrackMetadata(track).description || "").trim();
-    if (["HRON", "GAF512"].includes(callsign) && (!type || /^(?:MQ9|MQ-9|HRON|UAV|DRONE|UNKNOWN|UNIDENTIFIED|UNKN|N\/A)$/i.test(type))) return "Drone-MQ9";
+    if (callsign === "GAF512" && (!type || /^(?:MQ9|MQ-9|UAV|DRONE|UNKNOWN|UNIDENTIFIED|UNKN|N\/A)$/i.test(type))) return "Drone-MQ9";
     return "";
 }
 function resolveAircraftCountryDefaultAssetKey(context = {}, role = "") {
@@ -8522,6 +8526,12 @@ export function getAircraftModelTunerCategories() {
         })
         .filter(Boolean);
 }
+export function getAircraftModelGalleryAssets() {
+    return Object.entries(LIVE_AIRCRAFT_ASSET_FILES).map(([modelCode, asset]) => ({
+        modelCode, category: normalizeAircraftCategoryRole(asset.category),
+        modelUri: `${LIVE_AIRCRAFT_MODEL_BASE_PATH}/${asset.model}`,
+    }));
+}
 export function getAircraftFocusedModelScaleForTuner(category = "fighter") {
     return getFocusedAircraftModelScale(
         { __wzModelTunerCategory: category },
@@ -9208,6 +9218,16 @@ function scheduleRefreshAllLiveTrackVisualModes(delayMs = 0) {
         __liveTrackVisualModeRefreshRaf = requestAnimationFrame(step);
     }, Math.max(0, Number(delayMs) || 0));
 }
+export function flyToAircraftModelFocus(viewer, position, options = {}) {
+    const config = options.offset ? null : getAircraftModelTunerFocusConfig(options.altitudeFt);
+    viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(position, 1), {
+        ...options,
+        duration: Number(options.duration ?? 1.5),
+        offset: options.offset || new Cesium.HeadingPitchRange(
+            Cesium.Math.toRadians(getLiveTrackFocusCameraHeadingOffsetDeg()),
+            Cesium.Math.toRadians(config.pitchDegrees), config.initialRange),
+    });
+}
 export function focusLiveTrack(trackKey, options = {}) {
     const viewer = window.__warzoneViewer;
 
@@ -9319,7 +9339,7 @@ export function focusLiveTrack(trackKey, options = {}) {
                 refreshLiveTrackVisualMode(trackKey);
             });
         };
-        viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(targetPosition, 1), {
+        flyToAircraftModelFocus(viewer, targetPosition, {
             duration: Number(options.duration ?? 1.5),
             offset,
             complete: () => finishFocusFlight(true),

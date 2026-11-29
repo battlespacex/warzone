@@ -1,0 +1,22 @@
+{
+  "schemaVersion":"2.2",
+  "description":"StratOps-only protected Windows release runner. No arbitrary shell, paths, URLs, credentials or environment values accepted.",
+  "parameters":{
+    "Action":{"type":"String","allowedValues":["Preflight","Deploy","Package","Environment","Restart","Rollback"],"interpolationType":"ENV_VAR"},
+    "ReleaseId":{"type":"String","allowedPattern":"^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}$","interpolationType":"ENV_VAR"},
+    "Commit":{"type":"String","allowedPattern":"^[a-f0-9]{40}$","interpolationType":"ENV_VAR"},
+    "Services":{"type":"String","default":"none","allowedPattern":"^(none|warzone-api|warzone-worker|warzone-frontend)(,(warzone-api|warzone-worker|warzone-frontend))*$","interpolationType":"ENV_VAR"},
+    "ArtifactHash":{"type":"String","default":"none","allowedPattern":"^(none|[a-f0-9]{64})$","interpolationType":"ENV_VAR"}
+  },
+  "mainSteps":[{
+    "action":"aws:runPowerShellScript",
+    "name":"ControlledStratOpsRelease",
+    "precondition":{"StringEquals":["platformType","Windows"]},
+    "inputs":{"timeoutSeconds":"1200","runCommand":[
+      "$ErrorActionPreference='Stop'",
+      "if (!$env:SSM_Action -or !$env:SSM_ReleaseId -or !$env:SSM_Commit) { throw 'SSM environment interpolation unavailable; stop and verify agent version.' }",
+      "& 'C:\\ProgramData\\StratOpsDeploy\\Invoke-StratOpsBackend.ps1' -Action $env:SSM_Action -ReleaseId $env:SSM_ReleaseId -Commit $env:SSM_Commit -Services $env:SSM_Services -ArtifactHash $env:SSM_ArtifactHash",
+      "if (!$?) { exit 1 }"
+    ]}
+  }]
+}

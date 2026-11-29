@@ -1,3 +1,52 @@
+:root {
+    --warzone-replay-label-show: 0;
+    --warzone-replay-line-fade-duration: 600;
+    --warzone-replay-camera-clearance-ft: 3000;
+    --warzone-replay-camera-back-multiplier: 2;
+    --warzone-replay-camera-right-multiplier: 1;
+    --warzone-replay-label-font: 500 11px var(--heading-font), sans-serif;
+    --warzone-replay-path-base-height: 2000;
+    --warzone-replay-impact-radius: 2500;
+    --warzone-replay-impact-border-width: 2;
+    --warzone-replay-impact-fill-opacity: 0.05;
+    /* Historical replay / synthetic preview model controls */
+    --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+    --warzone-replay-model-scale-min: 0.1;
+    --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
+    --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+    --warzone-replay-model-heading: 0;
+    --warzone-replay-model-pitch: 0;
+    --warzone-replay-model-roll: 0;
+    --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+    --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+    --warzone-replay-drone-model-scale-max:  120;
+    --warzone-replay-drone-model-min-pixel-size: 120;
+    --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+    --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+    --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+    --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+    --warzone-replay-cruise-model-scale-min: 34;
+    --warzone-replay-cruise-model-scale-max: 44;
+    --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+    --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+    --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+    --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+    --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+    --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
+    --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
+    --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+    --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+    --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+    --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+    --warzone-replay-line-width: var(--warzone-missile-line-width);
+    --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+    --warzone-replay-line-color: var(--warzone-missile-line-color);
+    --warzone-replay-animation-duration: 9000ms;
+    --warzone-replay-impact-duration: 2200ms;
+    --warzone-replay-impact-scale: 1;
+    --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
+}
+
 /* #region =========== Backgrounds =========== */
 :root {
     --color-bg-dark: rgba(32, 38, 49, 0.85);
@@ -525,7 +574,7 @@
     --hotspot-ground-radius-min: 18000;
     --hotspot-ground-radius-max: 120000;
     --hotspot-score-at-max: 80;
-    --hotspot-opacity: 0.82;
+    --hotspot-opacity: 0.14;
     --hotspot-border-width: 4px;
     --hotspot-glow: 12;
     --hotspot-render-padding: 24px;
@@ -638,7 +687,7 @@
     --warzone-event-marker-disc-scale: 0.62;
     --warzone-event-marker-fill-alpha: var(--hotspot-opacity);
     --warzone-event-marker-border-width: 9;
-    --warzone-event-marker-border-alpha: 0.3;
+    --warzone-event-marker-border-alpha: 0.85;
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-text-color: var(--color-white);
     --warzone-event-unified-color: var(--warzone-strike-color);
@@ -663,7 +712,7 @@
     --warzone-event-cluster-parent-ring-max-km: 520;
     --warzone-event-cluster-real-split-min-km: 35;
     --warzone-event-cluster-synthetic-spread-km: 60;
-    --warzone-event-ring-fill-alpha: 0.6;
+    --warzone-event-ring-fill-alpha: 0.12;
     --warzone-event-ring-outline-alpha: 0;
     --warzone-event-ring-outline-width: 0;
     --warzone-event-hotspot-line-width: 3;
@@ -1520,7 +1569,44 @@
         --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
         --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
         --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
+        /* Historical replay / synthetic preview model controls */
+        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+        --warzone-replay-model-scale-min: 0.1;
+        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
+        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+        --warzone-replay-model-heading: 0;
+        --warzone-replay-model-pitch: 0;
+        --warzone-replay-model-roll: 0;
+        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-min-pixel-size: 120;
+        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-cruise-model-scale-min: 34;
+        --warzone-replay-cruise-model-scale-max: 44;
+        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-missile-model-scale-min:  34;
+        --warzone-replay-missile-model-scale-max: 44;
+        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-line-width: var(--warzone-missile-line-width);
+        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+        --warzone-replay-line-color: var(--warzone-missile-line-color);
+        --warzone-replay-animation-duration: 9000ms;
+        --warzone-replay-impact-duration: 2200ms;
+        --warzone-replay-impact-scale: 1;
+        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
+
 }
 
 /* Tablet / standard desktop, 768–1920 CSS pixels */
@@ -1655,7 +1741,44 @@
         --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
         --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
         --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
+        /* Historical replay / synthetic preview model controls */
+        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+        --warzone-replay-model-scale-min: 0.1;
+        --warzone-replay-model-scale-max: 100;
+        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+        --warzone-replay-model-heading: 0;
+        --warzone-replay-model-pitch: 0;
+        --warzone-replay-model-roll: 0;
+        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-drone-model-scale-max: 120;
+        --warzone-replay-drone-model-min-pixel-size: 120;
+        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-cruise-model-scale-min: 34;
+        --warzone-replay-cruise-model-scale-max: 44;
+        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
+        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-line-width: var(--warzone-missile-line-width);
+        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+        --warzone-replay-line-color: var(--warzone-missile-line-color);
+        --warzone-replay-animation-duration: 9000ms;
+        --warzone-replay-impact-duration: 2200ms;
+        --warzone-replay-impact-scale: 1;
+        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
+
 }
 
 /* Large desktop, 1921–2559 CSS pixels */
@@ -1790,7 +1913,44 @@
         --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
         --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
         --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
+        /* Historical replay / synthetic preview model controls */
+        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+        --warzone-replay-model-scale-min: 0.1;
+        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
+        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+        --warzone-replay-model-heading: 0;
+        --warzone-replay-model-pitch: 0;
+        --warzone-replay-model-roll: 0;
+        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-drone-model-scale-max: 120;
+        --warzone-replay-drone-model-min-pixel-size: 120;
+        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-cruise-model-scale-min: 34;
+        --warzone-replay-cruise-model-scale-max: 44;
+        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
+        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-line-width: var(--warzone-missile-line-width);
+        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+        --warzone-replay-line-color: var(--warzone-missile-line-color);
+        --warzone-replay-animation-duration: 9000ms;
+        --warzone-replay-impact-duration: 2200ms;
+        --warzone-replay-impact-scale: 1;
+        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
+
 }
 
 /* QHD / ultrawide, 2560–3839 CSS pixels */
@@ -1899,12 +2059,11 @@
 
 
 
-    --warzone-satellite-model-scale: 2000;
-    --warzone-satellite-model-heading-deg: 320;
-    --warzone-satellite-model-rotate-x-deg: 40;
-    --warzone-satellite-model-rotate-y-deg: 0
-    ;
-    --warzone-satellite-model-rotate-z-deg: var(--warzone-satellite-model-heading-deg);
+        --warzone-satellite-model-scale: 2000;
+        --warzone-satellite-model-heading-deg: 320;
+        --warzone-satellite-model-rotate-x-deg: 40;
+        --warzone-satellite-model-rotate-y-deg: 0;
+        --warzone-satellite-model-rotate-z-deg: var(--warzone-satellite-model-heading-deg);
 
 
 
@@ -1940,7 +2099,44 @@
         --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
         --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
         --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
+        /* Historical replay / synthetic preview model controls */
+        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+        --warzone-replay-model-scale-min: 0.1;
+        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
+        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+        --warzone-replay-model-heading: 0;
+        --warzone-replay-model-pitch: 0;
+        --warzone-replay-model-roll: 0;
+        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-min-pixel-size: 120;
+        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-cruise-model-scale-min: 34;
+        --warzone-replay-cruise-model-scale-max: 44;
+        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
+        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-line-width: var(--warzone-missile-line-width);
+        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+        --warzone-replay-line-color: var(--warzone-missile-line-color);
+        --warzone-replay-animation-duration: 9000ms;
+        --warzone-replay-impact-duration: 2200ms;
+        --warzone-replay-impact-scale: 1;
+        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
+
 }
 
 /* 4K or wider, at least 3840 CSS pixels */
@@ -2060,7 +2256,44 @@
         --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
         --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
         --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
+        /* Historical replay / synthetic preview model controls */
+        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
+        --warzone-replay-model-scale-min: 0.1;
+        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
+        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
+        --warzone-replay-model-heading: 0;
+        --warzone-replay-model-pitch: 0;
+        --warzone-replay-model-roll: 0;
+        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-min-pixel-size: 120;
+        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-cruise-model-scale-min: 34;
+        --warzone-replay-cruise-model-scale-max: 44;
+        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
+        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
+        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
+        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
+        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
+        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
+        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
+        --warzone-replay-line-width: var(--warzone-missile-line-width);
+        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
+        --warzone-replay-line-color: var(--warzone-missile-line-color);
+        --warzone-replay-animation-duration: 9000ms;
+        --warzone-replay-impact-duration: 2200ms;
+        --warzone-replay-impact-scale: 1;
+        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
+
 }
 
 /* #endregion =========== */

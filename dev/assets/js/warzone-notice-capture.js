@@ -213,9 +213,17 @@ export function startNoticeCapture(viewer, notice, { entity = null, onClose = ()
     buttons['SAVE AS'].onclick = async () => {
         if (saving || gesture || buttons['SAVE AS'].disabled) return; let handle = null; const chosen = { ...selection }, aspect = aspects.value, now = new Date(), filename = 'StratOps_NOTAM_' + now.toISOString().slice(0, 10) + '_' + now.toISOString().slice(11, 19).replaceAll(':', '') + 'Z.png';
         saving = true; render(); try {
-            if (canUseSavePicker()) handle = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }] });
             if (closed) return; const blob = await composeNoticeCapture(viewer, notice, chosen, { entity, aspect }); if (closed) return;
-            if (handle) { const writer = await handle.createWritable(); await writer.write(blob); await writer.close(); } else downloadBlob(blob, filename); cancel();
+            // A failed capture must never create a zero-byte destination PNG.
+            if (canUseSavePicker()) try {
+                handle = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }] });
+            } catch (error) {
+                if (error.name === 'AbortError') throw error;
+                // Encoding can outlast transient user activation; use the existing download path.
+                if (!['SecurityError', 'NotAllowedError'].includes(error.name)) throw error;
+            }
+            if (closed) return;
+            if (handle) { const writer = await handle.createWritable(); try { await writer.write(blob); await writer.close(); } catch (error) { await writer.abort?.().catch(() => {}); throw error; } } else downloadBlob(blob, filename); cancel();
         } catch (error) { if (!closed && error.name !== 'AbortError') message = 'Capture failed: ' + error.message + ' No complete image was saved.'; } finally { saving = false; if (!closed) render(); }
     };
     document.addEventListener('keydown', escape, true); window.addEventListener('resize', cancel); activeCancel = cancel; reset(); aspects.focus?.({ preventScroll: true }); return cancel;

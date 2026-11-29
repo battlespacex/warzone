@@ -35,6 +35,8 @@ async function captureShot(viewer, buttons = [], options = {}) {
     const filename = makeCaptureFilename();
     let fileHandle = null;
     try {
+        // Encode successfully before a picker can create an empty destination file.
+        const blob = await composeCaptureBlob(viewer);
         if (canUseSavePicker()) {
             try {
                 fileHandle = await window.showSaveFilePicker({
@@ -49,11 +51,15 @@ async function captureShot(viewer, buttons = [], options = {}) {
                 console.warn("Capture Shot file picker unavailable; falling back to browser download:", error);
             }
         }
-        const blob = await composeCaptureBlob(viewer);
         if (fileHandle) {
             const writable = await fileHandle.createWritable();
-            await writable.write(blob);
-            await writable.close();
+            try {
+                await writable.write(blob);
+                await writable.close();
+            } catch (error) {
+                await writable.abort?.().catch(() => {});
+                throw error;
+            }
             return true;
         }
         if (await tryShareCapture(blob, filename)) return true;

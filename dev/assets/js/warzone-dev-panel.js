@@ -1,6 +1,8 @@
 ﻿// File Path: /assets/js/warzone-dev-panel.js
 import "../css/warzone-dev-panel.css";
 import * as Cesium from "cesium";
+import { openStrikePreviewTuner } from "./warzone-strike-preview-tuner.js";
+import { openAircraftGallery } from "./warzone-aircraft-gallery.js";
 import {
     openSatelliteImageryViewer,
     setDevEventPopupInspectionFrozen,
@@ -4036,6 +4038,7 @@ function ensureAircraftTunerUI() {
 
         <label style="display:block;margin-bottom:8px;">
             <div style="margin-bottom:4px;">Aircraft</div>
+            <button id="wz-dev-strike-preview" type="button">3D Strike Animation</button>
             <select id="wz-tuner-type" style="width:100%;padding:6px;">
                 ${DEV_AIRCRAFT_CALIBRATION_CODES.map((code) => `<option value="${code}">${DEV_AIRCRAFT_CALIBRATION_LABELS[code] || code.toUpperCase()}</option>`).join("")}
             </select>
@@ -4253,7 +4256,7 @@ function bindAircraftTunerUI() {
     document.getElementById("wz-tuner-whiteness")?.addEventListener("input", applyTunerValues);
     document.getElementById("wz-tuner-zoom-focus")?.addEventListener("click", zoomAircraftCalibrationToFocusLevel);
     document.getElementById("wz-tuner-close")?.addEventListener("click", () => {
-        clearCalibration(window.__warzoneViewer);
+        panel.style.display = "none";
     });
 
     document.getElementById("wz-tuner-log")?.addEventListener("click", async (event) => {
@@ -4267,6 +4270,8 @@ function bindAircraftTunerUI() {
 function startAircraftCalibration() {
     const viewer = window.__warzoneViewer;
     if (!viewer) return;
+    const existing = document.getElementById("wz-aircraft-tuner");
+    if (existing && __devCalibrationEntities.length) { existing.style.display = "block"; return; }
 
     clearCalibration(viewer);
     resetAircraftCalibrationValues();
@@ -4310,14 +4315,15 @@ function startAircraftCalibration() {
 }
 
 window.__DEV_AIRCRAFT_CALIBRATION = DEV_AIRCRAFT_CALIBRATION;
-window.startAircraftCalibration = startAircraftCalibration;
+window.startAircraftCalibration = () => openAircraftGallery();
 window.applyAircraftCalibrationConfig = applyAircraftCalibrationConfig;
 window.clearAircraftCalibration = () => clearCalibration(window.__warzoneViewer);
 
 document.addEventListener("click", (e) => {
     if (e.target.closest("#wz-dev-aircraft-calibrate")) {
-        startAircraftCalibration();
+        openAircraftGallery();
     }
+    if (e.target.closest("#wz-dev-strike-preview")) openStrikePreviewTuner();
 });
 
 /* ================= NAVAL CALIBRATION MODE ================= */

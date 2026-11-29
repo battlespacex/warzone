@@ -1,0 +1,208 @@
+Set-StrictMode -Version Latest
+$script:ReleaseValidationStage='unclassified'
+
+function Set-ReleaseValidationStage {
+    param([ValidatePattern('^[a-z][a-z0-9.-]{0,95}$')][string]$Stage)
+    $script:ReleaseValidationStage=$Stage
+}
+function Get-ReleaseFailureSummary {
+    param($Record)
+    # Stage names are authored in protected code, never derived from exception text,
+    # command arguments, configuration values, provider responses or environment data.
+    $summary='STRATOPS_VALIDATION_FAILED stage='+$script:ReleaseValidationStage
+    $code=$Record.Exception.Data['StratOpsNativeExitCode']
+    if($code -is [int]){$summary+=' native_exit='+$code}
+    return $summary
+}
+function Get-OptionalNotamHealth {
+    param([string]$Uri,[switch]$IntegrationRequired)
+    Set-ReleaseValidationStage 'notam.http'
+    try {$response=Invoke-WebRequest -UseBasicParsing -Uri $Uri -Headers @{Origin='https://app.stratops.space'} -TimeoutSec 30}
+    catch {
+        $status=0
+        if($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response){$status=[int]$_.Exception.Response.StatusCode}
+        if($IntegrationRequired -and $status -notin @(0,401,403,429,500,502,503,504)){throw 'Notice integration HTTP validation failed.'}
+        return [pscustomobject]@{level='warning';code='optional_http_unavailable';http=$status}
+    }
+    Set-ReleaseValidationStage 'notam.json'
+    try {$data=$response.Content|ConvertFrom-Json}
+    catch {if($IntegrationRequired){throw 'Notice integration JSON validation failed.'};return [pscustomobject]@{level='warning';code='integration_invalid_json';http=[int]$response.StatusCode}}
+    Set-ReleaseValidationStage 'notam.shape'
+    if(!$data -or !$data.PSObject.Properties['notices'] -or !$data.PSObject.Properties['state']){
+        if($IntegrationRequired){throw 'Notice integration response shape failed.'}
+        return [pscustomobject]@{level='warning';code='integration_invalid_shape';http=[int]$response.StatusCode}
+    }
+    Set-ReleaseValidationStage 'notam.cors'
+    if($response.Headers['Access-Control-Allow-Origin'] -ne 'https://app.stratops.space'){
+        if($IntegrationRequired){throw 'Notice integration CORS validation failed.'}
+        return [pscustomobject]@{level='warning';code='integration_invalid_cors';http=[int]$response.StatusCode}
+    }
+    Set-ReleaseValidationStage 'notam.state'
+    if($data.state -eq 'ready'){return [pscustomobject]@{level='ok';code='ready';http=[int]$response.StatusCode}}
+    if($data.state -in @('stale','unconfigured','unavailable')){return [pscustomobject]@{level='warning';code=('provider_'+$data.state);http=[int]$response.StatusCode}}
+    if($IntegrationRequired){throw 'Notice integration state is invalid.'}
+    return [pscustomobject]@{level='warning';code='integration_invalid_state';http=[int]$response.StatusCode}
+}
+
+function Invoke-ReleaseNative {
+    param([string]$Program, [string[]]$Arguments)
+    # Never echo native output on failure: Git/npm/AWS errors can contain private URLs.
+    if (!(Get-Command $Program -ErrorAction SilentlyContinue)) { throw 'Required release executable is unavailable; stopped.' }
+    $saved = $ErrorActionPreference
+    try { $ErrorActionPreference = 'Continue'; $result = & $Program @Arguments 2>$null; $code = $LASTEXITCODE }
+    finally { $ErrorActionPreference = $saved }
+    if ($code -ne 0) { $failure=New-Object InvalidOperationException 'Native release command failed; inspect privately.'; $failure.Data['StratOpsNativeExitCode']=[int]$code; throw $failure }
+    return ($result | Out-String).Trim()
+}
+function Write-ReleaseJson {
+    param($Value, [string]$Path)
+    [IO.File]::WriteAllText($Path, (ConvertTo-Json -InputObject $Value -Depth 30), (New-Object Text.UTF8Encoding $false))
+}
+function Assert-ReleasePath {
+    param([string]$Path)
+    if ($Path -notmatch '^[A-Za-z0-9_./ -]+$' -or $Path -match '(^|/)\.\.?(/|$)|//|^/' -or
+        $Path -match '(?i)(^|/)(\.env[^/]*|node_modules|\.git|\.cache|\.generated|reports|production|public-site|cache|secrets?)(/|$)|\.(pem|key|pfx|p12|log|sqlite|db|zip)$') {
+        throw 'Unsafe/private release path rejected.'
+    }
+}
+function Test-BackendPath {
+    param([string]$Path)
+    Assert-ReleasePath $Path
+    return $Path -match '^apps/(api|worker|shared)/' -and $Path -notmatch '/test/' -and $Path -match '\.(js|mjs|cjs|json|csv|txt|geojson)$'
+}
+function Assert-ReleaseAccount {
+    param($Config)
+    if ($Config.Profile -ne 'stratops-deploy' -or $Config.Region -ne 'us-east-1' -or $Config.ExpectedAccountId -notmatch '^\d{12}$') { throw 'Configure the verified account; routine release must use stratops-deploy/us-east-1.' }
+    $identity = Invoke-ReleaseAws $Config @('sts','get-caller-identity','--output','json') | ConvertFrom-Json
+    if ($identity.Account -ne $Config.ExpectedAccountId) { throw 'AWS account mismatch.' }
+}
+function Invoke-ReleaseAws {
+    param($Config, [string[]]$Arguments)
+    Invoke-ReleaseNative aws (@('--profile',$Config.Profile,'--region',$Config.Region,'--no-cli-pager','--cli-connect-timeout','10','--cli-read-timeout','60') + $Arguments)
+}
+function Get-ServerSourceState {
+    # This is a runtime namespace confirmed by the report renderer/capture service.
+    # Do not exempt all .generated: it also contains tracked recovery/harness code.
+    $runtime=':(top,literal).generated/reports'
+    Set-ReleaseValidationStage 'git.index'
+    if(Invoke-ReleaseNative git @('diff','--cached','--name-only')){throw 'EC2 has staged changes, including possible runtime index changes; stop for review.'}
+    Set-ReleaseValidationStage 'git.conflicts'
+    if(Invoke-ReleaseNative git @('ls-files','--unmerged')){throw 'EC2 has unresolved Git conflicts; stop for review.'}
+    Set-ReleaseValidationStage 'git.source.status'
+    $source=Invoke-ReleaseNative git @('status','--porcelain=v1','--untracked-files=all','--','.',':(top,literal,exclude).generated/reports')
+    if($source){throw 'EC2 application/source worktree is not clean; runtime exclusions do not permit source changes.'}
+    Set-ReleaseValidationStage 'git.runtime.status'
+    $runtimeStatus=Invoke-ReleaseNative git @('status','--porcelain=v1','--untracked-files=all','--',$runtime)
+    return [pscustomobject]@{RuntimeEntries=@($runtimeStatus -split '\r?\n'|Where-Object{$_}).Count}
+}
+function Assert-ServerRuntimeUntouched {
+    param([string]$BeforeCommit,[string]$AfterCommit)
+    # Any tracked runtime addition/modification/removal (including an untracking commit)
+    # requires a separate maintenance handoff; an ordinary pull must never apply it.
+    Set-ReleaseValidationStage 'git.runtime.guard'
+    $changes=Invoke-ReleaseNative git @('diff','--name-only','--no-renames',$BeforeCommit,$AfterCommit,'--',':(top,literal).generated/reports')
+    if($changes){throw 'Release changes tracked runtime reports. Stop before pull; use a separately reviewed index-only handoff.'}
+}
+function Assert-PrivateArtifacts {
+    param($Config)
+    $bucket = $Config.PrivateArtifactBucket
+    if (!$bucket -or $bucket -in @($Config.App.Bucket,$Config.Marketing.Bucket) -or $bucket -notmatch '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$' -or $Config.PrivateArtifactPrefix -ne 'stratops-deployment/') { throw 'A separately verified existing private artifact bucket is required; website buckets are forbidden.' }
+    $owner = $Config.ExpectedAccountId
+    $block = Invoke-ReleaseAws $Config @('s3api','get-public-access-block','--bucket',$bucket,'--expected-bucket-owner',$owner,'--output','json') | ConvertFrom-Json
+    foreach ($key in @('BlockPublicAcls','IgnorePublicAcls','BlockPublicPolicy','RestrictPublicBuckets')) { if (!$block.PublicAccessBlockConfiguration.$key) { throw 'Artifact bucket must block all public access.' } }
+    $policy = Invoke-ReleaseAws $Config @('s3api','get-bucket-policy-status','--bucket',$bucket,'--expected-bucket-owner',$owner,'--output','json') | ConvertFrom-Json
+    if ($policy.PolicyStatus.IsPublic) { throw 'Artifact bucket policy is public.' }
+    $null = Invoke-ReleaseAws $Config @('s3api','get-bucket-encryption','--bucket',$bucket,'--expected-bucket-owner',$owner,'--output','json')
+    $versions=Invoke-ReleaseAws $Config @('s3api','get-bucket-versioning','--bucket',$bucket,'--expected-bucket-owner',$owner,'--output','json')|ConvertFrom-Json
+    if($versions.PSObject.Properties['Status']){throw 'Artifact transfer requires an existing never-versioned location; retained versions need separate lifecycle review.'}
+    # Also require an administrator review of cross-account access, CloudFront origins and lifecycle.
+}
+function Assert-SiteTarget {
+    param($Config, $Site, [string[]]$Keys)
+    $d = (Invoke-ReleaseAws $Config @('cloudfront','get-distribution','--id',$Site.Distribution,'--output','json') | ConvertFrom-Json).Distribution
+    if ($d.ARN -notlike "arn:aws:cloudfront::$($Config.ExpectedAccountId):distribution/*" -or !$d.DistributionConfig.Enabled -or $Site.Domain -notin @($d.DistributionConfig.Aliases.Items)) { throw 'CloudFront account/alias/enabled check failed.' }
+    $null = Invoke-ReleaseAws $Config @('s3api','head-bucket','--bucket',$Site.Bucket,'--expected-bucket-owner',$Config.ExpectedAccountId)
+    foreach ($key in $Keys) {
+        $behavior = $d.DistributionConfig.DefaultCacheBehavior
+        $behaviors=@();if($d.DistributionConfig.CacheBehaviors.PSObject.Properties['Items']){$behaviors=@($d.DistributionConfig.CacheBehaviors.Items)}
+        foreach ($candidate in $behaviors) {
+            if (!$candidate) { continue }
+            $pattern = '^' + [regex]::Escape($candidate.PathPattern.TrimStart('/')).Replace('\*','.*').Replace('\?','.') + '$'
+            if ($key -cmatch $pattern) { $behavior = $candidate; break }
+        }
+        $origin = @($d.DistributionConfig.Origins.Items | Where-Object Id -eq $behavior.TargetOriginId)
+        $pattern = '^' + [regex]::Escape($Site.Bucket) + '\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$'
+        if ($origin.Count -ne 1 -or !$origin[0].PSObject.Properties['S3OriginConfig'] -or $origin[0].DomainName -notmatch $pattern -or $origin[0].OriginPath) { throw 'Upload path does not route directly to the verified S3 origin.' }
+    }
+}
+function Get-ReleaseContentType {
+    param([string]$Path)
+    $types = @{'.html'='text/html; charset=utf-8';'.js'='application/javascript';'.css'='text/css';'.json'='application/json';'.svg'='image/svg+xml';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.webp'='image/webp';'.ico'='image/x-icon';'.woff'='font/woff';'.woff2'='font/woff2';'.ttf'='font/ttf';'.glb'='model/gltf-binary';'.wasm'='application/wasm';'.mp4'='video/mp4';'.mp3'='audio/mpeg';'.xml'='application/xml';'.txt'='text/plain';'.pdf'='application/pdf'}
+    $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+    if ($types.ContainsKey($extension)) { return $types[$extension] }; return 'application/octet-stream'
+}
+function Get-SitePlan {
+    param($Config, $Site, [string]$Directory, [string]$BackupDirectory)
+    $listing = Invoke-ReleaseAws $Config @('s3api','list-objects-v2','--bucket',$Site.Bucket,'--expected-bucket-owner',$Config.ExpectedAccountId,'--output','json') | ConvertFrom-Json
+    $remote = @{}; if ($listing.PSObject.Properties['Contents']) { foreach ($item in $listing.Contents) { $remote[$item.Key] = $item } }
+    $plan = @()
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse) {
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse-point build asset rejected.' }
+        $key = $file.FullName.Substring($Directory.Length + 1).Replace('\','/')
+        # Website output has its own allowlist; source, private configuration and source maps are forbidden.
+        if ($key -notmatch '^(assets/|pages/|poster/|partials/|reports/|copernicus/|(?:index\.html|404\.html|cesium-assets\.json|stratops-access\.js|favicon\.ico|robots\.txt|sitemap\.xml|web\.config)$)' -or $key -match '(?i)(^|/)\.|(^|/)(secrets?|credentials|confikey)([./_-]|$)|\.(env|pem|key|pfx|p12|map|sqlite|db)$') { throw 'Unexpected/private file in website output.' }
+        if ($key -match '^(reports|copernicus)/') { throw 'Generated operational data must not be deployed from a frontend build.' }
+        $prior = $null; if ($remote.ContainsKey($key)) { $prior = $remote[$key] }
+        if ($prior -and [long]$prior.Size -eq $file.Length -and $prior.ETag.Trim('"') -eq (Get-FileHash -LiteralPath $file.FullName -Algorithm MD5).Hash.ToLowerInvariant()) { continue }
+        $backup = Join-Path $BackupDirectory ($key.Replace('/','\'))
+        $metadata = $null
+        if ($prior) {
+            New-Item -ItemType Directory -Path (Split-Path $backup) -Force | Out-Null
+            $metadata = Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$Site.Bucket,'--key',$key,'--expected-bucket-owner',$Config.ExpectedAccountId,$backup,'--output','json') | ConvertFrom-Json
+            if ((Get-FileHash -LiteralPath $backup).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
+        }
+        $cache = if ($key -match '\.html$|^cesium-assets.json$') { 'no-cache, no-store, must-revalidate' } elseif ($key -match '^assets/cesium/releases/|\.[0-9a-f]{8,}\.(js|css)$') { 'public, max-age=31536000, immutable' } else { 'public, max-age=300' }
+        $plan += [pscustomobject]@{Key=$key;Source=$file.FullName;SHA256=(Get-FileHash -LiteralPath $file.FullName).Hash;Backup=$(if($prior){$backup}else{''});ContentType=(Get-ReleaseContentType $key);CacheControl=$cache;PriorMetadata=$metadata;Uploaded=$false}
+    }
+    return $plan
+}
+function Publish-SitePlan {
+    param($Config, $Site, $Plan, [string]$JournalPath, $Journal)
+    foreach ($item in @($Plan | Sort-Object @{Expression={ $_.Key -match '\.html$' }},Key)) {
+        if ((Get-FileHash -LiteralPath $item.Source).Hash -ne $item.SHA256) { throw 'Build changed after release planning.' }
+        # Journal intent first; a killed process/uncertain network response still has a rollback entry.
+        $item.Uploaded = $true; Write-ReleaseJson $Journal $JournalPath
+        $null = Invoke-ReleaseAws $Config @('s3','cp',$item.Source,"s3://$($Site.Bucket)/$($item.Key)",'--content-type',$item.ContentType,'--cache-control',$item.CacheControl,'--only-show-errors')
+    }
+    if (@($Plan).Count) {
+        # One wildcard path per changed distribution, no invalidation for a no-op release.
+        $id = Invoke-ReleaseAws $Config @('cloudfront','create-invalidation','--distribution-id',$Site.Distribution,'--paths','/*','--query','Invalidation.Id','--output','text')
+        $null = Invoke-ReleaseAws $Config @('cloudfront','wait','invalidation-completed','--distribution-id',$Site.Distribution,'--id',$id)
+    }
+}
+function Invoke-ControlledBackend {
+    param($Config, [string]$Action, [string]$ReleaseId, [string]$Commit, [string]$Services, [string]$ArtifactHash='none')
+    if ($Config.DocumentVersion -notmatch '^\d+$' -or $Config.DocumentHash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Pin the installed SSM document numeric version and SHA256 before execution.' }
+    # file:// avoids Windows PowerShell 5.1 stripping embedded native JSON quotes.
+    $parameterFile=[IO.Path]::GetTempFileName()
+    try {
+    Write-ReleaseJson @{Action=@($Action);ReleaseId=@($ReleaseId);Commit=@($Commit);Services=@($Services);ArtifactHash=@($ArtifactHash)} $parameterFile
+    $sent = Invoke-ReleaseAws $Config @('ssm','send-command','--document-name',$Config.Document,'--document-version',$Config.DocumentVersion,'--document-hash',$Config.DocumentHash,'--document-hash-type','Sha256','--instance-ids',$Config.InstanceId,'--parameters',('file://'+$parameterFile),'--timeout-seconds','600','--output','json') | ConvertFrom-Json
+    $command = $sent.Command.CommandId
+    for ($attempt=0; $attempt -lt 240; $attempt++) {
+        Start-Sleep -Seconds 5
+        try { $result = Invoke-ReleaseAws $Config @('ssm','get-command-invocation','--command-id',$command,'--instance-id',$Config.InstanceId,'--output','json') | ConvertFrom-Json } catch { if ($attempt -lt 3) { continue }; throw }
+        if ($result.Status -in @('Pending','InProgress','Delayed')) { continue }
+        if ($result.Status -ne 'Success') {
+            $stderr=if($result.PSObject.Properties['StandardErrorContent']){[string]$result.StandardErrorContent}else{''}
+            $marker=[regex]::Match($stderr,'(?m)^STRATOPS_VALIDATION_FAILED stage=([a-z][a-z0-9.-]{0,95})(?: native_exit=(-?\d{1,11}))?\r?$')
+            if($marker.Success){throw ('Controlled backend operation failed at stage '+$marker.Groups[1].Value+'. Stop; use read-only diagnostics.')}
+            throw 'Controlled backend operation failed before a sanitized stage was returned. Stop; inspect SSM status privately.'
+        }
+        # Protected runner emits one sanitized result, never native output or environment values.
+        $safe = $result.StandardOutputContent.Trim() | ConvertFrom-Json
+        if (!$safe.ok) { throw 'Backend did not return verified success.' }; return $safe
+    }
+    throw 'SSM operation did not finish within polling budget; do not retry until its state is verified.'
+    } finally {if(Test-Path -LiteralPath $parameterFile){Remove-Item -LiteralPath $parameterFile -Force}}
+}

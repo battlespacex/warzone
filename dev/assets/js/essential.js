@@ -3,6 +3,8 @@ import { isConflictIntelligenceEvent, isActiveConflictItem } from "../../../apps
 import { createCountryStatusClassifier } from "../../../apps/shared/status-signal-policy.js";
 // File Path: /assets/js/essential.js
 import * as Cesium from "cesium";
+import { mountEventReplayAction } from "./warzone-event-replay.js";
+import { cleanReportMarkupFragments } from "./warzone-report-text.js";
 import { aircraftTelemetryNumber, getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
 import { createTrackUpdateQueue, instrumentRealtimeCallback, installRealtimeSocketDiagnostics, recordRealtimeChannelError, recordRealtimeWork, measureRealtimeStage } from "./warzone-realtime-performance.js";
 import { initSmoothHomeAnchors } from "./home-anchors.js";
@@ -2657,6 +2659,13 @@ function buildPopupRelatedEventDetail(item = {}, parentDetail = {}) {
     const satelliteContext = item?.satellite_context || item?.satelliteContext || null;
     return {
         entityId: "",
+        locationPrecision:item.location_precision,
+        locationMethod:item.location_method,
+        verificationState:item.verification_state,
+        reported_origin_country:item.reported_origin_country || item.metadata?.reported_origin_country,
+        reported_origin_region:item.reported_origin_region || item.metadata?.reported_origin_region,
+        reported_responsible_party:item.reported_responsible_party || item.metadata?.reported_responsible_party,
+        source_references:item.source_references,
         id: String(item?.id || ""),
         title: String(item?.display_title || item?.title || ""),
         displayTitle: String(item?.display_title || item?.title || ""),
@@ -2829,6 +2838,11 @@ function renderEventPopupRelatedEvents(host, detail = {}) {
     }).join("")}
         </div>
     `;
+    host.querySelectorAll('[data-popup-related-index]').forEach(button=>{
+        const replay=document.createElement('div');
+        button.insertAdjacentElement('afterend',replay);
+        mountEventReplayAction(replay,items[Number(button.dataset.popupRelatedIndex)]);
+    });
 }
 function mergeEnrichedEventPopupDetail(detail = {}, event = {}) {
     return {
@@ -3048,6 +3062,7 @@ function bindGlobeEventPopup() {
     };
     const renderRichSections = () => {
         if (!activePopupDetail) return;
+        const replayAction=mountEventReplayAction(actionsEl || popup, activePopupDetail);
         renderEventPopupMedia(mediaEl, activePopupDetail, { activeIndex: popupMediaIndex });
         renderEventPopupRelatedEvents(relatedEl, activePopupDetail);
         const satelliteContext = getAvailablePopupSatelliteContext(activePopupDetail);
@@ -3069,7 +3084,7 @@ function bindGlobeEventPopup() {
         }
         if (actionsEl) {
             const hasSource = sourceEl && sourceEl.hidden === false;
-            actionsEl.hidden = !(hasSource || (satelliteToggleEl && satelliteToggleEl.hidden === false));
+            actionsEl.hidden = !(hasSource || replayAction || (satelliteToggleEl && satelliteToggleEl.hidden === false));
         }
         requestAnimationFrame(() => {
             popup.__wzPopupSize = {
@@ -4958,7 +4973,7 @@ function repairIntelWireTitle(value = "", summary = "") {
 
 function sanitizeIntelWireSummary(value = "") {
     const decoded = decodeBasicHtmlEntities(value);
-    const stripped = decoded
+    const stripped = cleanReportMarkupFragments(decoded)
         .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
         .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
         .replace(/<[^>]*>/g, " ")
@@ -5739,6 +5754,7 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
         </div>
     `;
     __intelWireDetailModalLastFocusedElement = trigger instanceof HTMLElement ? trigger : document.activeElement;
+    mountEventReplayAction(modal.querySelector('.wz-intel-wire-detail__body'), event);
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     document.body.classList.add("wz-intel-wire-detail-open");
@@ -5861,6 +5877,7 @@ function createIntelWireFeedCard(event = {}, eventId = "", renderSignature = "")
         </div>
     `;
     renderIntelWireMediaCard(card, event, eventId);
+    mountEventReplayAction(card, event);
     return card;
 }
 function rerenderVisibleIntelWireMediaCards() {

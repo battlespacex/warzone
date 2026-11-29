@@ -1,0 +1,15 @@
+{
+  "Version":"2012-10-17",
+  "Statement":[
+    {"Sid":"ReadSelectedWebsiteBuckets","Effect":"Allow","Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::warzone.battlespacex.com","arn:aws:s3:::stratops-space-marketing"]},
+    {"Sid":"ReadAndPublishWebsiteObjects","Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:AbortMultipartUpload"],"Resource":[
+      "arn:aws:s3:::warzone.battlespacex.com/assets/*","arn:aws:s3:::warzone.battlespacex.com/pages/*","arn:aws:s3:::warzone.battlespacex.com/partials/*","arn:aws:s3:::warzone.battlespacex.com/poster/*",
+      "arn:aws:s3:::warzone.battlespacex.com/cesium-assets.json","arn:aws:s3:::warzone.battlespacex.com/stratops-access.js","arn:aws:s3:::warzone.battlespacex.com/favicon.ico","arn:aws:s3:::warzone.battlespacex.com/robots.txt","arn:aws:s3:::warzone.battlespacex.com/sitemap.xml","arn:aws:s3:::warzone.battlespacex.com/web.config","arn:aws:s3:::warzone.battlespacex.com/index.html","arn:aws:s3:::warzone.battlespacex.com/404.html",
+      "arn:aws:s3:::stratops-space-marketing/assets/*","arn:aws:s3:::stratops-space-marketing/pages/*","arn:aws:s3:::stratops-space-marketing/robots.txt","arn:aws:s3:::stratops-space-marketing/sitemap.xml"
+    ]},
+    {"Sid":"SelectedDistributions","Effect":"Allow","Action":["cloudfront:GetDistribution","cloudfront:CreateInvalidation","cloudfront:GetInvalidation"],"Resource":["arn:aws:cloudfront::ACCOUNT_ID:distribution/E2EFV9935XX3MV","arn:aws:cloudfront::ACCOUNT_ID:distribution/E1HY8OWJLXYV4T"]},
+    {"Sid":"OnlyControlledDocument","Effect":"Allow","Action":"ssm:SendCommand","Resource":["arn:aws:ssm:us-east-1:ACCOUNT_ID:document/StratOps-BackendDeployment","arn:aws:ec2:us-east-1:ACCOUNT_ID:instance/i-010cc541b9ae47999"]},
+    {"Sid":"ReadCommandAndAgentStatus","Effect":"Allow","Action":["ssm:GetCommandInvocation","ssm:DescribeInstanceInformation"],"Resource":"*"},
+    {"Sid":"NoOtherSSMDocument","Effect":"Deny","Action":"ssm:SendCommand","NotResource":["arn:aws:ssm:us-east-1:ACCOUNT_ID:document/StratOps-BackendDeployment","arn:aws:ec2:us-east-1:ACCOUNT_ID:instance/i-010cc541b9ae47999"]}
+  ]
+}
