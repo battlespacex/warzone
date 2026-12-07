@@ -19,9 +19,10 @@ for(let index=0;index<pairs.length;index+=2) {
     const alpha2=pairs[index],alpha3=pairs[index+1],value={name:names.of(alpha2),alpha2,alpha3};
     for(const alias of [alpha2,alpha3,value.name])lookup.set(normalize(alias),value);
 }
-for(const [alias,code]of Object.entries({UK:'GB',UAE:'AE','United Arab Emirates':'AE','United States of America':'US',
+for(const [alias,code]of Object.entries({UK:'GB',UAE:'AE','Palestine':'PS','Turkey':'TR','United Arab Emirates':'AE','United States of America':'US',
     'United Kingdom of Great Britain and Northern Ireland':'GB','Republic of Korea':'KR','Korea, South':'KR',
     'Korea, North':'KP','Russian Federation':'RU','Czech Republic':'CZ','Ivory Coast':'CI','Türkiye':'TR',
-    'Democratic Republic of the Congo':'CD','Republic of the Congo':'CG'}))lookup.set(normalize(alias),lookup.get(normalize(code)));
+    'Democratic Republic of the Congo':'CD','DR Congo':'CD','DRC':'CD','Republic of the Congo':'CG'}))lookup.set(normalize(alias),lookup.get(normalize(code)));
 export function lookupLocalCountry(value) {const country=lookup.get(normalize(value));return country?{...country}:null;}
+export function listLocalCountries(){return Array.from({length:pairs.length/2},(_,i)=>lookupLocalCountry(pairs[i*2]));}
 export const localCountryCount=pairs.length/2;

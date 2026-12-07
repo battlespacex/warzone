@@ -7,7 +7,8 @@
 // Name / hull-prefix matching is kept intentionally strict to avoid civilian traffic.
 //
 import { supabase } from "./supabase.js";
-import { mergeNavalObservations } from "./tracking/merge.js";
+import { createNavalSnapshotMerger } from "./tracking/merge.js";
+const mergeNavalObservations = createNavalSnapshotMerger();
 import { runConfiguredProviders, providerPipelineSnapshot } from "./tracking/provider-health.js";
 import { createNavalProviders } from "./tracking/naval/registry.js";
 import { persistPrivateNavalHistory } from "./naval-private-history.js";

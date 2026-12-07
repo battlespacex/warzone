@@ -53,7 +53,8 @@ test("primary failure, official fallback, bounded cache, malformed response and 
     const lastKnown = await fetchSingleStatusSource(source);
     assert.equal(lastKnown.cached, true); assert.equal(lastKnown.health.status, "rate_limited");
     assert.equal(lastKnown.items[0].fetched_at, fallback.items[0].fetched_at);
-    assert.equal(toPublicStatusSignal(lastKnown.items[0]).stale, true);
+    assert.equal(toPublicStatusSignal(lastKnown.items[0]).stale, false);
+    assert.equal(toPublicStatusSignal(lastKnown.items[0]).sourceAvailability, 'unavailable');
     resetSourceHealth();
     globalThis.fetch = async () => Response.json({ wrong: true });
     assert.equal((await fetchSingleStatusSource({ ...source, id: "invalid-test" })).ok, false);

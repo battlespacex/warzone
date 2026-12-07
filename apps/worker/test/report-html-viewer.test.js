@@ -28,7 +28,8 @@ test("operational reports temporarily open the published PDF artifact behind a l
   assert.match(components, /\.wz-operational-report-loader__gif\s*\{[\s\S]*?width:\s*var\(--wz-operational-report-loader-size\)/);
   assert.match(components, /\.wz-operational-report-loader\[hidden\][\s\S]*?display:\s*none !important/);
   assert.match(source, /frame\.src = frameUrl/);
-  assert.match(source, /api\.getOperationalReports\("daily", "global"\)/);
+  assert.match(source, /const type = "daily";[\s\S]*?api\.getOperationalReports\(type, "global"\)/);
+  assert.doesNotMatch(html, /id="wz-operational-reports-type"/);
   assert.match(source, /api\.getOperationalReportDownloadUrl\(report\)/);
   assert.match(source, /selectedReport = report/);
   assert.match(source, /node\.inert = true/);
@@ -97,7 +98,8 @@ test("PDF failures stay inside the local report viewer", async () => {
   assert.match(source, /response\.headers\.get\("content-type"\)/);
   assert.match(source, /application\\\/pdf/);
   assert.match(source, /String\.fromCharCode\(\.\.\.bytes\.slice\(0, 5\)\) !== "%PDF-"/);
-  assert.match(source, /getDocument\(\{ data: bytes \}\)/);
+  assert.match(source, /getDocument\(\{url:fileUrl,[\s\S]*?disableAutoFetch:true,disableStream:true/);
+  assert.match(source, /loadingTask\.destroy\(\)/);
   assert.match(source, /catch \(error\)[\s\S]*?showLoadError\(\)/);
   assert.match(viewerHtml, /Report Unavailable/i);
   assert.match(viewerHtml, /id="report-pdf-retry"/);

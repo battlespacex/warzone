@@ -7,7 +7,7 @@ const signal=(domain,impact,extra={})=>({id:domain+impact,domain,country:'India'
 test('all cyber states require their stated evidence rather than report counts or absence',()=>{
  for(const status of STATUS_PRECEDENCE.cyber){const item=signal('cyber',status,{state:status==='normal'?'normal':status==='recovering'?'recovering':'ongoing'});
    if(status==='unknown')item.evidence.confidence='unknown';assert.equal(assessStatusSignal(item,now).status,status,status);}
- assert.equal(createCountryStatusClassifier()([],'India','cyber',now).status,'unknown');
+ assert.equal(createCountryStatusClassifier()([],'India','cyber',now).status,'limited_data');
  for(const scope of ['organization','area','unknown'])assert.equal(assessStatusSignal(signal('cyber','critical',{scope}),now).status,'monitoring');
  assert.equal(assessStatusSignal(signal('cyber','active',{verified:false}),now).status,'monitoring');
  assert.equal(assessStatusSignal(signal('cyber','normal',{comprehensive:false,state:'normal'}),now).status,'monitoring');
@@ -27,16 +27,16 @@ test('stale, expired, unreliable, resolved, future and unattributed signals cann
 });
 test('country/domain decisions are independent, precedence is explicit, and latest incident state supersedes old impact',()=>{
  const classify=createCountryStatusClassifier(),active=signal('cyber','active',{incident_id:'incident-1'}),closed=signal('airspace','closed');
- let items=[active,closed,signal('cyber','critical',{scope:'organization'})];assert.equal(classify(items,'India','cyber',now).status,'active');assert.equal(classify(items,'India','airspace',now).status,'closed');assert.equal(classify(items,'Pakistan','cyber',now).status,'unknown');
+ let items=[active,closed,signal('cyber','critical',{scope:'organization'})];assert.equal(classify(items,'India','cyber',now).status,'elevated');assert.equal(classify(items,'India','airspace',now).status,'closed');assert.equal(classify(items,'Pakistan','cyber',now).status,'limited_data');
  const recovered={...active,id:'latest',evidence:{...active.evidence,state:'recovering',observed_at:new Date(now+1).toISOString()}};
- assert.equal(classify([...items,recovered],'India','cyber',now+1).status,'recovering');
+ assert.equal(classify([...items,recovered],'India','cyber',now+1).status,'monitoring');
  assert.equal(classify([signal('cyber','critical'),signal('cyber','active')],'India','cyber',now).status,'critical');
 });
 test('unchanged inputs reuse assessments, while time boundaries and replacement evidence recalculate',()=>{
  const classify=createCountryStatusClassifier(),item=signal('airspace','restricted',{scope:'area',effective_until:new Date(now+1000).toISOString()}),items=[item];
  const first=classify(items,'India','airspace',now);for(let i=0;i<1000;i++)assert.equal(classify(items,'India','airspace',now+1),first);
- assert.equal(first.nextEvaluationAt,now+1000);assert.equal(classify(items,'India','airspace',now+1001).status,'unknown');
- assert.equal(classify([signal('airspace','open')],'India','airspace',now).status,'open');assert.equal(first.evidence[0].url,item.source_url);
+ assert.equal(first.nextEvaluationAt,now+1000);assert.equal(classify(items,'India','airspace',now+1001).status,'limited_data');
+ assert.equal(classify([signal('airspace','open')],'India','airspace',now).status,'normal');assert.equal(first.evidence[0].url,item.source_url);
 });
 test('NOTAM bridge preserves validity and altitude; schedule boundaries update without requesting new observations',()=>{
  const n={id:'notice',sourceId:'A0001/26',issuer:'FIXTURE FIR',provider:'notac',title:'Fixture',country:'India',status:'active',sourceUrl:'https://notac.aero/notam/fixture',rawText:'AIRSPACE CLOSED',geometry:{type:'Polygon',coordinates:[[[65,24],[66,24],[66,25],[65,24]]]},issuedAt:'2020-01-01T00:00:00Z',lastFetchedAt:stamp,

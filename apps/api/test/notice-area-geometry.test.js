@@ -54,6 +54,13 @@ test('server diagnostics distinguish regional filtering and geometry; every page
         const ids=new Set();let offset=0;
         while(offset!==null){const data=await service.list({...query,offset});for(const n of data.notices)ids.add(n.id);assert.equal(data.total,451);assert.equal(data.diagnostics.recordsReceived,451);offset=data.pagination.nextOffset;}
         assert.equal(ids.size,451);
+        const pageOnly=await service.list(query);
+        assert.equal(pageOnly.mapNotices,undefined,'existing consumers retain paginated responses by default');
+        const mapped=await service.list({...query,offset:200,include_map:'true'});
+        assert.equal(mapped.notices.length,200);assert.equal(mapped.mapNotices.length,451);
+        assert.equal(new Set(mapped.mapNotices.map(n=>n.id)).size,451);
+        const mappedRelated=await service.list({...query,military:'related',include_map:'true'});
+        assert.equal(mappedRelated.mapNotices.length,226,'map snapshot respects the same military filter');
         const filtered=await service.list({...query,military:'related'});
         assert.equal(filtered.total,226);assert.equal(filtered.diagnostics.recordsFilteredOut,225);assert.equal(filtered.diagnostics.matchedGeometry['Location only'],226);
         assert.equal(filtered.diagnostics.rendered,null,'backend does not invent browser rendering counts');

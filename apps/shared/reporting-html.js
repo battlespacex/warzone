@@ -603,7 +603,7 @@ function renderReportHtml({ templateHtml, templateCss, model } = {}) {
   const css = String(templateCss || "").replace(/\.\.\/\.\.\/assets\//g, "/assets/");
   if (!html || !css) throw new Error("Report template HTML and CSS are required");
   html = html.replace(/\.\.\/\.\.\/assets\//g, "/assets/");
-  html = replaceRequired(html, /<title>[\s\S]*?<\/title>/, `<title>StratOps ${model.report_type === "72hour" ? "72-Hour Operational Report" : "Operational Intelligence Report"} - ${escapeHtml(model.report_date)}</title>`, "document title");
+  html = replaceRequired(html, /<title>[\s\S]*?<\/title>/, `<title>StratOps ${model.report_type === "72hour" ? "72-Hour Operational Report" : "Daily Intelligence Briefing"} - ${escapeHtml(model.report_date)}</title>`, "document title");
   if (model.report_type === "72hour") {
     html = replaceRequired(html, /(<h1 class="cover-title">)[\s\S]*?(<\/h1>)/,
       '$1<span>72-HOUR</span><span>OPERATIONAL</span><span>REPORT</span>$2', "72-hour cover title");

@@ -76,8 +76,8 @@ test("capture configuration is centralized and remains disabled by default", () 
 
 test("PDF validation and public asset settings have production-safe defaults", () => {
   const defaults = readReportingConfig({ REPORTING_ENABLED: "false" });
-  assert.equal(defaults.publicHistoryDays, 7);
-  assert.equal(defaults.publishedRetentionDays, 7);
+  assert.equal(defaults.publicHistoryDays, 30);
+  assert.equal(defaults.publishedRetentionDays, 30);
   assert.equal(defaults.pdf.readinessTimeoutMs, 45000);
   assert.equal(defaults.pdf.minimumSizeBytes, 10000);
   assert.equal(defaults.publicAssetBaseUrl, "");
@@ -90,7 +90,7 @@ test("PDF validation and public asset settings have production-safe defaults", (
     REPORTING_PDF_READY_TIMEOUT_MS: "60000",
   });
   assert.equal(configured.publicAssetBaseUrl, "https://stratops.example");
-  assert.equal(configured.publicHistoryDays, 9);
+  assert.equal(configured.publicHistoryDays, 14);
   assert.equal(configured.publishedRetentionDays, 14);
   assert.equal(configured.pdf.readinessTimeoutMs, 60000);
 });

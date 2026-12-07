@@ -1,3 +1,4 @@
+import {pollingDelay} from "./runtime-bounds.js";
 const DEFAULT_AIRCRAFT_LIVE_POLL_INTERVAL_MS = 5000;
 const MIN_AIRCRAFT_LIVE_POLL_INTERVAL_MS = 3000;
 
@@ -7,8 +8,7 @@ function enabledFromEnv(value, fallback = true) {
 }
 
 function positiveInteger(value, fallback) {
-    const parsed = Number.parseInt(String(value || ""), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return pollingDelay(value, fallback);
 }
 
 export function readAircraftLivePollConfig(env = process.env) {
@@ -38,7 +38,7 @@ export function createAircraftLivePoller({
 } = {}) {
     if (typeof runCycle !== "function") throw new TypeError("runCycle must be a function");
 
-    const effectiveIntervalMs = Math.max(1, Number(intervalMs) || DEFAULT_AIRCRAFT_LIVE_POLL_INTERVAL_MS);
+    const effectiveIntervalMs = pollingDelay(intervalMs, DEFAULT_AIRCRAFT_LIVE_POLL_INTERVAL_MS);
     let intervalTimer = null;
     let startupTimer = null;
     let started = false;

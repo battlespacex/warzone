@@ -19,6 +19,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     if (!viewer || owner?.viewer === viewer) return; owner?.dispose();
     let source = null, handler = null, timer = null, controller = null, panel = null, selected = null, generation = 0, frame = 0;
     const records = new Map();
+    let pageRecords = [];
     const renderKeys = new Map();
     let panelKey = '', retryFailures = 0, scopePending = false, scopeTimer = 0, requestKey = '', pointerHeld = false, wheelActive = false, wheelTimer = 0, scenePending = null;
     let widgetRequested = showOnInit;
@@ -31,7 +32,13 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     const fading = new Map();
     const markerImages = new Map();
     let diagnostics = null;
-    const readDiagnostics = () => diagnostics && {...diagnostics,rendered:new Set((source?.entities.values||[]).map(entity=>entity.__noticeId).filter(Boolean)).size};
+    const readDiagnostics = () => {
+        if (!diagnostics) return null;
+        const entities = source?.entities.values || [], ids = predicate => new Set(entities.filter(predicate).map(entity => entity.__noticeId).filter(Boolean)).size;
+        return {...diagnostics, rendered: ids(() => true), renderedBoundaries: ids(entity => entity.polygon || entity.ellipse || entity.corridor || entity.polyline),
+            renderedLocationMarkers: ids(entity => entity.billboard && !entity.ellipse), entityCount: entities.length,
+            duplicateEntityIds: entities.length - new Set(entities.map(entity => entity.id)).size};
+    };
     window.__stratopsNoticeDiagnostics = readDiagnostics;
     let popupResize = null;
     let hoverFrame = 0, hovered = null, hoverPosition = null;
@@ -117,6 +124,11 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         }
         return markerImages.get(key);
     }
+    function polygonOutline(ring) {
+        const positions = Cesium.Cartesian3.fromDegreesArray(ring.flat());
+        if (positions.length && !Cesium.Cartesian3.equals(positions[0], positions[positions.length - 1])) positions.push(Cesium.Cartesian3.clone(positions[0]));
+        return positions;
+    }
     function graphics(n) {
         let material; const line = noticeColor(n);
         const approximate=noticeGeometryClassification(n)==='Approximate coverage';
@@ -130,7 +142,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             const rings = n.geometry.coordinates, positions = ring => Cesium.Cartesian3.fromDegreesArray(ring.flat());
             return {
                 polygon: { hierarchy: new Cesium.PolygonHierarchy(positions(rings[0]), rings.slice(1).map(r => new Cesium.PolygonHierarchy(positions(r)))), material, stRotation: style.hatchAngle * Math.PI / 180, outline: false },
-                polyline: { positions: positions(rings[0]), clampToGround: true, width: style.width, material: outline }
+                polyline: { positions: polygonOutline(rings[0]), clampToGround: true, width: style.width, material: outline }
             };
         }
         if (n.geometry?.type === 'Point') {
@@ -168,7 +180,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             if(geometry.type==='Polygon')geometry.coordinates.slice(1).forEach((ring,hole)=>{
                 const holeId=id+'::hole:'+hole;
                 let edge=source.entities.getById(holeId);if(!edge)edge=source.entities.add({id:holeId});
-                edge.__noticeId=n.id;edge.polyline={positions:Cesium.Cartesian3.fromDegreesArray(ring.flat()),clampToGround:true,width:style.width,material:noticeColor(n)};ids.push(holeId);
+                edge.__noticeId=n.id;edge.polyline={positions:polygonOutline(ring),clampToGround:true,width:style.width,material:noticeColor(n)};ids.push(holeId);
             });
         }); entityIds.set(n.id, ids);
     }
@@ -224,7 +236,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             if (['live', 'active', 'upcoming'].includes(viewStatus) && ['expired', 'cancelled', 'superseded'].includes(status)) { if (noticeFocus?.id === id) unfocusNotice(); removeNoticeEntities(id); records.delete(id); renderKeys.delete(id); changed = true; continue; }
             next = Math.min(next, nextNoticeBoundary(n));
         }
-        if (changed) { panelKey = ''; if (!detailOpen) showList(); viewer.scene.requestRender(); }
+        if (changed) { pageRecords = pageRecords.filter(n => records.has(n.id)); panelKey = ''; if (!detailOpen) showList(); viewer.scene.requestRender(); }
         if (Number.isFinite(next)) expiryTimer = setTimeout(scheduleExpiry, Math.min(2147483647, Math.max(1, next - Date.now() + 1)));
     }
     let viewStatus = 'live', militaryOnly = false, offset = 0, total = 0;
@@ -384,14 +396,38 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         else if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) positionNoticeAt(position);
     }
 
+    let noticeFeedState = null;
+
     function showList(message = 'Published notices') {
         if (!widgetRequested || detailOpen) return;
-        const key = JSON.stringify([message, viewStatus, militaryOnly, offset, total, [...records.values()].map(n => [n.id, n.sourceId, n.status, Boolean(n.geometry)])]);
+        const key = JSON.stringify([message, viewStatus, militaryOnly, offset, total, noticeFeedState, pageRecords.map(n => n.id), [...records.values()].map(n => [n.id, n.sourceId, n.status, Boolean(n.geometry)])]);
         if (panel && panelKey === key) return;
-        mountPanel(message);
+        const heading = message === 'Published notices' && pageRecords.length
+            ? `${pageRecords.length}${total > pageRecords.length ? ' of ' + total : ''} Notices`
+            : message;
+
+        mountPanel(heading);
         panelKey = key;
         const body = panel.querySelector('.wz-widget-body'); body.querySelector('ul').hidden = true;
         const view = cloneNoticeTemplate('list'), geometrySummary = noticeField(view, 'summary');
+        const feedStatus = noticeField(view, 'feed-status');
+        const feedBadge = noticeField(view, 'feed-badge');
+        const feedMessage = noticeField(view, 'feed-message');
+
+        const isCached = noticeFeedState?.state === 'stale';
+        const isPartial = Boolean(noticeFeedState?.partial);
+
+        feedStatus.hidden = !isCached && !isPartial;
+
+        feedBadge.textContent = isCached ? 'Cached' : 'Partial feed';
+
+        feedMessage.textContent = isCached
+            ? 'Provider temporarily unavailable.'
+            : 'Complete feed currently unavailable.';
+
+        if (isCached && isPartial) {
+            feedMessage.textContent += ' Partial feed.';
+        }
         geometrySummary.textContent = `Area notices: ${[...records.values()].filter(n => ['Polygon', 'MultiPolygon'].includes(n.geometry?.type) || n.metadata?.radiusSource === 'published' || n.metadata?.corridorWidthMeters).length} · Location-only notices: ${[...records.values()].filter(n => n.geometry?.type === 'Point' && n.metadata?.radiusSource !== 'published').length}`;
         const controls = view.querySelector('.wz-notice-controls'), cards = view.querySelector('.wz-notice-cards'); body.append(...view.children);
         if (noticeFocus) { const unfocus = noticeAction(controls, 'unfocus'); unfocus.onclick = () => { unfocusNotice(); panelKey = ''; showList(); }; } else noticeAction(controls, 'unfocus').remove();
@@ -399,24 +435,32 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         status.onchange = () => { viewStatus = status.value; offset = 0; void refresh(); };
         const coverage = noticeAction(controls, 'coverage'); setNoticeButtonLabel(coverage, coverage.getAttribute(militaryOnly ? 'data-military-label' : 'data-all-label')); coverage.onclick = () => { militaryOnly = !militaryOnly; offset = 0; void refresh(); };
         for (const [action, next] of [['previous', offset - 200], ['next', offset + 200]]) {
-            const button = noticeAction(controls, action);
+            const button = noticeAction(body, action);
             if (next >= 0 && next < total) button.onclick = () => { offset = next; void refresh(); }; else button.remove();
         }
-        for (const n of records.values()) {
+        for (const n of pageRecords) {
             const card = cloneNoticeTemplate('card');
             noticeField(card, 'title').textContent = n.sourceId || n.title;
-            noticeField(card, 'status').textContent = n.status || 'Unknown';
+            const status = noticeField(card, 'status');
+
+            const statusKey = String(n.status || 'unknown')
+                .trim()
+                .toLowerCase()
+                .replace(/[\s-]+/g, '_') || 'unknown';
+
+            status.textContent = n.status || 'Unknown';
+            status.className = `status-pill status-pill--${statusKey}`;
             const text = noticeField(card, 'summary'); text.textContent = [n.country, n.fir, n.activityType, ['Polygon', 'MultiPolygon'].includes(n.geometry?.type) ? 'Published area boundary' : ['LineString', 'MultiLineString'].includes(n.geometry?.type) ? (n.metadata?.corridorWidthMeters ? 'Published corridor' : 'Published route') : n.metadata?.radiusSource === 'published' ? 'Published circular area' : n.geometry?.type === 'Point' ? 'Location only; no valid published area boundary' : 'Location unavailable'].filter(Boolean).join(' · ');
             const button = noticeAction(card, 'view'); button.onclick = () => details(records.get(n.id) || n, source?.entities.getById(n.id));
             cards.append(card);
         }
     }
-    function clear() { clearNoticeHover(); markerImages.clear(); for (const [element, animation] of fading) { animation.cancel(); element.remove(); } fading.clear(); ++captureSequence; cancelCapture?.(); cancelCapture = null; clearTimeout(previewTimer); previewTimer = 0; clearTimeout(expiryTimer); expiryTimer = 0; entityIds.clear(); unfocusNotice(); generation++; controller?.abort(); controller = null; requestKey = ''; scenePending = null; clearTimeout(wheelTimer); wheelTimer = 0; wheelActive = false; if (frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = null; clearTimeout(scopeTimer); scopeTimer = 0; scopePending = false; handler?.destroy(); handler = null; close(false); if (source) { viewer.dataSources.remove(source, true); viewer.scene.requestRender(); } source = null; records.clear(); renderKeys.clear(); }
+    function clear() { pageRecords = []; clearNoticeHover(); markerImages.clear(); for (const [element, animation] of fading) { animation.cancel(); element.remove(); } fading.clear(); ++captureSequence; cancelCapture?.(); cancelCapture = null; clearTimeout(previewTimer); previewTimer = 0; clearTimeout(expiryTimer); expiryTimer = 0; entityIds.clear(); unfocusNotice(); generation++; controller?.abort(); controller = null; requestKey = ''; scenePending = null; clearTimeout(wheelTimer); wheelTimer = 0; wheelActive = false; if (frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = null; clearTimeout(scopeTimer); scopeTimer = 0; scopePending = false; handler?.destroy(); handler = null; close(false); if (source) { viewer.dataSources.remove(source, true); viewer.scene.requestRender(); } source = null; records.clear(); renderKeys.clear(); }
     const interactionBusy = () => pointerHeld || wheelActive;
     function queueSceneWork(work) { scenePending = work; if (interactionBusy() || frame) return; frame = requestAnimationFrame(() => { frame = 0; if (interactionBusy()) return; const next = scenePending; scenePending = null; next?.(); }); }
     async function refresh() {
         style = readStyle(); if (!active()) { clear(); return; } if (terminalState) return; if (!canRefresh() || interactionBusy()) { scopePending = true; return; } scopePending = false;
-        const bounds = getActiveRegion()?.bounds || {}, query = new URLSearchParams({ ...bounds, limit: '200', offset: String(offset), layers: NOTICE_LAYERS.filter(isLayerEnabled).join(','), status: viewStatus, military: militaryOnly ? 'related' : 'all' });
+        const bounds = getActiveRegion()?.bounds || {}, query = new URLSearchParams({ ...bounds, include_map: 'true', limit: '200', offset: String(offset), layers: NOTICE_LAYERS.filter(isLayerEnabled).join(','), status: viewStatus, military: militaryOnly ? 'related' : 'all' });
         const key = query.toString(); if (controller && requestKey === key && !controller.signal.aborted) return;
         clearTimeout(timer); timer = null; controller?.abort(); controller = new AbortController(); requestKey = key; const current = ++generation;
         let pollDelay = 60000;
@@ -431,10 +475,14 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             // A response arriving mid-drag must not mutate the scene on the input frame.
             const apply = () => {
                 if (current !== generation || !source) return;
-                total = data.total || 0; const notices = (data.notices || []).filter(matches).filter(n => !['live', 'active', 'upcoming'].includes(viewStatus) || !['expired', 'cancelled', 'superseded'].includes(currentStatus(n))), ids = new Set(notices.map(n => n.id)); source.entities.suspendEvents(); try {
-                    diagnostics={server:data.diagnostics||null,received:(data.notices||[]).length,filteredOut:(data.notices||[]).length-notices.length,withGeometry:notices.filter(n=>n.geometry).length,
+                total = data.total || 0;
+                const eligible = n => matches(n) && (!['live', 'active', 'upcoming'].includes(viewStatus) || !['expired', 'cancelled', 'superseded'].includes(currentStatus(n)));
+                pageRecords = (data.notices || []).filter(eligible);
+                const mapRows = Array.isArray(data.mapNotices) ? data.mapNotices : data.notices || [];
+                const notices = [...new Map([...mapRows.filter(eligible), ...pageRecords].map(n => [n.id, n])).values()], ids = new Set(notices.map(n => n.id)); source.entities.suspendEvents(); try {
+                    diagnostics={server:data.diagnostics||null,received:mapRows.length,pageReceived:(data.notices||[]).length,filteredOut:mapRows.filter(n=>!eligible(n)).length,withGeometry:notices.filter(n=>n.geometry).length,
                         geometry:Object.fromEntries(['Published boundary','Derived boundary','Approximate coverage','Location only','Unavailable'].map(kind=>[kind,notices.filter(n=>noticeGeometryClassification(n)===kind).length])),
-                        pagination:{offset,total,pageOnly:true,hasMore:data.pagination?.hasMore??offset+(data.notices||[]).length<total},partial:data.partial===true};
+                        pagination:{offset,total,pageOnly:!Array.isArray(data.mapNotices),mapExcludedByPagination:Array.isArray(data.mapNotices)?0:null,hasMore:data.pagination?.hasMore??offset+(data.notices||[]).length<total},partial:data.partial===true};
                     for (const entity of source.entities.values.slice()) if (!ids.has(entity.__noticeId || entity.id)) source.entities.remove(entity);
                     for (const id of records.keys()) if (!ids.has(id)) { if (noticeFocus?.id === id) unfocusNotice(); records.delete(id); renderKeys.delete(id); entityIds.delete(id); }
                 } finally { source.entities.resumeEvents(); }
@@ -448,7 +496,18 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
                     } finally { source.entities.resumeEvents(); } if (missing.length) viewer.scene.requestRender(); if (index < missing.length) queueSceneWork(chunk); else refreshSelection();
                 }; chunk();
                 if (!handler) { handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas); handler.setInputAction(click => { const entity = viewer.scene.pick(click.position)?.id; const n = entity && records.get(entity.__noticeId || entity.id); if (n) compactPreview(n, entity, click.position); }, Cesium.ScreenSpaceEventType.LEFT_CLICK); if (Cesium.ScreenSpaceEventType.MOUSE_MOVE !== undefined) handler.setInputAction(hoverNotice, Cesium.ScreenSpaceEventType.MOUSE_MOVE); }
-                if (!selected) { if (!notices.length) showList('No notices in selected area'); else showList(`${data.state === 'stale' ? 'Provider temporarily unavailable; cached notices' : 'Published notices'} (${notices.length}${data.total > 200 ? ' of ' + data.total : ''}${data.partial ? '; partial feed' : ''})`); }
+                noticeFeedState = {
+                    state: data.state,
+                    partial: Boolean(data.partial)
+                };
+
+                if (!selected) {
+                    if (!notices.length) {
+                        showList('No notices in selected area');
+                    } else {
+                        showList();
+                    }
+                }
                 scheduleExpiry();
             }; queueSceneWork(apply);
         } catch (error) { if (error.name !== 'AbortError' && current === generation) { terminalState = [401, 403, 404].includes(error.status); pollDelay = terminalState ? null : Math.min(300000, 60000 * 2 ** retryFailures++); showState([401, 403].includes(error.status) ? 'Notice access denied' : 'Provider temporarily unavailable', `Notice request failed${error.status ? ' (HTTP ' + error.status + ')' : ''}. Existing trackers remain independent.`); } }
@@ -457,6 +516,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function sync() {
         offset = 0; if (active()) {
             // Disabling one notice category must unload it immediately, even if the next request stalls.
+            pageRecords = pageRecords.filter(matches);
             for (const [id, n] of records) if (!matches(n)) { if (noticeFocus?.id === id) unfocusNotice(); removeNoticeEntities(id); records.delete(id); renderKeys.delete(id); }
             if (!panel && widgetRequested) showList('Loading notices');
             viewer.scene.requestRender(); retryFailures = 0; void refresh();

@@ -1003,13 +1003,13 @@ function clearFocusEntities() {
 }
 
 function ensureHoverCard() {
-    if (state.hoverCard) return state.hoverCard;
-    const card = document.createElement("div");
-    card.className = "wz-orbital-hover-card";
-    card.hidden = true;
-    document.body.appendChild(card);
-    state.hoverCard = card;
-    return card;
+    if (state.hoverCard?.isConnected) {
+        return state.hoverCard;
+    }
+
+    state.hoverCard = document.getElementById("wzOrbitalHoverCard");
+
+    return state.hoverCard;
 }
 
 function getOrCreateHoverGuide() {
@@ -1099,77 +1099,86 @@ function hideOrbitalWidget() {
     window.__syncWarzoneDock?.();
 }
 
-function buildValueRow(label, value) {
-    const row = document.createElement("div");
-    const dt = document.createElement("dt");
-    const dd = document.createElement("dd");
-    dt.textContent = label;
-    dd.textContent = cleanText(value, "UNKNOWN") || "UNKNOWN";
-    row.appendChild(dt);
-    row.appendChild(dd);
-    return row;
-}
-
 function showHoverCard(record, movement) {
+
     const card = ensureHoverCard();
+
+    if (!card || !record) return;
+
     const point = propagateRecord(record, new Date());
     const classification = record.classification || {};
 
-    card.replaceChildren();
+    const fields = {
 
-    const header = document.createElement("div");
-    header.className = "wz-orbital-hover-card__header";
+        title: formatUpper(
+            record.name ||
+            record.objectName ||
+            record.noradId
+        ),
 
-    const icon = document.createElement("div");
-    icon.className = "static-icon stratops-ico-assets-recon-intel-1";
+        subtitle: `${formatUpper(
+            classification.associationLabel ||
+            "PUBLIC ORBITAL ESTIMATE"
+        )} / ${formatUpper(record.orbitClass)}`,
 
-    const titleGroup = document.createElement("div");
-    titleGroup.className = "wz-orbital-hover-card__title-group";
+        mission:
+            classification.missionLabel || "Mission unconfirmed",
 
-    const title = document.createElement("h3");
-    title.textContent = formatUpper(
-        record.name || record.objectName || record.noradId
-    );
+        confidence:
+            classification.confidenceLabel || "Unconfirmed",
 
-    const sub = document.createElement("span");
-    sub.textContent =
-        `${formatUpper(
-            classification.associationLabel || "PUBLIC ORBITAL ESTIMATE"
-        )} / ${formatUpper(record.orbitClass)}`;
+        country:
+            record.country || record.ownerCode || "Unknown",
 
-    titleGroup.appendChild(title);
-    titleGroup.appendChild(sub);
+        norad:
+            record.noradId,
 
-    header.appendChild(icon);
-    header.appendChild(titleGroup);
+        internationalId:
+            record.internationalDesignator || "Unknown",
 
-    const list = document.createElement("dl");
+        altitude:
+            point
+                ? `${formatNumber(point.altitudeKm, 0)} KM`
+                : "UNKNOWN",
 
-    [
-        ["MISSION", classification.missionLabel || "Mission unconfirmed"],
-        ["CONFIDENCE", classification.confidenceLabel || "Unconfirmed"],
-        ["COUNTRY/OWNER", record.country || record.ownerCode || "Unknown"],
-        ["NORAD", record.noradId],
-        ["INTL ID", record.internationalDesignator || "Unknown"],
-        ["ALTITUDE", point ? `${formatNumber(point.altitudeKm, 0)} KM` : "UNKNOWN"],
-        ["SPEED", point?.speedKmS ? `${formatNumber(point.speedKmS, 2)} KM/S` : "UNKNOWN"],
-        ["INCLINATION", `${formatNumber(record.orbital?.inclinationDeg, 1)} DEG`],
-        ["EPOCH", record.orbital?.epoch || "Unknown"],
-        ["DATA AGE", formatAge(state.data?.cacheAgeSeconds)],
-        ["SOURCE", "CelesTrak public GP elements"],
-    ].forEach(([label, value]) => {
-        list.appendChild(buildValueRow(label, value));
+        speed:
+            point?.speedKmS
+                ? `${formatNumber(point.speedKmS, 2)} KM/S`
+                : "UNKNOWN",
+
+        inclination:
+            record.orbital?.inclinationDeg != null
+                ? `${formatNumber(record.orbital.inclinationDeg, 1)} DEG`
+                : "UNKNOWN",
+
+        epoch:
+            record.orbital?.epoch || "Unknown",
+
+        dataAge:
+            formatAge(state.data?.cacheAgeSeconds)
+
+    };
+
+    Object.entries(fields).forEach(([key, value]) => {
+
+        const element = card.querySelector(
+            `[data-orbital-field="${key}"]`
+        );
+
+        if (element) {
+            const text = cleanText(value, "UNKNOWN") || "UNKNOWN";
+
+            if (element.textContent !== text) {
+                element.textContent = text;
+            }
+        }
+
     });
 
-    const note = document.createElement("p");
-    note.textContent =
-        "Positions are propagated estimates, not direct sensor detections.";
+    // Position hover card
 
-    card.appendChild(header);
-    card.appendChild(list);
-    card.appendChild(note);
-
-    const rect = state.viewer?.scene?.canvas?.getBoundingClientRect?.();
+    const rect =
+        state.viewer?.scene?.canvas?.getBoundingClientRect?.();
 
     const x =
         Number(movement?.endPosition?.x ?? movement?.position?.x ?? 0) +
@@ -1179,13 +1188,21 @@ function showHoverCard(record, movement) {
         Number(movement?.endPosition?.y ?? movement?.position?.y ?? 0) +
         (rect?.top || 0);
 
-    card.style.left =
-        `${Math.min(window.innerWidth - 340, Math.max(12, x + 18))}px`;
-
-    card.style.top =
-        `${Math.min(window.innerHeight - 420, Math.max(12, y + 18))}px`;
-
     card.hidden = false;
+
+    const cardWidth = card.offsetWidth;
+    const cardHeight = card.offsetHeight;
+
+    card.style.left = `${Math.max(
+        12,
+        Math.min(window.innerWidth - cardWidth - 12, x + 18)
+    )}px`;
+
+    card.style.top = `${Math.max(
+        12,
+        Math.min(window.innerHeight - cardHeight - 12, y + 18)
+    )}px`;
+
 }
 
 function ensureFocusCard() {
@@ -2147,7 +2164,7 @@ function cleanupLayer() {
     state.satrecs.clear();
     state.visibleRecords = [];
     state.selectedId = "";
-    state.hoverCard?.remove?.();
+    hideHoverCard();
     state.hoverGuide?.remove?.();
     state.controls?.remove?.();
     state.hoverCard = null;

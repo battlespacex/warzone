@@ -31,10 +31,12 @@ test('capture toolbar preserves intentional spans through initialization and rep
  const buttons=['draw','reset','cancel','save'].map(name=>toolbar.querySelector(`[data-action="${name}"]`));
  const spans=buttons.map(button=>button.querySelector('span'));
  assert.ok(spans.every(Boolean));
+ const font=fs.readFileSync(new URL('../../../dev/assets/fonts/stratops/style.css',import.meta.url),'utf8');
+ buttons.forEach((button,index)=>{assert.ok(button.getAttribute('aria-label'));assert.ok(button.getAttribute('title'));assert.ok(font.includes('.'+spans[index].className+':before'));});
  for(let i=0;i<20;i++) {
-  buttons[0].onclick(); assert.equal(buttons[0].textContent,'RESIZE');
+  buttons[0].onclick({target:spans[0],currentTarget:buttons[0]}); assert.equal(buttons[0].textContent,'RESIZE');
   buttons[0].onclick(); assert.equal(buttons[0].textContent,'DRAW');
-  buttons[1].onclick();
+  buttons[1].onclick({target:spans[1],currentTarget:buttons[1]});
   buttons.forEach((button,index)=>assert.equal(button.querySelector('span'),spans[index]));
  }
  buttons[2].onclick(); assert.equal(h.elements.length,0);

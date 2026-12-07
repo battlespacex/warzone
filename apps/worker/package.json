@@ -26,7 +26,6 @@
     "playwright": "^1.62.1",
     "rss-parser": "^3.13.0",
     "telegram": "^2.26.22",
-    "warzone-frontend": "file:../..",
     "ws": "^8.19.0"
   }
 }

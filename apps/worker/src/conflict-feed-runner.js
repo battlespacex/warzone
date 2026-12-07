@@ -135,25 +135,33 @@ function comparePrimaryItem(a = {}, b = {}) {
   return safeTimestamp(b.published_at || b.fetched_at) - safeTimestamp(a.published_at || a.fetched_at);
 }
 
+let comparisonFeatures = null;
+function comparisonFeature(item, key, build) {
+  if (!comparisonFeatures) return build();
+  let features = comparisonFeatures.get(item);
+  if (!features) { features = {}; comparisonFeatures.set(item, features); }
+  if (!Object.hasOwn(features, key)) features[key] = build();
+  return features[key];
+}
 function areNearDuplicateItems(a = {}, b = {}) {
-  const canonicalUrlA = canonicalizeUrl(a.url || a.guid || "");
-  const canonicalUrlB = canonicalizeUrl(b.url || b.guid || "");
+  const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeUrl(a.url || a.guid || ""));
+  const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeUrl(b.url || b.guid || ""));
   if (canonicalUrlA && canonicalUrlA === canonicalUrlB) return true;
 
-  const titleTokensA = makeTokenSet(a.title || "");
-  const titleTokensB = makeTokenSet(b.title || "");
+  const titleTokensA = comparisonFeature(a, 'title', () => makeTokenSet(a.title || ""));
+  const titleTokensB = comparisonFeature(b, 'title', () => makeTokenSet(b.title || ""));
   const titleSimilarity = jaccardSimilarity(titleTokensA, titleTokensB);
   if (titleSimilarity === 0) return false;
 
-  const summaryTokensA = makeTokenSet(a.summary || "");
-  const summaryTokensB = makeTokenSet(b.summary || "");
+  const summaryTokensA = comparisonFeature(a, 'summary', () => makeTokenSet(a.summary || ""));
+  const summaryTokensB = comparisonFeature(b, 'summary', () => makeTokenSet(b.summary || ""));
   const summarySimilarity = jaccardSimilarity(summaryTokensA, summaryTokensB);
-  const entitySimilarity = jaccardSimilarity(getEntityTokenSet(a), getEntityTokenSet(b));
-  const locationA = getLocationBucket(a);
-  const locationB = getLocationBucket(b);
+  const entitySimilarity = jaccardSimilarity(comparisonFeature(a, 'entities', () => getEntityTokenSet(a)), comparisonFeature(b, 'entities', () => getEntityTokenSet(b)));
+  const locationA = comparisonFeature(a, 'location', () => getLocationBucket(a));
+  const locationB = comparisonFeature(b, 'location', () => getLocationBucket(b));
   const locationCompatible = !locationA || !locationB || locationA === locationB;
-  const actionA = getIncidentAction(a);
-  const actionB = getIncidentAction(b);
+  const actionA = comparisonFeature(a, 'action', () => getIncidentAction(a));
+  const actionB = comparisonFeature(b, 'action', () => getIncidentAction(b));
   const actionCompatible = actionA === actionB || actionA === "denial" || actionB === "denial";
   const timeDeltaMs = Math.abs(safeTimestamp(a.published_at || a.fetched_at) - safeTimestamp(b.published_at || b.fetched_at));
   const within6Hours = timeDeltaMs <= 6 * 60 * 60 * 1000;
@@ -214,20 +222,30 @@ function mergeDuplicateGroup(items = []) {
   return primary;
 }
 
-function dedupeConflictItems(items = []) {
-  const ordered = [...(Array.isArray(items) ? items : [])].sort(comparePrimaryItem);
-  const groups = [];
-
-  for (const item of ordered) {
-    const group = groups.find((candidate) => areNearDuplicateItems(candidate[0], item));
-    if (group) {
-      group.push(item);
-    } else {
-      groups.push([item]);
+function dedupeConflictItems(items = [], {metrics = null} = {}) {
+  const previous = comparisonFeatures; comparisonFeatures = new WeakMap();
+  try {
+    const ordered = [...(Array.isArray(items) ? items : [])].sort(comparePrimaryItem);
+    const groups = [], byUrl = new Map(), byToken = new Map();
+    for (const item of ordered) {
+      const url = comparisonFeature(item, 'url', () => canonicalizeUrl(item.url || item.guid || ''));
+      const tokens = comparisonFeature(item, 'title', () => makeTokenSet(item.title || ''));
+      const candidates = new Set(byUrl.get(url) || []);
+      for (const token of tokens) for (const index of byToken.get(token) || []) candidates.add(index);
+      let match = -1;
+      for (const index of [...candidates].sort((a,b)=>a-b)) {
+        if (metrics) metrics.comparisons = (metrics.comparisons || 0) + 1;
+        if (areNearDuplicateItems(groups[index][0], item)) { match = index; break; }
+      }
+      if (match >= 0) groups[match].push(item);
+      else {
+        const index = groups.length; groups.push([item]);
+        if (url) { if (!byUrl.has(url)) byUrl.set(url, []); byUrl.get(url).push(index); }
+        for (const token of tokens) { if (!byToken.has(token)) byToken.set(token, []); byToken.get(token).push(index); }
+      }
     }
-  }
-
-  return groups.map((group) => mergeDuplicateGroup(group));
+    return groups.map(group => mergeDuplicateGroup(group));
+  } finally { comparisonFeatures = previous; }
 }
 
 function summarizeSourceHealth(resultGroups = []) {

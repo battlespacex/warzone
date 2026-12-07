@@ -514,7 +514,7 @@ function createRadarLabel(text = "", samDetails = null) {
                     <div class="wz-sam-radar-card__kicker">
                         <span class="wz-sam-radar-card__category">Radar Intelligence</span>
                         <strong class="wz-sam-radar-card__title">Sam Radar</strong>
-                        <span class="wz-sam-radar-card__meta">Simulated Surface-to-Air Coverage </span>
+                        <strong class="wz-sam-radar-card__meta">Simulated Surface-to-Air Coverage </strong>
                     </div>
                     <div class="wz-widget-header-actions">
                         <button type="button"

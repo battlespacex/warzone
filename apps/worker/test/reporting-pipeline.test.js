@@ -223,6 +223,7 @@ test("seven-day publication retention expires artifacts without touching snapsho
         select() { return this; },
         eq() { return this; },
         in() { return this; },
+        not() { return this; },
         lt() { return this; },
         order() { return Promise.resolve({ data: [report], error: null }); },
         update(payload) {

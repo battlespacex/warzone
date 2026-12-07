@@ -23,7 +23,21 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-
+.stratops-ico-focus-2:before {
+  content: "\e960";
+}
+.stratops-ico-info-1:before {
+  content: "\e95f";
+}
+.stratops-ico-dock-news-2:before {
+  content: "\e95d";
+}
+.stratops-ico-zoom-in-1:before {
+  content: "\e95b";
+}
+.stratops-ico-zoom-out-1:before {
+  content: "\e95c";
+}
 .stratops-ico-dock-gnss-2:before {
   content: "\e954";
 }

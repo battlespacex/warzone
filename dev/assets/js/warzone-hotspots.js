@@ -982,10 +982,12 @@ function createClusterUxLabelEl() {
     return el;
 }
 function mountClusterReplay(el, cluster, rootEl) {
-    const items=cluster?.items || [];
+    const items=cluster?.items || cluster?._clusterEvents || [];
     if(!el.__wzMapReplay){el.__wzMapReplay=document.createElement('div');el.__wzMapReplay.className='wzhs-map-replay';rootEl.appendChild(el.__wzMapReplay);}
     if(el.__wzReplayItems===items)return;
     el.__wzReplayItems=items;el.__wzMapReplay.replaceChildren();
+    // A group has no single replay target. Its arcs/details select individual reports.
+    if(items.length!==1)return;
     for(const event of items){const host=document.createElement('div');const action=mountEventReplayAction(host,event,{compact:true});if(action){action.querySelector('button').title=`Play: ${event.display_title || event.title || 'Event'} — illustrative replay`;el.__wzMapReplay.appendChild(host);}}
 }
 function renderClusterUxLabel(el, cluster, zoomState, number = "") {

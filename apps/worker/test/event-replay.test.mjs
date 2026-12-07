@@ -6,6 +6,7 @@ import {createRequire} from 'node:module';
 import {classifyEventReplay} from '../../../dev/assets/js/warzone-event-replay-policy.js';
 import {CALIBRATION_PREVIEW_ANCHOR,replayPresentationPoint,replayPresentationAttitude} from '../../../dev/assets/js/warzone-replay-geography.js';
 import {cleanReportMarkupFragments} from '../../../dev/assets/js/warzone-report-text.js';
+import {strikeArcHeight,strikeArcDistance} from '../../../dev/assets/js/warzone-strike-arc-profile.js';
 const {parse}=createRequire(import.meta.url)('@babel/parser');
 const event={id:'one',weapon_type:'cruise_missile',occurred_at:'2026-01-01T00:00:00Z',source_url:'https://example.org/report',lat:25,lon:40,location_precision:'LOCAL'};
 test('replay evidence retains unknown origins and disputed attribution independently',()=>{
@@ -28,11 +29,11 @@ function harness(){
     const css={'--warzone-replay-model-scale':'2','--warzone-replay-model-scale-min':'0.1','--warzone-replay-model-scale-max':'20','--warzone-replay-model-min-pixel-size':'24','--warzone-replay-line-color':'#ff0753','--warzone-replay-animation-duration':'1s','--warzone-replay-impact-duration':'1ms'};
     const observer={observe(){},disconnect(){listeners.delete(observer);}};
     const color={withAlpha(alpha){return {alpha,withAlpha:this.withAlpha};}};
-    const context=vm.createContext({createReplayOrientation:()=>({}),CALIBRATION_PREVIEW_ANCHOR,replayPresentationPoint,replayPresentationAttitude,REPLAY_MODELS:{drone:'Drone-Kamikazi.glb',cruise:'Missile-Tomahawk.glb',missile:'Missile-ICBM.glb'},REPLAY_FIELDS:['scale','scale-min','scale-max','min-pixel-size','heading','pitch','roll'],
+    const context=vm.createContext({strikeArcHeight,strikeArcDistance,createReplayOrientation:()=>({}),CALIBRATION_PREVIEW_ANCHOR,replayPresentationPoint,replayPresentationAttitude,REPLAY_MODELS:{drone:'Drone-Kamikazi.glb',cruise:'Missile-Tomahawk.glb',missile:'Missile-ICBM.glb'},REPLAY_FIELDS:['scale','scale-min','scale-max','min-pixel-size','heading','pitch','roll'],
         document:{documentElement:{},addEventListener:(k,f)=>listeners.add(f),removeEventListener:(k,f)=>listeners.delete(f)},window:{addEventListener:(k,f)=>listeners.add(f),removeEventListener:(k,f)=>listeners.delete(f)},
         MutationObserver:function(){listeners.add(observer);return observer;},getComputedStyle:()=>{reads++;return{getPropertyValue:k=>css[k]||''};},
         registerAnimationTask:(key,callback)=>tasks.set(key,callback),unregisterAnimationTask:key=>tasks.delete(key),
-        Cesium:{CallbackProperty:class{constructor(callback){this.getValue=callback;}},Cartesian3:class {constructor(x,y,z){Object.assign(this,{x,y,z});}static fromDegrees(lon,lat,height){return {lon,lat,height};}},Cartesian2:class{},Math:{toRadians:n=>n*Math.PI/180},HeadingPitchRoll:class{},Matrix4:{IDENTITY:{}},Transforms:{eastNorthUpToFixedFrame:p=>p,headingPitchRollQuaternion:(p,h)=>({p,h})},Color:{WHITE:color,fromCssColorString:()=>color}}});
+        Cesium:{BoundingSphere:class{constructor(center,radius){Object.assign(this,{center,radius});}},HeadingPitchRange:class{constructor(heading,pitch,range){Object.assign(this,{heading,pitch,range});}},Cartographic:{fromDegrees:(lon,lat)=>({lon,lat})},CallbackProperty:class{constructor(callback){this.getValue=callback;}},Cartesian3:class {constructor(x,y,z){Object.assign(this,{x,y,z});}static fromDegrees(lon,lat,height){return {lon,lat,height};}},Cartesian2:class{},Math:{toRadians:n=>n*Math.PI/180},HeadingPitchRoll:class{},Matrix4:{IDENTITY:{}},Transforms:{eastNorthUpToFixedFrame:p=>p,headingPitchRollQuaternion:(p,h)=>({p,h})},Color:{WHITE:color,fromCssColorString:()=>color}}});
     for(const name of ['readReplayStyle','createEventReplay']){const n=ast.program.body.find(n=>n.declaration?.id?.name===name).declaration;vm.runInContext(source.slice(n.start,n.end),context);}
     const viewer={scene:{requestRender(){}},entities:{add:e=>{e.number=++next;entities.add(e);return e;},remove:e=>entities.delete(e)}};
     const replay=context.createEventReplay(viewer,'test');return{replay,viewer,tasks,entities,listeners,css,reads:()=>reads,tick:now=>{for(const cb of [...tasks.values()])cb(now);}};
@@ -53,7 +54,9 @@ test('historical illustrations create no path, duplicate starts reuse one schedu
 });
 test('all existing responsive roots contain the complete replay controls',()=>{
     const css=createRequire(import.meta.url)('postcss').parse(fs.readFileSync(new URL('../../../dev/assets/css/root.css',import.meta.url),'utf8'));let count=0;
-    css.walkAtRules('media',m=>{count++;const root=m.nodes.find(n=>n.selector===':root');assert.equal(root.nodes.filter(n=>n.prop?.startsWith('--warzone-replay-')).length,35);});assert.equal(count,5);
+    const inherited=new Set(css.nodes.filter(n=>n.selector===':root').flatMap(n=>n.nodes.map(d=>d.prop)));
+    css.walkAtRules('media',m=>{count++;const root=m.nodes.find(n=>n.selector===':root'),available=new Set([...inherited,...root.nodes.map(n=>n.prop)]);
+        for(const field of ['animation-duration','impact-duration','camera-distance','impact-camera-distance','post-camera-transition-duration','auto-camera-restore'])assert.ok(available.has('--warzone-replay-'+field));});assert.equal(count,5);
 });
 test('production impact-ring factory is reused and all its entities are owned and cleaned',()=>{
     const h=harness();let calls=0;
@@ -66,7 +69,7 @@ test('Kuwait report text supplies a drone replay and an explicitly illustrative 
     const report={...event,weapon_type:'unknown',category:'strike',title:'2 Italians killed after Iranian suicide drones intercepted in Kuwait',summary:'KPC headquarters hit by an Iranian unmanned aerial vehicle attack in Kuwait City.'};
     const info=classifyEventReplay(report);
     assert.equal(info.eligible,true);assert.equal(info.kind,'drone');assert.equal(info.illustrativeCountry.country,'IR');
-    assert.equal(info.originRegion,null);assert.equal(info.responsibleParty,null);assert.match(info.classification,/unknown/);
+    assert.equal(info.originRegion,null);assert.equal(info.responsibleParty,null);assert.equal(info.reportedOrigin,null);assert.match(info.classification,/no observed trajectory/);
     const unknown=classifyEventReplay({...report,title:'Drone intercepted in Kuwait',summary:'A drone hit a building in Kuwait.'});
     assert.equal(unknown.illustrativeCountry,null);
     const missile=classifyEventReplay({...report,title:'Iranian missile hit in Kuwait',summary:''});
@@ -103,22 +106,29 @@ test('popup and compact hotspot Play actions select the exact report and keep an
     }
     const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js',import.meta.url),'utf8');
     const ast=parse(source,{sourceType:'module'}),node=ast.program.body.find(n=>n.declaration?.id?.name==='mountEventReplayAction').declaration;
-    const loads=[],anchor={country:'IR',name:'Iran',lon:54.931495,lat:32.166225};
+    const loads=[],order=[],anchor={country:'IR',name:'Iran',lon:54.931495,lat:32.166225};let assetChecks=0;
     const viewer={trackedEntity:{id:'live-aircraft'},__warzone:{getReplayCountryAnchor:async country=>{assert.equal(country,'IR');return anchor;}}};
-    const context=vm.createContext({classifyEventReplay,controls:new WeakMap(),playGeneration:0,activeEventId:'',historical:null,
-        document:{createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})},window:{__warzoneViewer:viewer},
-        isReplayModelAvailable:async()=>true,createEventReplay:()=>({load:(...args)=>loads.push(args),play(){},subscribe(){}})});
+    const context=vm.createContext({classifyEventReplay,readEventLocation:event=>event.metadata?.event_location||{},isUnsafeLocationMethod:()=>false,REGIONS:[{id:'middle_east',label:'Middle East & Gulf',bounds:{minLat:12,maxLat:42,minLon:28,maxLon:65}}],isRegionTransitionInFlight:()=>false,controls:new WeakMap(),playGeneration:0,activeEventId:'',historical:null,
+        document:{createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text}),dispatchEvent(){}},CustomEvent:class{},finishHistoricalReplay(){context.activeEventId='';},window:{__warzoneViewer:viewer},
+        getAssetFocusController:()=>({getState:()=>({assetId:''})}),mountReplayInformation(){},getComputedStyle:()=>({getPropertyValue:()=>''}),isReplayModelAvailable:async()=>{assetChecks++;return true;},createEventReplay:()=>({load:(...args)=>loads.push(args),frame(){order.push('frame');},play(){order.push('play');},presentation(){},subscribe(){}})});
     vm.runInContext(source.slice(node.start,node.end),context);
     const report={...event,id:'kuwait-selected',weapon_type:'unknown',category:'strike',title:'Iranian suicide drones intercepted in Kuwait',lat:29.37,lon:47.98};
     for(const compact of [false,true]){
         const host=new Element('div');host.hidden=true;
         const row=context.mountEventReplayAction(host,report,{compact}),button=row.children[0];
-        assert.equal(host.hidden,false);assert.equal(button['aria-label'],'Play Event Replay');assert.equal(button.children[0].className,'stratops-ico-next-1');
+        assert.equal(host.hidden,false);assert.equal(button['aria-label'],'Visualize Event');assert.ok(button.children.some(child=>/\bstratops-ico-next-1\b/.test(child.className)));
         await button.events.click();
-        assert.equal(loads.at(-1)[0],'drone');assert.deepEqual({...loads.at(-1)[1]},{lon:47.98,lat:29.37});assert.equal(loads.at(-1)[2].origin,anchor);
+        assert.equal(loads.at(-1)[0],'neutral');assert.deepEqual({...loads.at(-1)[1]},{lon:47.98,lat:29.37});assert.equal(loads.at(-1)[2].effect,'reported-area');assert.equal(loads.at(-1)[2].origin,undefined);
+        assert.equal(row.children.filter(child=>child.tagName==='button').length,1);
         context.mountEventReplayAction(host,report,{compact});assert.equal(host.children.length,1);
     }
     const group=new Element('div');assert.equal(context.mountEventReplayAction(group,{...report,clusterCount:2}),null);assert.equal(group.children.length,0);
+    assert.equal(assetChecks,0,'unknown trajectories do not load unrelated flight models');
+    viewer.trackedEntity=null;order.length=0;const host=new Element('div'),row=context.mountEventReplayAction(host,report);
+    await row.children[0].events.click();assert.deepEqual(order,['frame','play'],'framing is synchronous before playback, with no late controller import');
+    const unlocated={...report,lat:null,lon:null,metadata:{event_location:{precision:'REGIONAL',event_region:'Middle East'}}};
+    context.mountEventReplayAction(new Element('div'),unlocated).children[0].events.click();
+    assert.equal(loads.at(-1)[1],null);assert.equal(loads.at(-1)[2].bounds.minLat,12);
 });
 test('report text cannot override a specific structured weapon or infer launch country from a destination/manufacturer',()=>{
     assert.equal(classifyEventReplay({...event,title:'Iranian suicide drones intercepted in Kuwait'}).kind,'cruise');
@@ -193,4 +203,131 @@ test('launch trail fades in and impact ring callback properties remain dynamic w
     const ring=[...h.entities].find(e=>e.__replayImpactAnchor),positions=ring.polyline.positions,radius=ring.ellipse.semiMajorAxis;
     h.replay.seek(.6);assert.equal(ring.show,true);assert.ok(ring.polyline.material.alpha>0);assert.equal(positions.getValue().length,49);
     h.replay.seek(.7);assert.equal(ring.polyline.positions,positions);assert.equal(ring.ellipse.semiMajorAxis,radius);assert.ok(radius.getValue()>1);
+});
+
+test('GPU model readiness holds the flight clock and arrival still plays after the model hides',()=>{
+ const h=harness();h.replay.load('missile',null,{preview:true});const model=[...h.entities].find(e=>e.model),primitive={id:model,ready:false};
+ h.viewer.scene.primitives={length:1,get:()=>primitive};h.replay.play();h.tick(100);h.tick(20000);assert.equal(h.replay.getState().progress,0);
+ primitive.ready=true;h.tick(20100);h.tick(20200);assert.ok(h.replay.getState().progress>0);assert.ok(h.replay.getState().progress<.2);
+ h.replay.seek(.9999);h.viewer.scene.primitives.length=0;h.tick(20300);h.tick(20400);assert.equal(h.replay.getState().playing,false);assert.equal(h.entities.size,0);
+ h.replay.play();assert.equal(h.entities.size,3);assert.equal(h.replay.getState().progress,0);h.replay.dispose();
+});
+
+test('impact-only camera uses effect bounds and smoothly restores terrain-relative altitude',()=>{
+ const h=harness(),flights=[],returns=[];h.viewer.scene.globe={getHeight:()=>400};
+ h.viewer.camera={heading:.2,cancelFlight(){},flyToBoundingSphere:(sphere,options)=>flights.push({sphere,options}),flyTo:options=>returns.push(options)};
+ h.replay.load('neutral',{lon:40,lat:25});h.replay.frame();assert.equal(flights.length,1);assert.ok(flights[0].options.offset.range>=7500);assert.ok(flights[0].options.duration>0);
+ flights[0].options.complete();h.replay.play();for(let i=1;i<30;i++)h.tick(i*100);assert.equal(returns.length,1);assert.equal(returns[0].destination.height,400+2500*.3048);assert.ok(returns[0].duration>0);assert.equal(h.entities.size,0);
+});
+
+test('hiding a demonstration model does not hold its trail clock waiting for an invisible primitive',()=>{
+ const h=harness();h.replay.load('cruise',null,{preview:true});h.viewer.scene.primitives={length:0,get(){}};h.replay.presentation({model:false});h.replay.play();h.tick(100);h.tick(200);assert.ok(h.replay.getState().progress>0);h.replay.dispose();
+});
+
+test('unknown-origin historical playback remains impact-only without an invented model route',()=>{const h=harness();h.replay.load('neutral',{lon:32.62,lat:46.64});assert.ok([...h.entities].every(e=>!e.polyline));h.replay.seek(.5);assert.ok([...h.entities].find(e=>e.ellipse).show);h.replay.dispose();});
+
+function cameraHarness(h){
+    const flights=[],returns=[],following=[];
+    const snapshot={destination:{x:7000000,y:200,z:300},direction:{x:-1,y:0,z:0},up:{x:0,y:0,z:1}};
+    const vector=value=>({...value,clone:()=>({...value})});
+    h.viewer.camera={positionWC:vector(snapshot.destination),directionWC:vector(snapshot.direction),upWC:vector(snapshot.up),position:vector({x:1000,y:-2000,z:1000}),
+        heading:0,cancelFlight(){},setView(){},lookAt(){},lookAtTransform:(...args)=>following.push(args),
+        flyToBoundingSphere:(sphere,options)=>flights.push({sphere,options}),flyTo:options=>returns.push(options)};
+    return {flights,returns,snapshot,following};
+}
+
+test('demonstration completion restores the configured terrain-relative altitude once and stale framing cannot run afterward',()=>{
+    const h=harness(),c=cameraHarness(h),clock={shouldAnimate:false,multiplier:1};h.viewer.clock=clock;
+    let complete=0;h.replay.subscribe(s=>{if(s.completed)complete++;});
+    h.replay.load('drone',null,{preview:true});h.replay.frame();const delayed=c.flights[0].options.complete;
+    h.replay.play();h.tick(100);h.tick(200);assert.equal(h.replay.getState().progress,0);delayed();h.tick(300);h.replay.seek(.9999);h.tick(400);h.tick(500);
+    assert.equal(complete,1);assert.equal(c.returns.length,1);assert.equal(c.returns[0].destination.height,762);
+    assert.ok(c.returns[0].duration>0);
+    const before=c.following.length;delayed();h.replay.frame();h.replay.restoreCamera();assert.equal(c.following.length,before);assert.equal(c.flights.length,2,'initial and arrival only');assert.equal(c.returns.length,1);
+    assert.equal(h.tasks.size,0);assert.equal(h.entities.size,0);assert.equal(h.viewer.clock,clock);assert.deepEqual(clock,{shouldAnimate:false,multiplier:1});h.replay.dispose();
+});
+
+test('reported interceptions keep a location indicator without a model, trajectory or ground impact',()=>{
+    const h=harness();let impacts=0;h.viewer.__warzone={createReplayImpactRings(){impacts++;return [];}};
+    h.replay.configure({'impact-duration':1000});h.replay.load('neutral',{lon:40,lat:25},{effect:'reported-location',label:'Reported drone interception'});
+    assert.equal(impacts,0);assert.equal(h.entities.size,1);const marker=[...h.entities][0];
+    assert.ok(marker.show);assert.ok(marker.label.show);assert.match(marker.label.text,/drone interception/);assert.match(marker.label.text,/altitude unknown/);
+    assert.equal(marker.model,undefined);assert.equal(marker.ellipse,undefined);assert.equal(marker.polyline,undefined);
+    h.replay.play();h.tick(100);h.tick(200);assert.ok(marker.show);assert.ok(h.replay.getState().progress<1);
+    for(let i=3;i<15;i++)h.tick(i*100);assert.equal(h.entities.size,0);assert.equal(h.tasks.size,0);h.replay.dispose();
+});
+
+test('all three demonstration types play their full flight before impact and survive pause and background suspension',()=>{
+    for(const kind of ['drone','cruise','missile']){
+        const h=harness();h.css['--warzone-replay-impact-duration']='1000ms';h.replay.load(kind,null,{preview:true});
+        const model=[...h.entities].find(e=>e.model),ring=[...h.entities].find(e=>e.ellipse);
+        h.viewer.scene.primitives={length:1,get:()=>({id:model,ready:true})};h.replay.play();h.tick(100);h.tick(200);
+        assert.ok(model.show);assert.equal(ring.show,false);const before=h.replay.getState().progress;
+        h.replay.pause();h.tick(100000);assert.equal(h.replay.getState().progress,before);h.replay.play();h.tick(100100);assert.equal(h.replay.getState().progress,before);
+        for(let i=1;i<8;i++)h.tick(100100+i*100);assert.ok(model.show);assert.equal(ring.show,false);
+        [...h.listeners].find(fn=>fn.name==='visibility')();h.tick(9999999);assert.ok(model.show,'resume does not jump to impact');
+        for(let i=1;i<15;i++)h.tick(9999999+i*100);assert.equal(h.entities.size,0);assert.equal(h.tasks.size,0);
+        h.replay.play();assert.equal(h.entities.size,3);h.replay.dispose();assert.equal(h.entities.size,0);
+    }
+});
+
+test('location framing retains the existing regional altitude instead of diving into a point',()=>{
+    const h=harness(),c=cameraHarness(h);h.viewer.camera.positionCartographic={height:250000};
+    h.replay.load('neutral',{lon:40,lat:25},{effect:'reported-location',label:'Reported drone interception'});h.replay.frame();
+    assert.ok(c.flights[0].options.offset.range>=250000);h.replay.restoreCamera();assert.deepEqual(c.returns[0].destination,c.snapshot.destination);h.replay.dispose();
+});
+
+test('public regional pulse animates, restores its previous view, and removes its temporary geometry', () => {
+    const h=harness(), c=cameraHarness(h);
+    h.replay.load('neutral', {lon:40,lat:25}, {effect:'reported-area', label:'Reported drone interception'});
+    const [area]=h.entities;
+    assert.equal(h.entities.size,1);assert.equal(area.point,undefined);assert.equal(area.model,undefined);assert.equal(area.polyline,undefined);
+    assert.match(area.label.text,/Illustrative area/);
+    h.replay.frame();assert.ok(c.flights[0].options.offset.range>=90000);
+    c.flights[0].options.complete();h.replay.play();h.tick(100);const initial=area.ellipse.material.alpha;
+    for(let i=2;i<=13;i++)h.tick(i*100);assert.ok(area.ellipse.material.alpha>initial);
+    for(let i=14;i<=26;i++)h.tick(i*100);
+    assert.equal(h.entities.size,0);assert.equal(h.tasks.size,0);assert.equal(c.returns.length,1);assert.deepEqual(c.returns[0].destination,c.snapshot.destination);
+});
+
+test('user camera input or another asset focus yields ownership and prevents a later camera return',()=>{
+    for(const target of ['canvas','focus']){
+        const h=harness(),c=cameraHarness(h);h.viewer.scene.canvas={};
+        h.replay.load('missile',null,{preview:true});h.replay.frame();
+        const yieldCamera=[...h.listeners].find(fn=>fn.name==='yieldCamera');assert.ok(yieldCamera);
+        yieldCamera(target==='canvas'?{target:h.viewer.scene.canvas}:{detail:{assetId:'live-aircraft'}});
+        const before=c.flights.length;h.replay.seek(1);h.replay.restoreCamera();c.flights[0].options.complete();
+        assert.equal(c.flights.length,before);assert.equal(c.returns.length,0);h.replay.clear();assert.equal(h.tasks.size,0);h.replay.dispose();assert.equal(h.listeners.size,0);
+    }
+});
+
+test('failed GPU initialization terminates once without playing an impact and can be retried',()=>{
+    const h=harness(),c=cameraHarness(h);let failures=0;h.replay.subscribe(state=>{if(state.failed)failures++;});
+    h.viewer.scene.primitives={length:0,get(){}};h.replay.load('cruise',null,{preview:true});h.replay.frame();h.replay.play();
+    h.tick(100);h.tick(30100);h.tick(40000);assert.equal(failures,1);assert.equal(h.entities.size,0);assert.equal(h.tasks.size,0);assert.equal(c.returns.length,1);assert.match(h.replay.getState().error,/initialization/);
+    h.replay.play();const model=[...h.entities].find(e=>e.model);h.viewer.scene.primitives={length:1,get:()=>({id:model,ready:true})};
+    h.tick(50000);h.tick(50100);assert.equal(h.replay.getState().error,null);assert.ok(h.replay.getState().progress>0);h.replay.dispose();
+});
+
+test('event popup restoration is independent of arc visibility and cannot reopen a different or dismissed event',()=>{
+    const source=fs.readFileSync(new URL('../../../dev/assets/js/essential.js',import.meta.url),'utf8');
+    const start=source.indexOf('    let replayPopupDetail=null;'),end=source.indexOf('    document.addEventListener("wz:satellite-imagery-selected"',start);
+    assert.ok(start>=0&&end>start);const handlers=new Map(),classes=new Set(),shown=[];
+    const context=vm.createContext({activePopupDetail:{id:'report'},popup:{classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},addEventListener(){}},
+        showPopup:(detail,options)=>shown.push({detail,options}),document:{addEventListener:(name,fn)=>handlers.set(name,fn)}});
+    vm.runInContext(source.slice(start,end),context);
+    handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:true}});assert.ok(classes.has('wz-strike-popup-faded'));
+    handlers.get('wz:strike-playback-finish')({detail:{id:'report'}});assert.equal(classes.has('wz-strike-popup-faded'),false);assert.equal(shown.length,1);assert.equal(shown[0].options.hydrate,false);
+    handlers.get('wz:strike-popup-restore')({detail:{id:'report'}});assert.equal(shown.length,1,'duplicate arc restoration does not remount the popup');
+    handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:false}});assert.equal(classes.has('wz-strike-popup-faded'),false);
+    handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:true}});context.activePopupDetail={id:'another'};
+    handlers.get('wz:strike-playback-finish')({detail:{id:'report'}});assert.equal(shown.length,1);
+    context.activePopupDetail=null;handlers.get('wz:strike-popup-restore')({detail:{id:'report'}});assert.equal(shown.length,1);
+});
+
+test('existing synthetic demonstration GLBs are present and valid binary glTF assets',()=>{
+    for(const name of ['Drone-Kamikazi.glb','Missile-Tomahawk.glb','Missile-ICBM.glb']){
+        const bytes=fs.readFileSync(new URL('../../../dev/assets/images/models/air/'+name,import.meta.url));
+        assert.equal(bytes.subarray(0,4).toString(),'glTF',name);assert.equal(bytes.readUInt32LE(4),2,name);assert.equal(bytes.readUInt32LE(8),bytes.length,name);
+    }
 });

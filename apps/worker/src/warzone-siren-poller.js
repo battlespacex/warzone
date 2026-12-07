@@ -26,13 +26,15 @@
 //   SUPABASE_SERVICE_KEY(shared with main worker)
 
 import axios from "axios";
+import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import { supabase } from "./supabase.js";
 
 // ─── Pikud HaOref API ──────────────────────────────────────────────────────────
 
 const OREF_URL = "https://www.oref.org.il/WarningMessages/alert/alerts.json";
 const OREF_HISTORY = "https://www.oref.org.il/WarningMessages/History/AlertsHistory.json";
-const OREF_POLL_MS = Number(process.env.OREF_POLL_MS || 1500);
+const OREF_POLL_MS = pollingDelay(process.env.OREF_POLL_MS, 1500);
+let orefRunning = false;
 const OREF_ENABLED = process.env.OREF_ENABLED !== "false";
 
 // Required headers — oref.org.il blocks requests without Referer + XHR header
@@ -316,7 +318,7 @@ async function processOrefAlert(raw) {
 // The live alerts.json only has Hebrew names. The history endpoint
 // sometimes returns the same alert in English within 2–5 seconds.
 // We do one quick attempt and fall back to transliteration if needed.
-let _englishCityCache = new Map(); // alertId → string[]
+const _englishCityCache = new ExpiringCache({capacity:2048, ttlMs:10 * 60 * 1000}); // alertId → string[]
 
 async function fetchEnglishCityNames(alertId) {
     if (_englishCityCache.has(alertId)) return _englishCityCache.get(alertId);
@@ -334,8 +336,6 @@ async function fetchEnglishCityNames(alertId) {
         const recent = history.slice(0, 30).map(h => h.data).filter(Boolean);
         if (recent.length) {
             _englishCityCache.set(alertId, recent);
-            // Expire cache after 10 minutes
-            setTimeout(() => _englishCityCache.delete(alertId), 10 * 60 * 1000);
             return recent;
         }
     } catch {
@@ -423,6 +423,8 @@ function summariseRegion(cities) {
 let _orefPollTimer = null;
 
 async function pollOref() {
+    if (orefRunning) return;
+    orefRunning = true;
     try {
         const res = await axios.get(OREF_URL, {
             timeout: 3000,
@@ -451,9 +453,11 @@ async function pollOref() {
             console.warn("[oref] Poll error:", err.message);
         }
     }
+    finally { orefRunning = false; }
 }
 
 function startOrefPoller() {
+    if (_orefPollTimer) return;
     if (!OREF_ENABLED) {
         console.log("[oref] Poller disabled (OREF_ENABLED=false)");
         return;

@@ -321,8 +321,7 @@ button label {
     cursor: pointer;
 }
 
-.btn-primary,
-.btn-add {
+.btn-primary, .btn-add, .btn-icon-primary {
     background: var(--color-teal);
     border: 0;
     color: var(--color-text-heading);
@@ -342,14 +341,15 @@ button label {
 }
 
 .btn-primary .static-icon,
+.btn-icon-primary .static-icon,
 .btn-secondary .static-icon {
-    font-size: var(--icon-lg);
-    height: 3.2rem;
+font-size: var(--icon-md);
+    height: 2rem;
     padding-right: .5rem;
-    margin-left: -.8rem;
+    margin: -.3rem 0 0 -.7rem;
 }
 
-.btn-primary, .btn-secondary {
+.btn-primary, .btn-icon-primary, .btn-secondary {
     font-weight: 600;
     font-size: var(--text-sm);
     text-transform: uppercase;
@@ -385,6 +385,10 @@ button label {
 .btn-primary:after,
 .btn-primary span:before,
 .btn-primary span:after,
+.btn-icon-primary:before,
+.btn-icon-primary:after,
+.btn-icon-primary span:before,
+.btn-icon-primary span:after,
 .btn-secondary:before,
 .btn-secondary:after,
 .btn-secondary span:before,
@@ -402,6 +406,7 @@ button label {
 }
 
 .btn-primary:before,
+.btn-icon-primary:before,
 .btn-secondary:before,
 .btn-icon:before {
     top: -0.1rem;
@@ -411,6 +416,7 @@ button label {
 }
 
 .btn-primary:after,
+.btn-icon-primary:after,
 .btn-secondary:after,
 .btn-icon:after {
     top: -0.1rem;
@@ -420,6 +426,7 @@ button label {
 }
 
 .btn-primary span:before,
+.btn-icon-primary span:before,
 .btn-secondary span:before,
 .btn-icon span:before {
     bottom: -0.1rem;
@@ -429,6 +436,7 @@ button label {
 }
 
 .btn-primary span:after,
+.btn-icon-primary span:after,
 .btn-secondary span:after,
 .btn-icon span:after {
     bottom: -0.1rem;
@@ -438,6 +446,7 @@ button label {
 }
 
 .btn-primary:hover:before,
+.btn-icon-primary:hover:before,
 .btn-secondary:hover:before,
 .btn-icon:hover:before {
     border-top: 0.2rem solid;
@@ -446,6 +455,7 @@ button label {
 }
 
 .btn-primary:hover:after,
+.btn-icon-primary:hover:after,
 .btn-secondary:hover:after,
 .btn-icon:hover:after {
     border-top: 0.2rem solid;
@@ -454,6 +464,7 @@ button label {
 }
 
 .btn-primary:hover span:before,
+.btn-icon-primary:hover span:before,
 .btn-secondary:hover span:before,
 .btn-icon:hover span:before {
     border-bottom: 0.2rem solid;
@@ -462,6 +473,7 @@ button label {
 }
 
 .btn-primary:hover span:after,
+.btn-icon-primary:hover span:after,
 .btn-secondary:hover span:after,
 .btn-icon:hover span:after {
     border-bottom: 0.2rem solid;
@@ -473,6 +485,10 @@ button label {
 .btn-primary:after,
 .btn-primary span:before,
 .btn-primary span:after,
+.btn-icon-primary:before,
+.btn-icon-primary:after,
+.btn-icon-primary span:before,
+.btn-icon-primary span:after,
 .btn-icon:before,
 .btn-icon:after,
 .btn-icon span:before,
@@ -498,6 +514,10 @@ button label {
 .btn-primary:hover:after,
 .btn-primary:hover span:before,
 .btn-primary:hover span:after,
+.btn-icon-primary:hover:before,
+.btn-icon-primary:hover:after,
+.btn-icon-primary:hover span:before,
+.btn-icon-primary:hover span:after,
 .btn-secondary:hover:before,
 .btn-secondary:hover:after,
 .btn-secondary:hover span:before,
@@ -515,6 +535,7 @@ button label {
 }
 
 .btn-primary:hover,
+.btn-icon-primary:hover,
 .btn-secondary:hover,
 .btn-icon:hover,
 .btn-add:hover,
@@ -525,6 +546,7 @@ button.pressed {
 }
 
 .btn-primary:hover,
+.btn-icon-primary:hover,
 .btn-icon.colTeal:hover,
 .btn-add:hover,
 button.pressed {

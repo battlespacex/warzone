@@ -53,3 +53,35 @@ test('gallery focus anchors its camera frame to the selected model without movin
     assert.ok(Cesium.Cartesian3.distance(reconstructed,cameraPosition)<1e-5);
     assert.ok(Cesium.Cartesian3.equals(entity.position.getValue(Cesium.JulianDate.now()),position));
 });
+test('A400M tuner altitude, reset and reopen retain the existing model without changing other previews',()=>{
+    const text=fs.readFileSync(new URL('../../../dev/assets/js/warzone-aircraft-gallery.js',import.meta.url),'utf8');
+    const tree=parse(text,{sourceType:'module'});
+    const entries=[{modelCode:'Transport-A400',category:'transport'},{modelCode:'Transport-C17',category:'transport'}];
+    const base=Cesium.Cartesian3.fromDegrees(55.2,25.1,12000);
+    const make=()=>({position:new Cesium.ConstantPositionProperty(base),model:{},label:{}});
+    const a400=make(),c17=make();a400.__calibrationBasePosition=base;
+    const entities=new Map([['Transport-A400',a400],['Transport-C17',c17]]);
+    const overrides=new Map([['Transport-A400',{'altitude-offset':50}]]);
+    const values={value:''},root={hidden:false,querySelector:()=>values,querySelectorAll:()=>[]};
+    const config=()=>({scale:10,'scale-min':0,'scale-max':1200,'min-pixel-size':90,'focused-size':20,'focused-min-pixel-size':90,heading:90,pitch:0,roll:0,'altitude-offset':0});
+    const viewer={scene:{requestRender(){}}};
+    const context=vm.createContext({Cesium,entries,entities,overrides,root,viewer,focused:'',selected:'Transport-A400',names:false,
+        config,definition:()=>entries[0],modelFields:()=>[],property:key=>key,innerWidth:1920,innerHeight:1080,document:{documentElement:{}},getComputedStyle:()=>({getPropertyValue:()=>''})});
+    const refresh=find(tree,n=>n.type==='FunctionDeclaration'&&n.id.name==='refresh');
+    vm.runInContext(text.slice(refresh.start,refresh.end),context);
+    context.refresh();
+    const altitude=()=>Cesium.Cartographic.fromCartesian(a400.position.getValue(Cesium.JulianDate.now())).height;
+    assert.ok(Math.abs(altitude()-12050)<1e-6);
+    assert.ok(Cesium.Cartesian3.equals(c17.position.getValue(Cesium.JulianDate.now()),base));
+    root.hidden=true;
+    const open=find(tree,n=>n.type==='FunctionDeclaration'&&n.id.name==='openAircraftGallery');
+    vm.runInContext(text.slice(open.start,open.end),context);context.openAircraftGallery(viewer);
+    assert.equal(root.hidden,false);assert.equal(overrides.get('Transport-A400')['altitude-offset'],50);
+    assert.equal(entities.get('Transport-A400'),a400);assert.equal(entities.size,2);
+    overrides.delete('Transport-A400');context.refresh();assert.ok(Math.abs(altitude()-12000)<1e-6);
+    const fields=tree.program.body.find(n=>n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name==='fields'));
+    const modelFields=tree.program.body.find(n=>n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name==='modelFields'));
+    const check=vm.createContext({});vm.runInContext(text.slice(fields.start,fields.end),check);vm.runInContext(text.slice(modelFields.start,modelFields.end),check);
+    assert.ok(vm.runInContext("modelFields({modelCode:'Transport-A400'}).includes('altitude-offset')",check));
+    assert.equal(vm.runInContext("modelFields({modelCode:'Transport-C17'}).includes('altitude-offset')",check),false);
+});

@@ -6,9 +6,11 @@ import { getPublicGnssInterferenceCells } from "./gnss-interference-public.js";
 import { getGpsInterferenceSnapshot, getRollingGpsInterferenceSnapshot, selectGpsInterferenceRegion } from "./gnss-gpsinterference.js";
 import { gnssRasterStore, gnssRasterRoutes } from "./gnss-raster.js";
 import { gnssBoundary } from "../../shared/gnss-geometry.js";
-import { toPublicStatusSignal } from "../../shared/status-signal-policy.js";
+import { toPublicStatusSignal, evaluateCountryStatuses } from "../../shared/status-signal-policy.js";
 import { attachEventMediaToEvents } from "./event-media-context.js";
 import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents } from "./satellite-context.js";
+import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
+import { hasTrustedMapCoordinates } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
@@ -526,6 +528,29 @@ export function createGnssInterferenceHandler({
     };
 }
 
+export function createSatelliteObservationsHandler({getSupabaseClient=getSupabase,service=createSatelliteObservationService(),attachSatellite=attachSatelliteContextToEvents}={}) {
+    return async(req,res)=>{
+        const controller=new AbortController();
+        res.once('close',()=>{if(!res.writableEnded)controller.abort();});
+        try{
+            const id=String(req.params.id||'');
+            if(!/^[a-f0-9-]{36}$/i.test(id))return res.status(400).json({error:'Invalid event id'});
+            const supabase=getSupabaseClient();
+            const {data,error}=await supabase.from('events').select('*').eq('id',id).maybeSingle();
+            if(error)return res.status(503).json({error:'Observation metadata unavailable'});
+            if(!data||isArchivedNavalSignal(data))return res.status(404).json({error:'Not found'});
+            if(!hasTrustedMapCoordinates(data))return res.status(422).json({error:'Reliable event location required'});
+            const payload=await service.search(data,{signal:controller.signal});
+            const [event]=await attachSatellite(supabase,[data]);
+            const existing=event?.satellite_context;
+            const copernicus=existing?.status==='available'?[{...existing,providerId:'copernicus',uniqueKey:existing.productId?`sentinel:${existing.productId.replace(/[.]SAFE$/i,'')}`:`copernicus:${existing.id}`,previewAvailable:true,attribution:'Contains Copernicus Sentinel data',license:'Copernicus Sentinel data terms',authentication:'Public quicklook'}]:[];
+            const providers=payload.providers.map(p=>p.id==='copernicus'?{...p,status:copernicus.length?'operational':'no_imagery',enabled:copernicus.length>0}:p);
+            res.set('Cache-Control','private, max-age=60');
+            return res.json({...payload,providers,observations:deduplicateObservations([...copernicus,...payload.observations])});
+        }catch(error){if(!controller.signal.aborted)return res.status(error.status||503).json({error:error.status===422?'Reliable event location and time required':'Satellite observations temporarily unavailable'});}
+    };
+}
+
 export function eventsRouter({ broadcast }) {
     const router = express.Router();
 
@@ -729,8 +754,8 @@ export function eventsRouter({ broadcast }) {
             const { data, error } = await getSupabase().from("status_feed_items")
                 .select("id, guid, title, summary, category, source_name, url, published_at, fetched_at, country, region, raw")
                 .eq("is_status_relevant", true)
-                .gte("published_at", new Date(Date.now() - 30 * 86400000).toISOString())
-                .order("published_at", { ascending: false }).limit(300);
+                .gte("fetched_at", new Date(Date.now() - 30 * 86400000).toISOString())
+                .order("fetched_at", { ascending: false }).limit(300);
             let noticeItems=[];
             if(req.query?.include_notices==='true'&&['minLat','maxLat','minLon','maxLon'].every(k=>Number.isFinite(Number(req.query[k])))){
                 try{const {getSharedNoticeService,toNoticeStatusSignals}=await import('./routes.notices.js');
@@ -744,7 +769,8 @@ export function eventsRouter({ broadcast }) {
                 seen.add(item.id); return true;
             });
             res.setHeader("Cache-Control", "public, max-age=60");
-            res.json({ items:[...items,...noticeItems] });
+            const combined=[...items,...noticeItems];
+            res.json({ items:combined,country_evaluations:evaluateCountryStatuses(combined),state:combined.length?'ready':'limited_data',refreshAfterMs:15*60*1000 });
         } catch {
             res.status(503).json({ error: "Status sources unavailable" });
         }
@@ -851,6 +877,7 @@ export function eventsRouter({ broadcast }) {
     gnssRasterRoutes(router);
 
     // Full event enrichment is loaded only when a user opens a marker detail.
+    router.get('/:id/observations',createSatelliteObservationsHandler());
     router.get("/:id", createEventDetailHandler());
 
     // ── Admin event insert (existing, keep as-is) ──────────────────

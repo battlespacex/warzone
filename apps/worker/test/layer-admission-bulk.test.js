@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 const source=fs.readFileSync(new URL("../../../dev/assets/js/warzone-layers.js",import.meta.url),'utf8');
-test("bulk, section and delayed dependency restoration never publish incompatible enabled layers",()=>{
+test("bulk, section and delayed dependency restoration preserve tracker independence",()=>{
   const context=vm.createContext({isStratOpsFeatureEnabled:()=>true,getStratOpsLayerFeaturePath:()=>'',
     window:{__stratopsAuthState:{isAuthenticated:true}},document:{body:{classList:{contains:()=>false}},querySelector:()=>null,getElementById:()=>null},
     localStorage:{setItem(){},getItem:()=>null}});
@@ -14,9 +14,11 @@ test("bulk, section and delayed dependency restoration never publish incompatibl
     onLayerChange((_id,_enabled,state)=>{if(state.aircraft||state.naval){for(const id of ['cyber','strikes','hotspots'])if(state[id])conflicts.push(id);}});
     setSectionLayers('infrastructure-disruptions',true,panel);
     setAllLayers(true,panel);
+    if (!isLayerEnabled('orbital-assets') || isLayerEnabled('strikes')) throw Error('Orbital isolation changed');
+    setLayer('orbital-assets',false);setLayer('aircraft',true);setLayer('naval',true);
     activateDerivedLayerWithDependencies('hotspots',[{id:'strikes'}],panel);`,context);
-  for(const id of ['cyber','strikes','hotspots'])assert.equal(context.isLayerEnabled(id),false);
+  for(const id of ['cyber','strikes','hotspots'])assert.equal(context.isLayerEnabled(id),true);
   assert.equal(context.isLayerEnabled('gnss'),true);
   assert.equal(context.isLayerEnabled('aircraft'),true);assert.equal(context.isLayerEnabled('naval'),true);
-  assert.equal(context.conflicts.length,0);
+  assert.ok(context.conflicts.length>0);
 });

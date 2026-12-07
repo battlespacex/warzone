@@ -1,6 +1,7 @@
 import { normalizeIcao24 } from "../../../shared/aircraft-identifiers.js";
 import { resolveAircraftIdentity } from "../../../shared/aircraft-identity.js";
 import { navalIdentifiers } from "../../../shared/naval-identity.js";
+import { serialize } from "node:v8";
 const EARTH_RADIUS_KM = 6371;
 
 function numberOrNull(value) {
@@ -89,9 +90,9 @@ function mergeGroup(observations, { domain, freshnessMs, maxSpeedKts, fields, id
         ? ordered.filter((item) => timestamp(item.observed_at) > 0) : ordered, maxSpeedKts);
     if (!position) return null;
     const merged = { ...position };
+    const byPriority = [...ordered].sort((a, b) => a.priority - b.priority || timestamp(b.observed_at) - timestamp(a.observed_at));
     for (const field of fields) {
-        const candidate = [...ordered]
-            .sort((a, b) => a.priority - b.priority || timestamp(b.observed_at) - timestamp(a.observed_at))
+        const candidate = byPriority
             .find((item) => item[field] !== null && item[field] !== undefined && item[field] !== "");
         if (candidate) merged[field] = candidate[field];
     }
@@ -240,4 +241,19 @@ export function mergeNavalObservations(observations, options = {}) {
             return merged;
         })
         .filter(Boolean);
+}
+
+// Worker-owned snapshots are read-only to consumers. Only one snapshot is retained.
+export function createNavalSnapshotMerger() {
+    let signature = null, result = null;
+    return (observations, options = {}) => {
+        let next = null;
+        if (observations.length <= 50000) try {
+            next = serialize([observations, options]);
+            if (next.length > 16 * 1024 * 1024) next = null;
+        } catch { /* Unsupported values bypass caching; merging still runs. */ }
+        if (next !== null && signature !== null && next.equals(signature)) return result;
+        result = mergeNavalObservations(observations, options); signature = next;
+        return result;
+    };
 }

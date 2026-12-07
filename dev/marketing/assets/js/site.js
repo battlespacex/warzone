@@ -63,6 +63,15 @@ import './contact.js';
     menuButton.setAttribute("aria-label", "Open navigation");
   }
   if (menuButton && header && navigation) {
+    // Normalize legacy SVG buttons and current six-span buttons on every marketing page.
+    if (menuButton.querySelectorAll(':scope > span').length !== 6) {
+      const segments = Array.from({ length: 6 }, () => {
+        const span = document.createElement('span');
+        span.setAttribute('aria-hidden', 'true');
+        return span;
+      });
+      menuButton.replaceChildren(...segments);
+    }
     menuButton.addEventListener("click", () => {
       const opening = !header.classList.contains("is-open");
       header.classList.toggle("is-open", opening);
@@ -332,6 +341,11 @@ import './contact.js';
   faqItems.forEach((item) => {
     const trigger = item.querySelector(".faq-trigger");
     if (!trigger) return;
+    const icon = trigger.querySelector('i[aria-hidden="true"]');
+    if (icon && !icon.classList.contains('has-segments')) {
+      icon.replaceChildren(...Array.from({ length: 4 }, () => document.createElement('span')));
+      icon.classList.add('has-segments');
+    }
     trigger.addEventListener("click", () => {
       const open = !item.classList.contains("is-open");
       faqItems.forEach((other) => { if (other !== item) setFaq(other, false); });

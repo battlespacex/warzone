@@ -1617,6 +1617,9 @@ function buildPublicFullContent(item = {}, summary = "") {
 }
 
 function toPublicIntelWireItem(item = {}, options = {}) {
+    const incidentLocation = item.raw?._event_location || {};
+    const country = incidentLocation.country || item.country || '';
+    const region = incidentLocation.region || item.region || '';
     const source = sanitizeIntelSource(item);
     const eventQuality = getPublicEventQuality(item);
     const timestamp = item.published_at || item.fetched_at || new Date().toISOString();
@@ -1635,12 +1638,14 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         } : {}),
         category: item.category || item.source_category || "intel",
         severity: extractSeverity(item),
-        location: stripNonEnglishText(item.country || item.region || "", ""),
+        location: stripNonEnglishText(country || region, ""),
         timestamp,
         published_at: item.published_at || null,
         fetched_at: item.fetched_at || null,
-        region: stripNonEnglishText(item.region || "", "") || null,
-        country: stripNonEnglishText(item.country || "", "") || null,
+        region: stripNonEnglishText(region, "") || null,
+        country: stripNonEnglishText(country, "") || null,
+        location_precision: incidentLocation.precision || null,
+        location_confidence: incidentLocation.confidence ?? null,
         confidence: Number(item.confidence_score || 0),
         confidence_score: Number(item.confidence_score || 0),
         ...eventQuality,

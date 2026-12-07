@@ -10,8 +10,9 @@ import {CALIBRATION_PREVIEW_ANCHOR} from './warzone-replay-geography.js';
 let root,viewer,entries=[],selected='',focused='',names=false;
 let generation=0,spawnPromise=null;
 const entities=new Map(),overrides=new Map();
-const fields=['scale','scale-min','scale-max','min-pixel-size','focused-size','focused-min-pixel-size','heading','pitch','roll'];
-const property=(field,entry=definition())=>entry?.replayKind ? `--warzone-replay-${entry.replayKind}-model-${field==='focused-size'?'scale':field==='focused-min-pixel-size'?'min-pixel-size':field}` : `--warzone-live-aircraft-model-${({heading:'heading-offset-default',pitch:'pitch-offset-default',roll:'roll-offset-default'})[field] || field}`;
+const fields=['scale','scale-min','scale-max','min-pixel-size','focused-size','focused-min-pixel-size','heading','pitch','roll','altitude-offset'];
+const modelFields=entry=>fields.filter(field=>field!=='altitude-offset'||entry?.modelCode==='Transport-A400');
+const property=(field,entry=definition())=>field==='altitude-offset' ? '--warzone-live-aircraft-model-altitude-offset-transport-a400' : entry?.replayKind ? `--warzone-replay-${entry.replayKind}-model-${field==='focused-size'?'scale':field==='focused-min-pixel-size'?'min-pixel-size':field}` : `--warzone-live-aircraft-model-${({heading:'heading-offset-default',pitch:'pitch-offset-default',roll:'roll-offset-default'})[field] || field}`;
 const definition=()=>entries.find(e=>e.modelCode===selected);
 function config(entry){
     if(entry.replayKind){const c=readReplayStyle(entry.replayKind);return {...c,'focused-size':c.scale,'focused-min-pixel-size':c['min-pixel-size']};}
@@ -21,11 +22,15 @@ function config(entry){
     };
     return {scale:descriptor.scale,'scale-min':read('scale-min',0),'scale-max':read('scale-max',descriptor.maximum_scale),'min-pixel-size':descriptor.minimum_pixel_size,
         'focused-size':getAircraftFocusedModelScaleForTuner(entry.category),'focused-min-pixel-size':read('focused-min-pixel-size',descriptor.minimum_pixel_size),
-        heading:read('heading',0),pitch:read('pitch',0),roll:read('roll',0)};
+        heading:read('heading',0),pitch:read('pitch',0),roll:read('roll',0),'altitude-offset':entry.modelCode==='Transport-A400'?read('altitude-offset',0):0};
 }
 function refresh(){
     for(const entry of entries){const entity=entities.get(entry.modelCode);if(!entity)continue;
         const cfg={...config(entry),...overrides.get(entry.modelCode)},isFocused=focused===entry.modelCode;
+        if(entry.modelCode==='Transport-A400' && entity.__calibrationBasePosition){
+            const anchor=Cesium.Cartographic.fromCartesian(entity.__calibrationBasePosition);
+            entity.position.setValue(Cesium.Cartesian3.fromRadians(anchor.longitude,anchor.latitude,anchor.height+cfg['altitude-offset']));
+        }
         entity.model.scale=Math.max(cfg['scale-min'],Math.min(cfg['scale-max'],cfg[isFocused?'focused-size':'scale']));
         entity.model.minimumPixelSize=cfg[isFocused?'focused-min-pixel-size':'min-pixel-size'];entity.model.maximumScale=cfg['scale-max'];
         if(!entry.replayKind && Number.isFinite(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--warzone-live-aircraft-model-scale-min')))) {
@@ -48,8 +53,8 @@ function refresh(){
     const entry=definition();if(entry){
         const base=config(entry),override=overrides.get(selected)||{};
         root.querySelector('[data-gallery-path]').textContent=entry.modelUri;
-        for(const input of root.querySelectorAll('[data-gallery-field]')){const key=input.dataset.galleryField;input.value=override[key]??'';input.placeholder=String(base[key]);input.title=`${property(key)} — production ${base[key]}`;}
-        root.querySelector('[data-gallery-values]').value=fields.map(k=>`${property(k)}: ${base[k]} (override: ${override[k]??'none'})`).join('\n');
+        for(const input of root.querySelectorAll('[data-gallery-field]')){const key=input.dataset.galleryField;input.closest('label').hidden=!modelFields(entry).includes(key);input.value=override[key]??'';input.placeholder=String(base[key]);input.title=`${property(key)} — production ${base[key]}`;}
+        root.querySelector('[data-gallery-values]').value=modelFields(entry).map(k=>`${property(k)}: ${base[k]} (override: ${override[k]??'none'})`).join('\n');
     }
     root.querySelector('[data-gallery-viewport]').textContent=`${innerWidth} × ${innerHeight} CSS px — ${innerWidth<=767?'≤767':innerWidth<=1920?'768–1920':innerWidth<=2560?'1921–2560':innerWidth<=3839?'2561–3839':'≥3840'}`;
     viewer.scene.requestRender();
@@ -68,7 +73,7 @@ function spawn(){
     if(current!==generation)return;
     entries.forEach((entry,i)=>{if(!available[i])return;const position=Cesium.Cartesian3.fromDegrees(CALIBRATION_PREVIEW_ANCHOR.lon+(i%8)*0.012,CALIBRATION_PREVIEW_ANCHOR.lat+Math.floor(i/8)*0.012,12000);
         const entity=viewer.entities.add({id:`wz-air-gallery-${entry.modelCode}`,name:`SYNTHETIC PREVIEW ${entry.modelCode}`,position,
-            model:{uri:entry.modelUri},label:{text:entry.modelCode,pixelOffset:new Cesium.Cartesian2(0,-35)}});entities.set(entry.modelCode,entity);
+            model:{uri:entry.modelUri},label:{text:entry.modelCode,pixelOffset:new Cesium.Cartesian2(0,-35)}});if(entry.modelCode==='Transport-A400')entity.__calibrationBasePosition=position;entities.set(entry.modelCode,entity);
     });refresh();
     })().finally(()=>{if(spawnPromise===pending)spawnPromise=null;});
     spawnPromise=pending;return pending;
@@ -120,7 +125,7 @@ export function openAircraftGallery(target=window.__warzoneViewer){
     root.querySelectorAll('[data-gallery-reset]').forEach(b=>b.onclick=()=>{const value={...overrides.get(selected)};delete value[b.dataset.galleryReset];overrides.set(selected,value);refresh();});
     root.querySelectorAll('[data-gallery-config]').forEach(b=>b.onclick=()=>{
         const i=Number(b.dataset.galleryConfig);if(i===0)overrides.delete(selected);if(i===1)overrides.clear();
-        if(i===2){const value={...config(definition()),...overrides.get(selected)},text=`/* ${selected}: ${innerWidth} CSS px */\n:root {\n${fields.map(f=>`  ${property(f)}: ${value[f]};`).join('\n')}\n}`;root.querySelector('[data-gallery-values]').value=text;navigator.clipboard?.writeText(text).catch(()=>{});return;}refresh();
+        if(i===2){const value={...config(definition()),...overrides.get(selected)},text=`/* ${selected}: ${innerWidth} CSS px */\n:root {\n${modelFields(definition()).map(f=>`  ${property(f)}: ${value[f]};`).join('\n')}\n}`;root.querySelector('[data-gallery-values]').value=text;navigator.clipboard?.writeText(text).catch(()=>{});return;}refresh();
     });
     const picking=new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     picking.setInputAction(event=>{const picked=viewer.scene.pick(event.position)?.id;const match=entries.find(e=>entities.get(e.modelCode)===picked);if(!match)return;selected=match.modelCode;root.querySelector('[data-gallery-model]').value=selected;refresh();},Cesium.ScreenSpaceEventType.LEFT_CLICK);

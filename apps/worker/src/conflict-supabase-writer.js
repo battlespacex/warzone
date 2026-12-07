@@ -9,8 +9,8 @@ import {
   safeDate
 } from "./intelligence-normalizer.js";
 
-function prepareConflictItemForDb(item = {}) {
-  const normalized = normalizeConflictFeedItemForStorage(item);
+function prepareConflictItemForDb(item = {}, alreadyNormalized = false) {
+  const normalized = alreadyNormalized ? item : normalizeConflictFeedItemForStorage(item);
 
   return {
     source_id: normalized.source_id || null,
@@ -44,7 +44,7 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
   const cleanItems = items
     .map(normalizeConflictFeedItemForStorage)
     .filter(item => item.url && item.title)
-    .map(prepareConflictItemForDb);
+    .map(item => prepareConflictItemForDb(item, true));
 
   if (!cleanItems.length) {
     return {

@@ -1,5 +1,6 @@
 ﻿// File Path: /assets/js/supabase.js
 import { createClient } from "@supabase/supabase-js";
+import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
 import { collectMapEventPages } from "../../../apps/shared/map-event-pages.js";
 import { isConflictIntelligenceEvent, isActiveConflictItem, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
 import {
@@ -237,6 +238,11 @@ async function getAirspaceStatusesFromSupabase() {
 }
 
 export const api = {
+    async getSatelliteObservations(eventId,{signal}={}) {
+        const res=await fetch(`${API_BASE}/events/${encodeURIComponent(eventId)}/observations`,{signal,headers:{Accept:'application/json'}});
+        if(!res.ok)throw new Error(res.status===422?'Reliable event location required.':'Satellite sources temporarily unavailable.');
+        return res.json();
+    },
     async getNavalIntelligence({signal,history=false}={}) {
         const response=await fetch(`${API_BASE}/naval-intel/events?limit=100&history=${history}`,{credentials:'include',signal,headers:{Accept:'application/json'}});
         if(!response.ok)throw new Error(`Naval intelligence unavailable (${response.status})`);
@@ -361,7 +367,7 @@ export const api = {
     async getOperationalReports(type = "daily", scopeType = "global") {
         const reportType = String(type || "daily").trim().toLowerCase();
         const params = new URLSearchParams({
-            type: ["daily", "weekly", "72hour"].includes(reportType) ? reportType : "daily",
+            type: "daily",
             scope_type: scopeType || "global",
         });
         if (isLocalhost) {
@@ -616,29 +622,31 @@ export const api = {
     },
 
     async getAircraftTracks({ signal } = {}) {
-        if (!API_BASE) {
-            const cutoff = new Date(Date.now() - AIRCRAFT_HISTORY_WINDOW_MS).toISOString();
-            let query = supabase
-                .from("tracks")
-                .select("*")
-                .eq("track_type", "aircraft")
-                .eq("category", "military")
-                .gte("updated_at", cutoff)
-                .order("updated_at", { ascending: false }).limit(AIRCRAFT_HISTORY_LIMIT);
-            if (signal) query = query.abortSignal(signal);
-            const { data, error } = await query;
-            return { data: data || [], error };
-        }
-        try {
-            const res = await fetch(`${API_BASE}/events/aircraft`, { signal });
-            if (!res.ok) {
-                return { data: [], error: new Error("Aircraft fetch failed") };
+        return boundedAircraftRequest(async (requestSignal) => {
+            if (!API_BASE) {
+                const cutoff = new Date(Date.now() - AIRCRAFT_HISTORY_WINDOW_MS).toISOString();
+                let query = supabase
+                    .from("tracks")
+                    .select("*")
+                    .eq("track_type", "aircraft")
+                    .eq("category", "military")
+                    .gte("updated_at", cutoff)
+                    .order("updated_at", { ascending: false }).limit(AIRCRAFT_HISTORY_LIMIT);
+                query = query.abortSignal(requestSignal);
+                const { data, error } = await query;
+                return { data: data || [], error };
             }
-            const json = await res.json();
-            return { data: json.tracks || [], error: null };
-        } catch (error) {
-            return { data: [], error };
-        }
+            try {
+                const res = await fetch(`${API_BASE}/events/aircraft`, { signal: requestSignal });
+                if (!res.ok) {
+                    return { data: [], error: Object.assign(new Error("Aircraft fetch failed"), { status: res.status }) };
+                }
+                const json = await res.json();
+                return { data: json.tracks || [], error: null };
+            } catch (error) {
+                return { data: [], error };
+            }
+        }, { signal });
     },
     async lookupAircraft(identifier, options = {}) {
         const response = await fetch(

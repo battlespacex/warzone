@@ -34,7 +34,7 @@ async function writeReport(root, dateKey, { pdf = true, html = true } = {}) {
     window: { start: `${dateKey}T00:00:00.000Z`, end: `${dateKey}T23:59:59.999Z` },
     scope: { type: "global", label: "Global" },
   }));
-  await writeFile(join(directory, "manifest.json"), "{}\n");
+  await writeFile(join(directory, "manifest.json"), JSON.stringify({overall_status:"COMPLETE"}));
   await writeFile(join(directory, "images", "overview.png"), Buffer.from([137, 80, 78, 71]));
 }
 
@@ -46,7 +46,7 @@ test("generated report preview serves safe local artifacts, MIME types, history,
   await writeReport(root, "2026-08-06", { html: false });
 
   const app = express();
-  app.use("/generated-reports", createGeneratedReportPreviewRouter({ root, historyLimit: 7 }));
+  app.use("/generated-reports", createGeneratedReportPreviewRouter({ root, historyLimit: 30, referenceDate: new Date("2026-08-09T00:15:00Z") }));
   const server = await listen(app);
   t.after(server.close);
 
@@ -87,14 +87,13 @@ test("generated report preview serves safe local artifacts, MIME types, history,
   const historyResponse = await fetch(`${server.origin}/generated-reports/history?type=daily&scope_type=global`);
   assert.equal(historyResponse.status, 200);
   const history = await historyResponse.json();
-  assert.deepEqual(history.reports.map((report) => report.report_date), ["2026-08-08", "2026-08-07"]);
+  assert.deepEqual(history.reports.map((report) => report.report_date), ["2026-08-08"]);
   assert.equal(history.reports[0].is_latest, true);
   assert.equal(history.reports[0].pdf_available, true);
   assert.match(history.reports[0].html_url, /\/2026-08-08\/report\.html$/);
   assert.match(history.reports[0].preview_url, /\/preview\/daily\/global\/2026-08-08\/report\.pdf$/);
   assert.match(history.reports[0].download_url, /\/download\/daily\/global\/2026-08-08\/report\.pdf$/);
-  assert.equal(history.reports[1].status, "preview_only");
-  assert.equal(history.reports[1].download_url, "");
+  assert.equal(history.reports.length,1);
 });
 
 test("generated report preview rejects traversal and unsupported paths", () => {

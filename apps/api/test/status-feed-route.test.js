@@ -4,7 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import express from 'express';
 import {createRequire} from 'node:module';
-import { toPublicStatusSignal } from "../../shared/status-signal-policy.js";
+import { toPublicStatusSignal, evaluateCountryStatuses } from "../../shared/status-signal-policy.js";
 const source=fs.readFileSync(new URL('../src/routes.events.js',import.meta.url),'utf8');
 const start=source.indexOf('    router.get("/status-feed"');
 const route=source.slice(start,source.indexOf('    // ── Intel Wire',start));
@@ -13,7 +13,7 @@ function fixture(data,error=null){
   for(const name of ['select','eq','gte','order','limit'])query[name]=(...args)=>{calls.push([name,...args]);return query;};
   let handler;
   vm.runInNewContext(route,{router:{get:(path,fn)=>{assert.equal(path,'/status-feed');handler=fn;}},
-    getSupabase:()=>({from:table=>{assert.equal(table,'status_feed_items');return query;}}),toPublicStatusSignal,Date,Set});
+    getSupabase:()=>({from:table=>{assert.equal(table,'status_feed_items');return query;}}),toPublicStatusSignal,evaluateCountryStatuses,Date,Set});
   const response={statusCode:200,status(code){this.statusCode=code;return this;},setHeader(name,value){this.cache=value;},json(body){this.body=body;}};
   return {handler,response,calls};
 }
@@ -25,6 +25,9 @@ test('status API uses bounded fresh queries, suppresses duplicates and exposes n
   assert.equal(response.statusCode,200);assert.equal(response.body.items.length,1);
   assert.equal(response.body.items[0].kind,'vulnerability');assert.equal('raw' in response.body.items[0],false);
   assert.ok(calls.some(([name,value])=>name==='limit'&&value===300));assert.match(response.cache,/max-age=60/);
+  assert.ok(calls.some(([name,column])=>name==='gte'&&column==='fetched_at'));
+  assert.equal(response.body.country_evaluations.length,498);
+  assert.ok(response.body.country_evaluations.every(row=>row.countryCode&&row.status==='limited_data'));
 });
 test('status API reports unavailable instead of fabricating a normal result on database failure',async()=>{
   const {handler,response}=fixture(null,{message:'not exposed'});await handler({},response);

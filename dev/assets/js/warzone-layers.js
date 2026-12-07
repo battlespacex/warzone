@@ -275,11 +275,8 @@ function getEffectiveLayerState(id) {
 }
 
 function isTrackerBlockedLayer(id, state = __layerState) {
-    if (!state.aircraft && !state.naval) return false;
-    // Orbital mode can intentionally replace tracker priority for one session.
-    return id !== "aircraft" && id !== "naval" && id !== "orbital-assets"
-        && !TRACKER_ISOLATION_BASE_LAYER_IDS.has(id)
-        && !(id === "airspace" && state.aircraft);
+    // Tracker admission is independent; orbital restrictions remain separate.
+    return false;
 }
 
 function isOrbitalBlockedLayer(id, state = __layerState) {
@@ -313,12 +310,6 @@ function restoreDefaultLayers() {
 }
 
 function applyTrackerPriority(state) {
-    if (!state.aircraft && !state.naval) return state;
-    LAYER_DEFS.forEach(({ id }) => {
-        if (id === "aircraft" || id === "naval" || TRACKER_ISOLATION_BASE_LAYER_IDS.has(id)) return;
-        if (id === "airspace" && state.aircraft) return;
-        state[id] = false;
-    });
     return state;
 }
 
@@ -329,14 +320,8 @@ function enforceBasemapBorders(state, changedId = "") {
     return state;
 }
 function reconcileTrackerPriority(previousState) {
-    const wasTracking = previousState.aircraft || previousState.naval;
-    const isTracking = __layerState.aircraft || __layerState.naval;
-    if (wasTracking && !isTracking && !__layerState["orbital-assets"]) {
-        const gnss = __layerState.gnss;
-        restoreDefaultLayers();
-        __layerState.gnss = gnss;
-    }
-    applyTrackerPriority(__layerState);
+    // Toggling a tracker must not restore defaults or rewrite other selections.
+    return __layerState;
 }
 
 function notifyStateTransition(previousState, id) {
@@ -596,14 +581,14 @@ function requestPerformanceApproval({ mode = "toggle", pendingId = "", nextCount
     }
     if (summaryEl) {
         summaryEl.textContent = mode === "tracker"
-            ? `Enabling ${trackerLabel} will temporarily disable other map layers to prioritize ${activityLabel}. Your default map layers will be restored automatically when ${trackerLabel} is turned off.`
+            ? `Enabling ${trackerLabel} adds ${activityLabel} alongside your selected map layers. Additional tracking may increase resource usage.`
             : mode === "all"
                 ? "Activating the full multi-domain stack will increase render load and can slow battlespace responsiveness across the globe."
                 : `Enabling ${nextLabel} will raise the live stack to ${nextCount} active layers and can slow tactical map performance.`;
     }
     if (detailEl) {
         detailEl.textContent = mode === "tracker"
-            ? "If another tracking system remains active, default layers return when the final tracking system is turned off."
+            ? "Aircraft and Naval tracking can run together. Your other layer selections will remain unchanged."
             : "Heavy radar envelopes, sweeper sectors, hotspot labels, and dense event overlays increase processing load. Proceed only if you want the expanded operational picture despite the slower response time.";
     }
 

@@ -10,6 +10,7 @@ import {createSkySpyAircraftProvider} from '../src/tracking/aircraft/providers/s
 import {createAircraftProviders} from '../src/tracking/aircraft/registry.js';
 import {createPlaneAlertMilitaryDatabase} from '../src/tracking/aircraft/providers/plane-alert-db.js';
 import {mergeAircraftObservations} from '../src/tracking/merge.js';
+import {createNoticeService} from '../../api/src/routes.notices.js';
 
 const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-notices.js',import.meta.url),'utf8');
 const stylesheet=fs.readFileSync(new URL('../../../dev/assets/css/root.css',import.meta.url),'utf8');
@@ -69,6 +70,78 @@ test('template controls retain pagination, filter requests and distinct panel id
     h.context.disposeNoticeLayers();
 });
 const n={id:'test:1',sourceId:'001/26',title:'Fixture only',sourceUrl:'https://example.org/notices',noticeType:'notam',isMilitaryRelated:true,status:'active',rawText:'Test fixture',metadata:{},geometry:{type:'Polygon',coordinates:[[[65,24],[66,24],[66,25],[65,24]]]}};
+
+test('all 16 notice combinations keep full cached map coverage independent of the 200-card page',async()=>{
+    const at=Date.now(), polygon={type:'Polygon',coordinates:[[[65,24],[66,24],[66,25],[65,25]]]}, point={type:'Point',coordinates:[65,24]};
+    const rows=[];
+    const add=(noticeType,count,geometries=[])=>{for(let i=0;i<count;i++)rows.push({provider:'fixture',issuer:'TEST',sourceId:`${noticeType}-${i}`,noticeType,
+        rawText:'Synthetic regression fixture only',sourceUrl:'https://example.org/notice',isMilitaryRelated:noticeType==='exercise',
+        effectiveFrom:new Date(at-86400000).toISOString(),effectiveUntil:new Date(at+86400000).toISOString(),geometry:geometries[i]||point});};
+    add('notam',708);add('tfr',154,[polygon,polygon]);
+    add('navarea',2,[{type:'LineString',coordinates:[[65,24],[66,25]]},{type:'Circle',coordinates:[65,24],radiusMeters:1000}]);
+    add('exercise',2,[{type:'MultiPolygon',coordinates:[polygon.coordinates,[[[67,24],[68,24],[68,25],[67,25]]]]}]);
+    let reads=0,requests=0;
+    const service=createNoticeService({env:{NOTICES_ENABLED:'true',NOTICES_IMPORT_USAGE_APPROVED:'true',NOTICES_IMPORT_FILE:'fixture'},now:()=>at,providers:[],
+        readFile:async()=>{reads++;return Buffer.from(JSON.stringify(rows));}});
+    const matrix=[];
+    try {
+        for(let mask=0;mask<16;mask++){
+            const layers=NOTICE_LAYERS.filter((_,i)=>mask&(1<<i)), expected=rows.filter(row=>matchesNoticeLayers(row,layers));
+            const h=harness(async url=>{requests++;return {ok:true,json:async()=>service.list(Object.fromEntries(new URL(url).searchParams))};});
+            layers.forEach(id=>h.enabled.add(id));h.context.initNoticeLayers(h.viewer);await h.settle();
+            const entities=h.sources[0]?.entities.values||[], owners=new Set(entities.map(entity=>entity.__noticeId));
+            assert.equal(owners.size,expected.length,`mask ${mask}: every eligible geolocated notice survives`);
+            assert.equal(new Set(entities.map(entity=>entity.id)).size,entities.length);
+            if(mask){
+                const d=h.context.window.__stratopsNoticeDiagnostics();
+                const areas=expected.filter(row=>['Polygon','MultiPolygon','Circle'].includes(row.geometry.type)).length;
+                const routes=expected.filter(row=>row.geometry.type==='LineString').length;
+                assert.equal(d.renderedBoundaries,areas+routes);assert.equal(d.renderedLocationMarkers,expected.length-areas-routes);
+                assert.equal(d.pagination.pageOnly,false);assert.equal(d.pagination.mapExcludedByPagination,0);assert.equal(d.withGeometry,expected.length);
+                assert.equal(h.panels[0].querySelector('.wz-notice-cards').children.length,Math.min(200,expected.length));
+                const ids=entities.map(entity=>entity.id).sort(), references=[...entities];
+                if(expected.length>200){h.panels[0].querySelector('[data-action="next"]').onclick();await h.settle();
+                    assert.deepEqual(h.sources[0].entities.values.map(entity=>entity.id).sort(),ids);
+                    assert.ok(references.every(entity=>h.sources[0].entities.getById(entity.id)===entity),'pagination does not recreate entities');}
+                matrix.push({mask,available:expected.length,retrieved:d.received,widget:Math.min(200,expected.length),locationOnly:d.renderedLocationMarkers,
+                    validAreas:areas,renderedAreas:areas,renderedRoutes:routes,boundariesAndRoutes:d.renderedBoundaries,excludedByPagination:0,entities:d.entityCount,duplicates:d.duplicateEntityIds});
+            }else matrix.push({mask,available:0,retrieved:0,widget:0,locationOnly:0,boundariesAndRoutes:0,excludedByPagination:0,entities:0,duplicates:0});
+            h.context.disposeNoticeLayers();assert.equal(h.sources.length,0);
+        }
+        assert.equal(reads,1,'all combinations and widget pages reuse the existing provider snapshot');
+        assert.equal(requests,23,'one existing refresh per enabled combination plus existing next-page actions');
+        console.log('Synthetic notice matrix (real Cesium entities; no WebGL): '+JSON.stringify(matrix));
+    }finally{service.dispose();}
+});
+
+test('polygon outlines close exterior and hole rings without closing published routes',async()=>{
+    const outer=[[64,23],[67,23],[67,26],[64,26]],hole=[[65,24],[65,25],[66,25],[66,24]];
+    const rows=[{...n,id:'open-polygon',geometry:{type:'Polygon',coordinates:[outer,hole]}},
+        {...n,id:'multi',geometry:{type:'MultiPolygon',coordinates:[[outer],[outer]]}},
+        {...n,id:'route',geometry:{type:'LineString',coordinates:[[64,23],[65,24],[66,24]]}},
+        {...n,id:'circle',geometry:{type:'Point',coordinates:[65,24]},metadata:{radiusNm:1,radiusSource:'published'}}];
+    const before=JSON.stringify(rows),h=harness(async()=>({ok:true,json:async()=>({notices:rows,mapNotices:rows,total:rows.length})}));
+    h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
+    for(const entity of h.sources[0].entities.values){const p=entity.polyline?.positions.getValue();if(!p)continue;
+        assert.equal(Cartesian3.equals(p[0],p.at(-1)),entity.id!=='route',entity.id);
+        assert.equal(entity.polyline.width.getValue(),Number(styleDefaults.get('--wz-notice-line-width'))||2);
+    }
+    assert.equal(JSON.stringify(rows),before,'outline closure does not mutate provider coordinates');h.context.disposeNoticeLayers();
+});
+
+test('enabling categories and disabling them preserves TFR entities and shared exercise ownership',async()=>{
+    const rows=[{...n,id:'tfr',noticeType:'tfr'}, {...n,id:'shared',noticeType:'tfr',isMilitaryRelated:true,activityType:'exercise'},
+        {...n,id:'aviation'}, {...n,id:'naval',noticeType:'navarea'}];
+    const h=harness(async url=>{const layers=new URL(url).searchParams.get('layers').split(','), matched=rows.filter(row=>matchesNoticeLayers(row,layers));
+        return {ok:true,json:async()=>({notices:matched.slice(0,1),mapNotices:matched,total:matched.length})};});
+    h.enabled.add('airspace-tfr');h.context.initNoticeLayers(h.viewer);await h.settle();
+    const original=h.sources[0].entities.getById('tfr');
+    for(const id of NOTICE_LAYERS){h.enabled.add(id);h.sync();await h.settle();assert.equal(h.sources[0].entities.getById('tfr'),original);}
+    assert.equal(h.sources[0].entities.values.length,4);
+    h.enabled.delete('airspace-tfr');h.sync();await h.settle();assert.equal(h.sources[0].entities.getById('tfr'),undefined);assert.ok(h.sources[0].entities.getById('shared'));
+    h.enabled.delete('military-exercises');h.sync();await h.settle();assert.equal(h.sources[0].entities.getById('shared'),undefined);
+    assert.ok(h.sources[0].entities.getById('aviation'));assert.ok(h.sources[0].entities.getById('naval'));h.context.disposeNoticeLayers();
+});
 
 test('all notice location markers are cached CSS squares, with opacity and preserved category colors',async()=>{
  const rows=['notam','tfr','airspace','navarea'].map((noticeType,i)=>({...n,id:'square-'+i,noticeType,geometry:{type:'Point',coordinates:[65+i*.1,24]}}));
@@ -376,8 +449,8 @@ test('NOTAM hover coalesces pointer events and preserves selected scale without 
  const marker=h.sources[0].entities.getById(n.id);
  for(let i=0;i<50;i++)h.handlers[0].hover({endPosition:{x:i,y:50}});
  assert.equal(h.frames.size,1);await h.settle();assert.equal(h.frames.size,0);assert.equal(marker.billboard.scale.getValue(),1.08);
- h.handlers[0].click({position:{}});assert.equal(marker.billboard.scale.getValue(),1.15);
- h.viewer.scene.pick=()=>undefined;h.handlers[0].hover({endPosition:{x:0,y:0}});await h.settle();assert.equal(marker.billboard.scale.getValue(),1.15);
+ h.handlers[0].click({position:{}});assert.equal(marker.billboard.scale.getValue(),Number(styleDefaults.get('--wz-notam-marker-selected-scale')));
+ h.viewer.scene.pick=()=>undefined;h.handlers[0].hover({endPosition:{x:0,y:0}});await h.settle();assert.equal(marker.billboard.scale.getValue(),Number(styleDefaults.get('--wz-notam-marker-selected-scale')));
  h.handlers[0].hover({endPosition:{x:1,y:1}});h.context.disposeNoticeLayers();assert.equal(h.frames.size,0);
 });
 
@@ -404,7 +477,7 @@ test('selected NOTAM connector follows its projected anchor, fades toward previe
  assert.equal(line.getAttribute('x2'),String(parseFloat(popup.style.left)+300));
  assert.deepEqual(svg.querySelectorAll('stop').map(stop=>stop.getAttribute('offset')),['0%','75%','100%']);
  assert.equal(svg.getAttribute('aria-hidden'),'true');
- const marker=h.sources[0].entities.getById(n.id);assert.equal(marker.point,undefined);assert.equal(marker.billboard.scale.getValue(),1.15);
+ const marker=h.sources[0].entities.getById(n.id);assert.equal(marker.point,undefined);assert.equal(marker.billboard.scale.getValue(),Number(styleDefaults.get('--wz-notam-marker-selected-scale')));
  const image=decodeURIComponent(marker.billboard.image.getValue().split(',')[1]);assert.match(image,/<rect /);assert.match(image,/fill="rgba\(0,0,0,0\)"/);assert.match(image,/rx="2"/);
  h.setPoint({x:700,y:450});h.render.raiseEvent();assert.equal(line.getAttribute('x1'),'700');assert.equal(line.getAttribute('y1'),'450');
  css.set('--wz-notam-connector-color','#ff0000');css.set('--wz-notam-popup-gap','80px');h.events.get('wz:notice-style-refresh')();h.render.raiseEvent();

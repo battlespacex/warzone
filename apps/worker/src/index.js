@@ -4,6 +4,7 @@ import { loadWorkerEnv } from "./env.js";
 loadWorkerEnv();
 console.log("RUNNING WORKER INDEX FROM apps/worker/src/index.js");
 import http from "http";
+import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import cron from "node-cron";
 import axiosBase from "axios";
 import { createQuotaAxios } from "../../shared/provider-quota-axios.js";
@@ -91,7 +92,7 @@ import { earliestConflictDate, isActiveConflictItem, isConflictIntelligenceEvent
 import { readReportingConfig } from "../../shared/reporting-config.js";
 import { generateScheduledReports } from "../../shared/reporting-service.js";
 import { generateScheduledDailyPipelines } from "./reporting-pipeline-service.js";
-import { run72HourReportingCheck, validate72HourConfig } from "./reporting-72hour-scheduler.js";
+
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 import {
     cleanDisplayText,
@@ -165,7 +166,7 @@ let isCopernicusRunning = false;
 let isReportingRunning = false;
 const activeWorkerJobs = new Set();
 const activeWorkerFeeds = new Map();
-const workerLogCooldowns = new Map();
+const workerLogCooldowns = new ExpiringCache({capacity:2048, ttlMs:86400000});
 const WORKER_LOG_COOLDOWN_MS = 15 * 60 * 1000;
 const WORKER_FEED_TIMEOUT_MS = 60 * 1000;
 const GDELT_HEALTH_SOURCE = Object.freeze({
@@ -182,8 +183,7 @@ function readBooleanEnv(value, defaultValue = false) {
     return /^(1|true|yes|on)$/i.test(String(value).trim());
 }
 function readPositiveIntegerEnv(value, fallback) {
-    const parsed = Number.parseInt(String(value || ""), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return pollingDelay(value, fallback);
 }
 const TELEGRAM_OPERATION_TIMEOUT_MS = readPositiveIntegerEnv(
     process.env.TELEGRAM_OPERATION_TIMEOUT_MS,
@@ -329,7 +329,7 @@ let telegramDisabledLogged = false;
 /* ----------------------------------------
  * Shared caches / constants
  * -------------------------------------- */
-const geocodeCache = new Map();
+const geocodeCache = new ExpiringCache({capacity:4096, ttlMs:3600000});
 let lastGeocodeAt = 0;
 const DEFAULT_FIRMS_BBOX = process.env.FIRMS_BBOX || "24,29,48,38";
 const REGION_BBOX = parseBBox(process.env.REGION_BBOX || DEFAULT_FIRMS_BBOX);
@@ -4705,26 +4705,10 @@ function startReportingLoop() {
         cron.schedule(REPORTING_CONFIG.snapshotCron, () => {
             runDailyReportingPipelineCycle();
         }, { timezone: "UTC" });
+        // Recover yesterday's missed briefing after a worker restart; publication is idempotent.
+        void runDailyReportingPipelineCycle();
     }
-    if (REPORTING_CONFIG.hour72?.enabled) {
-        try {
-            validate72HourConfig(REPORTING_CONFIG);
-            if (!cron.validate(REPORTING_CONFIG.hour72.checkCron)) throw new Error("Invalid REPORTING_72H_CHECK_CRON");
-            const run72HourCheck = () => run72HourReportingCheck({ supabase, config: REPORTING_CONFIG, logger: console })
-                .catch((error) => console.error("[reports:72hour] scheduler check failed:", error?.message || error));
-            console.log(`[reports:72hour] check cron "${REPORTING_CONFIG.hour72.checkCron}"; startup catch-up enabled`);
-            run72HourCheck();
-            cron.schedule(REPORTING_CONFIG.hour72.checkCron, run72HourCheck, { timezone: "UTC" });
-        } catch (error) {
-            console.error("[reports:72hour] invalid scheduler configuration:", error?.message || error);
-        }
-    }
-    if (REPORTING_CONFIG.scheduleEnabled === true && REPORTING_CONFIG.weeklyEnabled === true) {
-        console.log(`[reports] legacy weekly cron "${REPORTING_CONFIG.weeklyCron}"`);
-        cron.schedule(REPORTING_CONFIG.weeklyCron, () => {
-            runReportingCycle(["weekly"]);
-        }, { timezone: "UTC" });
-    }
+
 }
 cron.schedule("*/5 * * * *", () => {
     runWorker();

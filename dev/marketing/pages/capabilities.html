@@ -156,7 +156,7 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-ORBIT"><img
-                    src="/assets/images/web/mkt-img-sat-3.webp"
+                    src="/assets/images/web/mkt-img-sat-2.webp"
                     alt="StratOps 3D satellite models with predicted orbital arcs and contextual metadata"
                     loading="lazy" decoding="async" width="1600" height="900">
                   <span class="shot-caption" aria-hidden="true">SPACE / PROPAGATED ORBIT</span>
@@ -484,35 +484,35 @@
               <p class="sec-tag">COMBINE LAYERS</p>
             </div>
             <div class="section-heading-row" data-reveal>
-              <h2 class="display-heading">ONE LAYER ASKS.<br><span>TWO LAYERS CHECK.</span></h2>
+              <h2 class="display-heading">ONE LAYER ASKS<br><span>TWO LAYERS CHECK</span></h2>
               <p class="section-aside">The strongest questions pair two kinds of evidence on the same geography, without
                 treating one as proof of the other.</p>
             </div>
             <div class="pairs">
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">NOTAM<i>×</i>AIR</p>
+                <p class="pair-codes">NOTAM<span class="static-icon stratops-ico-focus-2"></span>AIR</p>
                 <p>A restriction is published over a region. Which tracked aircraft were observed near it, and when?</p>
                 <small>Look for: timing. Compare the notice’s effective period with each track’s observation
                   time.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">GNSS<i>×</i>NOTAM</p>
+                <p class="pair-codes">GNSS<span class="static-icon stratops-ico-focus-2"></span>NOTAM</p>
                 <p>Does a degraded-navigation area overlap a published restriction?</p><small>Look for: overlap, not
                   cause. Neither layer explains the other.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">EVENTS<i>×</i>IMAGERY</p>
+                <p class="pair-codes">EVENTS<span class="static-icon stratops-ico-focus-2"></span>IMAGERY</p>
                 <p>Is there an eligible image reference for a reported event, and when was it acquired?</p><small>Look
                   for: the gap between event time and acquisition time.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">SEA<i>×</i>NOTAM</p>
+                <p class="pair-codes">SEA<span class="static-icon stratops-ico-focus-2"></span>NOTAM</p>
                 <p>Does a published naval warning area contain any observed AIS contacts?</p><small>Look for: a warning
                   polygon does not place a vessel inside it.</small>
               </div>
             </div>
 
-            <div class="wide-fig" data-reveal>
+            <!-- <div class="wide-fig" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-21x9 real-shot" data-slot="CAP-LAYERS"><img
                     src="/assets/images/web/stratops-gnss-satellite.webp"
@@ -522,7 +522,7 @@
                 <figcaption class="fig-cap"><b>FIG</b><span>Several layers on one theater, each with its own
                     source.</span></figcaption>
               </figure>
-            </div>
+            </div> -->
           </div>
         </section>
         <section class="section shell" id="share">
@@ -537,12 +537,15 @@
           <div class="duo">
             <div data-reveal>
               <figure class="fig">
-                <div class="img-slot is-placeholder r-4x3" data-slot="CAP-SHOT" role="img"
-                  aria-label="Image placeholder CAP-SHOT"><span class="slot-label"><b>IMAGE SLOT CAP-SHOT</b><i>4:3 ·
-                      1400×1050</i><em>Take Shot framing overlay on the globe (16:9 crop box visible).</em></span></div>
+                <div class="img-slot real-shot r-4x3" data-slot="CAP-SHOT">
+                  <img src="/assets/images/web/mkt-img-notam-2.webp"
+                    alt="Take Shot framing overlay on the globe (16:9 crop box visible)." loading="lazy"
+                    decoding="async" width="1600" height="900"><span class="shot-caption" aria-hidden="true">IMAGE SLOT
+                    CAP-SHOT</span>
+                </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Take Shot framing a view.</span></figcaption>
               </figure>
-              <h3 class="duo-title">Take Shot: NOTAM areas &amp; battlespace snapshots</h3>
+              <h3 class="duo-title">Take NOTAM areas &amp; battlespace snapshots</h3>
               <p>Capture a marked NOTAM area or a wider operational battlespace view for rapid sharing. Frame the globe
                 in 1:1, 16:9, 9:16 or a custom size, then save the visible map as an image. Exports reflect the tiles
                 and geometry actually loaded.</p>
@@ -551,14 +554,14 @@
             <div data-reveal>
               <figure class="fig">
                 <div class="img-slot real-shot r-4x3" data-slot="CAP-REPORT"><img
-                    src="/assets/images/web/stratops-report-cover.webp"
+                    src="/assets/images/web/mkt-img-report-4.webp"
                     alt="An example published StratOps operational PDF report open in the built-in viewer"
                     loading="lazy" decoding="async" width="1600" height="900"><span class="shot-caption"
                     aria-hidden="true">EXAMPLE / PUBLISHED REPORT</span></div>
                 <figcaption class="fig-cap"><b>FIG</b><span>The PDF report viewer.</span></figcaption>
               </figure>
-              <h3 class="duo-title">Automated 48-hour intelligence briefings</h3>
-              <p>Browse available 48-hour reports, review dated history and download published PDFs where permitted.
+              <h3 class="duo-title">Automated daily intelligence briefings</h3>
+              <p>Browse available daily reports, review dated history and download published PDFs where permitted.
                 Coverage and availability depend on source data and successful generation.</p>
               <div class="data-strip"><span>Report history</span><span>PDF viewer</span><span>Download</span></div>
             </div>

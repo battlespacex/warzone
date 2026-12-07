@@ -2,6 +2,8 @@
 import * as Cesium from "cesium";
 import { getTheaterDefinitions } from "./warzone-theaters.js";
 import { isLayerEnabled } from "./warzone-layers.js";
+import { lookupLocalCountry } from '../../../apps/shared/country-reference.js';
+import { matchesEventCountryMembership } from '../../../apps/shared/event-region-membership.js';
 
 const REGION_MODAL_EXIT_MS = 1000;
 const REGIONS = [
@@ -37,6 +39,7 @@ const VISITED_KEY = "wz_region_visited";
 const INTRO_ACCEPT_KEY = "wz_intro_accepted";
 const LANDING_CAMERA = { lon: 40, lat: 22, alt: 5800000, heading: 0, pitch: -90, roll: 0 };
 const REGION_COUNTRIES_URL = "/assets/data/ne_110m_admin_0_countries.geojson";
+const regionCountryMembership = new Map();
 const REGION_EXPLICIT_ISO2 = {
     middle_east: new Set(["AE", "BH", "CY", "EG", "IL", "IQ", "IR", "JO", "KW", "LB", "OM", "PS", "QA", "SA", "SY", "TR", "YE"]),
     levant: new Set(["CY", "EG", "IL", "JO", "LB", "PS", "SY", "TR"]),
@@ -177,6 +180,7 @@ function isFeatureInRegion(feature, regionId) {
     const iso2 = normalizeGeoKey(props.ISO_A2_EH || props.ISO_A2 || "");
     const continent = normalizeGeoKey(props.CONTINENT || "");
     const subregion = normalizeGeoKey(props.SUBREGION || "");
+    if (regionId === 'south_asia' && REGION_EXPLICIT_ISO2.middle_east.has(iso2)) return false;
     const explicit = REGION_EXPLICIT_ISO2[regionId];
     if (explicit?.has(iso2)) return true;
     const continentMatch = REGION_CONTINENT_MATCH[regionId];
@@ -222,6 +226,10 @@ function primeRegionCountryBounds() {
             for (const region of REGIONS) {
                 if (!region || region.id === "global") continue;
                 const regionFeatures = features.filter((feature) => isFeatureInRegion(feature, region.id));
+                regionCountryMembership.set(region.id, new Set(regionFeatures.map(feature => {
+                    const p = feature.properties || {};
+                    return (lookupLocalCountry(p.ISO_A2_EH) || lookupLocalCountry(p.ISO_A2) || lookupLocalCountry(p.ADM0_A3))?.alpha2;
+                }).filter(Boolean)));
                 const regionBounds = computeRegionBoundsFromFeatures(regionFeatures);
                 if (regionBounds) {
                     __regionCountryBoundsById.set(region.id, regionBounds);
@@ -866,6 +874,9 @@ export function filterEventsByRegion(events, region) {
         return Number.isFinite(value) && value > 0 ? value : 0;
     };
     return events.filter((e) => {
+        // Rectangles are fetch envelopes, not evidence of incident-country membership.
+        const reportType = String(e.report_type || '').toLowerCase();
+        if (['news','osint','conflict','reddit'].includes(reportType) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id))) return false;
         const lat = Number(e.display_lat ?? e.lat ?? e.impact_lat);
         const lon = Number(e.display_lon ?? e.lon ?? e.impact_lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;

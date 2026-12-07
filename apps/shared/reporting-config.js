@@ -1,5 +1,5 @@
-const DEFAULT_PUBLIC_REPORT_HISTORY_DAYS = 7;
-const DEFAULT_PUBLISHED_REPORT_RETENTION_DAYS = 7;
+const DEFAULT_PUBLIC_REPORT_HISTORY_DAYS = 30;
+const DEFAULT_PUBLISHED_REPORT_RETENTION_DAYS = 30;
 
 function readBooleanEnv(value, fallback = false) {
   if (value === undefined || value === null || value === "") return fallback;
@@ -55,9 +55,9 @@ function readReportingConfig(env = process.env) {
   const scheduleEnabled = readBooleanEnv(env.REPORTING_SCHEDULE_ENABLED, enabled);
   const snapshotEnabled = readBooleanEnv(env.REPORTING_SNAPSHOT_ENABLED, scheduleEnabled);
   const dailyEnabled = readBooleanEnv(env.REPORTING_DAILY_ENABLED, true);
-  const weeklyEnabled = readBooleanEnv(env.REPORTING_WEEKLY_ENABLED, false);
+  const weeklyEnabled = false;
   const captureEnabled = readBooleanEnv(env.REPORTING_CAPTURE_ENABLED, false);
-  const hour72Enabled = readBooleanEnv(env.REPORTING_72H_ENABLED, false);
+  const hour72Enabled = false;
   return {
     enabled,
     apiEnabled,
@@ -79,12 +79,12 @@ function readReportingConfig(env = process.env) {
       s3RetentionDays: Math.round(readNumberEnv(env.REPORTING_72H_S3_RETENTION_DAYS, 35, { min: 14, max: 400 })),
       scopes: String(env.REPORTING_72H_SCOPES || "global").split(",").map((value) => value.trim()).filter(Boolean),
     },
-    dailyCron: String(env.REPORTING_DAILY_CRON || "18 0 * * *").trim(),
+    dailyCron: String(env.REPORTING_DAILY_CRON || "15 0 * * *").trim(),
     weeklyCron: String(env.REPORTING_WEEKLY_CRON || "42 0 * * 1").trim(),
-    snapshotCron: String(env.REPORTING_SNAPSHOT_CRON || "12 0 * * *").trim(),
+    snapshotCron: String(env.REPORTING_SNAPSHOT_CRON || "15 0 * * *").trim(),
     retentionDays: normalizeRetentionDays(env.REPORTING_SNAPSHOT_RETENTION_DAYS),
-    publicHistoryDays: Math.round(readNumberEnv(env.REPORTING_PUBLIC_HISTORY_DAYS, DEFAULT_PUBLIC_REPORT_HISTORY_DAYS, { min: 1, max: 31 })),
-    publishedRetentionDays: Math.round(readNumberEnv(env.REPORTING_PUBLISHED_RETENTION_DAYS, DEFAULT_PUBLISHED_REPORT_RETENTION_DAYS, { min: 1, max: 365 })),
+    publicHistoryDays: Number(env.REPORTING_PUBLISHED_RETENTION_DAYS) === 14 ? 14 : 30,
+    publishedRetentionDays: Number(env.REPORTING_PUBLISHED_RETENTION_DAYS) === 14 ? 14 : 30,
     pdfExpiryHours: readNumberEnv(env.REPORTING_PDF_EXPIRY_HOURS, 72, { min: 1, max: 24 * 30 }),
     s3Prefix: String(env.REPORTING_S3_PREFIX || "reports").trim().replace(/^\/+|\/+$/g, "") || "reports",
     publicAssetBaseUrl: trimTrailingSlash(env.REPORTING_PUBLIC_ASSET_BASE_URL || ""),

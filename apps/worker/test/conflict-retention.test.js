@@ -230,12 +230,12 @@ test("existing event polling expires only conflict markers even when no new repo
   const globeUpdates = [];
   const widgetUpdates = [];
   const state = new Function("isConflictIntelligenceEvent", "isActiveConflictItem", "window", "renderAll", "syncHotspotLayerEvents", "applyHotspotFilters",
-    "__allEventsCache", "__eventsCache", "__visibleEventsCache", "__liveRecentEvents", "__viewportScoped",
+    "__allEventsCache", "__eventsCache", "__visibleEventsCache", "__liveRecentEvents", "__viewportScoped", "syncStrikeArcLayerEvents", "getCurrentMapSourceEvents",
     `${body}; return { expire: expireConflictEvents, read: () => __allEventsCache };`)(
     isConflictIntelligenceEvent, isActiveConflictItem,
     { __warzoneViewer: { __warzoneLastSourceEvents: rows, __warzone: { addEvents: (events) => globeUpdates.push(events) } } },
     (events) => widgetUpdates.push(events), () => {}, (events) => events,
-    rows, rows, rows, rows, false,
+    rows, rows, rows, rows, false, () => {}, () => rows,
   );
   state.expire(now);
   assert.deepEqual(state.read().map((event) => event.id), ["current", "signal"]);

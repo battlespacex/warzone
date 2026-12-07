@@ -15,6 +15,10 @@ function safeTimestamp(value) {
 function filterRecentItems(items = [], maxAgeDays = 60, vulnerabilityMaxAgeDays = maxAgeDays) {
   const now = Date.now();
   return (Array.isArray(items) ? items : []).filter((item) => {
+    const signal=item.raw?.status_signal;
+    if(item.source_id==='easa-czib'&&signal?.kind==='aviation_advisory'&&signal.authoritative===true&&signal.verified===true){
+      return safeTimestamp(item.published_at)<=now+300000&&safeTimestamp(signal.effective_until)>now;
+    }
     const days = item.source_id === 'cisa-kev' && item.raw?.status_signal?.kind === 'vulnerability'
       ? vulnerabilityMaxAgeDays : maxAgeDays;
     const threshold = now - Math.max(1, Number(days || 60)) * 86400000;
@@ -83,9 +87,10 @@ export function createStatusFeedCache({env=process.env,fetchStatus=runStatusFeed
     pending=fetchStatus({env,onSourceResult(result){
       if(disposed)return;
       if(result.ok)bySource.set(result.source.id,result.items || []);
+      else if(bySource.has(result.source.id))bySource.set(result.source.id,bySource.get(result.source.id).map(item=>({...item,raw:{...item.raw,cached:true,cache_reason:'last_known_valid'}})));
       rows=normalizeStatusFeedItems([...bySource.values()].flat()).items;
     }}).then(result=>{
-      if(disposed)return;rows=result.items;state=result.failed_source_count?'stale':rows.length?'ready':'empty';until=now()+900000;
+      if(disposed)return;rows=bySource.size?normalizeStatusFeedItems([...bySource.values()].flat()).items:result.items;state=result.failed_source_count?'stale':rows.length?'ready':'empty';until=now()+900000;
     }).catch(()=>{state='unavailable';until=now()+60000;}).finally(()=>pending=null);
   }
   return {async list(){refresh();

@@ -70,6 +70,8 @@ export function createNoticeService({env=process.env,readFile=fs.readFile,now=Da
         const offset=Math.max(0,Math.floor(Number(query.offset)||0)),limit=Math.max(1,Math.min(200,Math.floor(Number(query.limit)||100)));
         const counts=rows=>Object.fromEntries(['Published boundary','Derived boundary','Approximate coverage','Location only','Unavailable'].map(kind=>[kind,rows.filter(n=>noticeGeometryClassification(n)===kind).length]));
         return {state:health.state||'unconfigured',partial:health.skyspyPartial===true||health.truncated===true||providers.some(p=>p.diagnostics().partial),notices:values.slice(offset,offset+limit),total:values.length,offset,
+            // Map coverage uses the same bounded, filtered snapshot, independently of widget pagination.
+            ...(query.include_map==='true'?{mapNotices:values.filter(n=>n.geometry)}:{}),
             pagination:{limit,offset,nextOffset:offset+limit<values.length?offset+limit:null,hasMore:offset+limit<values.length},
             diagnostics:{recordsReceived:scopedReceived.length,recordsFilteredOut:scopedReceived.length-values.length,recordsWithGeometry:values.filter(n=>n.geometry).length,receivedGeometry:counts(scopedReceived),matchedGeometry:counts(values),rendered:null},
             providers:{...health,commercial:providers.map(p=>({id:p.id,...p.diagnostics()})),skyspyHealth:{...client.diagnostics(),licensing:env.SKYSPY_USAGE_APPROVED==='true'?'approved':'unapproved',authentication:env.SKYSPY_API_KEY?'configured; not live verified':'unconfigured/public mode',coverage:'Configured service scope; not global coverage'},stream:stream.diagnostics(),

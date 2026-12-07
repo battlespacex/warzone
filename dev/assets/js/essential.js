@@ -1,14 +1,19 @@
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 import { isConflictIntelligenceEvent, isActiveConflictItem } from "../../../apps/shared/conflict-retention.js";
-import { createCountryStatusClassifier } from "../../../apps/shared/status-signal-policy.js";
+import { createCountryStatusClassifier, countryStatusTooltip } from "../../../apps/shared/status-signal-policy.js";
+import { installCountryStatusTooltip } from './warzone-country-status-tooltip.js';
 // File Path: /assets/js/essential.js
 import * as Cesium from "cesium";
 import { mountEventReplayAction } from "./warzone-event-replay.js";
+import { classifyStrikeIntelligence } from "./warzone-event-replay-policy.js";
+import { syncStrikeEventArcs } from "./warzone-strike-arc-layer.js";
 import { cleanReportMarkupFragments } from "./warzone-report-text.js";
 import { aircraftTelemetryNumber, getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
 import { createTrackUpdateQueue, instrumentRealtimeCallback, installRealtimeSocketDiagnostics, recordRealtimeChannelError, recordRealtimeWork, measureRealtimeStage } from "./warzone-realtime-performance.js";
 import { initSmoothHomeAnchors } from "./home-anchors.js";
 import { supabase, api } from "./supabase.js";
+import { aircraftFeedPresentation } from "./warzone-aircraft-feed-state.js";
+import { mountObservationControls, closeObservationControls } from './warzone-observation-controls.js';
 import { getNavalContactStatus, matchesNavalContactStatus } from "../../../apps/shared/naval-contact-lifecycle.js";
 import { updateNewsTicker, updateDefcon } from "./warzone-ui.js";
 import { createWarzoneHotspotLayer } from "./warzone-hotspots.js";
@@ -314,6 +319,7 @@ if (typeof window !== "undefined") {
 let __aircraftHistoryLastLoadedAt = 0;
 let __aircraftHistoryLoadingPromise = null;
 let __aircraftHistoryController = null;
+let __aircraftHistoryFetchError = null;
 let __aircraftWidgetRenderTimer = 0;
 let __aircraftWidgetLastRenderedAt = 0;
 let __aircraftHistoryRefreshTimer = 0;
@@ -2273,14 +2279,34 @@ function normalizeSatelliteContextForPopup(value = null) {
     if (!["available", "pending", "searching", "processing", "retryable_error"].includes(status)) return null;
     const imageUrl = String(value.imageUrl || value.image_url || "").trim();
     if (status === "available" && !/^https?:\/\//i.test(imageUrl)) return null;
+    const isCopernicus = !value.provider || value.provider === 'Copernicus';
     return {
         status,
+        providerId: value.providerId || (isCopernicus ? 'copernicus' : null),
+        productId: value.productId || null,
+        mission: value.mission || null,
+        producer: value.producer || null,
+        acquisitionDate: value.acquisitionDate || null,
+        acquisitionStart: value.acquisitionStart || null,
+        acquisitionEnd: value.acquisitionEnd || null,
+        publicationTime: value.publicationTime || null,
+        nativeResolution: value.nativeResolution ?? null,
+        nativeResolutions: value.nativeResolutions || [],
+        previewResolution: value.previewResolution ?? null,
+        coverage: value.coverage || null,
+        originalProductReference: value.originalProductReference || null,
+        polarization: value.polarization || null,
+        processingLevel: value.processingLevel || null,
+        attribution: value.attribution || (isCopernicus ? 'Contains Copernicus Sentinel data' : 'Not available'),
+        license: value.license || (isCopernicus ? 'Copernicus Sentinel data terms' : 'Not available'),
+        authentication: value.authentication || (isCopernicus ? 'Public quicklook' : 'Not available'),
+        alternativeSources: value.alternativeSources || [],
         provider: sanitizeEventPopupText(value.provider || "Copernicus", "Copernicus"),
         collection: sanitizeEventPopupText(value.collection || ""),
         observationType: sanitizeEventPopupText(value.observationType || value.observation_type || ""),
         acquisitionTime: value.acquisitionTime || value.acquisition_time || null,
         eventTimeRelation: sanitizeEventPopupText(value.eventTimeRelation || value.event_time_relation || "unknown", "unknown"),
-        cloudCover: Number.isFinite(Number(value.cloudCover ?? value.cloud_cover)) ? Number(value.cloudCover ?? value.cloud_cover) : null,
+        cloudCover: value.observationType === 'sar_radar' || value.imageryType === 'SAR radar' ? null : (value.cloudCover ?? value.cloud_cover) != null && Number.isFinite(Number(value.cloudCover ?? value.cloud_cover)) ? Number(value.cloudCover ?? value.cloud_cover) : null,
         imageUrl,
         width: Number.isFinite(Number(value.width)) ? Number(value.width) : null,
         height: Number.isFinite(Number(value.height)) ? Number(value.height) : null,
@@ -2416,14 +2442,18 @@ function ensureSatelliteImageryViewer() {
     return viewer;
 }
 function closeSatelliteImageryViewer() {
+    closeObservationControls();
     const viewer = document.getElementById("wz-satellite-imagery-viewer");
     if (!viewer) return;
+    viewer.querySelector('[data-satellite-imagery-image]')?.removeAttribute('src');
     viewer.hidden = true;
     viewer.classList.remove("is-visible", "is-loading", "has-error");
 }
 export function openSatelliteImageryViewer(detail = {}) {
-    const context = normalizeSatelliteContextForPopup(detail.satelliteContext || detail.satellite_context || null);
-    if (!context || context.status !== "available" || !context.imageUrl) {
+    const discoveryAllowed = isLayerEnabled('satellite-imagery') && /^[a-f0-9-]{36}$/i.test(String(detail.id || '')) && hasTrustedMapCoordinates(detail);
+    const context = normalizeSatelliteContextForPopup(detail.satelliteContext || detail.satellite_context || null)
+        || (discoveryAllowed ? {status:'searching',provider:'Satellite imagery',collection:'',imageUrl:'',nativeResolutions:[],attribution:'',license:'',authentication:'',disclaimer:'Imagery availability is being checked.'} : null);
+    if (!context || (context.status !== "available" && !discoveryAllowed && !detail._observationSession)) {
         debugSatelliteImagery("ignored unavailable observation", detail);
         return false;
     }
@@ -2443,16 +2473,29 @@ export function openSatelliteImageryViewer(detail = {}) {
         ["Collection", collectionLabel],
         ["Acquisition", context.acquisitionTime
             ? formatSatelliteUtcTime(context.acquisitionTime)
-            : ""],
+            : context.acquisitionDate ? `${context.acquisitionDate} (daily mosaic; exact acquisition time not available)` : context.acquisitionStart ? `${formatSatelliteUtcTime(context.acquisitionStart)} – ${formatSatelliteUtcTime(context.acquisitionEnd || '')} (composite period)` : "Not available"],
+        ["Mission", context.mission || "Not available"],
+        ["Producer", context.producer || "Not available"],
+        ["Product", context.productId || "Not available"],
+        ["Publication", context.publicationTime ? formatSatelliteUtcTime(context.publicationTime) : "Not available"],
+        ["Attribution", context.attribution],
+        ["Licence", context.license],
+        ["Authentication", context.authentication],
+        ["Original product reference", context.originalProductReference || "Not available"],
+        ["Geographical coverage", Array.isArray(context.coverage) ? context.coverage.join(', ') + ' (WGS84 bounding box)' : "Not available"],
     ].filter((row) => row[1]);
 
     const bottomMetaRows = [
         ["Relation", relationLabel],
         ["Cloud Cover", context.cloudCover != null
             ? `${context.cloudCover.toFixed(0)}%`
-            : ""],
+            : context.imageryType === 'SAR radar' ? "Not applicable" : "Not available"],
         ["Imagery Type", context.imageryType],
         ["Resolution", context.approximateResolution],
+        ["Native resolution", context.nativeResolution != null ? `${context.nativeResolution} m` : context.nativeResolutions.length ? context.nativeResolutions.join(' / ') + ' m (product bands)' : "Not available"],
+        ["Preview resolution", context.previewResolution || "Reduced resolution; ground sampling not available"],
+        ["Polarization", Array.isArray(context.polarization) ? context.polarization.join(', ') : context.polarization || "Not available"],
+        ["Processing level", context.processingLevel || "Not available"],
         ["Location", location],
         ["Coordinates", coords],
     ].filter((row) => row[1]);
@@ -2468,7 +2511,7 @@ export function openSatelliteImageryViewer(detail = {}) {
                 </div>
                 <img
                     class="wz-satellite-imagery-viewer__image"
-                    src="${escapeHtml(context.imageUrl)}"
+                    ${context.imageUrl ? `src="${escapeHtml(context.imageUrl)}"` : 'hidden'}
                     alt="Satellite observation for ${escapeHtml(title)}"
                     loading="eager"
                     decoding="async"
@@ -2530,7 +2573,7 @@ export function openSatelliteImageryViewer(detail = {}) {
         image?.addEventListener("load", () => {
             viewer.classList.remove("is-loading", "has-error");
             viewer.querySelector("[data-satellite-imagery-status]")?.setAttribute("hidden", "");
-            debugSatelliteImagery("image loaded", { id: detail.id, imageUrl: context.imageUrl });
+            debugSatelliteImagery("image loaded", { id: detail.id, provider: context.provider });
         }, { once: true });
         image?.addEventListener("error", () => {
             viewer.classList.remove("is-loading");
@@ -2540,11 +2583,14 @@ export function openSatelliteImageryViewer(detail = {}) {
                 status.hidden = false;
                 status.textContent = "Satellite image could not be loaded.";
             }
-            debugSatelliteImagery("image failed", { id: detail.id, imageUrl: context.imageUrl });
+            debugSatelliteImagery("image failed", { id: detail.id, provider: context.provider });
         }, { once: true });
     }
     viewer.hidden = false;
     viewer.classList.add("is-visible", "is-loading");
+    const observationSession = mountObservationControls({viewer,detail,context,load:(id,options)=>api.getSatelliteObservations(id,options),session:detail._observationSession,
+        render:(observation,session)=>openSatelliteImageryViewer({...detail,satelliteContext:observation,_observationSession:session})});
+    if(!context.imageUrl){const status=viewer.querySelector('[data-satellite-imagery-status]');if(status)status.textContent=observationSession.error||(observationSession.loading?'Checking imagery sources...':'No imagery available from this source.');viewer.classList.remove('is-loading');const download=viewer.querySelector('.wz-satellite-imagery-viewer__actions');if(download)download.hidden=true;}
     debugSatelliteImagery("viewer opened", { id: detail.id, provider: context.provider, collection: context.collection });
     return true;
 }
@@ -2795,8 +2841,8 @@ function renderEventPopupMedia(host, detail = {}, state = {}) {
             </div>
             ${imageCount > 1 ? `
                 <div class="wz-event-popup-media__nav">
-                    <button type="button" data-popup-media-nav="-1" aria-label="Previous image">‹</button>
-                    <button type="button" data-popup-media-nav="1" aria-label="Next image">›</button>
+                    <button type="button" data-popup-media-nav="-1" aria-label="Previous image" class="static-icon stratops-ico-previous-2"></button>
+                    <button type="button" data-popup-media-nav="1" aria-label="Next image" class="static-icon stratops-ico-next-2"></button>
                 </div>
             ` : ""}
         </div>
@@ -3066,7 +3112,7 @@ function bindGlobeEventPopup() {
         renderEventPopupMedia(mediaEl, activePopupDetail, { activeIndex: popupMediaIndex });
         renderEventPopupRelatedEvents(relatedEl, activePopupDetail);
         const satelliteContext = getAvailablePopupSatelliteContext(activePopupDetail);
-        const hasSatellite = !!satelliteContext;
+        const hasSatellite = !!satelliteContext || (isLayerEnabled('satellite-imagery') && /^[a-f0-9-]{36}$/i.test(String(activePopupDetail.id || '')) && hasTrustedMapCoordinates(activePopupDetail));
         if (satelliteToggleEl) {
             satelliteToggleEl.hidden = !hasSatellite;
             satelliteToggleEl.classList.toggle("wz-event-popup__action--active", popupSatelliteOpen && hasSatellite);
@@ -3144,7 +3190,8 @@ function bindGlobeEventPopup() {
             timeEl.hidden = !text;
         }
         if (weaponEl) {
-            const text = weaponType ? `Type: ${toUiLabel(weaponType, weaponType)}` : "";
+            const context=classifyStrikeIntelligence(activePopupDetail);
+            const text = weaponType ? `Type: ${context.incidentType==='Reported activity'?toUiLabel(weaponType,weaponType):context.incidentType}` : "";
             weaponEl.textContent = text;
             weaponEl.hidden = !text;
         }
@@ -3220,6 +3267,7 @@ function bindGlobeEventPopup() {
         event.preventDefault();
         event.stopPropagation();
         if (!activePopupDetail) return;
+        if (!getAvailablePopupSatelliteContext(activePopupDetail)) { openSatelliteImageryViewer(activePopupDetail); return; }
         popupSatelliteOpen = !popupSatelliteOpen;
         renderRichSections();
     });
@@ -3232,9 +3280,24 @@ function bindGlobeEventPopup() {
     });
     document.addEventListener("wz:event-marker-selected", (event) => {
         closeSatelliteImageryViewer();
+        popup.classList.remove('wz-strike-popup-faded');
         showPopup(event?.detail || {});
     });
     document.addEventListener("wz:event-marker-cleared", hidePopup);
+    let replayPopupDetail=null;
+    document.addEventListener('wz:strike-playback-start',event=>{
+        if(String(activePopupDetail?.id)!==String(event.detail.id))return;
+        if(event.detail.hidePopup===false){replayPopupDetail=null;popup.classList.remove('wz-strike-popup-faded');return;}
+        replayPopupDetail=activePopupDetail;popup.classList.add('wz-strike-popup-faded');
+    });
+    const restoreReplayPopup=event=>{
+        if(!replayPopupDetail||String(replayPopupDetail.id)!==String(event.detail.id)||String(activePopupDetail?.id)!==String(event.detail.id))return;
+        const detail=replayPopupDetail;
+        popup.classList.add('wz-strike-popup-restoring');popup.classList.remove('wz-strike-popup-faded');showPopup(detail,{hydrate:false});replayPopupDetail=null;
+        popup.addEventListener('transitionend',()=>popup.classList.remove('wz-strike-popup-restoring'),{once:true});
+    };
+    document.addEventListener('wz:strike-popup-restore',restoreReplayPopup);
+    document.addEventListener('wz:strike-playback-finish',restoreReplayPopup);
     document.addEventListener("wz:satellite-imagery-selected", (event) => {
         hidePopup();
         openSatelliteImageryViewer(event?.detail || {});
@@ -6388,14 +6451,14 @@ function rankCountryRows(events, type, max = 10) {
     const scopedEvents = Array.isArray(events) ? events : [];
     const statusEvents = getStatusScopedEvents(scopedEvents, type);
     const regionId = getActiveRegion?.()?.id || "global";
-    const regionalCountries = regionId === "global" ? [] : (REGION_COUNTRY_HINTS[regionId] || []);
+    const regionalCountries = regionId === "global" ? [...new Set(Object.values(REGION_COUNTRY_HINTS).flat())] : (REGION_COUNTRY_HINTS[regionId] || []);
     const regionalCountrySet=new Set(regionalCountries.map(normalizeCountryName));
     const reportsByCountry = new Map();
     for (const item of __statusFeedItemsCache) {
         if (item.domain !== type || !item.country || item.kind === 'vulnerability' || !isCurrentStatusReport(item,type)) continue;
         const country = normalizeCountryName(countryNameFromCode(item.country) || item.country);
         if(regionalCountrySet.size&&!regionalCountrySet.has(country))continue;
-        const stale = __statusFeedUnavailable || item.stale || Date.now() - Date.parse(item.fetched_at || '') > (type === 'airspace' ? 3600000 : 86400000);
+        const stale = item.stale || Date.now() - Date.parse(item.fetched_at || '') >= (type === 'airspace' ? 3600000 : 86400000);
         if (!reportsByCountry.has(country) || !stale) reportsByCountry.set(country, stale ? 'Stale' : 'Reports');
     }
     const countryCandidates = [...new Set([
@@ -6430,6 +6493,7 @@ function rankCountryRows(events, type, max = 10) {
 }
 function isCurrentStatusReport(item,domain){
     if(item.kind==='published_notice')return ['active','upcoming','unknown'].includes(item.notice_status)&&Date.now()-Date.parse(item.fetched_at || '')<=86400000;
+    if(domain==='airspace'&&item.kind==='aviation_advisory'&&item.evidence?.authoritative===true&&Date.parse(item.evidence.effective_until)>Date.now())return Number.isFinite(Date.parse(item.published_at))&&Date.parse(item.published_at)<=Date.now()+300000;
     const age=Date.now()-Date.parse(item.published_at || '');
     return Number.isFinite(age)&&age>=-300000&&age<=(item.kind==='vulnerability'?30:domain==='airspace'?1:7)*86400000;
 }
@@ -6445,7 +6509,7 @@ function renderStatusFeedRows(container, domain, summaryMarkup = null) {
     }).slice(0, 6);
     // A country-only view must also replace reports that have expired/disappeared.
     const markup = items.map(item => {
-        const stale = __statusFeedUnavailable || item.stale || Date.now() - Date.parse(item.fetched_at || "") > (domain === "airspace" ? 3600000 : 86400000);
+        const stale = item.stale || Date.now() - Date.parse(item.fetched_at || "") >= (domain === "airspace" ? 3600000 : 86400000);
         const label = stale ? "Stale" : item.kind === "vulnerability" ? "Vulnerability advisory" : item.kind === 'threat_intelligence' ? 'Threat report' : item.status === "restricted" ? "Airport restriction" : item.status === "advisory" ? "Advisory" : "Reported";
         let link = "";
         try { const url = new URL(item.source_url); if (["https:", "http:"].includes(url.protocol)) link = url.href; } catch { /* Invalid public URL is not linked. */ }
@@ -6471,7 +6535,7 @@ function renderStatusFeedRows(container, domain, summaryMarkup = null) {
             </article>`;
         }
     }).join("");
-    const reports = items.length ? `<div class="wz-status-details" aria-label="Source reports">${markup}</div>` : "";
+    const reports = items.length ? `<div class="wz-status-details display-none" aria-label="Source reports">${markup}</div>` : "";
     if (summaryMarkup !== null) {
         const next = summaryMarkup + reports;
         // Keep expanded disclosures, scroll position and DOM when telemetry did not change these widgets.
@@ -6485,6 +6549,7 @@ function renderStatusFeedRows(container, domain, summaryMarkup = null) {
 function renderCyberStatus(events) {
     const container = document.getElementById("cyber-status-list");
     if (!container) return;
+    installCountryStatusTooltip(container);
     const enabled = isLayerEnabled("cyber");
     container.hidden = !enabled;
     container.setAttribute("aria-hidden", enabled ? "false" : "true");
@@ -6496,17 +6561,17 @@ function renderCyberStatus(events) {
     if (!rows.length) {
         container.replaceChildren();
         if (renderStatusFeedRows(container, "cyber")) return;
-        container.innerHTML = '<div class="status-row"><span>No current regional cyber reports</span><strong class="status-pill status-pill--unknown">UNKNOWN</strong></div>';
+        container.innerHTML = '<div class="status-row"><span>Insufficient regional cyber monitoring coverage</span><strong class="status-pill status-pill--limited_data">LIMITED DATA</strong></div>';
         return;
     }
     const markup = rows.map((row) => {
         const status = String(row.status || "unknown").toLowerCase();
-        const label = status.toUpperCase();
-        const explanation = `${row.assessment?.reason || 'Insufficient evidence'}; scope: ${row.assessment?.scope || 'unknown'}; confidence: ${row.assessment?.confidence || 'unknown'}; ${row.reportCount || 0} reports; collection: ${__statusFeedUnavailable ? 'unavailable' : __statusFeedLoading ? 'loading' : 'available'}`;
+        const label = status.replace(/_/g,' ').toUpperCase();
+        const explanation = countryStatusTooltip(row.assessment,__statusFeedUnavailable?'unavailable':__statusFeedLoading?'loading':'available');
         return `
             <div class="status-row">
                 <span>${escapeHtml(row.label)}</span>
-                <strong class="status-pill status-pill--${status}" title="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
+                <strong class="status-pill status-pill--${status}" tabindex="0" data-country-status-tooltip="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
             </div>
         `;
     }).join("");
@@ -6515,6 +6580,7 @@ function renderCyberStatus(events) {
 function renderAirspaceStatus(events) {
     const container = document.getElementById("airspace-status-list");
     if (!container) return;
+    installCountryStatusTooltip(container);
     const enabled = isLayerEnabled("airspace");
     container.hidden = !enabled;
     container.setAttribute("aria-hidden", enabled ? "false" : "true");
@@ -6526,17 +6592,17 @@ function renderAirspaceStatus(events) {
     if (!rows.length) {
         container.replaceChildren();
         if (renderStatusFeedRows(container, "airspace")) return;
-        container.innerHTML = '<div class="status-row"><span>No current restrictions confirmed for this region</span><strong class="status-pill status-pill--unknown">UNKNOWN</strong></div>';
+        container.innerHTML = '<div class="status-row"><span>Insufficient current regional aviation evidence</span><strong class="status-pill status-pill--limited_data">LIMITED DATA</strong></div>';
         return;
     }
     const markup = rows.map((row) => {
         const status = String(row.status || "unknown").toLowerCase();
-        const label = status.toUpperCase();
-        const explanation = `${row.assessment?.reason || 'Insufficient evidence'}; scope: ${row.assessment?.scope || 'unknown'}; confidence: ${row.assessment?.confidence || 'unknown'}; ${row.reportCount || 0} reports; collection: ${__statusFeedUnavailable ? 'unavailable' : __statusFeedLoading ? 'loading' : 'available'}`;
+        const label = status.replace(/_/g,' ').toUpperCase();
+        const explanation = countryStatusTooltip(row.assessment,__statusFeedUnavailable?'unavailable':__statusFeedLoading?'loading':'available');
         return `
             <div class="status-row">
                 <span>${escapeHtml(row.label)}</span>
-                <strong class="status-pill status-pill--${status}" title="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
+                <strong class="status-pill status-pill--${status}" tabindex="0" data-country-status-tooltip="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
             </div>
         `;
     }).join("");
@@ -7681,9 +7747,11 @@ async function refreshAircraftHistoryCache(force = false) {
             markTrackerPerf("aircraft", "first source payload");
             if (isDocumentHidden()) return __aircraftHistoryCache;
             if (error) {
+                __aircraftHistoryFetchError = error;
                 console.error("Aircraft history fetch error:", error);
                 return __aircraftHistoryCache;
             }
+            __aircraftHistoryFetchError = null;
             const normalizeStartedAt = performance.now();
             const normalized = await normalizeAircraftHistoryRowsProgressively(data, { signal: controller.signal });
             if (controller.signal.aborted || __aircraftHistoryController !== controller || !isLayerEnabled("aircraft")) return __aircraftHistoryCache;
@@ -7701,10 +7769,15 @@ async function refreshAircraftHistoryCache(force = false) {
             syncLiveAircraftFromHistoryRows(__aircraftHistoryCache);
             return __aircraftHistoryCache;
         })
+        .catch((error) => {
+            if (!controller.signal.aborted && __aircraftHistoryController === controller) __aircraftHistoryFetchError = error;
+            return __aircraftHistoryCache;
+        })
         .finally(() => {
             if (__aircraftHistoryController === controller) {
                 __aircraftHistoryController = null;
                 __aircraftHistoryLoadingPromise = null;
+                requestAircraftMovementsWidgetRender(0);
             }
         });
     return __aircraftHistoryLoadingPromise;
@@ -7946,6 +8019,9 @@ function getAircraftLivePipelineDiagnostics() {
         historySyncIntervalMs: __aircraftLiveSyncTimer ? getAircraftLiveSyncIntervalMs() : 0,
         realtimeSubscriptionActive: Boolean(__tracksRealtimeChannel),
         historyFetchInFlight: Boolean(__aircraftHistoryLoadingPromise),
+        historyFetchState: __aircraftHistoryLoadingPromise ? "loading" : __aircraftHistoryFetchError ? "error" : __aircraftHistoryLastLoadedAt ? "settled" : "idle",
+        historyHttpStatus: Number(__aircraftHistoryFetchError?.status) || null,
+        historyLastLoadedAt: __aircraftHistoryLastLoadedAt || null,
         publicAir,
         activeTimerCount:
             Number(Boolean(__aircraftLiveSyncTimer)) +
@@ -8452,6 +8528,19 @@ function getAircraftWidgetItems() {
         [...items].sort((a, b) => Number(b.last_seen_at || 0) - Number(a.last_seen_at || 0)),
         selection.track_key
     ).slice(0, LIVE_AIRCRAFT_WIDGET_MAX_ITEMS * __aircraftWidgetPage);
+    const historicalAvailable = !items.length && (__aircraftHistoryCache || []).some((track) =>
+        !track.active && isAircraftTrackSubtype(resolveAircraftSubtype(track)) &&
+        !shouldExcludeFromMilitaryAircraftTracker(track) && resolveAircraftSubtype(track) !== "trainer" &&
+        isTrackerItemVisibleInScope(track, __aircraftWidgetScopeFilter));
+    const feed = aircraftFeedPresentation({
+        loading: Boolean(__aircraftHistoryLoadingPromise || __aircraftHistorySeeding),
+        error: __aircraftHistoryFetchError,
+        backoff: !items.length && window.__stratopsConfig?.enablePublicAirFallback === true && getPublicAirFeedStatus().state === "backoff",
+        count: items.length, historicalAvailable,
+        delayed: items.length > 0 && items.every((track) => !track.active),
+        emptyMessage: __aircraftWidgetSubtypeFilter !== "all"
+            ? `No ${formatAircraftSubtypeLabel(__aircraftWidgetSubtypeFilter)} aircraft in selected region.` : null,
+    });
     return {
         allItems,
         baseItems,
@@ -8460,13 +8549,9 @@ function getAircraftWidgetItems() {
         items,
         highValueItems,
         filteredCount,
-        emptyMessage: (__aircraftHistoryLoadingPromise || __aircraftHistorySeeding) && !allItems.length
-            ? "Loading live aircraft…"
-            : getPublicAirFeedStatus().state === "backoff" && allItems.length === 0
-                ? "Aircraft feed temporarily unavailable"
-                : __aircraftWidgetSubtypeFilter !== "all"
-                    ? `No ${formatAircraftSubtypeLabel(__aircraftWidgetSubtypeFilter)} aircraft in selected region.`
-                    : "No active military aircraft detected.",
+        emptyMessage: feed.message,
+        feedState: feed.state,
+        showFeedStatus: feed.showWithItems === true,
     };
 }
 function ensureAircraftWidgetEmptyState(container, hasItems, message = "No aircraft logs in the current filter") {
@@ -8689,7 +8774,7 @@ function renderAircraftMovementsWidget() {
     recordRealtimeWork("widgetFullRefreshes");
     __aircraftWidgetScopeFilter = "region";
     syncAircraftWidgetFilterControls();
-    const { items, categoryItems, activeCountryItems, highValueItems, filteredCount, emptyMessage } = getAircraftWidgetItems();
+    const { items, categoryItems, activeCountryItems, highValueItems, filteredCount, emptyMessage, feedState, showFeedStatus } = getAircraftWidgetItems();
     updateAircraftWidgetHighValueCount(highValueItems.length);
     updateAircraftWidgetTitleCount(filteredCount);
     notifyHighValueAssets("aircraft", highValueItems);
@@ -8709,7 +8794,8 @@ function renderAircraftMovementsWidget() {
             existingCardMap.delete(key);
         }
     });
-    ensureAircraftWidgetEmptyState(container, items.length > 0, emptyMessage);
+    container.dataset.feedState = feedState || "off";
+    ensureAircraftWidgetEmptyState(container, items.length > 0 && !showFeedStatus, emptyMessage);
     if (!items.length) {
         container.querySelector(".wz-aircraft-load-more")?.remove();
         return;
@@ -9218,6 +9304,13 @@ function syncFilteredUi(events) {
     debouncedRenderRaw();
     return filtered;
 }
+function syncStrikeArcLayerEvents(events = []) {
+    // Camera viewport fetches must not retire persistent region/lens arcs.
+    const source = __eventsCache.length ? __eventsCache : events;
+    syncStrikeEventArcs(window.__warzoneViewer, hasEnabledGlobeEventLayer()
+        ? applyHotspotFilters(source, { respectRegion: true }).filter(event => isEventVisible(event))
+        : []);
+}
 function syncHotspotLayerEvents(events = []) {
     if (!__hotspotLayer) return;
     if (!isLayerEnabled("hotspots") || !hasEnabledGlobeEventLayer()) {
@@ -9432,6 +9525,7 @@ function syncInitialEventsToGlobe(events, {
 } = {}) {
     const globe = window.__warzoneViewer?.__warzone;
     if (!globe) return;
+    syncStrikeArcLayerEvents(events);
     const hotspotsEnabled = isLayerEnabled("hotspots");
     const globeEventLayersEnabled = hasEnabledGlobeEventLayer();
     globe.setEventMarkersSuppressed?.(!globeEventLayersEnabled);
@@ -9608,6 +9702,7 @@ function scheduleHotspotLayerRefresh(delay = 80) {
             ensureHotspotLayer(window.__warzoneViewer, document.getElementById("warzone-hotspot-layer"));
         }
         syncHotspotRootVisibility(hotspotEnabled);
+        syncStrikeArcLayerEvents(getCurrentMapSourceEvents());
         if (!__hotspotLayer) return;
         syncHotspotLayerEvents(
             hotspotEnabled
@@ -9983,6 +10078,7 @@ async function initializeWarzoneAppOnce() {
                 scheduleViewportFetch(320);
                 requestAircraftMovementsWidgetRender(0);
                 requestNavalWidgetRender(0);
+                syncStrikeArcLayerEvents(getCurrentMapSourceEvents());
                 if (isLayerEnabled("hotspots")) {
                     const hotspotSource = __viewportScoped ? __visibleEventsCache : __eventsCache;
                     syncHotspotLayerEvents(applyHotspotFilters(hotspotSource, { respectRegion: true }));
@@ -10252,6 +10348,7 @@ function expireConflictEvents(now = Date.now()) {
         // Reconcile event markers/clusters only; leave trackers, overlays and camera state alone.
         viewer.__warzone?.addEvents?.(viewer.__warzoneLastSourceEvents.filter(keep));
     }
+    syncStrikeArcLayerEvents(getCurrentMapSourceEvents());
     syncHotspotLayerEvents(applyHotspotFilters(__viewportScoped ? __visibleEventsCache : __eventsCache, { respectRegion: true }));
 }
 async function pollLatestEvents(options = {}) {
@@ -12649,15 +12746,15 @@ async function openOperationalReportViewer(report = {}) {
 function populateOperationalReportSelector(reports = []) {
     const select = document.getElementById("wz-operational-reports-select");
     if (!select) return [];
-    const available = reports.filter((report) => Boolean(getOperationalReportPreviewUrl(report)));
+    const available = reports.filter((report) => report.report_type === "daily" && Boolean(getOperationalReportPreviewUrl(report))).sort((a,b)=>String(b.period_start).localeCompare(String(a.period_start)));
     select.replaceChildren();
     available.forEach((report, index) => {
         const option = document.createElement("option");
         option.value = String(report.id || "");
         const label = report.report_type === "72hour"
             ? formatOperationalReportPeriod(report)
-            : String(report.display_label || formatOperationalReportDate(report.period_start) || "Operational report");
-        option.textContent = index === 0 ? `Latest - ${label}` : label;
+            : String(formatOperationalReportDate(report.period_start) || "Daily Intelligence Briefing");
+        option.textContent = index === 0 ? `Latest · ${label}` : label;
         select.appendChild(option);
     });
     select.disabled = available.length === 0;
@@ -12679,7 +12776,7 @@ async function loadOperationalReportHistory() {
         select.replaceChildren(new Option("Loading reports...", ""));
     }
     try {
-        const type = document.getElementById("wz-operational-reports-type")?.value || "72hour";
+        const type = "daily";
         const { data, error } = await api.getOperationalReports(type, "global");
         if (error) throw error;
         if (!__operationalReportsState.isOpen || requestSequence !== __operationalReportsState.historySequence) return;
@@ -12708,7 +12805,7 @@ async function loadOperationalReportHistory() {
         setReportsStatus(unauthorized
             ? "SIGN IN REQUIRED\nSign in to access operational reports."
             : forbidden ? "ACCESS REQUIRED\nYour account cannot access these operational reports."
-                : "REPORT UNAVAILABLE\nUnable to load recent briefings. Try selecting the report type again.", true);
+                : "REPORT UNAVAILABLE\nUnable to load recent briefings. Try opening the report again.", true);
     }
 }
 
@@ -12867,9 +12964,6 @@ function initOperationalReportsModal() {
         const reportId = String(event.currentTarget?.value || "");
         const report = __operationalReportsState.availableReports.find((item) => String(item.id || "") === reportId);
         if (report) openOperationalReportViewer(report);
-    });
-    document.getElementById("wz-operational-reports-type")?.addEventListener("change", () => {
-        loadOperationalReportHistory();
     });
     document.getElementById("dock-reports")?.addEventListener("click", openOperationalReportsModal);
     document.getElementById("wz-mobile-reports")?.addEventListener("click", () => {

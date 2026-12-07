@@ -4,7 +4,7 @@ import Parser from "rss-parser";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
 import { getEnabledStatusSources } from "./status-sources.js";
-import { parseFaaStatus, parseKevStatus, fetchOptionalStatusSource, lookupStatusCountry } from "./official-status-adapters.js";
+import { parseFaaStatus, parseKevStatus, parseEasaBulletins, fetchOptionalStatusSource, lookupStatusCountry } from "./official-status-adapters.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, shouldAttemptSource } from "./source-health.js";
 
 const lastValidBySource = new Map();
@@ -195,9 +195,11 @@ async function fetchSingleStatusSource(source,options={}) {
       case 'cloudflare_radar':
       case 'cloudflare_radar_aggregate':
       case 'otx_pulses':
+      case 'ioda_summary':
         result=await fetchOptionalStatusSource(source,fetchJson,options.env || process.env);
         break;
       case "faa_xml":
+      case "easa_czib":
       case "cisa_kev": {
         let lastError;
         // Each approved endpoint is tried once; source-health cooldown bounds subsequent cycles.
@@ -205,7 +207,7 @@ async function fetchSingleStatusSource(source,options={}) {
           const endpoint = { ...source, id: `${source.id}:${url}` };
           if (!shouldAttemptSource(endpoint)) continue;
           try {
-            const items = source.adapter === "faa_xml"
+            const items = source.adapter === 'easa_czib' ? parseEasaBulletins(await fetchText(url),source) : source.adapter === "faa_xml"
               ? parseFaaStatus(await fetchText(url), source)
               : parseKevStatus(await fetchJson(url), source);
             result = { fetched_count: items.length, items };

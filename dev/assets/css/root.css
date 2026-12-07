@@ -6,9 +6,6 @@
     --warzone-replay-camera-right-multiplier: 1;
     --warzone-replay-label-font: 500 11px var(--heading-font), sans-serif;
     --warzone-replay-path-base-height: 2000;
-    --warzone-replay-impact-radius: 2500;
-    --warzone-replay-impact-border-width: 2;
-    --warzone-replay-impact-fill-opacity: 0.05;
     /* Historical replay / synthetic preview model controls */
     --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
     --warzone-replay-model-scale-min: 0.1;
@@ -43,6 +40,9 @@
     --warzone-replay-line-color: var(--warzone-missile-line-color);
     --warzone-replay-animation-duration: 9000ms;
     --warzone-replay-impact-duration: 2200ms;
+    --warzone-replay-impact-radius: 400;
+    --warzone-replay-impact-border-width: 4;
+    --warzone-replay-impact-fill-opacity: 0.4;
     --warzone-replay-impact-scale: 1;
     --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
 }
@@ -76,14 +76,15 @@
     --color-red-overlay: rgba(255, 7, 7, 0.4);
     --color-blue: #3325b3;
     --color-blue-glow: #2ed9ff;
-    --color-blue-slate: #0078ff;
+    --color-blue-slate: #00a2ff;
+    --color-blue-overlay: rgba(10, 7, 160, 0.4);
     --color-green: #08794d;
     --color-green-glow: #0de94f;
     --color-green-slate: #04cc6f;
     --color-green-overlay: rgba(7, 160, 68, 0.4);
     --color-magenta: #ae0f4ce6;
     --color-magenta-glow: #f51e58;
-    --color-magenta-overlay: rgba(255, 7, 83, 0.4);
+    --color-magenta-overlay: rgba(184, 6, 59, 0.6);
     --color-orange: #f34713;
     --color-orange-glow: #ff6309;
     --color-orange-slate: #ff7a45;
@@ -123,11 +124,8 @@
 /* #region =========== Typography — Fonts =========== */
 :root {
     --heading-font: "Chakra Petch", system-ui, Arial, sans-serif;
-    /* Hero titles, commandbar, big numbers */
     --text-font: "Oxanium", "Rajdhani", sans-serif;
-    /* UI labels, buttons, badges, panels */
     --font-mono: "JetBrains Mono", "Share Tech Mono", monospace;
-    /* Coordinates, raw data, code */
     --font-icon: "stratops-icon-font", system-ui, sans-serif;
     --text-xs: 1.05rem;
     --text-sm: 1.15rem;
@@ -142,29 +140,7 @@
 }
 
 /* #endregion =========== */
-/* #region =========== Typography — Fonts =========== */
-:root {
-    --heading-font: "Chakra Petch", system-ui, Arial, sans-serif;
-    --heading-font1: "BX-H", system-ui, Arial, sans-serif;
-    /* Hero titles, commandbar, big numbers */
-    --text-font: "Oxanium", "Rajdhani", sans-serif;
-    /* UI labels, buttons, badges, panels */
-    --font-mono: "JetBrains Mono", "Share Tech Mono", monospace;
-    /* Coordinates, raw data, code */
-    --font-icon: "stratops-icon-font", system-ui, sans-serif;
-    --text-xs: 1rem;
-    --text-sm: 1.2rem;
-    --text-base: 1.35rem;
-    --text-lg: 1.6rem;
-    --text-xl: 2.4rem;
-    --text-xxl: 3.4rem;
-    --text-xxxl: 4.5rem;
-    --text-heading-weight: 700;
-    --text-base-weight: 500;
-    --item-spacing: 0.5rem;
-}
 
-/* #endregion =========== */
 /* #region =========== Icon Sizes =========== */
 :root {
     --icon-xxl: 4.6rem;
@@ -209,6 +185,17 @@
 /* #endregion =========== */
 /* #region =========== Event Type Colors =========== */
 :root {
+    /* Strike relationship direction: transparent reported origin to opaque impact. */
+    --warzone-strike-origin-opacity: 0;
+    --warzone-strike-impact-opacity: 1;
+    --warzone-strike-arc-color: #ff243f;
+    --warzone-strike-schematic-radius: 12000;
+    --warzone-replay-camera-distance: 6000;
+    --warzone-replay-camera-transition-duration: 1500;
+    --warzone-replay-impact-camera-distance: 10000;
+    --warzone-replay-post-camera-altitude-ft: 2500;
+    --warzone-replay-post-camera-transition-duration: 1800;
+    --warzone-replay-auto-camera-restore: 1;
     --warzone-strike-color: var(--color-magenta-glow);
     --warzone-recon-color: var(--color-orange);
     --warzone-military-color: var(--color-green-glow);
@@ -824,7 +811,7 @@
     --warzone-missile-impact-ring-line-width: 35;
     --warzone-missile-impact-ring-min-scale: 0.02;
     --warzone-missile-impact-ring-max-scale: 0.20;
-    --warzone-missile-impact-ring-alpha-max: 0.40;
+    --warzone-missile-impact-ring-alpha-max: 0.8;
     --warzone-missile-impact-ring-stagger-ms: 620;
 }
 
@@ -928,8 +915,8 @@
     --criticality-level-lo-cl: var(--color-green-slate);
     --criticality-level-de-bg: var(--color-gray-overlay);
     --criticality-level-de-cl: var(--color-gray-glow);
-
-
+    --criticality-level-nr-bg: var(--color-blue-overlay);
+    --criticality-level-nr-cl: var(--color-blue-slate);
 }
 
 /* #endregion =========== */
@@ -1135,6 +1122,8 @@
     --warzone-live-aircraft-model-bank-smoothing: 0.6;
     --warzone-live-aircraft-model-bank-return-smoothing: 0.4;
     --warzone-live-aircraft-model-heading-offset-default: 90;
+    /* A400M visual altitude calibration (meters); telemetry stays unchanged. */
+    --warzone-live-aircraft-model-altitude-offset-transport-a400: 0;
     --warzone-live-aircraft-model-pitch-offset-default: 0;
     --warzone-live-aircraft-model-roll-offset-default: 0;
 
@@ -1601,10 +1590,6 @@
         --warzone-replay-line-width: var(--warzone-missile-line-width);
         --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
         --warzone-replay-line-color: var(--warzone-missile-line-color);
-        --warzone-replay-animation-duration: 9000ms;
-        --warzone-replay-impact-duration: 2200ms;
-        --warzone-replay-impact-scale: 1;
-        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
 
 }
@@ -1773,10 +1758,6 @@
         --warzone-replay-line-width: var(--warzone-missile-line-width);
         --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
         --warzone-replay-line-color: var(--warzone-missile-line-color);
-        --warzone-replay-animation-duration: 9000ms;
-        --warzone-replay-impact-duration: 2200ms;
-        --warzone-replay-impact-scale: 1;
-        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
 
 }
@@ -1945,10 +1926,6 @@
         --warzone-replay-line-width: var(--warzone-missile-line-width);
         --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
         --warzone-replay-line-color: var(--warzone-missile-line-color);
-        --warzone-replay-animation-duration: 9000ms;
-        --warzone-replay-impact-duration: 2200ms;
-        --warzone-replay-impact-scale: 1;
-        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
 
 }
@@ -2131,10 +2108,6 @@
         --warzone-replay-line-width: var(--warzone-missile-line-width);
         --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
         --warzone-replay-line-color: var(--warzone-missile-line-color);
-        --warzone-replay-animation-duration: 9000ms;
-        --warzone-replay-impact-duration: 2200ms;
-        --warzone-replay-impact-scale: 1;
-        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
 
 }
@@ -2288,10 +2261,6 @@
         --warzone-replay-line-width: var(--warzone-missile-line-width);
         --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
         --warzone-replay-line-color: var(--warzone-missile-line-color);
-        --warzone-replay-animation-duration: 9000ms;
-        --warzone-replay-impact-duration: 2200ms;
-        --warzone-replay-impact-scale: 1;
-        --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
     }
 
 }
@@ -2876,18 +2845,18 @@
 
 /* Intelligence presentation: independent country rows and source reports. */
 :root {
-    --wz-status-columns: 1;
+    --wz-status-columns: 2;
     /* Set 2 for country summary / report columns. */
     --wz-airspace-reported-color: var(--warzone-airspace-color);
     --wz-cyber-reported-color: var(--warzone-cyber-color);
     --wz-status-reported-background: var(--color-bg-row);
     /* NOTAM: published polygons only; Q-line radii are approximate, hidden by default. */
-    --wz-notice-line-color: #ff9f1c;
+    --wz-notice-line-color: var(--color-orange-glow);
     --wz-notice-line-width: 2;
     /* Screen pixels, including on Windows. */
-    --wz-notice-fill-color: #ff9f1c;
+    --wz-notice-fill-color: var(--color-orange-glow);
     --wz-notice-fill-opacity: 0.07;
-    --wz-notice-hatch-color: #ff9f1c;
+    --wz-notice-hatch-color:var(--color-orange-glow);
     --wz-notice-hatch-opacity: 0.22;
     --wz-notice-hatch-repeat: 32;
     --wz-notice-height: 60;
@@ -2903,9 +2872,9 @@
     --wz-notam-marker-background: transparent;
     --wz-notam-marker-opacity: 1;
     --wz-notam-marker-hover-scale: 1.08;
-    --wz-notam-marker-selected-scale: 1.15;
+    --wz-notam-marker-selected-scale: 1.25;
     --wz-notam-connector-color: initial;
-    --wz-notam-connector-width: 1px;
+    --wz-notam-connector-width: 2px;
     --wz-notam-connector-opacity: 0.75;
     --wz-notam-connector-fade-midpoint: 75%;
     --wz-notam-connector-fade-mid-opacity: 0.2;

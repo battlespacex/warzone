@@ -1044,6 +1044,7 @@ const __reportingServiceTestUtils = {
 async function ensureOperationalReport({ supabase, reportType = "daily", dateKey, scope = {}, config = readReportingConfig(), force = false } = {}) {
   const type = String(reportType || "daily").toLowerCase();
   if (!VALID_REPORT_TYPES.has(type)) throw new Error("Unsupported report type");
+  if(type!=="daily")throw new Error("Only Daily Intelligence Briefing is active");
   if (type === "weekly") {
     return ensureWeeklyReport({ supabase, dateKey: dateKey || getPreviousUtcDateKey(), scope, config, force });
   }

@@ -536,8 +536,14 @@ function escapeRegex(value = "") {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const aliasPatterns = new Map();
+function aliasPattern(alias, flags) {
+  const key = flags + ":" + alias;
+  if (!aliasPatterns.has(key)) { if (aliasPatterns.size >= 4096) aliasPatterns.delete(aliasPatterns.keys().next().value); aliasPatterns.set(key, new RegExp(`\\b${escapeRegex(alias)}\\b`, flags)); }
+  const pattern = aliasPatterns.get(key); pattern.lastIndex = 0; return pattern;
+}
 function matchAlias(text = "", alias = "") {
-  const pattern = new RegExp(`\\b${escapeRegex(alias)}\\b`, "i");
+  const pattern = aliasPattern(alias, "i");
   const match = pattern.exec(text);
   return match ? match.index : -1;
 }
@@ -586,7 +592,7 @@ function findTextLocationCandidates(text = "", source = "summary", options = {})
     if (entry.conflictOnly && !options.conflictIntelligence) continue;
     for (const alias of entry.aliases || []) {
       // A publisher/actor mention may precede the actual incident location.
-      for (const match of String(text).matchAll(new RegExp(`\\b${escapeRegex(alias)}\\b`, "gi"))) {
+      for (const match of String(text).matchAll(aliasPattern(alias, "gi"))) {
       const index = match.index;
       if (!options.conflictIntelligence && index !== matchAlias(text, alias)) break;
       const precision = normalizeLocationPrecision(entry.precision);
@@ -771,7 +777,7 @@ function findExplicitCountryContexts(textSources = [], options = {}) {
       const alias = entry.aliases.find((candidate) => {
         if (!options.conflictIntelligence) return matchAlias(text, candidate) !== -1;
         if (![entry.country, entry.label].some((name) => String(name || "").toLowerCase() === candidate)) return false;
-        for (const match of text.matchAll(new RegExp(`\\b${escapeRegex(candidate)}\\b`, "gi"))) {
+        for (const match of text.matchAll(aliasPattern(candidate, "gi"))) {
           const before = text.slice(Math.max(0, match.index - 24), match.index);
           if (/\b(?:in|inside|within|across|throughout)\s*$/i.test(before)) return true;
         }
@@ -1247,8 +1253,8 @@ function normalizeConflictFeedItemForStorage(item = {}) {
     fetched_at: safeDate(item.fetched_at) || new Date().toISOString(),
     lat: reportLocation.mapEligible ? safeNumber(reportLocation.lat) : null,
     lon: reportLocation.mapEligible ? safeNumber(reportLocation.lon) : null,
-    region: isBlankOrUnknown(item.region) ? null : cleanDisplayText(item.region, 80),
-    country: isBlankOrUnknown(item.country) ? null : cleanDisplayText(item.country, 80),
+    region: reportLocation.region || (isBlankOrUnknown(item.region) ? null : cleanDisplayText(item.region, 80)),
+    country: reportLocation.country || (isBlankOrUnknown(item.country) ? null : cleanDisplayText(item.country, 80)),
     category: cleanDisplayText(item.category, 80) || "general",
     confidence_score: !hasExistingQuality && Number.isFinite(Number(item.confidence_score))
       ? Number(item.confidence_score)

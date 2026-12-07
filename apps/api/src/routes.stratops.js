@@ -1,5 +1,7 @@
 import express from "express";
 import crypto from "crypto";
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { access } from "fs/promises";
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
@@ -353,7 +355,7 @@ function isReportInsidePublicRetention(report = {}, config = readReportingConfig
     if (String(report.status || "") !== "available") return false;
     if (String(report.report_version || "") !== REPORT_VERSION) return false;
     if (!Number.isFinite(Date.parse(report.expires_at || "")) || Date.parse(report.expires_at || "") <= Date.now()) return false;
-    if (report.report_type === "72hour") return true;
+    if (report.report_type !== "daily") return false;
     const retentionDays = report.report_type === "72hour" ? config.hour72.publishedRetentionDays : config.publishedRetentionDays;
     const cutoff = Date.parse(getPublicReportHistoryCutoffIso(retentionDays));
     const periodStart = Date.parse(report.period_start || "");
@@ -361,7 +363,7 @@ function isReportInsidePublicRetention(report = {}, config = readReportingConfig
 }
 
 function setReportPdfResponseHeaders(res, report = {}, disposition = "inline") {
-    res.set("Cache-Control", "private, no-store, max-age=0");
+    res.set("Cache-Control", "private, max-age=0, must-revalidate");
     res.set("Content-Type", "application/pdf");
     res.set("Content-Disposition", `${disposition}; filename="${getReportDownloadFilename(report)}"`);
     res.set("X-Content-Type-Options", "nosniff");
@@ -379,13 +381,18 @@ async function sendReportPdf(req, res, report = {}, disposition = "inline") {
         return;
     }
     const upstreamHeaders = { Accept: "application/pdf" };
+    const controller=new AbortController();
+    res.once('close',()=>{if(!res.writableEnded)controller.abort();});
     const range = String(req.get("range") || "").trim();
     if (range) upstreamHeaders.Range = range;
+    for (const name of ["if-none-match", "if-modified-since", "if-range"]) { const value=req.get(name); if(value)upstreamHeaders[name]=value; }
     const upstream = await fetch(sourceUrl, {
         method: req.method === "HEAD" ? "HEAD" : "GET",
         headers: upstreamHeaders,
         redirect: "follow",
+        signal: controller.signal,
     });
+    if(upstream.status===304){setReportPdfResponseHeaders(res,report,disposition);for(const name of ['etag','last-modified']){const value=upstream.headers.get(name);if(value)res.set(name,value);}res.status(304).end();return;}
     const contentType = String(upstream.headers.get("content-type") || "").toLowerCase();
     if (!upstream.ok || !contentType.startsWith("application/pdf")) {
         res.status(upstream.status || 502).json({ error: "Report unavailable" });
@@ -393,7 +400,7 @@ async function sendReportPdf(req, res, report = {}, disposition = "inline") {
     }
     res.status(upstream.status);
     setReportPdfResponseHeaders(res, report, disposition);
-    ["accept-ranges", "content-range", "content-length"].forEach((header) => {
+    ["accept-ranges", "content-range", "content-length", "etag", "last-modified"].forEach((header) => {
         const value = upstream.headers.get(header);
         if (value) res.set(header, value);
     });
@@ -401,7 +408,7 @@ async function sendReportPdf(req, res, report = {}, disposition = "inline") {
         res.end();
         return;
     }
-    res.send(Buffer.from(await upstream.arrayBuffer()));
+    await pipeline(Readable.fromWeb(upstream.body),res);
 }
 
 async function getAuthorizedReportForAccess(req) {
@@ -428,6 +435,7 @@ function isAuthorizedCaptureRequest(req, expectedToken = "") {
 }
 
 const __stratopsRouteTestUtils = {
+    sendReportPdf,
     buildReportArtifactStorageKey,
     getPublicReportAccessUrl,
     getPublishedReportArtifactKey,
@@ -448,7 +456,7 @@ function clamp(value, min, max) {
 
 function normalizeReportType(value = "") {
     const type = String(value || "daily").trim().toLowerCase();
-    return ["daily", "weekly", "72hour"].includes(type) ? type : null;
+    return type === "daily" ? type : null;
 }
 
 function normalizeReportScope(body = {}, query = {}) {
@@ -669,6 +677,7 @@ res.json({ reports, history_limit: reportType === "72hour" ? config.hour72.publi
                 .eq("report_version", REPORT_VERSION)
                 .eq("status", "available")
                 .gt("expires_at", now)
+                .gte("period_start",getPublicReportHistoryCutoffIso(readReportingConfig().publishedRetentionDays))
                 .order("period_start", { ascending: false })
                 .limit(1)
                 .maybeSingle();

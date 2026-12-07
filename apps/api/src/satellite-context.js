@@ -21,7 +21,7 @@ function toPublicSatelliteContext(row = {}) {
     acquisitionTime: row.acquisition_time || null,
     expiresAt: row.expires_at || null,
     eventTimeRelation: row.event_time_relation || "unknown",
-    cloudCover: Number.isFinite(Number(row.cloud_cover)) ? Number(row.cloud_cover) : null,
+    cloudCover: !isRadar && row.cloud_cover != null && Number.isFinite(Number(row.cloud_cover)) ? Number(row.cloud_cover) : null,
     imageUrl: status === "available" ? row.image_url : null,
     mimeType: row.mime_type || null,
     width: Number.isFinite(Number(row.width)) ? Number(row.width) : null,

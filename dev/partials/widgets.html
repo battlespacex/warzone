@@ -1,20 +1,14 @@
 <div class="warzone-ui-layer">
     <div class="secondary-content">
-        <aside id="wz-map-layers-pane"
-               class="wz-map-layers-pane"
-               role="region"
-               aria-labelledby="wz-map-layers-pane-title"
-               aria-hidden="true">
+        <aside id="wz-map-layers-pane" class="wz-map-layers-pane" role="region"
+            aria-labelledby="wz-map-layers-pane-title" aria-hidden="true">
             <div class="wz-map-layers-pane__shell">
                 <div class="wz-map-layers-pane__head">
                     <div class="wz-map-layers-pane__heading">
                         <h2 id="wz-map-layers-pane-title">Map Layers</h2>
                     </div>
-                    <button type="button"
-                            class="static-icon"
-                            data-map-layers-close
-                            aria-label="Close map layers pane"
-                            title="Close map layers pane">
+                    <button type="button" class="static-icon" data-map-layers-close aria-label="Close map layers pane"
+                        title="Close map layers pane">
                         <span class="stratops-ico-close-1" aria-hidden="true"></span>
                     </button>
                 </div>
@@ -25,33 +19,27 @@
         </aside>
 
         <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--counter"
-               data-widget-id="counter"
-               aria-labelledby="widget-counter-title">
+            data-widget-id="counter" aria-labelledby="widget-counter-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-counter-title">Theater Intelligence</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse strike counter widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse strike counter widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide strike counter widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide strike counter widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content" id="widget-counter-content">
                     <section class="compact-stats" aria-live="polite">
-                        <div class="mini-stat"><span>Total Strikes</span><strong id="stat-total" class="font-counter">00</strong></div>
-                        <div class="mini-stat"><span>Mapped</span> <strong id="stat-mapped" class="font-counter">00</strong></div>
+                        <div class="mini-stat"><span>Total Strikes</span><strong id="stat-total"
+                                class="font-counter">00</strong></div>
+                        <div class="mini-stat"><span>Mapped</span> <strong id="stat-mapped"
+                                class="font-counter">00</strong></div>
                     </section>
                     <div id="wz-theater-panel" class="wz-theater-panel" aria-live="polite"></div>
                 </div>
@@ -59,39 +47,28 @@
         </aside>
 
         <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--airspace"
-               data-widget-id="airspace"
-               aria-labelledby="widget-airspace-title">
+            data-widget-id="airspace" aria-labelledby="widget-airspace-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-airspace-title">Airspace Status</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="wz-widget-layer-control"
-                                data-widget-layer-toggle="airspace"
-                                data-widget-layer-label="Airspace"
-                                aria-pressed="false"
-                                title="Toggle airspace layer">
+                        <button type="button" class="wz-widget-layer-control" data-widget-layer-toggle="airspace"
+                            data-widget-layer-label="Airspace" aria-pressed="false" title="Toggle airspace layer">
                             <span class="wz-layer-toggle" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse airspace status widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse airspace status widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide airspace status widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide airspace status widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content">
-                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Airspace layer is off</div>
+                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Airspace layer is
+                        off</div>
                     <div class="wz-widget-layer-content">
                         <div id="airspace-status-list" class="status-list" aria-live="polite"></div>
                     </div>
@@ -99,33 +76,20 @@
             </div>
         </aside>
 
-        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--feed"
-               data-widget-id="feed"
-               aria-labelledby="widget-feed-title">
+        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--feed" data-widget-id="feed"
+            aria-labelledby="widget-feed-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-feed-title">Intel Wire</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="static-icon hidden-on-mob"
-                                id="wz-feed-expand"
-                                data-feed-expand
-                                aria-pressed="false"
-                                aria-label="Expand intel wire widget"
-                                title="Expand widget"></button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse intel wire widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon hidden-on-mob" id="wz-feed-expand" data-feed-expand
+                            aria-pressed="false" aria-label="Expand intel wire widget" title="Expand widget"></button>
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse intel wire widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide intel wire widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close aria-label="Hide intel wire widget"
+                            title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
@@ -134,7 +98,8 @@
                     <label class="wz-aircraft-type-filter">
                         <span class="sr-only">Filter intel wire by country</span>
                         <span class="wz-selector">
-                            <select aria-label="Filter intel wire by country" class="wz--dropdown" id="wz-feed-filter-country">
+                            <select aria-label="Filter intel wire by country" class="wz--dropdown"
+                                id="wz-feed-filter-country">
                                 <option value="all">All Countries</option>
                             </select>
                         </span>
@@ -142,7 +107,8 @@
                     <label class="wz-aircraft-type-filter">
                         <span class="sr-only">Filter intel wire by time</span>
                         <span class="wz-selector">
-                            <select aria-label="Filter intel wire by time" class="wz--dropdown" id="wz-feed-filter-time">
+                            <select aria-label="Filter intel wire by time" class="wz--dropdown"
+                                id="wz-feed-filter-time">
                                 <option value="all">All</option>
                                 <option value="24h">Last 24 Hours</option>
                                 <option value="72h">Last 72 Hours</option>
@@ -166,25 +132,17 @@
         </aside>
 
         <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--escalation"
-               data-widget-id="escalation"
-               aria-labelledby="widget-escalation-title">
+            data-widget-id="escalation" aria-labelledby="widget-escalation-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-escalation-title">Escalation Meter</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse escalation meter widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse escalation meter widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide escalation meter widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide escalation meter widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
@@ -204,40 +162,29 @@
             </div>
         </aside>
 
-        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--cyber"
-               data-widget-id="cyber"
-               aria-labelledby="widget-cyber-title">
+        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--cyber" data-widget-id="cyber"
+            aria-labelledby="widget-cyber-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-cyber-title">Cyber Status</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="wz-widget-layer-control"
-                                data-widget-layer-toggle="cyber"
-                                data-widget-layer-label="Cyber"
-                                aria-pressed="false"
-                                title="Toggle cyber layer">
+                        <button type="button" class="wz-widget-layer-control" data-widget-layer-toggle="cyber"
+                            data-widget-layer-label="Cyber" aria-pressed="false" title="Toggle cyber layer">
                             <span class="wz-layer-toggle" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse cyber status widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse cyber status widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide cyber status widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide cyber status widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content">
-                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Cyber layer is off</div>
+                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Cyber layer is off
+                    </div>
                     <div class="wz-widget-layer-content">
                         <div id="cyber-status-list" class="status-list" aria-live="polite"></div>
                     </div>
@@ -246,33 +193,21 @@
         </aside>
 
         <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--aircraft"
-               data-widget-id="aircraft"
-               aria-labelledby="widget-aircraft-title">
+            data-widget-id="aircraft" aria-labelledby="widget-aircraft-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-aircraft-title">Aircraft Tracker</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="wz-widget-layer-control"
-                                data-widget-layer-toggle="aircraft"
-                                data-widget-layer-label="Aircraft"
-                                aria-pressed="false"
-                                title="Toggle aircraft layer">
+                        <button type="button" class="wz-widget-layer-control" data-widget-layer-toggle="aircraft"
+                            data-widget-layer-label="Aircraft" aria-pressed="false" title="Toggle aircraft layer">
                             <span class="wz-layer-toggle" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse aircraft tracker widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse aircraft tracker widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide aircraft tracker widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide aircraft tracker widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
@@ -280,21 +215,26 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access real-time military aircraft data</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
+                                aria-hidden="true"></span>Sign In</button>
                     </div>
-                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Aircraft layer is off</div>
+                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Aircraft layer is
+                        off</div>
                     <div class="wz-widget-layer-content">
                         <div class="wz-aircraft-toolbar">
                             <form id="wz-aircraft-debug-search-form" class="wz-aircraft-debug-search" hidden>
-                                <label for="wz-aircraft-debug-search" class="sr-only">Find a live aircraft by callsign, ICAO, or registration</label>
+                                <label for="wz-aircraft-debug-search" class="sr-only">Find a live aircraft by callsign,
+                                    ICAO, or registration</label>
                                 <input id="wz-aircraft-debug-search" class="wz-aircraft-country__search" type="search"
-                                       placeholder="Callsign, ICAO, or registration" autocomplete="off" maxlength="24">
-                                <span id="wz-aircraft-debug-search-status" class="wz-aircraft-empty" role="status" aria-live="polite"></span>
+                                    placeholder="Callsign, ICAO, or registration" autocomplete="off" maxlength="24">
+                                <span id="wz-aircraft-debug-search-status" class="wz-aircraft-empty" role="status"
+                                    aria-live="polite"></span>
                             </form>
                             <label class="wz-aircraft-type-filter">
                                 <span class="sr-only">Filter aircraft by type</span>
                                 <span class="wz-selector">
-                                    <select aria-label="Filter aircraft by type" aria-required="true" class="wz--dropdown" id="wz-aircraft-filter-subtype">
+                                    <select aria-label="Filter aircraft by type" aria-required="true"
+                                        class="wz--dropdown" id="wz-aircraft-filter-subtype">
                                         <option value="all">All Types</option>
                                     </select>
                                 </span>
@@ -307,34 +247,22 @@
             </div>
         </aside>
 
-        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--naval"
-               data-widget-id="naval"
-               aria-labelledby="widget-naval-title">
+        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--naval" data-widget-id="naval"
+            aria-labelledby="widget-naval-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-naval-title">Naval Tracker</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="wz-widget-layer-control"
-                                data-widget-layer-toggle="naval"
-                                data-widget-layer-label="Naval"
-                                aria-pressed="false"
-                                title="Toggle naval layer">
+                        <button type="button" class="wz-widget-layer-control" data-widget-layer-toggle="naval"
+                            data-widget-layer-label="Naval" aria-pressed="false" title="Toggle naval layer">
                             <span class="wz-layer-toggle" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse naval tracker widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse naval tracker widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                aria-label="Hide naval tracker widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close
+                            aria-label="Hide naval tracker widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
@@ -342,15 +270,18 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access live naval tracking</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
+                                aria-hidden="true"></span>Sign In</button>
                     </div>
-                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Naval layer is off</div>
+                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Naval layer is off
+                    </div>
                     <div class="wz-widget-layer-content">
                         <div class="wz-naval-toolbar">
                             <label class="wz-naval-type-filter">
                                 <span class="sr-only">Filter naval contacts by type</span>
                                 <span class="wz-selector">
-                                    <select aria-label="Filter naval contacts by type" class="wz--dropdown" id="wz-naval-filter-subtype">
+                                    <select aria-label="Filter naval contacts by type" class="wz--dropdown"
+                                        id="wz-naval-filter-subtype">
                                         <option value="all">All Types</option>
                                     </select>
                                 </span>
@@ -358,7 +289,8 @@
                             <label class="wz-naval-type-filter">
                                 <span class="sr-only">Filter naval contacts by last received time</span>
                                 <span class="wz-selector">
-                                    <select aria-label="Filter naval contacts by last received time" class="wz--dropdown" id="wz-naval-filter-status">
+                                    <select aria-label="Filter naval contacts by last received time"
+                                        class="wz--dropdown" id="wz-naval-filter-status">
                                         <option value="recent">Recent contacts</option>
                                         <option value="live">Live</option>
                                         <option value="delayed">Delayed</option>
@@ -375,25 +307,17 @@
         </aside>
 
         <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--orbital wz-is-hidden"
-               data-widget-id="orbital"
-               aria-labelledby="widget-orbital-title">
+            data-widget-id="orbital" aria-labelledby="widget-orbital-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-orbital-title">Orbital Satellite Intel</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse orbital satellite intelligence widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse orbital satellite intelligence widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon wz-orbital-mobile-close"
-                                data-widget-close
-                                aria-label="Hide orbital satellite intelligence widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon wz-orbital-mobile-close" data-widget-close
+                            aria-label="Hide orbital satellite intelligence widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
@@ -401,55 +325,42 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access orbital satellite intelligence</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
+                                aria-hidden="true"></span>Sign In</button>
                     </div>
                     <div id="wz-orbital-panel" aria-live="polite"></div>
                 </div>
             </div>
         </aside>
 
-        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--aoi"
-               data-widget-id="aoi"
-               aria-labelledby="widget-aoi-title">
+        <aside class="warzone-panel warzone-panel--floating warzone-widget warzone-widget--aoi" data-widget-id="aoi"
+            aria-labelledby="widget-aoi-title">
             <div class="panel-container">
                 <div class="panel-head">
                     <h2 id="widget-aoi-title">AOI Intelligence</h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="wz-widget-layer-control"
-                                data-widget-layer-toggle="aoi"
-                                data-widget-layer-label="Areas of Interest"
-                                aria-pressed="false"
-                                title="Toggle areas of interest layer">
+                        <button type="button" class="wz-widget-layer-control" data-widget-layer-toggle="aoi"
+                            data-widget-layer-label="Areas of Interest" aria-pressed="false"
+                            title="Toggle areas of interest layer">
                             <span class="wz-layer-toggle" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-aoi-clear
-                                aria-label="Clear AOI"
-                                title="Clear AOI">
+                        <button type="button" class="static-icon" data-aoi-clear aria-label="Clear AOI"
+                            title="Clear AOI">
                             <span class="stratops-ico-cancel-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse AOI widget"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse AOI widget" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
-                        <button type="button"
-                                class="static-icon"
-                                data-widget-close
-                                data-aoi-close
-                                aria-label="Hide AOI widget"
-                                title="Hide widget">
+                        <button type="button" class="static-icon" data-widget-close data-aoi-close
+                            aria-label="Hide AOI widget" title="Hide widget">
                             <span class="stratops-ico-close-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content">
-                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Areas of Interest layer is off</div>
+                    <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Areas of Interest
+                        layer is off</div>
                     <div class="wz-widget-layer-content">
                         <div id="wz-aoi-panel-body" class="wz-aoi-panel__body" aria-live="polite"></div>
                     </div>
@@ -457,32 +368,25 @@
             </div>
         </aside>
 
-        <aside id="wz-gnss-legend" class="warzone-panel warzone-panel--floating warzone-widget--gnss" hidden aria-live="polite" aria-labelledby="wz-gnss-legend-title">
+        <aside id="wz-gnss-legend" class="warzone-panel warzone-panel--floating warzone-widget--gnss" hidden
+            aria-live="polite" aria-labelledby="wz-gnss-legend-title">
             <div class="panel-container">
                 <div class="panel-head">
-                    <h2 id="wz-gnss-legend-title">GNSS Jamming <span id="wz-gnss-legend-demo" class="wz-gnss-legend__tag" hidden>STAGED</span></h2>
+                    <h2 id="wz-gnss-legend-title">GNSS Jamming <span id="wz-gnss-legend-demo"
+                            class="wz-gnss-legend__tag" hidden>STAGED</span></h2>
                     <div class="panel-actions">
-                        <button type="button"
-                                class="static-icon"
-                                data-panel-collapse
-                                aria-expanded="true"
-                                aria-label="Collapse GNSS Jamming legend"
-                                title="Collapse widget">
+                        <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
+                            aria-label="Collapse GNSS Jamming legend" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content">
-                    <section class="wz-gnss-panel__body"
-                            aria-label="GNSS Jamming and Interference Monitoring">
+                    <section class="wz-gnss-panel__body" aria-label="GNSS Jamming and Interference Monitoring">
 
                         <!-- GNSS Status -->
-                        <div id="wz-gnss-legend-status"
-                            class="wz-gnss-legend__status"
-                            role="status"
-                            aria-live="polite"
-                            aria-atomic="true"
-                            hidden></div>
+                        <div id="wz-gnss-legend-status" class="wz-gnss-legend__status" role="status" aria-live="polite"
+                            aria-atomic="true" hidden></div>
 
                         <!-- GNSS Interference Severity Statistics -->
                         <section class="wz-gnss-legend-box" aria-label="GNSS interference severity statistics">
@@ -518,9 +422,7 @@
 
                         <!-- Hexagonal Map Overlay Toggle -->
                         <label class="wz-check" for="wz-gnss-show-hexagons">
-                            <input id="wz-gnss-show-hexagons"
-                                type="checkbox"
-                                checked>
+                            <input id="wz-gnss-show-hexagons" type="checkbox" checked>
                             <span>Show Hexagons</span>
                         </label>
 
@@ -528,9 +430,8 @@
                         <div class="wz-form-fieldbox">
                             <label for="wz-gnss-severity">Interference Severity</label>
                             <span class="wz-selector">
-                                <select id="wz-gnss-severity"
-                                        class="wz--dropdown"
-                                        aria-label="Filter GNSS interference by severity">
+                                <select id="wz-gnss-severity" class="wz--dropdown"
+                                    aria-label="Filter GNSS interference by severity">
                                     <option value="all">All</option>
                                     <option value="low">Low</option>
                                     <option value="medium">Moderate</option>
@@ -553,14 +454,15 @@
                         </div>
 
                         <!-- Refresh selected GNSS period -->
-                        <button id="wz-gnss-latest" type="button" class="btn-secondary white" aria-label="Refresh selected GNSS observation period">
+                        <button id="wz-gnss-latest" type="button" class="btn-secondary white"
+                            aria-label="Refresh selected GNSS observation period">
                             <span aria-hidden="true"></span>
                             Refresh Period
                         </button>
 
                         <!-- Data Freshness and Source Health -->
                         <section class="wz-gnss-legend-box"
-                                aria-label="GNSS observation period and source availability">
+                            aria-label="GNSS observation period and source availability">
 
                             <div class="wz-gnss-legend__row">
                                 <span>Observation Period</span>
@@ -577,10 +479,8 @@
                         <!-- Source Attribution and Detection Limitations -->
                         <p class="wz-gnss-legend__note">
                             GNSS interference monitoring data:
-                            <a href="https://gpsinterference.com/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label="GPSInterference.com GNSS interference data source">
+                            <a href="https://gpsinterference.com/" target="_blank" rel="noopener noreferrer"
+                                aria-label="GPSInterference.com GNSS interference data source">
                                 GPSInterference.com
                             </a>
                             / adsb.lol.
@@ -595,5 +495,84 @@
         </aside>
 
         <div id="wz-gnss-tooltip" class="wz-gnss-tooltip" hidden></div>
+
+
+        <aside id="wzOrbitalHoverCard" class="wz-orbital-hover-card" hidden>
+
+            <div class="wz-orbital-hover-card__header">
+
+                <div class="static-icon stratops-ico-assets-recon-intel-1"></div>
+
+                <div class="wz-orbital-hover-card__title-group">
+                    <h3 data-orbital-field="title">UNKNOWN</h3>
+                    <span data-orbital-field="subtitle">UNKNOWN</span>
+                </div>
+
+            </div>
+
+            <dl class="wz-orbital-hover-card__details">
+
+                <div class="orbital-detail-row">
+                    <dt>MISSION</dt>
+                    <dd data-orbital-field="mission">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>CONFIDENCE</dt>
+                    <dd data-orbital-field="confidence">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>COUNTRY/OWNER</dt>
+                    <dd data-orbital-field="country">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>NORAD</dt>
+                    <dd data-orbital-field="norad">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>INTL ID</dt>
+                    <dd data-orbital-field="internationalId">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>ALTITUDE</dt>
+                    <dd data-orbital-field="altitude">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>SPEED</dt>
+                    <dd data-orbital-field="speed">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>INCLINATION</dt>
+                    <dd data-orbital-field="inclination">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>EPOCH</dt>
+                    <dd data-orbital-field="epoch">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>DATA AGE</dt>
+                    <dd data-orbital-field="dataAge">UNKNOWN</dd>
+                </div>
+
+                <div class="orbital-detail-row">
+                    <dt>SOURCE</dt>
+                    <dd>CelesTrak public GP elements</dd>
+                </div>
+
+            </dl>
+
+            <p class="wz-orbital-hover-card__note">
+                Positions are propagated estimates, not direct sensor detections.
+            </p>
+
+        </aside>
     </div>
 </div>

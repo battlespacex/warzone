@@ -1,9 +1,37 @@
 import { hasTrustedMapCoordinates } from "../../../apps/shared/event-location-policy.js";
 import { resolveReplayCountryReference } from "./warzone-location-resolver.js";
+import { reportedStrikeOrigin, strikeArcCategory } from './warzone-strike-arc-profile.js';
 
 function reportText(event) {
-    return [event.display_title,event.displayTitle,event.title,event.display_summary,event.displaySummary,event.summary]
-        .filter(Boolean).join(' ').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+    return [event.display_title,event.displayTitle,event.title,event.display_summary,event.displaySummary,event.summary,event.original_source_content,event.metadata?.original_source_content,event.source_content,event.raw?.content,event.raw?.description]
+        .filter(value=>typeof value==='string').map(value=>value.slice(0,64000)).join(' ').slice(0,64000).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');
+}
+export function classifyStrikeIntelligence(event={}){
+    const metadata=event.metadata||{},text=reportText(event),weapon=String(event.weapon_type||event.weaponType||metadata.weapon_type||'').replace(/[_-]/g,' ');
+    const combined=weapon+' '+text;
+    const incidentType=/\bdebris\b|\bwreckage\b|\bfragments?\b/i.test(combined)?'Reported debris incident'
+        :/\bintercept\w*\b|\bshot down\b/i.test(combined)?(/drone|uav|unmanned/i.test(combined)?'Reported drone interception':/missile|rocket/i.test(combined)?'Reported missile interception':'Reported interception')
+        :/\bunconfirmed\b|\balleged\b|\bunverified\b/i.test(combined)?'Unconfirmed strike report'
+        :/\bcruise\b|\btomahawk\b/i.test(combined)?'Reported cruise missile strike'
+        :/\bdrone\b|\buav\b|\bunmanned\b/i.test(combined)?'Reported drone strike'
+        :/\bmissile\b|\brocket\b/i.test(combined)?'Reported missile strike'
+        :/\bexplosion\b|\bblast\b/i.test(combined)?'Reported explosion — cause unidentified':'Reported activity';
+    const references=event.source_references||event.sources|| ((event.source_url||event.sourceUrl)?[{url:event.source_url||event.sourceUrl}]:[]);
+    const launchMatch=text.match(/\b(?:launched|fired|originated)\s+from\s+([^,.;]+?)(?=\s+(?:towards?|into|at|to|on|and|was|were)\b|[,.;]|$)/i);
+    const explicitLaunch=launchMatch&&!/\b(?:not|never|denied|unconfirmed|alleged)\b[^.!?]{0,60}$/i.test(text.slice(0,launchMatch.index))?launchMatch[1].trim():null;
+    const origin=reportedStrikeOrigin(event),reportedRegion=event.reported_origin_region||metadata.reported_origin_region||explicitLaunch,reportedCountry=event.reported_origin_country||metadata.reported_origin_country||(explicitLaunch?resolveReplayCountryReference(explicitLaunch)||null:null);
+    const association=illustrativeCountry(event,text);
+    const associatedCountry=(!association?.basis?.startsWith('reported origin')?association?.country:null)||event.associated_country||metadata.associated_country||null,associatedRegion=event.associated_region||metadata.associated_region||null;
+    const originStatus=references.length&&(origin||reportedRegion||reportedCountry)?'Reported':association||associatedCountry||associatedRegion?'Inferred':'Unknown';
+    const groundImpact = !/intercept|debris|Unconfirmed/.test(incidentType) && /\b(?:hit|hits|struck|impact(?:ed)?|explod(?:ed|es)|detonat(?:ed|es))\b/i.test(text) && !/\b(?:no|not|unconfirmed|alleged|unverified)\b[^.!?]{0,60}\b(?:hit|impact|struck|explod)/i.test(text);
+    return {incidentType,originStatus,reportedOrigin:origin,reportedOriginRegion:reportedRegion,reportedOriginCountry:reportedCountry,
+        visualizationEffect:groundImpact?'reported-impact':'reported-location',
+        associatedCountry,associatedRegion,associationBasis:association?.basis||null,originPrecision:event.origin_location_precision||event.reported_origin?.precision||metadata.origin_location_precision||null,
+        attackingParty:event.reported_responsible_party||event.attacking_party||metadata.reported_responsible_party||null,affectedParty:event.affected_party||metadata.affected_party||null,
+        incidentLocation:event.location_label||event.locationLabel||event.location||null,incidentPrecision:event.location_precision||event.locationPrecision||null,
+        sources:references,sourceReliability:event.source_reliability||metadata.source_reliability||null,corroboration:event.verification_state||event.corroboration_status||null,
+        geographicalConfidence:event.geographical_confidence??metadata.geographical_confidence??null,
+        visualizationType:origin&&incidentType.includes('strike')&&!incidentType.startsWith('Unconfirmed')?'reported-endpoint-relationship':'incident-only'};
 }
 function illustrativeCountry(event,text) {
     const metadata=event.metadata || {};
@@ -30,7 +58,8 @@ export function classifyEventReplay(event = {}, now = Date.now()) {
         : /\bmissiles?\b|\bballistic\b|\brockets?\b/i.test(value) ? "missile"
         : /air.?strike|aerial attack/i.test(value) || attackContext && /\bdrones?\b|\buavs?\b|unmanned (?:aerial vehicle|aircraft)/i.test(value) ? "neutral" : "";
     const typedKind=kindOf(weapon),reportedKind=attackContext?kindOf(text):"";
-    const kind=(typedKind==='neutral'&&reportedKind?reportedKind:typedKind) || reportedKind || (/air.?strike|aerial attack/.test(category)?"neutral":"");
+    const originPoint=reportedStrikeOrigin(event);
+    const kind=(typedKind==='neutral'&&reportedKind?reportedKind:typedKind) || reportedKind || (/air.?strike|aerial attack/.test(category)||originPoint&&/^(?:strike|missiles?|rockets?|drone|uav)$/.test(category)?"neutral":"");
     const date = event.occurred_at || event.occurredAt || event.published_at || null;
     const timestamp = Date.parse(date || "");
     const references = event.source_references || event.sources;
@@ -38,6 +67,8 @@ export function classifyEventReplay(event = {}, now = Date.now()) {
     const eligible = !!kind && Number.isFinite(timestamp) && timestamp <= now && sources.length > 0 && !event.is_simulation && !event.isSimulation;
     const located = eligible && hasTrustedMapCoordinates(event);
     const country=eligible?illustrativeCountry(event,text):null;
+    const origin=eligible?originPoint:null;
+    const intelligence=classifyStrikeIntelligence(event);
     return {
         id: String(event.id || ""), eligible, available: located, kind,
         category: event.category || null, weapon: weapon || null, date,
@@ -47,6 +78,7 @@ export function classifyEventReplay(event = {}, now = Date.now()) {
         responsibleParty: event.reported_responsible_party || event.metadata?.reported_responsible_party || null,
         sources, verification: event.verification_state || event.verificationState || "Unverified",
         illustrativeCountry:country,
-        classification: located ? country ? "Country-centre illustration — launch site and actual trajectory unknown" : "Historical illustration — impact location only; no observed trajectory" : "Summary only — insufficient documented location",
+        reportedOrigin:origin,arcCategory:strikeArcCategory(event),intelligence,
+        classification: located ? intelligence.visualizationType==='reported-endpoint-relationship' ? "Illustrative reported endpoint relationship — actual trajectory unknown" : "Reported event location only — no observed trajectory or confirmed ground impact inferred" : "Summary only — insufficient documented location",
     };
 }

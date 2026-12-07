@@ -13,6 +13,8 @@ import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js
 import { getOptionalStatusSources } from './official-status-adapters.js';
 
 const STATUS_SOURCES = [
+  {id:'easa-czib',name:'EASA Conflict Zone Information Bulletins',type:'api',adapter:'easa_czib',category:'aviation_disruption',region_scope:'global',enabled:true,
+    url:'https://www.easa.europa.eu/en/domains/air-operations/czibs?cz_status=2518',cache_ttl_ms:15*60*1000,docs_url:'https://www.easa.europa.eu/en/copyright-disclaimer',note:'Published active advisory metadata and source links only; not nationwide closure or flight planning.'},
   {
     id: "faa-nas-status", name: "FAA NAS Status", type: "api", adapter: "faa_xml",
     category: "aviation_disruption", region_scope: "United States", enabled: true,

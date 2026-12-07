@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import {indexAisCache, maintainAisCache} from "./ais-expiry.js";
 import { createProviderStreamLease } from "../../../../../shared/provider-stream-lease.js";
 import {
     navalDigits,
@@ -74,12 +75,8 @@ export function normalizeAisStreamBoundingBoxes(value) {
 }
 
 export function pruneAisStreamCache(cache, now, ttlMs = DEFAULT_CACHE_TTL_MS, maxEntries = DEFAULT_CACHE_MAX_ENTRIES) {
-    for (const [mmsi, state] of cache) {
-        if (now - Number(state.updatedAt || 0) >= ttlMs) cache.delete(mmsi);
-    }
-    if (cache.size <= maxEntries) return;
-    const oldest = [...cache.entries()].sort((a, b) => Number(a[1].updatedAt || 0) - Number(b[1].updatedAt || 0));
-    for (const [mmsi] of oldest.slice(0, cache.size - maxEntries)) cache.delete(mmsi);
+    indexAisCache(cache, true);
+    maintainAisCache(cache, now, ttlMs, maxEntries);
 }
 
 function messageMmsi(message, body, meta) {
@@ -135,7 +132,7 @@ export function processAisStreamMessage(message, {
     const isStatic = STATIC_MESSAGE_TYPES.has(type);
     if (!isPosition && !isStatic) return { mmsi, observation: null, kind: "other" };
 
-    pruneAisStreamCache(cache, now, cacheTtlMs, cacheMaxEntries);
+    maintainAisCache(cache, now, cacheTtlMs, cacheMaxEntries);
     const previous = cache.get(mmsi) || {};
     const update = isPosition ? positionFields(body, meta) : staticFields(body, meta);
     const messageObservedAt = navalObservedAt(meta.time_utc ?? meta.TimeUTC ?? meta.timestamp, NaN);
@@ -153,6 +150,7 @@ export function processAisStreamMessage(message, {
         updatedAt: now,
     };
     cache.set(mmsi, next);
+    maintainAisCache(cache, now, cacheTtlMs, cacheMaxEntries, [mmsi, next]);
     const observation = next.positionObservedAt
         ? normalizeNavalObservation("aisstream", {
             observed_at: next.positionObservedAt,

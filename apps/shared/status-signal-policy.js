@@ -1,4 +1,5 @@
 import {noticeStatus} from './geospatial-notices.js';
+import {lookupLocalCountry,listLocalCountries} from './country-reference.js';
 // Public status contract. These records inform widgets; they never create map attacks.
 export function toPublicStatusSignal(item = {}, now = Date.now()) {
   const signal = item.raw?.status_signal || {};
@@ -8,13 +9,14 @@ export function toPublicStatusSignal(item = {}, now = Date.now()) {
   const published = Date.parse(item.published_at || "");
   const fetched = Date.parse(item.fetched_at || "");
   const maximumAge = signal.kind === "vulnerability" ? 30 * 86400000 : domain === "airspace" ? 86400000 : 7 * 86400000;
-  if (!Number.isFinite(published) || now - published > maximumAge || published > now + 300000) return null;
+  const validBulletin=signal.kind==='aviation_advisory'&&signal.authoritative===true&&Number.isFinite(Date.parse(signal.effective_until))&&Date.parse(signal.effective_until)>now;
+  if (!Number.isFinite(published) || (!validBulletin&&now - published > maximumAge) || published > now + 300000) return null;
   let url;
   try { url = new URL(item.url); if (!["http:", "https:"].includes(url.protocol)) return null; } catch { return null; }
-  const stale = ["last_known_valid", "source_backoff"].includes(item.raw?.cache_reason) ||
-    !Number.isFinite(fetched) || now - fetched > (domain === "airspace" ? 3600000 : 86400000);
+  const stale = !Number.isFinite(fetched) || now - fetched >= (domain === "airspace" ? 3600000 : 86400000);
   const result = { id: item.guid || item.id || item.url, domain, kind: signal.kind || "reported_signal",
     status: stale ? "stale" : signal.status || "reported", stale, cached: item.raw?.cached === true,
+    sourceAvailability:['last_known_valid','source_backoff'].includes(item.raw?.cache_reason)?'unavailable':'available',
     title: String(item.title).slice(0, 300), summary: String(item.summary || "").slice(0, 1200),
     source_name: String(item.source_name || ""), source_url: url.href,
     published_at: item.published_at, fetched_at: item.fetched_at,
@@ -55,11 +57,12 @@ export function assessStatusSignal(item={}, now=Date.now()) {
   if(!STATUS_PRECEDENCE[domain]||!item.country)return result;
   let url;try{url=new URL(item.source_url);if(!['https:','http:'].includes(url.protocol))return result;}catch{return result;}
   const validNotice=item.kind==='published_notice'&&domain==='airspace';
+  const validBulletin=item.kind==='aviation_advisory'&&domain==='airspace'&&e.authoritative===true&&end!==null;
   // Permanent notices may have old issue dates, but require a current successful retrieval and valid start.
   const began=validNotice?start:observed;
   if(began===null||fetched===null||fetched>now+300000||item.stale||now-fetched>=freshness||
-    (!validNotice&&(observed>now+300000||now-observed>=age)))return result;
-  result.nextEvaluationAt=Math.min(fetched+freshness,validNotice?Infinity:observed+age,start!==null&&start>now?start:Infinity,end!==null&&end>now?end:Infinity);
+    (!validNotice&&!validBulletin&&(observed>now+300000||now-observed>=age)))return result;
+  result.nextEvaluationAt=Math.min(fetched+freshness,validNotice||validBulletin?Infinity:observed+age,start!==null&&start>now?start:Infinity,end!==null&&end>now?end:Infinity);
   if(start!==null&&start>now){result.reason='Not yet effective';return result;}
   if(end!==null&&end<=now||['resolved','historical','cancelled','superseded'].includes(e.state)){
     result.reason='Expired or historical evidence';return result;
@@ -103,34 +106,56 @@ export function assessStatusSignal(item={}, now=Date.now()) {
         if(impact==='restricted')return assign('restricted','Authoritative restriction in stated area/altitude scope','high');
       }
     }
-    if(validNotice||['airport_restriction','advisory'].includes(item.kind))return assign('advisory','Current aviation notice; wider airspace condition unconfirmed');
+    if(validNotice||['airport_restriction','advisory','aviation_advisory'].includes(item.kind))return assign('advisory','Current aviation notice/advisory; check operator, route and altitude applicability; wider airspace condition unconfirmed');
   }
   return result;
 }
 
 export function createCountryStatusClassifier(resolveCountry=value=>String(value||'').trim().toLowerCase()) {
-  let previous=null, index=new Map(), cache=new Map();
+  let previous=null, index=new Map(), cache=new Map();const history=new Map();
+  const countryKey=value=>lookupLocalCountry(value)?.alpha2||resolveCountry(value);
   return (items,country,domain,now=Date.now())=>{
     if(items!==previous){previous=items;index=new Map();cache=new Map();for(const item of items||[]){
-      const name=resolveCountry(item.country);if(!name)continue;const key=item.domain+'|'+name;
+      const name=countryKey(item.country);if(!name)continue;const key=item.domain+'|'+name;
       if(!index.has(key))index.set(key,[]);index.get(key).push(item);
     }}
-    const key=domain+'|'+resolveCountry(country),old=cache.get(key);if(old&&now<old.nextEvaluationAt)return old;
+    const key=domain+'|'+countryKey(country),old=cache.get(key);if(old&&now<old.nextEvaluationAt)return old;
     const all=index.get(key)||[], latest=new Map();
     for(const item of all)if(item.evidence?.incident_id){const id=item.source_name+'|'+item.evidence.incident_id, prior=latest.get(id);
       if(!prior||(time(item.evidence.observed_at||item.published_at)||0)>(time(prior.evidence.observed_at||prior.published_at)||0))latest.set(id,item);
     }
     const supporting=all.map(item=>({item,assessment:item.evidence?.incident_id&&latest.get(item.source_name+'|'+item.evidence.incident_id)!==item?
       {status:'unknown',scope:item.evidence.scope,reason:'Superseded incident state',nextEvaluationAt:Infinity}:assessStatusSignal(item,now)}));
-    const order=STATUS_PRECEDENCE[domain]||['unknown'];supporting.sort((a,b)=>order.indexOf(a.assessment.status)-order.indexOf(b.assessment.status));
+    const order=STATUS_PRECEDENCE[domain]||['unknown'];supporting.sort((a,b)=>order.indexOf(a.assessment.status)-order.indexOf(b.assessment.status)||(time(b.assessment.observed_at)||0)-(time(a.assessment.observed_at)||0));
     const winner=supporting.find(row=>row.assessment.status!=='unknown');
-    const value={country,domain,status:winner?.assessment.status||'unknown',confidence:winner?.assessment.confidence||'unknown',
+    const staleEvidence=all.filter(item=>{
+      if(item.evidence?.incident_id&&latest.get(item.source_name+'|'+item.evidence.incident_id)!==item)return false;
+      const fetched=time(item.fetched_at),until=time(item.evidence?.effective_until||item.effective_until);
+      if(fetched===null||fetched>now||until!==null&&until<=now||['resolved','cancelled','superseded','historical'].includes(item.evidence?.state))return false;
+      return (item.stale||now-fetched>=(domain==='airspace'?3600000:86400000))&&assessStatusSignal({...item,stale:false},fetched+1).status!=='unknown';
+    });
+    const rawStatus=winner?.assessment.status;
+    const aliases=domain==='airspace'?{open:'normal',partial:'restricted',hazardous:'advisory',disrupted:'restricted'}:{active:'elevated',disrupted:'elevated',recovering:'monitoring'};
+    const status=rawStatus?(aliases[rawStatus]||rawStatus):staleEvidence.length?'stale_data':'limited_data';
+    const prior=history.get(key),valid=winner?.item||staleEvidence[0];
+    const value={country,countryCode:lookupLocalCountry(country)?.alpha2||null,domain,status,evaluatedAt:new Date(now).toISOString(),confidence:winner?.assessment.confidence||'unknown',
       priority:winner?order.length-order.indexOf(winner.assessment.status):0,
-      reason:winner?.assessment.reason||'No sufficient current evidence',scope:winner?.assessment.scope||'unknown',
+      reason:winner?.assessment.reason||(staleEvidence.length?'Previously supported information is no longer sufficiently recent':'Insufficient monitoring coverage; absence of reports does not establish normal operations'),scope:winner?.assessment.scope||staleEvidence[0]?.evidence?.scope||'unknown',
+      lastSuccessfulEvaluation:valid?.fetched_at||null,sourcePublicationTime:valid?.published_at||null,
+      sourceAvailability:valid?(valid.sourceAvailability==='unavailable'?'unavailable':status==='stale_data'?'stale':'available'):'insufficient_data',
+      coverage:valid?.coverage||'No sufficient country-specific monitoring evidence',previousClassification:prior?.status!==status?prior?.status||null:prior?.previousClassification||null,
       evidence:supporting.map(({item,assessment})=>({id:item.id,source:item.source_name,url:item.source_url,status:assessment.status,scope:assessment.scope,
         severity:item.evidence?.severity||'unknown',confidence:assessment.confidence||'unknown',
         observed_at:assessment.observed_at,effective_until:assessment.effective_until,last_successful_refresh:assessment.last_successful_refresh,reason:assessment.reason})),
-      reportCount:supporting.length,nextEvaluationAt:Math.min(...supporting.map(row=>row.assessment.nextEvaluationAt))};
-    cache.set(key,value);return value;
+      reportCount:supporting.length,nextEvaluationAt:Math.min(...supporting.map(row=>row.assessment.nextEvaluationAt),...staleEvidence.map(item=>time(item.evidence?.effective_until||item.effective_until)||Infinity))};
+    cache.set(key,value);history.set(key,value);return value;
   };
+}
+
+export function evaluateCountryStatuses(items,countries=listLocalCountries(),now=Date.now(),classify=createCountryStatusClassifier()){
+  return countries.flatMap(country=>['airspace','cyber'].map(domain=>classify(items,country.name||country,domain,now)));
+}
+export function countryStatusTooltip(assessment,collection='available'){
+  const sources=[...new Set((assessment.evidence||[]).map(e=>e.source).filter(Boolean))].join(', ')||'No supporting country-specific source';
+  return `${assessment.reason}; Source: ${sources}; Last successful evaluation (UTC): ${assessment.lastSuccessfulEvaluation||'Not available'}; Publication (UTC): ${assessment.sourcePublicationTime||'Not available'}; Coverage: ${assessment.coverage}; Confidence: ${assessment.confidence}; Source availability: ${collection==='unavailable'?'unavailable':assessment.sourceAvailability}; ${assessment.domain==='airspace'?'General situational awareness only; not flight planning.':'Connectivity anomalies do not establish a cyberattack.'}`;
 }

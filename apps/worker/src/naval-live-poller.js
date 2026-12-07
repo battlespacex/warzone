@@ -1,3 +1,4 @@
+import {pollingDelay} from "./runtime-bounds.js";
 const DEFAULT_NAVAL_PROVIDER_TICK_MS = 5000;
 const MIN_NAVAL_PROVIDER_TICK_MS = 3000;
 
@@ -7,8 +8,7 @@ function enabledFromEnv(value, fallback = true) {
 }
 
 function positiveInteger(value, fallback) {
-    const parsed = Number.parseInt(String(value || ""), 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+    return pollingDelay(value, fallback);
 }
 
 export function readNavalLivePollConfig(env = process.env) {
@@ -33,7 +33,7 @@ export function createNavalLivePoller({
     clearTimeoutFn = clearTimeout,
 } = {}) {
     if (typeof runCycle !== "function") throw new TypeError("runCycle must be a function");
-    const effectiveTickMs = Math.max(MIN_NAVAL_PROVIDER_TICK_MS, Number(tickMs) || DEFAULT_NAVAL_PROVIDER_TICK_MS);
+    const effectiveTickMs = Math.max(MIN_NAVAL_PROVIDER_TICK_MS, pollingDelay(tickMs, DEFAULT_NAVAL_PROVIDER_TICK_MS));
     let intervalTimer = null;
     let startupTimer = null;
     let started = false;

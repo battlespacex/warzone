@@ -53,7 +53,7 @@ const snapshot = () => Object.fromEntries(
   layers.LAYER_DEFS.map(({ id }) => [id, layers.isLayerEnabled(id)])
 );
 
-test("tracker confirmation cancel preserves every layer and continue applies isolation", async () => {
+test("tracker confirmation cancel preserves every layer and continue preserves other layers", async () => {
   layers.resetLayerStateForFreshLoad();
   const before = snapshot();
   const cancelled = layers.requestLayerToggle("aircraft");
@@ -68,7 +68,7 @@ test("tracker confirmation cancel preserves every layer and continue applies iso
   confirmButton.click();
   assert.equal(await approved, true);
   assert.equal(layers.isLayerEnabled("aircraft"), true);
-  assert.equal(layers.isLayerEnabled("strikes"), false);
+  assert.equal(layers.isLayerEnabled("strikes"), true);
 
   const naval = layers.requestLayerToggle("naval");
   assert.equal(modalOpenCount, 3, "the compatible second tracker also requires confirmation");
@@ -80,42 +80,9 @@ test("tracker confirmation cancel preserves every layer and continue applies iso
   assert.equal(layers.isLayerEnabled("naval"), true);
 });
 
-test("final tracker OFF restores dashboard defaults while preserving the chosen basemap and borders", () => {
-  const defaults = vm.runInContext("DASHBOARD_DEFAULT_LAYER_STATE", layers);
-  for (const id of ["aircraft", "naval", "orbital-assets"]) {
-    layers.resetLayerStateForFreshLoad();
-    layers.setLayer("strikes", false);
-    layers.setLayer("country-borders", true);
-    layers.setLayer(id, true);
-    if (id !== "orbital-assets") {
-      assert.equal(layers.setLayer("aoi", true), true);
-      assert.equal(layers.isLayerEnabled("aoi"), true);
-    }
-    layers.setLayer(id, false);
-    for (const layer of layers.LAYER_DEFS) assert.equal(layers.isLayerEnabled(layer.id), layer.id === "country-borders" ? true : defaults[layer.id], `${id} -> ${layer.id}`);
-    assert.equal(layers.setLayer("strikes", false), false);
-    assert.equal(layers.setLayer("strikes", true), true, "normal controls are unlocked");
-  }
-});
-
-test("tracker switches publish one coherent isolation state; defaults return only after the final tracker", () => {
-  layers.resetLayerStateForFreshLoad();
-  const transitions = [];
-  layers.onLayerChange((id, _enabled, state, changed) => transitions.push({ id, state, changed }));
-  for (const [id, enabled] of [["aircraft", true], ["naval", true], ["aircraft", false],
-    ["orbital-assets", true], ["naval", true], ["aircraft", true], ["naval", false]]) {
-    layers.setLayer(id, enabled);
-    assert.equal(layers.isLayerEnabled("strikes"), false);
-  }
-  assert.equal(layers.isLayerEnabled("orbital-assets"), true);
-  layers.setLayer("aircraft", false);
-  assert.equal(layers.isLayerEnabled("orbital-assets"), true, "tracker OFF preserves independently enabled orbital intelligence");
-  layers.setLayer("orbital-assets", false);
-  assert.equal(layers.isLayerEnabled("strikes"), true);
-  assert.equal(layers.isLayerEnabled("orbital-assets"), false, "a saved orbital mode must never return");
-  assert.equal(transitions.length, 8);
-  assert.ok(transitions.slice(0, -1).every(({ state }) => !state.strikes && !state.hotspots));
-  assert.ok(transitions.at(-1).changed.includes("strikes"));
+test('tracker OFF preserves explicit selections; orbital policy stays separate',()=>{
+ for(const id of ['aircraft','naval']){layers.resetLayerStateForFreshLoad();layers.setLayer('strikes',false);layers.setLayer('aoi',true);const before=snapshot();layers.setLayer(id,true);layers.setLayer(id,false);assert.deepEqual(snapshot(),before);}
+ layers.resetLayerStateForFreshLoad();layers.setLayer('orbital-assets',true);assert.equal(layers.isLayerEnabled('strikes'),false);layers.setLayer('orbital-assets',false);assert.equal(layers.isLayerEnabled('strikes'),true);
 });
 
 test("orbital warning cancels with Escape, traps Tab, restores focus and removes handlers", async () => {

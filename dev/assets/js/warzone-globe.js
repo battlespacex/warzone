@@ -7,6 +7,7 @@ import {
     unregisterAnimationTask,
 } from "./warzone-animation-scheduler.js";
 import { resolveDisplayCoordinates } from "./warzone-location-resolver.js";
+import { classifyStrikeIntelligence } from "./warzone-event-replay-policy.js";
 import { isStratOpsFeatureEnabled } from "./stratops-feature-config.js";
 import { resetWarzoneCameraReference } from "./warzone-asset-focus-controller.js";
 import { installFocusImageryRefinementPolicy, readTileRefinementSnapshot } from "./warzone-imagery-refinement.js";
@@ -2927,6 +2928,9 @@ function createReportClusterLabel(event = {}) {
     };
 }
 function getEventMarkerText(event = {}) {
+    const intelligence = classifyStrikeIntelligence(event);
+    if (/interception|debris incident/.test(intelligence.incidentType)) return intelligence.incidentType.replace(/^Reported /, '');
+    if (intelligence.incidentType.startsWith('Unconfirmed')) return 'Unconfirmed incident';
     const title = String(event.title || event.display_title || "").toLowerCase();
     const domain = getEventDomain(event);
     if (domain === "AIR") return /\b(?:uav|drone)\b/.test(title) ? "UAV Activity" : "Air Activity";
@@ -3944,13 +3948,18 @@ function bindEventMarkerPicking(viewer) {
             const picked = safePickEventMarkerScene(viewer, hoverPosition);
             const satelliteEntity = resolvePickedSatelliteImageryMarkerEntity(picked);
             const eventEntity = resolvePickedEventMarkerEntity(viewer, picked);
-            viewer.scene.canvas.style.cursor = satelliteEntity || eventEntity ? "pointer" : "";
+            viewer.scene.canvas.style.cursor = satelliteEntity || eventEntity || picked?.id?.__strikeEvent ? "pointer" : "";
             viewer.scene.canvas.title = satelliteEntity ? "Satellite Observation - open imagery viewer" : (eventEntity ? "Click event circle for details" : "");
         });
     }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
     handler.setInputAction((movement) => {
         if (!movement?.position) return;
         const picked = safePickEventMarkerScene(viewer, movement.position);
+        if(picked?.id?.__strikeEvent){
+            picked.id.__selectStrike?.();
+            document.dispatchEvent(new CustomEvent('wz:event-marker-selected',{detail:{...picked.id.__strikeEvent,screenPosition:movement.position}}));
+            viewer.scene.requestRender();return;
+        }
         const satelliteEntity = resolvePickedSatelliteImageryMarkerEntity(picked);
         if (satelliteEntity) {
             document.dispatchEvent(new CustomEvent("wz:satellite-imagery-selected", {

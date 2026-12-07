@@ -134,7 +134,7 @@ function createDownload(fileUrl, downloadUrl, filename) {
 async function loadPdfBytes(fileUrl) {
     const parsed = new URL(fileUrl, window.location.href);
     const response = await fetch(parsed.href, {
-        cache: "no-store",
+        cache: "default",
         credentials: parsed.origin === window.location.origin ? "same-origin" : "omit",
         headers: { Accept: "application/pdf" },
     });
@@ -151,6 +151,8 @@ async function loadPdfBytes(fileUrl) {
 }
 
 async function initReportPdfViewer() {
+    if(elements.print)elements.print.disabled=true;
+    if(elements.download)elements.download.disabled=true;
     const fileUrl = readHttpUrl("file");
     const downloadUrl = readHttpUrl("download");
     const filename = readFilename();
@@ -210,9 +212,10 @@ async function initReportPdfViewer() {
     });
 
     try {
-        const bytes = await loadPdfBytes(fileUrl);
-        const loadingTask = getDocument({ data: bytes });
+        const loadingTask = getDocument({url:fileUrl,withCredentials:new URL(fileUrl,window.location.href).origin===window.location.origin,disableAutoFetch:true,disableStream:true});
+        window.addEventListener('pagehide',()=>{pdfViewer.setDocument(null);linkService.setDocument(null);void loadingTask.destroy();},{once:true});
         const pdfDocument = await loadingTask.promise;
+        elements.print.disabled=false;elements.download.disabled=false;
         pdfViewer.setDocument(pdfDocument);
         linkService.setDocument(pdfDocument, null);
         elements.loading.hidden = true;

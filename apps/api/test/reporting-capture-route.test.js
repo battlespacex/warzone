@@ -31,7 +31,7 @@ test("internal report capture authorization requires an exact bearer token", () 
 
 test("72-hour reports have distinct validation, storage, labels and publication-based access", () => {
   const helpers = __stratopsRouteTestUtils;
-  assert.equal(helpers.normalizeReportType("72hour"), "72hour");
+  assert.equal(helpers.normalizeReportType("72hour"), null);
   assert.equal(helpers.normalizeReportType("unknown"), null);
   const report = {
     id: "period-1", report_type: "72hour", scope_type: "global", scope_label: "Global",
@@ -40,7 +40,7 @@ test("72-hour reports have distinct validation, storage, labels and publication-
     expires_at: new Date(Date.now() + 86400000).toISOString(),
     pdf_storage_key: "reports/72hour/global/2026-01-01/report.pdf", download_token: "token",
   };
-  assert.equal(helpers.isReportInsidePublicRetention(report), true);
+  assert.equal(helpers.isReportInsidePublicRetention(report), false);
   assert.equal(helpers.getReportDownloadFilename(report), "StratOps-72-Hour-Operational-Report-2026-01-01.pdf");
   const publicReport = helpers.toPublicHistoryReport(requestForOrigin(), report);
   assert.match(publicReport.display_label, /72-hour operational report/);
@@ -154,4 +154,15 @@ test("inline preview and attachment download use distinct frame-safe response he
   assert.match(headers.get("content-disposition"), /^attachment;/);
   assert.equal(headers.has("x-frame-options"), false);
   assert.equal(headers.has("content-security-policy"), false);
+});
+
+test('PDF delivery streams ranges and revalidates cached bytes using conditional requests',async()=>{
+ const express=(await import('express')).default,{createServer}=await import('node:http');const originalFetch=globalThis.fetch,received=[];
+ globalThis.fetch=async(url,options)=>{received.push(options.headers);if(options.headers['if-none-match']==='"fixture"')return new Response(null,{status:304,headers:{etag:'"fixture"'}});return new Response('%PDF-fixture',{status:options.headers.Range?206:200,headers:{'content-type':'application/pdf','accept-ranges':'bytes','content-range':'bytes 0-11/12',etag:'"fixture"'}});};
+ const app=express(),report={pdf_url:'https://app.stratops.space/reports/daily/global/2026-12-03/report.pdf',pdf_storage_key:'reports/daily/global/2026-12-03/report.pdf',report_type:'daily',period_start:'2026-12-03T00:00:00Z'};
+ app.get('/pdf',(req,res)=>__stratopsRouteTestUtils.sendReportPdf(req,res,report).catch(error=>res.status(500).send(error.message)));
+ const server=createServer(app);try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`http://127.0.0.1:${server.address().port}/pdf`;
+ const ranged=await originalFetch(url,{headers:{origin:'https://app.stratops.space',range:'bytes=0-11'}});assert.equal(ranged.status,206);assert.equal(ranged.headers.get('accept-ranges'),'bytes');assert.equal(await ranged.text(),'%PDF-fixture');assert.equal(received[0].Range,'bytes=0-11');
+ const cached=await originalFetch(url,{headers:{origin:'https://app.stratops.space','if-none-match':'"fixture"'}});assert.equal(cached.status,304);assert.equal(cached.headers.get('etag'),'"fixture"');assert.match(cached.headers.get('cache-control'),/private.*must-revalidate/);
+ }finally{globalThis.fetch=originalFetch;await new Promise(r=>server.close(r));}
 });

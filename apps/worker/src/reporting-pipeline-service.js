@@ -25,6 +25,7 @@ import {
   renderSnapshotReport,
 } from "./reporting-render-service.js";
 
+import {withDailyArchiveLock,cleanupLocalDailyArtifacts,runDailyArchiveMaintenance} from './reporting-daily-archive.js';
 const activePipelines = new Map();
 const PIPELINE_STAGES = Object.freeze({
   PENDING: "PENDING",
@@ -281,7 +282,7 @@ async function uploadReportArtifacts({ snapshot, outputDirectory, config, upload
 async function persistOperationalReportAvailable({ supabase, report, snapshot, model, manifest, publication, config, canonicalRequired = true, lease = null }) {
   if (canonicalRequired) assertCanonicalReportPublication({ snapshot, publication, config });
   const publishedRetentionDays = Math.max(1, Number((lease ? config.hour72?.publishedRetentionDays : config.publishedRetentionDays) || DEFAULT_PUBLISHED_REPORT_RETENTION_DAYS));
-  const expiresAt = new Date(Date.now() + publishedRetentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.parse(report.period_end || snapshot.snapshot_data?.period?.end || nowIso()) + publishedRetentionDays * 24 * 60 * 60 * 1000).toISOString();
   const downloadToken = crypto.randomBytes(24).toString("hex");
   if (lease) {
     const { data, error } = await supabase.rpc("complete_operational_72hour_job", {
@@ -334,6 +335,8 @@ function getPublishedReportInstancePrefix(report = {}, config = readReportingCon
   const root = `${String(config.s3Prefix || "reports").trim().replace(/^\/+|\/+$/g, "")}/daily/`;
   if (!storageKey.startsWith(root) || !storageKey.endsWith("/report.pdf")) return "";
   const relativeKey = storageKey.slice(root.length);
+  const ownedDate=relativeKey.match(/\/(\d{4}-\d{2}-\d{2})\/report\.pdf$/)?.[1];
+  if(report.period_start&&ownedDate!==String(report.period_start).slice(0,10))return "";
   const isGlobal = /^global\/\d{4}-\d{2}-\d{2}\/report\.pdf$/.test(relativeKey);
   const isScoped = /^(?:region|country|aoi)\/[a-z0-9][a-z0-9-]*\/\d{4}-\d{2}-\d{2}\/report\.pdf$/.test(relativeKey);
   if (!isGlobal && !isScoped) return "";
@@ -378,6 +381,7 @@ async function cleanupPublishedDailyReports({
     .select("id, report_key, report_type, status, period_start, pdf_storage_key, report_body")
     .eq("report_type", "daily")
     .in("status", ["available", "expired"])
+    .not("pdf_storage_key", "is", null)
     .lt("period_start", cutoffIso)
     .order("period_start", { ascending: true });
   if (error) throw error;
@@ -458,13 +462,20 @@ async function runDailyReportPipeline({
   lease = null,
 } = {}) {
   if (!supabase) throw new Error("Supabase client is required for reporting");
+  if(reportType!=="daily")throw new Error("Only daily briefing generation is active");
+  const dayStart=Date.parse(`${dateKey}T00:00:00.000Z`);
+  if(!Number.isFinite(dayStart)||new Date(dayStart).toISOString().slice(0,10)!==dateKey||dayStart+86400000>Date.now())throw new Error('Daily briefing requires a completed UTC calendar day');
   const normalizedScope = normalizeScope(scope);
+  if(normalizedScope.type!=="global")throw new Error("Daily briefing uses the shared global scope");
   const scopeKey = getScopeKey(normalizedScope);
   const is72Hour = reportType === "72hour";
   if (is72Hour && (!period || !lease)) throw new Error("72-hour publication requires an owned period lease");
   const reportKey = `${reportType}:${dateKey}:${scopeKey}`;
   const snapshotKey = buildSnapshotKey(dateKey, scopeKey, undefined, reportType);
-  return withPipelineLock(reportKey, async () => {
+  return withPipelineLock(reportKey, () => withDailyArchiveLock(__reportingRenderTestUtils.REPORT_OUTPUT_ROOT, async () => {
+    const existing=await supabase.from("operational_reports").select("*").eq("report_key",reportKey).eq("status","available").maybeSingle();
+    if(existing.error)throw existing.error;
+    if(existing.data?.pdf_storage_key)return {ok:true,reused:true,report:existing.data};
     const startedAt = Date.now();
     let stage = PIPELINE_STAGES.PENDING;
     let snapshot = null;
@@ -616,14 +627,7 @@ async function runDailyReportPipeline({
         canonicalRequired: !(localOnly || skipUpload),
         lease,
       });
-      const publishedRetention = is72Hour || localOnly || skipUpload
-        ? { ok: true, skipped: true, reason: "local_publication" }
-        : await cleanupPublishedDailyReports({
-            supabase,
-            config,
-            latestPublishedDateKey: dateKey,
-            logger,
-          }).catch((cleanupError) => ({ ok: false, error: cleanError(cleanupError) }));
+      const publishedRetention = {ok:true,skipped:true,reason:'scheduled_daily_maintenance'};
       const captureSummary = summarizeCaptures(completeManifest);
       logStage(logger, {
         reportKey,
@@ -672,7 +676,7 @@ async function runDailyReportPipeline({
       if (is72Hour) error.pipelineStage = stage;
       throw error;
     }
-  });
+  }));
 }
 
 async function generateScheduledDailyPipelines({
@@ -687,22 +691,23 @@ async function generateScheduledDailyPipelines({
   if (config.dailyEnabled === false) return { ok: true, skipped: true, reason: "daily_disabled" };
   const dateKey = getPreviousUtcDateKey(referenceDate);
   const results = [];
-  for (const scope of getScheduledScopes(config)) {
+  for (const scope of [{type:"global"}]) {
     try {
-      results.push(await runPipeline({
+      for(let attempt=1;attempt<=3;attempt++){try{results.push(await runPipeline({
         supabase,
         dateKey,
         scope,
         config,
         logger,
         allowIncompleteCaptures: true,
-      }));
+      }));break;}catch(error){if(attempt===3)throw error;logger.warn?.(`[reports:daily] retry ${attempt}/3`);}}
     } catch (error) {
       results.push({ ok: false, scope: getScopeKey(scope), error: cleanError(error) });
     }
   }
+  const retention=await runDailyArchiveMaintenance(__reportingRenderTestUtils.REPORT_OUTPUT_ROOT,referenceDate,async()=>({published:await cleanupPublishedDailyReports({supabase,config,latestPublishedDateKey:dateKey,logger}),local:await cleanupLocalDailyArtifacts(__reportingRenderTestUtils.REPORT_OUTPUT_ROOT,{reference:referenceDate,days:config.publishedRetentionDays})})).catch(error=>({ok:false,error:cleanError(error)}));
   const cleanup = await cleanupExpiredReportCaptures({ config }).catch((error) => ({ ok: false, error: cleanError(error) }));
-  return { ok: results.some((result) => result.ok), dateKey, results, cleanup };
+  return { ok: results.some((result) => result.ok), dateKey, results, cleanup,retention };
 }
 
 function resetPipelineLocksForTests() {

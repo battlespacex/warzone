@@ -19,7 +19,7 @@ import { s3PutObject } from "../../shared/reporting-s3.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
-const REPORT_OUTPUT_ROOT = resolve(PROJECT_ROOT, ".generated", "reports");
+const REPORT_OUTPUT_ROOT = process.env.REPORTING_OUTPUT_ROOT ? resolve(process.env.REPORTING_OUTPUT_ROOT) : resolve(PROJECT_ROOT, ".generated", "reports");
 const REPORT_TEMPLATE_PATH = resolve(PROJECT_ROOT, "dev", "reports", "template", "reports-template.html");
 const REPORT_CSS_PATH = resolve(PROJECT_ROOT, "dev", "reports", "template", "reports.css");
 

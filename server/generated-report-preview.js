@@ -2,8 +2,8 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 
-const DEFAULT_HISTORY_LIMIT = 7;
-const MAX_HISTORY_LIMIT = 31;
+const DEFAULT_HISTORY_LIMIT = 30;
+const MAX_HISTORY_LIMIT = 30;
 const ALLOWED_REPORT_EXTENSIONS = new Set([
     ".html",
     ".pdf",
@@ -142,7 +142,7 @@ async function isFile(filePath) {
     }
 }
 
-async function listLocalGeneratedReports({ root, scope, limit, req }) {
+async function listLocalGeneratedReports({ root, scope, limit, req, referenceDate = new Date() }) {
     const scopeDirectory = path.resolve(root, "daily", ...scope.segments);
     if (!isPathInsideRoot(root, scopeDirectory)) return [];
     let entries;
@@ -159,7 +159,9 @@ async function listLocalGeneratedReports({ root, scope, limit, req }) {
         .map((entry) => entry.name)
         .sort((left, right) => right.localeCompare(left));
 
+    const cutoff=new Date(referenceDate);cutoff.setUTCHours(0,0,0,0);const today=cutoff.toISOString().slice(0,10);cutoff.setUTCDate(cutoff.getUTCDate()-limit);
     for (const dateKey of dateKeys) {
+        if(dateKey<cutoff.toISOString().slice(0,10)||dateKey>=today)continue;
         if (reports.length >= limit) break;
         const segments = ["daily", ...scope.segments, dateKey];
         const directory = path.resolve(root, ...segments);
@@ -167,6 +169,8 @@ async function listLocalGeneratedReports({ root, scope, limit, req }) {
         if (!isPathInsideRoot(root, htmlPath) || !(await isFile(htmlPath))) continue;
         const pdfPath = path.resolve(directory, "report.pdf");
         const pdfAvailable = await isFile(pdfPath);
+        const manifest=await readJsonFile(path.resolve(directory,"manifest.json"));
+        if(!pdfAvailable||manifest.overall_status!=="COMPLETE")continue;
         const model = await readJsonFile(path.resolve(directory, "report.json"));
         const htmlStat = await fs.promises.stat(htmlPath);
         const reportId = String(model.report_id || `local:daily:${scope.type}:${scope.value || "global"}:${dateKey}`);
@@ -202,7 +206,8 @@ async function listLocalGeneratedReports({ root, scope, limit, req }) {
 
 function createGeneratedReportPreviewRouter({
     root,
-    historyLimit = process.env.REPORTING_PUBLIC_HISTORY_DAYS || DEFAULT_HISTORY_LIMIT,
+    historyLimit = Number(process.env.REPORTING_PUBLISHED_RETENTION_DAYS)===14?14:DEFAULT_HISTORY_LIMIT,
+    referenceDate,
 } = {}) {
     const generatedRoot = path.resolve(root || path.join(process.cwd(), ".generated", "reports"));
     const router = express.Router();
@@ -221,7 +226,7 @@ function createGeneratedReportPreviewRouter({
             return;
         }
         try {
-            const reports = await listLocalGeneratedReports({ root: generatedRoot, scope, limit, req });
+            const reports = await listLocalGeneratedReports({ root: generatedRoot, scope, limit, req, referenceDate });
             res.json({ reports, history_limit: limit, source: "local" });
         } catch (error) {
             console.error("[reports:local-preview] history lookup failed:", error);

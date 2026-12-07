@@ -1,4 +1,4 @@
-import {createCountryStatusClassifier} from '../../shared/status-signal-policy.js';
+import {createCountryStatusClassifier,countryStatusTooltip} from '../../shared/status-signal-policy.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -25,14 +25,14 @@ const classify=createCountryStatusClassifier(value=>String(value||'').trim());
 context.classifyCountryIntelligence=(country,domain)=>classify(context.__statusFeedItemsCache,country,domain);
 vm.runInContext(`${hints}\n${priority}\n${source.match(/function isCurrentStatusReport\([^]*?\n}/)[0]}\n${rank}`, context);
 
-test("all selectable regions retain country rows with unknown status when signals are absent", () => {
+test("all selectable regions retain independently evaluated limited-data rows when signals are absent", () => {
   const regionIds = ["middle_east", "levant", "ukraine", "central_asia", "south_asia", "europe", "north_america", "latin_america", "south_america", "east_asia", "oceania", "africa"];
   for (const id of regionIds) {
     context.getActiveRegion = () => ({ id });
     for (const domain of ["cyber", "airspace"]) {
       const rows = vm.runInContext(`rankCountryRows([], "${domain}")`, context);
       assert.ok(rows.length > 0, `${id} ${domain}`);
-      assert.ok(rows.every((row) => row.status === "unknown"), `${id} must not imply normal status`);
+      assert.ok(rows.every((row) => row.status === "limited_data"), `${id} must not imply normal status`);
     }
   }
 });
@@ -40,12 +40,12 @@ test("all selectable regions retain country rows with unknown status when signal
 test("an unsupported legacy status cannot promote a country while other countries remain unknown", () => {
   context.getActiveRegion = () => ({ id: "middle_east" });
   const rows = vm.runInContext('rankCountryRows([{ country: "Saudi Arabia", status: "restricted" }], "airspace")', context);
-  assert.equal(rows.find((row) => row.label === "Saudi Arabia").status, "unknown");
-  assert.equal(rows.find((row) => row.label === "Qatar").status, "unknown");
+  assert.equal(rows.find((row) => row.label === "Saudi Arabia").status, "limited_data");
+  assert.equal(rows.find((row) => row.label === "Qatar").status, "limited_data");
 });
 test('country report references and stale evidence never turn into a national incident rating',()=>{
   context.getActiveRegion=()=>({id:'middle_east'});context.__statusFeedItemsCache=[{domain:'cyber',country:'Qatar',kind:'threat_intelligence',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}];
-  let rows=context.rankCountryRows([],'cyber');assert.equal(rows.find(r=>r.label==='Qatar').status,'unknown');assert.equal(rows.find(r=>r.label==='Qatar').evidenceLabel,'Reports');
+  let rows=context.rankCountryRows([],'cyber');assert.equal(rows.find(r=>r.label==='Qatar').status,'limited_data');assert.equal(rows.find(r=>r.label==='Qatar').evidenceLabel,'Reports');
   context.__statusFeedItemsCache[0].stale=true;rows=context.rankCountryRows([],'cyber');assert.equal(rows.find(r=>r.label==='Qatar').evidenceLabel,'Stale');
   context.__statusFeedItemsCache[0].kind='vulnerability';rows=context.rankCountryRows([],'cyber');assert.equal(rows.find(r=>r.label==='Qatar').evidenceLabel,'');context.__statusFeedItemsCache=[];
 });
@@ -62,12 +62,12 @@ test('ISO identifiers resolve South Asian countries and global reports stay outs
 test('status summaries and reports have independent parents and reported colors without invented severity',()=>{
   for(const domain of ['cyber','airspace']){
     const container={innerHTML:'',setAttribute(){},replaceChildren(){this.innerHTML='';},insertAdjacentHTML(_where,html){this.innerHTML+=html;}};
-    const c=vm.createContext({document:{getElementById:()=>container},isLayerEnabled:()=>true,rankCountryRows:()=>[{status:'unknown',label:'Qatar',evidenceLabel:'Reports'}],
+    const c=vm.createContext({document:{getElementById:()=>container},installCountryStatusTooltip:()=>{},countryStatusTooltip,isLayerEnabled:()=>true,rankCountryRows:()=>[{status:'limited_data',label:'Qatar',evidenceLabel:'Reports',assessment:{reason:'Insufficient monitoring coverage',evidence:[]}}],
       __statusFeedItemsCache:[{domain,kind:'reported_signal',title:'Reported fixture',country:'Qatar',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}],
       __statusFeedUnavailable:false,__statusFeedLoading:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),normalizeCountryName:x=>x,countryNameFromCode:x=>x,escapeHtml:String,URL});
     for(const name of ['isCurrentStatusReport','renderStatusFeedRows',domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus'])vm.runInContext(source.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],c);
     c[domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus']([]);
-    assert.match(container.innerHTML,/wz-status-summary/);assert.match(container.innerHTML,/wz-status-details/);assert.match(container.innerHTML,/status-pill--unknown/);
+    assert.match(container.innerHTML,/wz-status-summary/);assert.match(container.innerHTML,/wz-status-details/);assert.match(container.innerHTML,/status-pill--limited_data/);
     assert.doesNotMatch(container.innerHTML,/status-pill--critical/);
     if(domain==='cyber')assert.match(container.innerHTML,/cyber-status.svg/);
   }
@@ -91,5 +91,11 @@ test('classification expiry updates the widgets without issuing a provider/API r
   vm.runInContext('let __countryStatusClassifier=null,__statusAssessmentExpiryTimer=0,__statusAssessmentExpiryAt=Infinity;'+['scheduleStatusAssessmentExpiry','classifyCountryIntelligence'].map(name=>source.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0]).join('\n'),c);
   assert.equal(c.classifyCountryIntelligence('India','airspace').status,'restricted');assert.equal(timers.size,1);
   now+=1001;const callbacks=[...timers.values()];timers.clear();callbacks.forEach(fn=>fn());assert.equal(renders,1);assert.equal(c.__lastStatusWidgetSignature,null);
-  assert.equal(c.classifyCountryIntelligence('India','airspace').status,'unknown');
+  assert.equal(c.classifyCountryIntelligence('India','airspace').status,'limited_data');
+});
+
+test('currently valid aviation bulletins remain visible in source reports despite old publication dates',()=>{
+  const item={kind:'aviation_advisory',published_at:'2026-01-01T00:00:00Z',evidence:{authoritative:true,effective_until:new Date(Date.now()+86400000).toISOString()}};
+  assert.equal(context.isCurrentStatusReport(item,'airspace'),true);
+  assert.equal(context.isCurrentStatusReport({...item,evidence:{...item.evidence,effective_until:'2026-01-02T00:00:00Z'}},'airspace'),false);
 });

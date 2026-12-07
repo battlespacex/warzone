@@ -290,6 +290,7 @@ const LIVE_AIRCRAFT_ASSET_FILES = Object.freeze({
     "AWACS-Phalcon": Object.freeze({ category: "awacs", model: "AWACS-Phalcon.glb", icon: "AWACS-Phalcon.png" }),
     "Transport-C5": Object.freeze({ category: "transport", model: "Transport-C5.glb", icon: "Transport-C5.png" }),
     "Transport-C17": Object.freeze({ category: "transport", model: "Transport-C17.glb", icon: "Transport-C17.png" }),
+    "Transport-A400": Object.freeze({ category: "transport", classification: "Military Transport", model: "Transport-A400.glb", icon: "Transport-C17.png" }),
     "Transport-C130": Object.freeze({ category: "transport", model: "Transport-C130.glb", icon: "Transport-C130.png" }),
     "Transport-IL76": Object.freeze({ category: "transport", model: "Transport-IL76.glb", icon: "Transport-IL76.png" }),
     "Tanker-A330-MRTT": Object.freeze({ category: "tanker", model: "Tanker-A330-MRTT.glb", icon: "Tanker-A330-MRTT.png" }),
@@ -808,7 +809,7 @@ const LIVE_AIRCRAFT_ASSET_SUFFIX_OVERRIDE_RULES = Object.freeze([
     { assetKey: "AWACS-Globaleye", patterns: [/\bglobal\s*eye\b/i, /\bglobaleye\b/i, /\berieye\b/i, /\bsaab (?:340|2000) aew\b/i, /\bemb[\s-]?145 aew\b/i, /\bnetra\b/i] },
     { assetKey: "AWACS-Phalcon", patterns: [/\bkj[\s-]?2000\b/i, /\ba[\s-]?50ei\b/i, /\bphalcon\b/i, /\bil[\s-]?76 phalcon\b/i, /\bkj[\s-]?500\b/i, /\bkj[\s-]?200\b/i, /\bzdk[\s-]?03\b/i, /\by[\s-]?[89] awacs\b/i, /\ba[\s-]?50\b/i, /\ba[\s-]?100\b/i] },
     { assetKey: "Transport-C5", patterns: [/\bc[\s-]?5\b/i, /\bgalaxy\b/i] },
-    { assetKey: "Transport-C17", patterns: [/\bc[\s-]?17\b/i, /\bglobemaster\b/i, /\by[\s-]?20\b/i, /\bkunpeng\b/i, /\ba[\s-]?400m?\b/i, /\batlas\b/i, /\bc[\s-]?2 kawasaki\b/i, /\ban[\s-]?70\b/i] },
+    { assetKey: "Transport-C17", patterns: [/\bc[\s-]?17\b/i, /\bglobemaster\b/i, /\by[\s-]?20\b/i, /\bkunpeng\b/i, /\bc[\s-]?2 kawasaki\b/i, /\ban[\s-]?70\b/i] },
     { assetKey: "Transport-IL76", patterns: [/\bil[\s-]?76(?:md)?\b/i, /\bil[\s-]?476\b/i, /\ban[\s-]?124\b/i, /\bruslan\b/i, /\ban[\s-]?22\b/i] },
     { assetKey: "Transport-C130", patterns: [/\bc[\s-]?130j?\b/i, /\bc[\s-]?30j\b/i, /\bhercules\b/i, /\bc[\s-]?27j\b/i, /\bspartan\b/i, /\bc[\s-]?295\b/i, /\bcn[\s-]?235\b/i, /\ban[\s-]?12\b/i, /\ban[\s-]?26\b/i, /\by[\s-]?[89] transport\b/i] },
     { assetKey: "Tanker-A330-MRTT", patterns: [/\ba(?:310|330)\s*mrtt\b/i, /\bairbus\s*a(?:310|330)\b/i, /\bvoyager\b/i, /\bmulti[\s-]?role tanker\b/i, /\bmulti[\s-]?role tanker transport\b/i, /\bmrtt\b/i] },
@@ -1059,7 +1060,21 @@ function buildExactAircraftModelHaystack(track = {}) {
         .trim();
     return haystack ? ` ${haystack} ` : " ";
 }
+function isAirbusA400Aircraft(track = {}) {
+    const metadata = getTrackMetadata(track);
+    // Dedicated type fields outrank names, operator hints and stale model keys.
+    const type = [track.icao_type, metadata.icao_type, track.type_code, metadata.type_code, track.type, metadata.type]
+        .map(value => String(value || "").trim().toUpperCase().replace(/[\s-]/g, ""))
+        .find(value => /^(?:A400M|[A-Z][A-Z0-9]{1,3})$/.test(value) && !["UNKN", "UNK", "NONE", "NULL"].includes(value));
+    if (type) return /^(?:A400|A400M)$/.test(type);
+    const names = [track.aircraft_name, track.aircraftName, track.model_name, track.model, track.aircraft_type, track.type,
+        metadata.aircraft_name, metadata.aircraftName, metadata.model_name, metadata.model, metadata.aircraft_type, metadata.type];
+    if (names.some(value => /^(?:airbus\s+)?atlas$/i.test(String(value || "").trim()))) return true;
+    return [...names, track.description, track.title, metadata.description, metadata.title]
+        .some(value => /\ba[\s-]?400m?\b/i.test(String(value || "")));
+}
 function resolveAircraftAssetSuffixOverride(track = {}) {
+    if (isAirbusA400Aircraft(track)) return "Transport-A400";
     const haystack = buildAircraftAssetOverrideHaystack(track);
     const match = LIVE_AIRCRAFT_ASSET_SUFFIX_OVERRIDE_RULES.find((rule) => (
         LIVE_AIRCRAFT_ASSET_FILES[rule.assetKey] &&
@@ -1068,6 +1083,7 @@ function resolveAircraftAssetSuffixOverride(track = {}) {
     return match?.assetKey || "";
 }
 function resolveExactAircraftModelAssetKey(track = {}) {
+    if (isAirbusA400Aircraft(track)) return "Transport-A400";
     const haystack = buildExactAircraftModelHaystack(track);
     const match = LIVE_AIRCRAFT_EXACT_MODEL_RULES.find((rule) => (
         LIVE_AIRCRAFT_ASSET_FILES[rule.assetKey] && hasAnyPattern(haystack, rule.patterns)
@@ -2870,6 +2886,7 @@ export function getTrackSourceTimestamp(track = {}) {
     return Date.now();
 }
 function resolveTrackSubtype(track = {}) {
+    if (isAirbusA400Aircraft(track)) return "transport";
     const metadata = getTrackMetadata(track);
     const raw = String(track.subcategory || track.subtype || metadata.role || "")
         .trim()
@@ -3021,11 +3038,18 @@ function getRenderAltitudeClearanceMeters(altitudeFt = 0) {
 }
 function getTrackRenderAltitudeMeters(track = {}) {
     const altitudeFt = getTrackResolvedAltitudeFt(track);
-    return feetToMeters(altitudeFt) + getRenderAltitudeClearanceMeters(altitudeFt);
+    return feetToMeters(altitudeFt) + getRenderAltitudeClearanceMeters(altitudeFt) + getA400ModelAltitudeOffset(track);
+}
+function getA400ModelAltitudeOffset(track = {}) {
+    if (!isAirbusA400Aircraft(track) && track.asset_key !== "Transport-A400" && track.model_code !== "Transport-A400") return 0;
+    const offset = getCssNumber("--warzone-live-aircraft-model-altitude-offset-transport-a400", 0);
+    // Other aircraft never read this calibration style during geometry updates.
+    if (!offset || resolveLiveTrackModelCode(track) !== "Transport-A400") return 0;
+    return offset;
 }
 function getTrackPointRenderAltitudeMeters(point = {}, track = {}) {
     const altitudeFt = getTrackPointResolvedAltitudeFt(point, track);
-    return feetToMeters(altitudeFt) + getRenderAltitudeClearanceMeters(altitudeFt);
+    return feetToMeters(altitudeFt) + getRenderAltitudeClearanceMeters(altitudeFt) + getA400ModelAltitudeOffset(track);
 }
 function getTrackRegistrationLabel(track = {}) {
     const metadata = getTrackMetadata(track);

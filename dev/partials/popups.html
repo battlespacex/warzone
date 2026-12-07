@@ -798,7 +798,7 @@
                     </section>
                 </div>
             </div>
-        </div>
+vv        </div>
         <div id="wz-layer-warning-modal" class="wz-modal wz-layer-warning" aria-modal="true" role="dialog"
             aria-labelledby="wz-layer-warning-title" aria-describedby="wz-layer-warning-summary wz-layer-warning-detail"
             hidden>
@@ -1255,16 +1255,6 @@
                         </p>
                     </span>
                     <span class="wz-operational-reports__controls" role="toolbar" aria-label="Report controls">
-                        <label class="wz-operational-reports__selector" for="wz-operational-reports-type">
-                            <span class="wz-title">Report Type</span>
-                            <span class="wz-selector" role="toolbar" aria-label="Report controls">
-                                <select id="wz-operational-reports-type" class="wz--dropdown" aria-label="Select report type">
-                                    <option value="72hour">72-hour operational report</option>
-                                    <option value="daily">Daily briefing</option>
-                                    <option value="weekly">Weekly briefing</option>
-                                </select>
-                            </span>
-                        </label>
                         <label class="wz-operational-reports__selector" for="wz-operational-reports-select">
                             <span class="wz-title">Select Report</span>
                             <span class="wz-selector" role="toolbar" aria-label="Report controls">
@@ -1447,3 +1437,36 @@
         </div>
     </div>
 </div>
+
+<!-- Shared Satellite Observation footer; labels and button states are updated in place. -->
+<template id="tpl-wz-observation-controls">
+    <div class="wz-observation-current">
+        <span data-observation-provider></span>
+        <span aria-hidden="true">|</span>
+        <span data-observation-collection></span>
+        <button type="button" class="static-icon" data-observation-info aria-label="Imagery information" aria-describedby="wz-observation-notice">
+            <span class="stratops-ico-info-1" aria-hidden="true"></span>
+        </button>
+    </div>
+    <div class="wz-observation-navigation" data-observation-navigation hidden role="group" aria-label="Imagery navigation">
+        <button type="button" data-observation-previous aria-label="Previous image">
+            <span class="stratops-ico-previous-1" aria-hidden="true"></span>
+        </button>
+        <span data-observation-count aria-live="polite"></span>
+        <button type="button" data-observation-next aria-label="Next image">
+            <span class="stratops-ico-next-1" aria-hidden="true"></span>
+        </button>
+    </div>
+    <div class="wz-observation-view-tools" role="group" aria-label="Image view controls">
+        <button type="button" class="static-icon" data-observation-zoom-out aria-label="Zoom out image">
+            <span class="stratops-ico-zoom-out-1" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="static-icon" data-observation-zoom-in aria-label="Zoom in image">
+            <span class="stratops-ico-zoom-in-1" aria-hidden="true"></span>
+        </button>
+        <button type="button" data-observation-reset>Reset View</button>
+    </div>
+    <div id="wz-observation-notice" class="wz-observation-tooltip" role="tooltip" hidden>
+        Satellite imagery is obtained from publicly available Earth observation sources. Acquisition times, geographical coverage, spatial resolution and processing levels vary by provider. Imagery may be historical, delayed, incomplete or displayed at reduced resolution. The presence of imagery does not independently confirm the associated reported event.
+    </div>
+</template>
