@@ -2,37 +2,43 @@
 <html lang="en">
 
 <head>
+  <!-- StratOps typography: heading, body and operational monospace fonts. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400..700&amp;family=Oxanium:wght@200..800&amp;display=swap">
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
   <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
   <title>Military Tracking &amp; OSINT Capabilities | StratOps</title>
-  <meta name="description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
+  <meta name="description" content="Explore military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
   <link rel="canonical" href="<%= domains.publicOrigin %>/capabilities/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="StratOps by BattlespaceX">
   <meta property="og:title" content="Military Tracking &amp; OSINT Capabilities | StratOps">
-  <meta property="og:description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
+  <meta property="og:description" content="Explore military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
   <meta property="og:url" content="<%= domains.publicOrigin %>/capabilities/">
-  <meta property="og:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
-  <meta property="og:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <meta property="og:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
+  <meta property="og:image:secure_url" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
+  <meta property="og:image:alt" content="StratOps battlespace intelligence interface showing geospatial activity and operational context">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Military Tracking &amp; OSINT Capabilities | StratOps">
-  <meta name="twitter:description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
-  <meta name="twitter:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Military Tracking & OSINT Capabilities | StratOps","url":"https://stratops.space/capabilities/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.","inLanguage":"en","@id":"https://stratops.space/capabilities/#webpage"}</script>
-  <meta name="twitter:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <meta name="twitter:description" content="Explore military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
+  <meta name="twitter:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Military Tracking & OSINT Capabilities | StratOps","url":"https://stratops.space/capabilities/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Explore military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.","inLanguage":"en","@id":"https://stratops.space/capabilities/#webpage"}</script>
+  <meta name="twitter:image:alt" content="StratOps battlespace intelligence interface showing geospatial activity and operational context">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://stratops.space/"},{"@type":"ListItem","position":2,"name":"Capabilities","item":"https://stratops.space/capabilities/"}]}</script>
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/jpeg">
-  <link rel="icon" type="image/png" sizes="96x96" href="/assets/images/fav/favicon-96x96.png">
-  <link rel="icon" type="image/svg+xml" href="/assets/images/fav/favicon.svg">
-  <link rel="shortcut icon" href="/assets/images/fav/favicon.ico">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/fav/apple-touch-icon.png">
-  <link rel="manifest" href="/assets/images/fav/site.webmanifest">
+  <link rel="icon" type="image/png" sizes="96x96" href="/assets/images/web/favicon-96x96.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/images/web/favicon.svg">
+  <link rel="shortcut icon" href="/assets/images/web/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/web/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/images/web/site.webmanifest">
   <meta name="apple-mobile-web-app-title" content="StratOps">
 </head>
 
@@ -46,14 +52,14 @@
         <section class="page-banner banner--full" aria-labelledby="page-title">
           <div class="banner-media">
             <div class="img-slot real-shot" data-slot="CAP-BANNER">
-              <img src="/assets/images/web/stratops-aircraft-global.webp"
+              <img src="/assets/images/web/stratops-img-theater-1.webp"
                 alt="StratOps operational globe with military activity panels" loading="eager" fetchpriority="high"
                 decoding="async" width="1800" height="663">
             </div>
           </div>
           <div class="banner-shade" aria-hidden="true"></div>
           <div class="shell banner-inner">
-            <div class="banner-tag"><span>FILE / CAPABILITIES</span><span>PUBLIC-SOURCE · 3D WORKSPACE</span></div>
+            <div class="banner-tag"><span>FILE / CAPABILITIES</span><span>PUBLIC-SOURCE · BATTLESPACE INTELLIGENCE</span></div>
             <div class="banner-copy" data-reveal>
               <p class="eyebrow">THE FIELD GUIDE</p>
               <h1 id="page-title" class="display-heading">INTELLIGENCE<br><span>YOU CAN USE</span></h1>
@@ -520,23 +526,23 @@
             </div>
             <div class="pairs4">
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">NOTAM<span class="static-icon stratops-ico-focus-2"></span>AIR</p>
+                <p class="pair-codes">NOTAM<span class="font-icon stratops-ico-focus-2"></span>AIR</p>
                 <p>A restriction is published over a region. Which tracked aircraft were observed near it, and when?</p>
                 <small>Look for: timing. Compare the notice’s effective period with each track’s observation
                   time.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">GNSS<span class="static-icon stratops-ico-focus-2"></span>NOTAM</p>
+                <p class="pair-codes">GNSS<span class="font-icon stratops-ico-focus-2"></span>NOTAM</p>
                 <p>Does a degraded-navigation area overlap a published restriction?</p><small>Look for: overlap, not
                   cause. Neither layer explains the other.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">EVENTS<span class="static-icon stratops-ico-focus-2"></span>IMAGERY</p>
+                <p class="pair-codes">EVENTS<span class="font-icon stratops-ico-focus-2"></span>IMAGERY</p>
                 <p>Is there an eligible image reference for a reported event, and when was it acquired?</p><small>Look
                   for: the gap between event time and acquisition time.</small>
               </div>
               <div class="pair clippath-1" data-reveal>
-                <p class="pair-codes">SEA<span class="static-icon stratops-ico-focus-2"></span>NOTAM</p>
+                <p class="pair-codes">SEA<span class="font-icon stratops-ico-focus-2"></span>NOTAM</p>
                 <p>Does a published naval warning area contain any observed AIS contacts?</p><small>Look for: a warning
                   polygon does not place a vessel inside it.</small>
               </div>
@@ -545,7 +551,7 @@
             <!-- <div class="wide-fig" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-21x9 real-shot" data-slot="CAP-LAYERS"><img
-                    src="/assets/images/web/stratops-gnss-satellite.webp"
+                    src="/assets/images/web/stratops-img-gnss-1.webp"
                     alt="StratOps multi-layer globe showing GNSS raster and orbital panels" loading="lazy"
                     decoding="async" width="1567" height="714"><span class="shot-caption"
                     aria-hidden="true">MULTI-DOMAIN / OPERATIONAL VIEW</span></div>

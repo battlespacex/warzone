@@ -3,7 +3,8 @@ import * as Cesium from "cesium";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
 import { beginFocusedAircraftAoiFreeze, endFocusedAircraftAoiFreeze, getAllLiveTrackSnapshots, getLiveTrackSelection } from "./warzone-live-airforce.js";
 import { getAllNavalSnapshots } from "./warzone-live-naval.js";
-import { isEventVisible, isLayerEnabled, setLayer } from "./warzone-layers.js";
+import { isLayerEnabled, setLayer } from "./warzone-layers.js";
+import { getActiveLens, getActiveRegion } from "./warzone-region-selector.js";
 import { hasTrustedMapCoordinates } from "../../../apps/shared/event-location-policy.js";
 
 const AOI_SOURCE_NAME = "warzone-aoi-lens";
@@ -74,7 +75,8 @@ export function initWarzoneAoiLens(viewer) {
         clear: clearAoi,
         close,
         setEnabled,
-        scanCurrent: () => state.polygon.length ? renderSummary(state.polygon) : null,
+        invalidateRegionalResults,
+        scanCurrent: () => canRefreshRegionalResults() ? renderSummary(state.polygon) : null,
     };
     setEnabled(isLayerEnabled("aoi"));
     return window.__warzoneAoiLens;
@@ -666,18 +668,33 @@ function polygonToCartesian(polygon = []) {
 
 async function renderSummary(polygon) {
     const generation = ++state.scanGeneration;
+    const regionId = getActiveRegion()?.id;
+    const lens = getActiveLens();
     showPanel();
     setPanelBody(`<div class="wz-aoi-status wz-aoi-status--scan">Scanning current StratOps layers...</div>`);
     const summary = await buildSummary(polygon, generation);
-    if (generation !== state.scanGeneration) return null;
+    if (generation !== state.scanGeneration || regionId !== getActiveRegion()?.id || lens !== getActiveLens()) return null;
     setPanelBody(renderSummaryHtml(summary));
     return summary;
+}
+
+function canRefreshRegionalResults() {
+    return state.enabled && state.polygon.length > 0 && !state.drawing && !state.editing;
+}
+
+function invalidateRegionalResults() {
+    state.scanGeneration += 1;
+    if (canRefreshRegionalResults()) {
+        setPanelBody('<div class="wz-aoi-status wz-aoi-status--scan">Loading regional event data.</div>');
+    }
 }
 
 async function buildSummary(polygon, generation = state.scanGeneration) {
     const center = getPolygonCenter(polygon);
     const areaKm2 = getApproxPolygonAreaKm2(polygon);
-    const events = getCurrentEvents().filter((event) => pointInsidePolygon(getEventPoint(event), polygon));
+    const snapshot = window.__getWarzoneAoiDataSnapshot?.() || {};
+    const events = (snapshot.events || []).filter((event) => pointInsidePolygon(getEventPoint(event), polygon));
+    const coverage = getAoiEventCoverage(snapshot, polygon);
     const aircraft = getAircraftMatches(polygon);
     const naval = getNavalMatches(polygon);
     const bases = await getBaseMatches(polygon, generation);
@@ -689,6 +706,7 @@ async function buildSummary(polygon, generation = state.scanGeneration) {
         center,
         areaKm2,
         events,
+        coverage,
         severity,
         grouped: {
             severity: topGroups(events, (event) => normalizeSeverity(event.severity || event.alert_level || event.priority_label)),
@@ -700,22 +718,21 @@ async function buildSummary(polygon, generation = state.scanGeneration) {
         naval,
         bases,
         routes,
-        readout: buildOperationalReadout({ events, severity, aircraft, naval, bases, routes }),
+        readout: buildOperationalReadout({ events, coverage, severity, aircraft, naval, bases, routes }),
     };
 }
 
-function getCurrentEvents() {
-    const snapshot = window.__getWarzoneAoiDataSnapshot?.() || {};
-    const source = snapshot.events?.length ? snapshot.events : snapshot.filteredEvents?.length ? snapshot.filteredEvents : snapshot.allEvents || [];
-    return source.filter((event) => {
-        const point = getEventPoint(event);
-        if (!point) return false;
-        try {
-            return isEventVisible(event);
-        } catch (_error) {
-            return true;
-        }
-    });
+function getAoiEventCoverage({ state, bounds }, polygon) {
+    if (state === "loading") return "Loading regional event data.";
+    if (state === "unavailable") return "Regional event data is unavailable.";
+    if (state === "failed") return "The regional event request failed.";
+    if (state === "stale") return "Regional refresh failed. Counts use retained reports.";
+    if (state === "partial") return "The regional event feed is incomplete.";
+    if (state !== "ready" || !bounds || !polygon.every(({ lat, lon }) =>
+        lat >= bounds.minLat && lat <= bounds.maxLat && lon >= bounds.minLon && lon <= bounds.maxLon)) {
+        return "Regional event coverage is incomplete for this area.";
+    }
+    return "";
 }
 
 function getAircraftMatches(polygon) {
@@ -902,23 +919,24 @@ function getTimelineCounts(events = []) {
         ["6h", 6 * 60 * 60 * 1000],
         ["24h", 24 * 60 * 60 * 1000],
         ["48h", 48 * 60 * 60 * 1000],
-        ["7d", 7 * 24 * 60 * 60 * 1000],
+        ["72h", 72 * 60 * 60 * 1000],
     ];
     return windows.map(([label, ms]) => ({
         label,
         count: events.filter((event) => {
             const time = Date.parse(event.occurred_at || event.created_at || event.published_at || event.timestamp || "");
-            return Number.isFinite(time) && now - time <= ms;
+            return Number.isFinite(time) && time <= now && now - time <= ms;
         }).length,
     }));
 }
 
-function buildOperationalReadout({ events, severity, aircraft, naval, bases, routes }) {
+function buildOperationalReadout({ events, coverage, severity, aircraft, naval, bases, routes }) {
     if (!events.length && !aircraft.matches.length && !naval.matches.length && !bases.length) {
-        return "No mapped events or active assets are currently inside this AOI. Maintain baseline monitoring and widen the scan if the area should contain activity.";
+        return coverage || "No eligible mapped reports in the loaded regional data for this AOI.";
     }
     const parts = [];
-    if (events.length) parts.push(`${events.length} mapped event${events.length === 1 ? "" : "s"} detected with highest severity ${severity}.`);
+    if (coverage) parts.push(coverage);
+    if (events.length) parts.push(`${events.length} mapped report${events.length === 1 ? "" : "s"} with highest reported severity ${severity}.`);
     if (aircraft.matches.length || naval.matches.length) parts.push(`${aircraft.matches.length} aircraft and ${naval.matches.length} naval contact${naval.matches.length === 1 ? "" : "s"} are inside or within ${NEAR_RADIUS_KM} km.`);
     if (bases.length) parts.push(`${bases.length} known strategic location${bases.length === 1 ? "" : "s"} fall inside the AOI.`);
     if (routes > 0) parts.push(`${routes} active route/trail crossing${routes === 1 ? "" : "s"} intersect the selected area.`);
@@ -932,12 +950,12 @@ function renderSummaryHtml(summary) {
         <div class="wz-aoi-grid">
             ${metric("Center", center)}
             ${metric("Area", `${Math.round(summary.areaKm2).toLocaleString()} km2`)}
-            ${metric("Events", summary.events.length)}
+            ${metric("Events", summary.events.length || (summary.coverage ? "—" : 0))}
             ${metric("Highest", cleanLabel(summary.severity))}
         </div>
         <div class="wz-aoi-readout">${escapeHtml(summary.readout)}</div>
-        ${section("Timeline", renderTimeline(summary.timeline))}
-        ${section("Events", renderGroups(summary.grouped))}
+        ${section("Timeline", renderTimeline(summary.timeline, summary.coverage))}
+        ${section("Events", renderGroups(summary.grouped, summary.coverage))}
         ${section("Assets", renderAssets(summary))}
         ${section("Strategic Locations", renderBases(summary.bases))}
     `;
@@ -956,18 +974,18 @@ function section(title, body) {
     `;
 }
 
-function renderTimeline(timeline) {
-    if (!timeline.some((item) => item.count)) return `<p class="wz-aoi-empty">No timestamped AOI events in tracked windows.</p>`;
+function renderTimeline(timeline, coverage) {
+    if (!timeline.some((item) => item.count)) return `<p class="wz-aoi-empty">${escapeHtml(coverage || "No timestamped AOI events in tracked windows.")}</p>`;
     return `<div class="wz-aoi-timeline">${timeline.map((item) => `<span><b>${escapeHtml(item.count)}</b>${escapeHtml(item.label)}</span>`).join("")}</div>`;
 }
 
-function renderGroups(grouped) {
+function renderGroups(grouped, coverage) {
     const groups = [
         ["Severity", grouped.severity],
         ["Source", grouped.source],
         ["Type", grouped.type],
     ];
-    if (!groups.some(([, rows]) => rows.length)) return `<p class="wz-aoi-empty">No mapped events inside the selected AOI.</p>`;
+    if (!groups.some(([, rows]) => rows.length)) return `<p class="wz-aoi-empty">${escapeHtml(coverage || "No eligible mapped reports in the loaded regional data.")}</p>`;
     return groups.map(([label, rows]) => `
         <div class="wz-aoi-group">
             <span>${escapeHtml(label)}</span>

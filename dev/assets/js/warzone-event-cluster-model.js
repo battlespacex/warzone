@@ -1,3 +1,5 @@
+import { isProcurementHeadline, isReportedConflictMapEvent, retainReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
+
 const HOTSPOT_DOMAINS = Object.freeze({
     AIR: "AIR",
     STRIKE: "STRIKE",
@@ -18,6 +20,12 @@ const DEFAULT_CLUSTER_DISTANCE_KM = Object.freeze({
     local: 85,
     district: 28,
     street: 0.5,
+});
+const HISTORICAL_CLUSTER_DISTANCE_KM = Object.freeze({
+    world: 300,
+    theater: 160,
+    regional: 85,
+    local: 45,
 });
 
 const SEVERITY_WEIGHT = Object.freeze({ low: 0.72, medium: 1, high: 1.55, critical: 2.2 });
@@ -231,7 +239,7 @@ function eventKey(event = {}, index = 0) {
     ].join("|");
 }
 
-function flattenUniqueEvents(events = []) {
+function flattenUniqueEvents(events, nowMs) {
     const flattened = [];
     for (const event of Array.isArray(events) ? events : []) {
         const children = Array.isArray(event?._clusterEvents) && event._clusterEvents.length
@@ -241,13 +249,26 @@ function flattenUniqueEvents(events = []) {
         else flattened.push(event);
     }
     const unique = new Map();
-    const seenDedupeKeys = new Set();
+    const seenIncidents = new Set();
     flattened.forEach((event, index) => {
         if (!isPointClusterEligible(event)) return;
+        if (isProcurementHeadline(event.title) || !retainReportedConflictMapEvent(event, nowMs)) return;
         const key = eventKey(event, index);
-        const dedupeKey = String(event.dedupe_key || "").trim();
-        if (unique.has(key) || (dedupeKey && seenDedupeKeys.has(dedupeKey))) return;
-        if (dedupeKey) seenDedupeKeys.add(dedupeKey);
+        const fingerprint = event.event_fingerprint || getEventQuality(event).event_fingerprint;
+        const publicHeadline = normalizeText(event.display_title || event.title);
+        const reportTime = getEventTimeMs(event);
+        const repeatedReport = !fingerprint && isReportedConflictMapEvent(event) && publicHeadline && reportTime
+            ? JSON.stringify([publicHeadline, reportTime, Number(event.lat), Number(event.lon)])
+            : "";
+        const incidentKeys = [
+            ["dedupe", event.dedupe_key],
+            ["fingerprint", fingerprint],
+            ["repeat", repeatedReport],
+        ].filter(([, value]) => String(value ?? "").trim())
+            .map(([field, value]) => `${field}:${String(value).trim()}`);
+        const duplicate = unique.has(key) || incidentKeys.some((identity) => seenIncidents.has(identity));
+        incidentKeys.forEach((identity) => seenIncidents.add(identity));
+        if (duplicate) return;
         unique.set(key, { ...event, __clusterEventKey: key });
     });
     return [...unique.values()].sort((a, b) => (
@@ -379,21 +400,24 @@ function hashString(value = "") {
     return (hash >>> 0).toString(36);
 }
 
-function clusterEventGroups(events = [], distanceKm = 0, nowMs = Date.now()) {
+function clusterEventGroups(events, distanceKm, historicalDistanceKm, nowMs) {
     if (!(distanceKm > 0)) return events.map((event) => [event]);
     const groups = [];
     for (const event of events) {
+        const historical = isReportedConflictMapEvent(event);
         let selected = null;
         let selectedDistance = Number.POSITIVE_INFINITY;
         for (const group of groups) {
+            if (group.historical !== historical) continue;
             const distance = haversineDistanceKm(event, group.centroid);
-            if (distance <= distanceKm && distance < selectedDistance) {
-                selected = group;
-                selectedDistance = distance;
-            }
+            if (distance > distanceKm || distance >= selectedDistance) continue;
+            if (historical && (distance > historicalDistanceKm ||
+                group.events.some((member) => haversineDistanceKm(event, member) > historicalDistanceKm))) continue;
+            selected = group;
+            selectedDistance = distance;
         }
         if (!selected) {
-            groups.push({ events: [event], centroid: { lat: Number(event.lat), lon: normalizeLongitude(event.lon) } });
+            groups.push({ events: [event], historical, centroid: { lat: Number(event.lat), lon: normalizeLongitude(event.lon) } });
             continue;
         }
         selected.events.push(event);
@@ -414,8 +438,9 @@ function buildSpatialEventClusters(events = [], options = {}) {
     const distanceKm = Number.isFinite(Number(options.distanceKm))
         ? Math.max(0, Number(options.distanceKm))
         : getClusterDistanceKm(zoomBucket, options.distanceByZoom);
-    const eligibleEvents = flattenUniqueEvents(events);
-    const groups = clusterEventGroups(eligibleEvents, distanceKm, nowMs);
+    const historicalDistanceKm = Math.min(distanceKm, HISTORICAL_CLUSTER_DISTANCE_KM[zoomBucket] ?? distanceKm);
+    const eligibleEvents = flattenUniqueEvents(events, nowMs);
+    const groups = clusterEventGroups(eligibleEvents, distanceKm, historicalDistanceKm, nowMs);
     const clusters = groups.map((groupEvents) => {
         const scores = groupEvents.map((event) => calculateEventActivityScore(event, { nowMs }));
         const baseScore = scores.reduce((sum, score) => sum + score, 0);

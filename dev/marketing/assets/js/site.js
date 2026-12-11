@@ -12,6 +12,7 @@ import './contact.js';
 
   const root = document.documentElement;
   root.classList.add("has-js");
+  if (document.body.classList.contains("page-partners")) document.querySelector(".footer-collaboration")?.remove();
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const header = document.getElementById("site-header");
   const progressBar = document.getElementById("reading-progress-bar");
@@ -54,6 +55,39 @@ import './contact.js';
   window.addEventListener("scroll", requestScrollRender, { passive: true });
   window.addEventListener("resize", requestScrollRender, { passive: true });
   requestScrollRender();
+
+  // Mobile portal entry: native confirmation, desktop retains normal new-tab links.
+  const mobileEntry = matchMedia('(max-width: 980px)');
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-portal-launch]');
+    if (!link || !mobileEntry.matches || event.defaultPrevented) return;
+    event.preventDefault();
+    const destination = 'https://app.stratops.space/';
+    if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) {
+      if (window.confirm('You are about to open the StratOps platform in a new tab. Continue?')) window.open(destination, '_blank', 'noopener');
+      return;
+    }
+    let dialog = document.getElementById('portal-entry-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'portal-entry-dialog';
+      dialog.className = 'portal-dialog';
+      dialog.setAttribute('aria-labelledby', 'portal-entry-title');
+      dialog.innerHTML = '<h2 id="portal-entry-title">Enter StratOps</h2><p>You are about to open the StratOps platform in a new tab.</p><div class="portal-dialog-actions"><a class="btn btn-primary" href="https://app.stratops.space/" target="_blank" rel="noopener">Continue</a><button class="btn btn-hollow" type="button" autofocus>Cancel</button></div>';
+      dialog.querySelector('button').addEventListener('click', () => dialog.close());
+      dialog.querySelector('a').addEventListener('click', () => dialog.close());
+      document.body.append(dialog);
+    }
+    if (!dialog.open) dialog.showModal();
+  });
+  document.querySelectorAll('.technology-source-logo[data-logo-url]').forEach(box => {
+    const url = box.dataset.logoUrl.trim();
+    if (!url) return;
+    const image = new Image();
+    image.alt = box.dataset.logoAlt || '';
+    image.onload = () => box.replaceChildren(image);
+    image.src = url;
+  });
 
   // Mobile navigation and native-feeling smooth in-page anchor navigation.
   function closeMenu() {
@@ -412,19 +446,26 @@ import './contact.js';
     });
   });
 
-  // Preserve original marketing behavior: mobile, Save-Data and reduced-motion
-  // visitors start with the poster; anyone can explicitly opt in to video.
+  // Hero video: responsive source selection, including mobile portrait autoplay.
   // Never download the background movie until playback is permitted/requested.
+  // Edit these two URLs independently when the portrait video is ready.
+  const HERO_VIDEO_DESKTOP = "/assets/stratops-startup-v1.mp4";
+  const HERO_VIDEO_PORTRAIT = "/assets/stratops-startup-v1.mp4";
   const video = document.getElementById("hero-video");
   const videoToggle = document.getElementById("video-toggle");
   const network = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   const smallScreen = window.matchMedia("(max-width: 800px)");
+  const mobilePortrait = window.matchMedia("(max-width: 800px) and (orientation: portrait)");
+
+  function heroVideoSource() {
+    return mobilePortrait.matches ? HERO_VIDEO_PORTRAIT : HERO_VIDEO_DESKTOP;
+  }
   let manuallyPaused = false;
   let explicitlyRequested = false;
   let videoInView = false;
 
   function mayAutoplayVideo() {
-    return !reducedMotion.matches && !(network && network.saveData) && !smallScreen.matches;
+    return !reducedMotion.matches && !(network && network.saveData);
   }
 
   function updateVideoLabel() {
@@ -452,8 +493,10 @@ import './contact.js';
   function attemptVideoPlay() {
     if (!video || manuallyPaused || document.hidden || !videoInView || root.classList.contains("motion-paused")) return;
     if (!(explicitlyRequested || mayAutoplayVideo())) return;
-    if (!video.getAttribute("src") && video.dataset.src) {
-      video.src = video.dataset.src;
+    const source = heroVideoSource();
+    if (video.getAttribute("src") !== source) {
+      video.src = source;
+      if (videoToggle) videoToggle.hidden = false;
       video.load();
     }
     try {
@@ -501,14 +544,14 @@ import './contact.js';
       if (document.hidden) video.pause();
       else attemptVideoPlay();
     });
-    const handleSmallScreenChange = () => {
-      if (!smallScreen.matches) attemptVideoPlay();
-      else if (!explicitlyRequested && video && !video.paused) video.pause();
+    // Switch sources on rotation or viewport changes, without overriding manual pause.
+    const handleOrientationChange = () => {
+      attemptVideoPlay();
     };
-    if (typeof smallScreen.addEventListener === "function") {
-      smallScreen.addEventListener("change", handleSmallScreenChange);
-    } else if (typeof smallScreen.addListener === "function") {
-      smallScreen.addListener(handleSmallScreenChange);
+    if (typeof mobilePortrait.addEventListener === "function") {
+      mobilePortrait.addEventListener("change", handleOrientationChange);
+    } else if (typeof mobilePortrait.addListener === "function") {
+      mobilePortrait.addListener(handleOrientationChange);
     }
   }
 
@@ -520,7 +563,7 @@ import './contact.js';
   function syncSectionBackgroundVideos() {
     sectionBackgroundVideos.forEach((sectionVideo) => {
       const shouldPlay = sectionVideo.dataset.inView === 'true'
-        && !document.hidden && !root.classList.contains('motion-paused') && mayAutoplayVideo();
+        && !document.hidden && !root.classList.contains('motion-paused') && mayAutoplayVideo() && !smallScreen.matches;
       if (!shouldPlay) {
         sectionVideo.pause();
         return;
@@ -1236,7 +1279,7 @@ const SimplexNoise = function() {
     state.element.dataset.decodeState = 'complete';
     state.played = true;
   }
-  function play(state) {
+  function play(state, extraDelay = 0) {
     reset(state);
     if (paused() || !state.chars.length) { finish(state); return; }
     const element = state.element, s = settings(element);
@@ -1267,7 +1310,7 @@ const SimplexNoise = function() {
       c.next = c.start; c.done = false;
     }
     layer.append(fragment);
-    const start = performance.now() + s.delay;
+    const start = performance.now() + s.delay + extraDelay;
     function frame(now) {
       if (paused() || document.hidden || !element.isConnected) { finish(state); return; }
       const elapsed = now - start;
@@ -1298,11 +1341,88 @@ const SimplexNoise = function() {
     }
     state.frame = requestAnimationFrame(frame);
   }
+  // Mobile navigation: reuse the decode engine, but trigger from menu opening,
+  // not viewport intersection (closed menus can still intersect the viewport).
+  const menuBreakpoint = window.matchMedia('(max-width: 980px)');
+  const menuHeader = document.getElementById('site-header');
+  const menuNav = document.getElementById('site-navigation');
+  const menuStates = new Map();
+  let menuWasOpen = false;
+  function syncMenuDecode() {
+    if (!menuHeader || !menuNav) return;
+    const open = menuBreakpoint.matches && menuHeader.classList.contains('is-open');
+    if (!open || paused() || document.hidden) {
+      for (const state of menuStates.values()) {
+        finish(state);
+        state.element.removeAttribute('data-decode-ready');
+        state.element.removeAttribute('data-decode-state');
+        if (!state.hadDecode) state.element.classList.remove('decode');
+      }
+      menuStates.clear();
+      menuWasOpen = open;
+      return;
+    }
+    if (menuWasOpen) return;
+    menuWasOpen = true;
+    const raw = getComputedStyle(root).getPropertyValue('--decode-menu-stagger').trim();
+    const parsed = parseFloat(raw);
+    const stagger = Number.isFinite(parsed) ? Math.max(0, parsed * (/s$/i.test(raw) && !/ms$/i.test(raw) ? 1000 : 1)) : 60;
+    const links = Array.from(menuNav.querySelectorAll('a[href]'));
+    links.forEach((element, index) => {
+      const state = {element, chars: [], layer: null, frame: 0, played: false, hadDecode: element.classList.contains('decode')};
+      element.classList.add('decode');
+      element.dataset.decodeReady = '';
+      menuStates.set(element, state);
+      play(state, index * stagger);
+    });
+  }
+  function initMenuDecode() {
+    if (!menuHeader || !menuNav) return;
+    new MutationObserver(syncMenuDecode).observe(menuHeader, {attributes:true, attributeFilter:['class']});
+    if (menuBreakpoint.addEventListener) menuBreakpoint.addEventListener('change', syncMenuDecode);
+    else menuBreakpoint.addListener(syncMenuDecode);
+    menuNav.addEventListener('focusin', event => {
+      const state = menuStates.get(event.target.closest('a[href]'));
+      if (state) finish(state);
+    });
+    syncMenuDecode();
+  }
+  // Hover-only CTA decode, with original link/button text left intact.
+  const ctaSelector = '.btn-primary, .btn-secondary, .btn-hollow';
+  const hoverQuery = matchMedia('(hover: hover) and (pointer: fine)');
+  const hoverStates = new Map();
+  function endHover(element) {
+    const state = hoverStates.get(element);
+    if (!state) return;
+    finish(state);
+    element.removeAttribute('data-decode-ready');
+    element.removeAttribute('data-decode-state');
+    if (!state.hadDecode) element.classList.remove('decode');
+    hoverStates.delete(element);
+  }
+  function initHoverDecode() {
+    document.addEventListener('pointerover', event => {
+      const element = event.target.closest?.(ctaSelector);
+      if (!element || !hoverQuery.matches || event.pointerType === 'touch' || paused() || document.hidden || element.matches(':disabled,[aria-disabled="true"]') || (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) || hoverStates.has(element)) return;
+      const state = {element, chars: [], layer: null, frame: 0, played: false, hadDecode: element.classList.contains('decode')};
+      element.classList.add('decode');
+      element.dataset.decodeReady = '';
+      hoverStates.set(element, state);
+      play(state);
+    });
+    document.addEventListener('pointerout', event => {
+      const element = event.target.closest?.(ctaSelector);
+      if (element && !(event.relatedTarget instanceof Node && element.contains(event.relatedTarget))) endHover(element);
+    });
+    const stop = () => { if (!hoverQuery.matches) [...hoverStates.keys()].forEach(endHover); };
+    if (hoverQuery.addEventListener) hoverQuery.addEventListener('change', stop);
+    else hoverQuery.addListener(stop);
+  }
   function init() {
     const elements = document.querySelectorAll('.decode, .display-heading, .chapter h2, .footer-collaboration strong, .ev-card .ev-title h3, .hero h1');
     elements.forEach(element => element.classList.add('decode'));
     elements.forEach(element => {
-      if (states.has(element) || !collect(element).length) return;
+      if (element.matches(ctaSelector) || element.closest('#site-navigation') || states.has(element) || !collect(element).length) return;
       const state = {element, chars: [], layer: null, frame: 0, played: false, inView: false};
       states.set(element, state);
       element.dataset.decodeReady = '';
@@ -1318,8 +1438,12 @@ const SimplexNoise = function() {
       }, {threshold: [0, threshold]});
       observer.observe(element);
     });
+    initMenuDecode();
+    initHoverDecode();
   }
   function syncMotion() {
+    syncMenuDecode();
+    if (paused() || document.hidden) [...hoverStates.keys()].forEach(endHover);
     for (const state of states.values()) {
       if (paused() || document.hidden) finish(state);
       else if (!state.inView && settings(state.element).replay) reset(state);
@@ -1332,7 +1456,11 @@ const SimplexNoise = function() {
   new MutationObserver(syncMotion).observe(root, {attributes:true, attributeFilter:['class']});
   document.addEventListener('visibilitychange', syncMotion);
   // Never leave a stale overlay after font or viewport geometry changes.
-  const finishActive = () => states.forEach(state => { if (state.layer) finish(state); });
+  const finishActive = () => {
+    states.forEach(state => { if (state.layer) finish(state); });
+    menuStates.forEach(state => { if (state.layer) finish(state); });
+    [...hoverStates.keys()].forEach(endHover);
+  };
   window.addEventListener('resize', finishActive, {passive:true});
   document.fonts?.addEventListener?.('loadingdone', finishActive);
 })();

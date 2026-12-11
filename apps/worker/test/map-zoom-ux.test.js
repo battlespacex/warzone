@@ -85,6 +85,21 @@ test("locality naming prefers a supported exact facility then city and region", 
   assert.equal(selectClusterLocalityLabel(cluster("region", 0, 0, [event("region", { event_city: "", event_region: "South Lebanon" })])), "South Lebanon");
 });
 
+test("historical locality uses shared geography and never a display headline", () => {
+  const fragment = "THE LAST FEW HOURS SHOWS...";
+  const report = event("report", {
+    report_type: "news", title: fragment, display_location_label: fragment,
+    event_country: "", event_region: "", event_city: "",
+  });
+  assert.equal(selectClusterLocalityLabel(cluster("unknown", 0, 0, [report])), "Reported activity");
+  const reports = [
+    { ...report, metadata: { event_location: { country: "CA", region: "Ontario", city: "Ottawa" } } },
+    event("second", { report_type: "news", event_country: "Canada", event_region: "Ontario", event_city: "Kingston" }),
+  ];
+  assert.equal(selectClusterLocalityLabel(cluster("province", 0, 0, reports)), "Ontario");
+  assert.equal(selectClusterLocalityLabel(cluster("country", 0, 0, [{ ...report, event_country: "CA", event_city: fragment }])), "Canada");
+});
+
 test("stack verification counts only CONFIRMED and CORROBORATED incidents", () => {
   const states = [
     ...Array.from({ length: 5 }, (_, index) => event(`confirmed-${index}`, { corroboration_state: "CONFIRMED" })),

@@ -26,6 +26,7 @@ module.exports = (_env = {}, argv = {}) => {
     if (!['header', 'footer', 'icons'].includes(name)) throw new Error('Unknown marketing partial: ' + name);
     const raw = fs.readFileSync(path.join(siteRoot, 'partials', name + '.html'), 'utf8');
     return raw
+      .replace("{{STRATOPS_NEWSLETTER_FORM}}", () => fs.readFileSync(path.join(root, 'dev/partials/stratops-newsletter.html'), 'utf8'))
       .replace(/{{PORTAL_ORIGIN}}/g, portalDomains.portalOrigin)
       .replace(/{{HOME_PREFIX}}/g, page === 'index' ? '' : '/')
       .replace(/{{DOMAIN_LINK_(\w+)}}/g, (_, domain) => page === 'index' ? '#domains' : '/capabilities/#' + domain)
@@ -47,14 +48,18 @@ module.exports = (_env = {}, argv = {}) => {
     module: { rules: [{ test: /\.css$/i, use: [isDev ? 'style-loader' : MiniCssExtractPlugin.loader, { loader: 'css-loader', options: { url: false, import: true } }] }] },
     optimization: { minimizer: ['...', new CssMinimizerPlugin({ parallel: false })] },
     plugins: [
-      new webpack.DefinePlugin({ STRATOPS_CONTACT_API_BASE: JSON.stringify(configuredContact) }),
+      new webpack.DefinePlugin({
+        STRATOPS_CONTACT_API_BASE: JSON.stringify(configuredContact),
+        STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_MARKETING_ANALYTICS_TOKEN || ""),
+        STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
+      }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),
       ...['index', 'advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(buildPage),
       new HtmlWebpackPlugin({ template: path.join(siteRoot, 'pages/404.html'), filename: 'pages/404.html', inject: false }),
       new CopyPlugin({
         patterns: [
           { from: 'dev/assets/videos/stratops-startup-v1.mp4', to: 'assets/stratops-startup-v1.mp4' },
-          { from: 'dev/assets/images/web/stratops-og-preview.jpg', to: 'assets/stratops-og-preview.jpg' },
+          { from: 'dev/assets/images/web/stratops-og-preview.jpg', to: 'assets/web/stratops-og-preview.jpg' },
           { from: 'dev/assets/fonts/Chakra_Petch/ChakraPetch-SemiBold.ttf', to: 'assets/chakra-semibold.ttf' },
           { from: 'dev/assets/fonts/Chakra_Petch/OFL.txt', to: 'assets/chakra-OFL.txt' },
           { from: 'dev/assets/fonts/stratops', to: 'assets/fonts/stratops', globOptions: { ignore: ['**/*.json'] } },

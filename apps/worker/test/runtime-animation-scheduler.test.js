@@ -95,7 +95,12 @@ test("sweeper, event pulse and hover pulse use the shared finite scheduler", asy
 test("region, lens and layer refresh paths still feed the hotspot layer", async () => {
   const essential = await readFile(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
   assert.match(essential, /onRegionChange\(\(\) => \{[\s\S]*syncHotspotLayerEvents/);
-  assert.match(essential, /applyHotspotFilters\(events, \{ respectRegion: true \}\)/);
+  const globeSync = essential.slice(
+    essential.indexOf("function syncInitialEventsToGlobe("),
+    essential.indexOf("function getCurrentMapSourceEvents("),
+  );
+  assert.match(globeSync, /applyHotspotFilters\(__eventsCache, \{ respectRegion: true \}\)/);
+  assert.doesNotMatch(globeSync, /applyHotspotFilters\(events,/);
   assert.match(essential, /if \(layerChanged\("hotspots"\)\)/);
   assert.match(essential, /scheduleHotspotLayerRefresh\(20\)/);
 });

@@ -40,6 +40,32 @@ test("shared incident keys count once and missing or regional coordinates never 
   assert.equal(clusters[0]._clusterEvents[0].independent_source_family_count, 2);
 });
 
+test("historical clusters cap their diameter and split on zoom", () => {
+  const reports = [
+    event("west", 38, 0, { report_type: "news" }),
+    event("middle", 38, 1.3, { report_type: "news" }),
+    event("east", 38, 2.6, { report_type: "news" }),
+  ];
+  const theater = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "theater" });
+  assert.deepEqual(theater.map((cluster) => cluster.actual_event_count), [2, 1]);
+  const district = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "district" });
+  assert.equal(district.length, 3);
+});
+
+test("historical fingerprints deduplicate articles without counting industry or expired reports", () => {
+  const fingerprint = { event_fingerprint: "synthetic-incident-key" };
+  const reports = [
+    event("first", 38, 1, { report_type: "news", event_quality: fingerprint }),
+    event("second", 38, 1, { report_type: "osint", title: "Another headline", metadata: { event_quality: fingerprint } }),
+    event("distinct", 38, 1, { report_type: "news", title: "Separate incident" }),
+    event("duplicate-public", 38, 1, { report_type: "osint", title: "Separate incident" }),
+    event("industry", 38, 1, { report_type: "news", title: "Agency announces procurement contract" }),
+    event("old", 38, 1, { report_type: "news", occurred_at: "2026-08-05T11:59:59.000Z" }),
+  ];
+  const [cluster] = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "theater" });
+  assert.deepEqual(cluster.event_ids, ["distinct", "first"]);
+});
+
 test("cluster center is an underlying incident coordinate and inputs are not mutated", () => {
   const incidents = [
     event("a", 24.7136, 46.6753),

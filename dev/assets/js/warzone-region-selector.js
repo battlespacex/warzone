@@ -4,6 +4,7 @@ import { getTheaterDefinitions } from "./warzone-theaters.js";
 import { isLayerEnabled } from "./warzone-layers.js";
 import { lookupLocalCountry } from '../../../apps/shared/country-reference.js';
 import { matchesEventCountryMembership } from '../../../apps/shared/event-region-membership.js';
+import { isReportedConflictMapEvent } from '../../../apps/shared/map-event-policy.js';
 
 const REGION_MODAL_EXIT_MS = 1000;
 const REGIONS = [
@@ -875,8 +876,7 @@ export function filterEventsByRegion(events, region) {
     };
     return events.filter((e) => {
         // Rectangles are fetch envelopes, not evidence of incident-country membership.
-        const reportType = String(e.report_type || '').toLowerCase();
-        if (['news','osint','conflict','reddit'].includes(reportType) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id))) return false;
+        if (isReportedConflictMapEvent(e) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id))) return false;
         const lat = Number(e.display_lat ?? e.lat ?? e.impact_lat);
         const lon = Number(e.display_lon ?? e.lon ?? e.impact_lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;

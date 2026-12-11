@@ -2,7 +2,6 @@ import { isExcludedTrainerAircraftText } from "../../shared/aircraft-trainer-exc
 // apps/worker/src/index.js
 import { loadWorkerEnv } from "./env.js";
 loadWorkerEnv();
-console.log("RUNNING WORKER INDEX FROM apps/worker/src/index.js");
 import http from "http";
 import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import cron from "node-cron";
@@ -10,6 +9,7 @@ import axiosBase from "axios";
 import { createQuotaAxios } from "../../shared/provider-quota-axios.js";
 const axios = createQuotaAxios(axiosBase);
 import fs from "fs";
+import { createWorkerHealth } from "./worker-health.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import { TelegramClient } from "telegram";
@@ -104,6 +104,9 @@ import {
 import { mergeEventQuality, readEventQuality } from "./event-quality.js";
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
 const sourceRegistryCache = createSourceRegistryCache({ db: supabase });
+const workerHealth = createWorkerHealth({
+    version: JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version,
+});
 async function getSourceConfig(sourceName) { return sourceRegistryCache.get(sourceName); }
 function buildSourceRegistryRows(feeds = []) {
     return (Array.isArray(feeds) ? feeds : [])
@@ -132,9 +135,11 @@ async function syncSourceRegistryFromConfig() {
         .from("source_registry")
         .upsert(rows, { onConflict: "source_name", ignoreDuplicates: false });
     if (error) {
+        workerHealth.setDatabaseState("unconfirmed");
         console.error("Source registry sync error:", error.message);
         return;
     }
+    workerHealth.setDatabaseState("reachable");
     console.log(`[sources] Synced ${rows.length} configured sources into source_registry`);
     sourceRegistryCache.invalidate();
 }
@@ -153,6 +158,7 @@ http.createServer((req, res) => {
             worker: { uptimeSeconds: Math.floor(process.uptime()), backgroundJobs: activeWorkerJobs.size },
             jobs: { conflictFeed: isConflictFeedRunning, statusFeed: isStatusFeedRunning, copernicus: isCopernicusRunning, reporting: isReportingRunning },
             statusFeed: { enabled: STATUS_FEED_ENABLED, ...getStatusFeedHealth() },
+            service: workerHealth.snapshot(),
         }));
         return;
     }
@@ -295,17 +301,23 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
 async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_FEED_TIMEOUT_MS } = {}) {
     return runLockedWorkerJob(`feeds:${name}`, async () => {
         let nextIndex = 0;
+        let successfulOperations = 0;
+        let failedOperations = 0;
         const workers = Array.from(
             { length: Math.min(Math.max(1, concurrency), Math.max(1, feeds.length)) },
             async () => {
                 while (nextIndex < feeds.length) {
                     const feed = feeds[nextIndex++];
                     const result = await processFeedSafely(feed, timeoutMs);
+                    if (result?.ok === true) successfulOperations += 1;
+                    if (result?.ok === false) failedOperations += 1;
                     if (name === "telegram" && result?.timedOut) break;
                 }
             }
         );
-        await Promise.allSettled(workers);
+        const completions = await Promise.allSettled(workers);
+        failedOperations += completions.filter((result) => result.status === "rejected").length;
+        return { successfulOperations, failedOperations };
     });
 }
 const CONFLICT_FEED_ENABLED = readBooleanEnv(process.env.CONFLICT_FEED_ENABLED, true);
@@ -4491,9 +4503,12 @@ async function runWorker() {
     return runLockedWorkerJob("general-cycle", async () => {
         const startedAt = Date.now();
         try {
-            return await runWorkerCycle();
-        } finally {
-            console.log(`[worker] general cycle duration_ms=${Date.now() - startedAt}`);
+            const result = await runWorkerCycle();
+            workerHealth.complete("general", { ...result, durationMs: Date.now() - startedAt });
+            return result;
+        } catch (error) {
+            workerHealth.complete("general", { ok: false, durationMs: Date.now() - startedAt });
+            throw error;
         }
     });
 }
@@ -4554,9 +4569,15 @@ async function runWorkerCycle() {
         runFeedGroup("rss", rssFeeds, { concurrency: 3 }),
         runFeedGroup("other", otherFeeds, { concurrency: 2 }),
     ]);
+    let successfulOperations = 0;
+    let failedOperations = 0;
     cycleResults.forEach((result, index) => {
         if (result.status === "rejected") {
+            failedOperations += 1;
             logWorkerOnce(`worker-group:${index}:${result.reason?.message}`, `[worker] ingestion group failed: ${result.reason?.message || result.reason}`);
+        } else {
+            successfulOperations += result.value?.successfulOperations || 0;
+            failedOperations += result.value?.failedOperations || 0;
         }
     });
 
@@ -4564,21 +4585,30 @@ async function runWorkerCycle() {
         try {
             await clearExpiredAlerts();
         } catch (err) {
+            failedOperations += 1;
             console.error("Alert cleanup error:", err.message);
         }
         try {
             await pruneStaleData();
         } catch (err) {
+            failedOperations += 1;
             console.error("Data pruning error:", err.message);
         }
         if (COPERNICUS_CONFIG.enabled) {
             try {
                 await cleanupExpiredSatelliteObservations({ supabase, config: COPERNICUS_CONFIG });
             } catch (err) {
+                failedOperations += 1;
                 console.error("[copernicus] Satellite cleanup error:", err?.message || err);
             }
         }
     });
+    return {
+        successfulOperations, failedOperations,
+        ok: failedOperations === 0 || successfulOperations > 0,
+        partial: failedOperations > 0 && successfulOperations > 0,
+        skipped: successfulOperations === 0 && failedOperations === 0,
+    };
 }
 async function runConflictFeedCycle() {
     console.log("[db-health] source registry counters:", JSON.stringify(sourceRegistryCache.metrics));
@@ -4589,11 +4619,13 @@ async function runConflictFeedCycle() {
     }
     isConflictFeedRunning = true;
     try {
-        await runConflictFeedSync({
+        const result = await runConflictFeedSync({
             includeReliefWeb: CONFLICT_FEED_INCLUDE_RELIEFWEB,
             promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS
         });
+        workerHealth.complete("conflict", { ok: result.ok, partial: result.failed_source_count > 0 });
     } catch (err) {
+        workerHealth.complete("conflict", { ok: false });
         console.error("[conflict] Conflict feed cycle failed:", err?.message || err);
     } finally {
         isConflictFeedRunning = false;
@@ -4604,8 +4636,14 @@ async function runStatusFeedCycle() {
     if (isStatusFeedRunning) return;
     isStatusFeedRunning = true;
     try {
-        await runStatusFeedSync();
+        const result = await runStatusFeedSync();
+        workerHealth.complete("status", {
+            ok: result.ok,
+            partial: result.failed_source_count > 0 || result.write?.identity_conflict_count > 0,
+            database: result.write?.database,
+        });
     } catch {
+        workerHealth.complete("status", { ok: false });
         console.error("[status] Status feed cycle failed");
     } finally {
         isStatusFeedRunning = false;
@@ -4619,11 +4657,13 @@ async function runCopernicusCycle() {
     }
     isCopernicusRunning = true;
     try {
-        await runCopernicusSatelliteSync({
+        const result = await runCopernicusSatelliteSync({
             supabase,
             config: COPERNICUS_CONFIG
         });
+        workerHealth.complete("copernicus", result);
     } catch (err) {
+        workerHealth.complete("copernicus", { ok: false });
         console.error("[copernicus] Satellite sync failed:", err?.message || err);
     } finally {
         isCopernicusRunning = false;
@@ -4663,8 +4703,14 @@ async function runDailyReportingPipelineCycle() {
             config: REPORTING_CONFIG,
             logger: console
         });
+        workerHealth.complete("reporting", {
+            ok: result.ok,
+            partial: result.results?.some((item) => item.ok === false),
+            skipped: result.skipped,
+        });
         console.log("[reports] scheduled daily pipeline result", JSON.stringify(result, null, 2));
     } catch (err) {
+        workerHealth.complete("reporting", { ok: false });
         console.error("[reports] Scheduled daily pipeline failed:", err?.message || err);
     } finally {
         isReportingRunning = false;
@@ -4754,6 +4800,7 @@ const navalLivePoller = createNavalLivePoller({
 });
 // ── Pikud HaOref real-time siren poller (1.5s interval) ──────────────────────
 // Runs independently of the 5-min cron — sidetracks into warzone-siren-poller.js
+workerHealth.start();
 startOrefPoller();
 aircraftLivePoller.start();
 navalLivePoller.start();
@@ -4773,11 +4820,11 @@ function shutdownNavalSources(signal) {
 process.once("SIGINT", () => shutdownNavalSources("SIGINT"));
 process.once("SIGTERM", () => shutdownNavalSources("SIGTERM"));
 syncSourceRegistryFromConfig().catch((err) => {
+    workerHealth.setDatabaseState("unconfirmed");
     console.error("[sources] Source registry sync failed:", err?.message || err);
 });
 startConflictFeedLoop();
 startStatusFeedLoop();
 startCopernicusLoop();
 startReportingLoop();
-console.log("Worker started");
 runWorker();

@@ -2,6 +2,9 @@ import {
     classifyEventDomain,
     isPointClusterEligible,
 } from "./warzone-event-cluster-model.js";
+import { readEventLocation } from "../../../apps/shared/event-location-policy.js";
+import { lookupLocalCountry } from "../../../apps/shared/country-reference.js";
+import { isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 
 const ZOOM_UX_STATES = Object.freeze({
     REGIONAL: "REGIONAL",
@@ -61,16 +64,19 @@ function getClusterBucketForZoomState(zoomState, currentBucket = "regional") {
 }
 
 function getEventLocation(event = {}) {
-    const metadata = asObject(event.metadata);
-    const normalization = asObject(metadata.normalization);
-    const eventLocation = asObject(metadata.event_location);
+    const location = readEventLocation(event);
+    const headline = normalizedKey(event.title || event.display_title);
+    const locality = (value) => {
+        const label = cleanLabel(value);
+        return label.length <= 80 && !/(?:\.{2,}|…|[!?;])/.test(label) &&
+            normalizedKey(label) !== headline ? label : "";
+    };
     return {
-        country: cleanLabel(event.event_country || eventLocation.event_country || normalization.event_country || ""),
-        region: cleanLabel(event.event_region || eventLocation.event_region || normalization.event_region || event.province || ""),
-        city: cleanLabel(event.event_city || eventLocation.event_city || normalization.event_city || event.city || ""),
-        place: cleanLabel(event.event_place || eventLocation.event_place || normalization.event_place || event.place || ""),
-        precision: String(event.location_precision || normalization.location_precision || metadata.location_precision || "UNKNOWN").toUpperCase(),
-        display: cleanLabel(event.display_location_label || event.location_label || event.impact_label || ""),
+        country: lookupLocalCountry(location.event_country)?.name || "",
+        region: locality(location.event_region),
+        city: locality(location.event_city),
+        place: locality(location.event_place),
+        precision: location.precision,
     };
 }
 
@@ -94,10 +100,7 @@ function chooseEventLocalityCandidate(event = {}) {
     if (isUsefulLocationLabel(location.region, location.country)) {
         return { label: location.region, kind: "region", specificity: 1 };
     }
-    if (isUsefulLocationLabel(location.display, location.country)) {
-        const first = location.display.split(",").map((part) => part.trim()).filter(Boolean)[0] || "";
-        if (isUsefulLocationLabel(first, location.country)) return { label: first, kind: "display", specificity: 1 };
-    }
+    if (location.country) return { label: location.country, kind: "country", specificity: 0 };
     return null;
 }
 
@@ -117,6 +120,16 @@ function getClusterEvents(cluster = {}) {
 
 function selectClusterLocalityLabel(cluster = {}) {
     const events = getClusterEvents(cluster);
+    if (events.some(isReportedConflictMapEvent)) {
+        const locations = events.map(getEventLocation);
+        for (const field of ["city", "region", "country"]) {
+            const label = locations[0]?.[field];
+            if (isUsefulLocationLabel(label) && locations.every((location) => normalizedKey(location[field]) === normalizedKey(label))) {
+                return label;
+            }
+        }
+        return "Reported activity";
+    }
     const candidates = new Map();
     for (const event of events) {
         const candidate = chooseEventLocalityCandidate(event);

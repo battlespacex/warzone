@@ -5,6 +5,9 @@ import vm from "node:vm";
 
 class Button {
   listeners = new Map();
+  childNodes = [];
+  append(node) { this.childNodes.push(node); }
+  get textContent() { return this.childNodes.map((node) => node.textContent).join("").trim(); }
   addEventListener(type, listener) { this.listeners.set(type, listener); }
   removeEventListener(type, listener) {
     if (this.listeners.get(type) === listener) this.listeners.delete(type);
@@ -37,6 +40,7 @@ const window = {
 };
 const keyboard = new Map();
 const document = {
+  createTextNode: (textContent) => ({ nodeType: 3, textContent }),
   body: { classList: { contains: () => false } },
   getElementById: (id) => elements.get(id) || null,
   querySelector: () => null,
@@ -80,9 +84,17 @@ test("tracker confirmation cancel preserves every layer and continue preserves o
   assert.equal(layers.isLayerEnabled("naval"), true);
 });
 
-test('tracker OFF preserves explicit selections; orbital policy stays separate',()=>{
- for(const id of ['aircraft','naval']){layers.resetLayerStateForFreshLoad();layers.setLayer('strikes',false);layers.setLayer('aoi',true);const before=snapshot();layers.setLayer(id,true);layers.setLayer(id,false);assert.deepEqual(snapshot(),before);}
- layers.resetLayerStateForFreshLoad();layers.setLayer('orbital-assets',true);assert.equal(layers.isLayerEnabled('strikes'),false);layers.setLayer('orbital-assets',false);assert.equal(layers.isLayerEnabled('strikes'),true);
+test('tracker and orbital ON/OFF preserve every other explicit selection',()=>{
+ for(const id of ['aircraft','naval','orbital-assets']){
+   layers.resetLayerStateForFreshLoad();
+   layers.setLayer('strikes',false);
+   for(const layer of ['aoi','recon','satellite-imagery','gnss']) layers.setLayer(layer,true);
+   const before=snapshot();
+   layers.setLayer(id,true);
+   assert.deepEqual(snapshot(),{...before,[id]:true});
+   layers.setLayer(id,false);
+   assert.deepEqual(snapshot(),before);
+ }
 });
 
 test("orbital warning cancels with Escape, traps Tab, restores focus and removes handlers", async () => {
@@ -91,7 +103,7 @@ test("orbital warning cancels with Escape, traps Tab, restores focus and removes
   const before = snapshot();
   const pending = layers.requestLayerToggle("orbital-assets");
   assert.equal(elements.get("wz-layer-warning-title").textContent, "Enable Orbital Intelligence?");
-  assert.equal(confirmButton.textContent, "Enable Orbital Intelligence");
+  assert.equal(confirmButton.textContent, "Continue");
   assert.equal(document.activeElement, backButton);
   confirmButton.focus();
   let prevented = false;
@@ -135,7 +147,7 @@ test("each manual tracker activation confirms exactly once, while OFF never warn
     assert.deepEqual(snapshot(), before);
     assert.equal(elements.get("wz-layer-warning-title").textContent, `Enable ${label}?`);
     assert.equal(backButton.textContent, "Cancel");
-    assert.equal(confirmButton.textContent, `Enable ${label}`);
+    assert.equal(confirmButton.textContent, "Continue");
     confirmButton.click();
     assert.equal(await pending, true);
     assert.equal(layers.isLayerEnabled(id), true);

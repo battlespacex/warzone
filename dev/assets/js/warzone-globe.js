@@ -24,6 +24,7 @@ import {
     getClusterBucketForZoomState,
     getZoomUxState,
     selectCollisionSafeLabels,
+    selectClusterLocalityLabel,
 } from "./warzone-map-zoom-ux.js";
 /* ---------- Data sources ---------- */
 const BORDER_SOURCES = {
@@ -3548,6 +3549,7 @@ function createEventMarkerPulseEntity(event, options = {}) {
 function createEventEntity(event, options = {}) {
     const count = Number(event?.cluster_count || 1);
     const isCluster = count > 1;
+    const displayLocationLabel = isCluster ? selectClusterLocalityLabel(event) : event.display_location_label;
     const isParentRing = event?._isClusterParentRing === true;
     const radius = isParentRing
         ? Math.max(1000, Number(event?._parentRingRadius || 0))
@@ -3616,7 +3618,7 @@ function createEventEntity(event, options = {}) {
             display_title: event.display_title,
             display_summary: event.display_summary,
             display_source_name: event.display_source_name,
-            display_location_label: event.display_location_label,
+            display_location_label: displayLocationLabel,
             source_name: event.source_name,
             category: event.category,
             severity: event.severity,

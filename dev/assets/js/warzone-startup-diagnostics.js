@@ -42,6 +42,10 @@
         const resources = performance.getEntriesByType("resource");
         const scripts = resources.filter((entry) => /\.js(?:[?#]|$)/.test(entry.name));
         const main = scripts.find((entry) => /\/assets\/js\/bundle(?:\.|$)/.test(new URL(entry.name).pathname));
+        const regionStart = performance.getEntriesByName("stratops-region-confirmed", "mark")[0]?.startTime;
+        const regionResources = resources.filter((entry) => entry.startTime >= regionStart);
+        const regionLongTasks = longTasks.filter((entry) => entry.startMs >= regionStart);
+        const scene = window.__warzoneViewer?.scene;
         return {
             navigation: nav ? { responseStartMs: rounded(nav.responseStart),
                 responseEndMs: rounded(nav.responseEnd), domContentLoadedMs: rounded(nav.domContentLoadedEventEnd) } : null,
@@ -60,12 +64,28 @@
             tacticalModuleLoadingMs: since("stratops-tactical-import-start", "stratops-tactical-import-end"),
             tacticalManagerToMapMs: since("stratops-tactical-import-end", "stratops-first-usable-map"),
             regionToMapMs: since("stratops-region-confirmed", "stratops-first-usable-map"),
+            regionToControlsMs: since("stratops-region-confirmed", "stratops-operational-controls-bound"),
+            regionWork: Number.isFinite(regionStart) ? {
+                completedResources: regionResources.length,
+                reportedTransferBytes: regionResources.reduce((total, entry) => total + entry.transferSize, 0),
+                resourcesWithZeroReportedBytes: regionResources.filter((entry) => entry.transferSize === 0).length,
+                longTaskMs: regionLongTasks.reduce((total, entry) => total + entry.durationMs, 0),
+                blockingMs: regionLongTasks.reduce((total, entry) => total + Math.max(0, entry.durationMs - 50), 0),
+                mapRequestAndDecodeMs: since("stratops-map-events-request-start", "stratops-map-events-request-end"),
+                mapNormalizationMs: since("stratops-map-events-request-end", "stratops-map-events-parse-complete"),
+                entities: window.__warzoneViewer?.entities?.values?.length ?? null,
+                primitives: scene?.primitives?.length ?? null,
+                groundPrimitives: scene?.groundPrimitives?.length ?? null,
+                usedJSHeapBytes: performance.memory?.usedJSHeapSize ?? null,
+            } : null,
             firstUsableMapFromNavigationMs: performance.getEntriesByName("stratops-first-usable-map", "mark")[0]?.startTime ?? null,
             operationalDataMs: since("stratops-operational-data-start", "stratops-operational-ready"),
             measures: performance.getEntriesByType("measure").filter((entry) => entry.name.startsWith("stratops-"))
                 .map((entry) => ({ name: entry.name, startMs: rounded(entry.startTime), durationMs: rounded(entry.duration) })),
             apiRequests: resources.filter((entry) => ["fetch", "xmlhttprequest"].includes(entry.initiatorType))
-                .map((entry) => ({ path: new URL(entry.name).pathname, startMs: rounded(entry.startTime), durationMs: rounded(entry.duration) })),
+                .map((entry) => ({ path: new URL(entry.name).pathname, startMs: rounded(entry.startTime),
+                    durationMs: rounded(entry.duration), transferBytes: entry.transferSize, decodedBytes: entry.decodedBodySize,
+                    serverTiming: (entry.serverTiming || []).map(({ name, duration }) => ({ name, duration })) })),
             firstRegistryNotificationMs: { ...firstRegistryNotificationMs },
             trackers: window.__stratopsTrackerTimings || null,
             operations: window.__getStratOpsPerformanceDiagnostics?.() || null,

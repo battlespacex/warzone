@@ -1,8 +1,93 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const readSource = (relativePath) => readFile(new URL(relativePath, import.meta.url), "utf8");
+
+test("bootstrap aborts the old region and returns only the current region snapshot", async () => {
+    const source = await readSource("../../../dev/assets/js/essential.js");
+    const body = source.match(/async function readInitialRegionMapEvents\([^]*?\n}/)[0];
+    let region = { id: "first" };
+    let onChange;
+    const requests = [];
+    const context = vm.createContext({
+        AbortSignal, AbortController,
+        getActiveRegion: () => region,
+        getMapEventsRegionRequest: () => region,
+        onRegionChange(callback) {
+            onChange = callback;
+            return () => { onChange = undefined; };
+        },
+        api: {
+            getMapEvents(request, { signal }) {
+                return new Promise((resolve) => {
+                    requests.push({ request, signal, resolve });
+                });
+            },
+        },
+    });
+    vm.runInContext(body, context);
+    const pending = context.readInitialRegionMapEvents();
+    region = { id: "second" };
+    onChange({ region });
+    assert.equal(requests[0].signal.aborted, true);
+    requests[0].resolve({ data: [{ id: "obsolete-fixture" }] });
+    await new Promise(setImmediate);
+    assert.equal(requests[1].request.id, "second");
+    requests[1].resolve({ data: [{ id: "current-fixture" }] });
+    assert.deepEqual(await pending, { data: [{ id: "current-fixture" }] });
+    assert.equal(onChange, undefined);
+});
+
+test("a viewport frame queued before a region change cannot draw the old snapshot", async () => {
+    const source = await readSource("../../../dev/assets/js/essential.js");
+    const body = source.match(/async function fetchViewportEvents\([^]*?\n}/)[0];
+    let region = { id: "first" };
+    let frame;
+    const rendered = [];
+    const context = vm.createContext({
+        __viewportFetchInFlight: false,
+        __viewportFetchSeq: 0,
+        __viewportScoped: false,
+        __lastViewportKey: "",
+        __visibleEventsCache: [],
+        __eventsCache: [{ id: "historical-fixture" }],
+        __liveRecentEvents: [],
+        EVENT_VISIBLE_CACHE_MAX_ITEMS: 200,
+        shouldSuspendMapWork: () => false,
+        isDocumentHidden: () => false,
+        shouldDeferBackgroundMapWork: () => false,
+        getActiveRegion: () => region,
+        window: { __warzoneViewer: {} },
+        makeViewportKey: (_, id) => id,
+        filterEventsToActiveRegion: (rows) => rows,
+        sortEvents: (rows) => rows,
+        trimSortedEventList: (rows) => rows,
+        syncFilteredUi() {},
+        requestAnimationFrame: (callback) => { frame = callback; },
+        syncInitialEventsToGlobe: (rows) => rendered.push(rows),
+    });
+    vm.runInContext(body, context);
+    await context.fetchViewportEvents();
+    region = { id: "second" };
+    frame();
+    assert.equal(rendered.length, 0);
+    await context.fetchViewportEvents();
+    frame();
+    assert.equal(rendered.length, 1);
+});
+
+test("the fallback poll does not compete with a pending regional snapshot", async () => {
+    const source = await readSource("../../../dev/assets/js/essential.js");
+    const body = source.match(/async function pollLatestEvents\([^]*?\n}/)[0];
+    const context = vm.createContext({
+        __regionReloadController: new AbortController(),
+        shouldSuspendMapWork: () => assert.fail("polling should stop before doing any work"),
+    });
+    vm.runInContext(body, context);
+    await context.pollLatestEvents({ force: true });
+});
 
 test("initial and region-change map loads use the region-scoped endpoint", async () => {
     const essential = await readSource("../../../dev/assets/js/essential.js");

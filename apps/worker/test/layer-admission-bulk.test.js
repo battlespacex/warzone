@@ -14,7 +14,7 @@ test("bulk, section and delayed dependency restoration preserve tracker independ
     onLayerChange((_id,_enabled,state)=>{if(state.aircraft||state.naval){for(const id of ['cyber','strikes','hotspots'])if(state[id])conflicts.push(id);}});
     setSectionLayers('infrastructure-disruptions',true,panel);
     setAllLayers(true,panel);
-    if (!isLayerEnabled('orbital-assets') || isLayerEnabled('strikes')) throw Error('Orbital isolation changed');
+    if (!isLayerEnabled('orbital-assets') || !isLayerEnabled('strikes')) throw Error('Orbital suppressed another layer');
     setLayer('orbital-assets',false);setLayer('aircraft',true);setLayer('naval',true);
     activateDerivedLayerWithDependencies('hotspots',[{id:'strikes'}],panel);`,context);
   for(const id of ['cyber','strikes','hotspots'])assert.equal(context.isLayerEnabled(id),true);

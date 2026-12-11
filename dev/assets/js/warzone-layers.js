@@ -86,7 +86,6 @@ const TRACKER_ISOLATION_BASE_LAYER_IDS = new Set([
     "region-plate",
     "country-borders",
 ]);
-const ORBITAL_BASE_LAYER_IDS = new Set(["terrain", "map-labels", "country-borders", "gnss", "aircraft", "naval", "airspace",'aviation-notam','airspace-tfr','naval-warnings','military-exercises']);
 let __layerWarningPending = false;
 let __layerStateGeneration = 0;
 let __startupLayerStateRestored = false;
@@ -183,7 +182,7 @@ const RECOMMENDED_EVENT_CONTEXT_LAYER_IDS = [
     "airstrikes",
     "recon",
 ];
-const DERIVED_LAYER_DEPENDENCY_IDS = new Set(["hotspots", "satellite-imagery"]);
+const DERIVED_LAYER_DEPENDENCY_IDS = new Set(["satellite-imagery"]);
 const NAVAL_LAYER_SUBTYPES = new Set([
     "carrier",
     "amphibious",
@@ -275,38 +274,8 @@ function getEffectiveLayerState(id) {
 }
 
 function isTrackerBlockedLayer(id, state = __layerState) {
-    // Tracker admission is independent; orbital restrictions remain separate.
+    // Layer admission is independent.
     return false;
-}
-
-function isOrbitalBlockedLayer(id, state = __layerState) {
-    return state["orbital-assets"] === true
-        && id !== "orbital-assets" && id !== "aircraft" && id !== "naval"
-        && !ORBITAL_BASE_LAYER_IDS.has(id);
-}
-
-function applyOrbitalIsolation(previousState) {
-    LAYER_DEFS.forEach(({ id }) => {
-        if (id !== "orbital-assets" && id !== "terrain" && !ORBITAL_BASE_LAYER_IDS.has(id)) {
-            __layerState[id] = false;
-        }
-    });
-}
-
-function restoreOrbitalIsolation() {
-    const independent = { gnss: __layerState.gnss, aircraft: __layerState.aircraft, naval: __layerState.naval };
-    restoreDefaultLayers();
-    Object.assign(__layerState, independent);
-    applyTrackerPriority(__layerState);
-}
-
-function restoreDefaultLayers() {
-    const map = { terrain: __layerState.terrain, "country-borders": __layerState["country-borders"] };
-    for (const id of ['aviation-notam','airspace-tfr','naval-warnings','military-exercises']) map[id]=__layerState[id];
-    LAYER_DEFS.forEach(({ id }) => {
-        __layerState[id] = DASHBOARD_DEFAULT_LAYER_STATE[id] === true && canUseLayer(id);
-    });
-    Object.assign(__layerState, map);
 }
 
 function applyTrackerPriority(state) {
@@ -324,11 +293,12 @@ function reconcileTrackerPriority(previousState) {
     return __layerState;
 }
 
-function notifyStateTransition(previousState, id) {
+function notifyStateTransition(previousState, id, enabled = __layerState[id]) {
     const changedIds = LAYER_DEFS.map(({ id: layerId }) => layerId)
         .filter((layerId) => previousState[layerId] !== __layerState[layerId]);
-    if (changedIds.length > 1) {
-        notifyChange("*", __layerState[id], changedIds);
+    if (!changedIds.length) return;
+    if (id === "*" || changedIds.length > 1) {
+        notifyChange("*", enabled, changedIds);
     } else {
         notifyChange(id, __layerState[id]);
     }
@@ -485,12 +455,6 @@ function buildSingleToggleState(id, enabled) {
         ...__layerState,
         [id]: !!enabled,
     };
-    if (enabled && id === "orbital-assets") {
-        LAYER_DEFS.forEach(({ id: layerId }) => {
-            if (layerId !== "orbital-assets" && layerId !== "terrain" && !ORBITAL_BASE_LAYER_IDS.has(layerId)) state[layerId] = false;
-        });
-        return enforceBasemapBorders(state, id);
-    }
     return enforceBasemapBorders(enabled && (id === "aircraft" || id === "naval")
         ? applyTrackerPriority(state)
         : state, id);
@@ -571,10 +535,10 @@ function requestPerformanceApproval({ mode = "toggle", pendingId = "", nextCount
         if (!button) return;
         const text = Array.from(button.childNodes || []).find((node) => node.nodeType === 3 && node.textContent.trim());
         if (text) text.textContent = ` ${label} `;
-        else button.textContent = label;
+        else button.append(document.createTextNode(label));
     };
-    setButtonLabel(backBtn, mode === "tracker" ? "Cancel" : "Back");
-    setButtonLabel(confirmBtn, mode === "tracker" ? `Enable ${trackerLabel}` : "Understood");
+    setButtonLabel(backBtn, "Cancel");
+    setButtonLabel(confirmBtn, "Continue");
 
     if (titleEl) {
         titleEl.textContent = mode === "tracker"
@@ -592,7 +556,7 @@ function requestPerformanceApproval({ mode = "toggle", pendingId = "", nextCount
     }
     if (detailEl) {
         detailEl.textContent = mode === "tracker"
-            ? "Aircraft and Naval tracking can run together. Your other layer selections will remain unchanged."
+            ? "Your other layer selections will remain unchanged."
             : "Heavy radar envelopes, sweeper sectors, hotspot labels, and dense event overlays increase processing load. Proceed only if you want the expanded operational picture despite the slower response time.";
     }
 
@@ -636,7 +600,7 @@ function requestPerformanceApproval({ mode = "toggle", pendingId = "", nextCount
 }
 export function setLayer(id, enabled) {
     if (!getLayerDef(id)) return false;
-    if (enabled && (isTrackerBlockedLayer(id) || isOrbitalBlockedLayer(id))) return false;
+    if (enabled && (isTrackerBlockedLayer(id))) return false;
 
     if (enabled && !canUseLayer(id)) {
         notifyChange(id, false);
@@ -648,12 +612,7 @@ export function setLayer(id, enabled) {
     const previousTrackerState = { ...__layerState };
     __layerState[id] = !!enabled;
     enforceBasemapBorders(__layerState, id);
-    if (id === "orbital-assets") {
-        if (enabled) applyOrbitalIsolation(previousState);
-        else restoreOrbitalIsolation();
-    } else {
-        reconcileTrackerPriority(previousTrackerState);
-    }
+    reconcileTrackerPriority(previousTrackerState);
     saveState();
     notifyStateTransition(previousState, id);
     return __layerState[id];
@@ -674,7 +633,7 @@ export function toggleLayer(id) {
 export async function requestLayerToggle(id) {
     if (!getLayerDef(id)) return false;
     if (__layerWarningPending) return false;
-    if (isTrackerBlockedLayer(id) || isOrbitalBlockedLayer(id)) return false;
+    if (isTrackerBlockedLayer(id)) return false;
 
     const currentlyEnabled = getEffectiveLayerState(id);
     if (currentlyEnabled) {
@@ -730,8 +689,7 @@ function getDerivedLayerDependencyState(targetId = "") {
 
     const missingIds = [];
 
-    // Activity Areas are derived from operational event layers. They only need
-    // at least one compatible event source to have something meaningful to draw.
+    // Satellite observations are attached to report markers and Activity Areas.
     if (!hasAnyEventContextLayerEnabled()) {
         missingIds.push(...RECOMMENDED_EVENT_CONTEXT_LAYER_IDS);
     }
@@ -812,9 +770,9 @@ function requestDerivedLayerDependencyApproval(targetId = "", missingLayers = []
 }
 
 function activateDerivedLayerWithDependencies(targetId = "", missingLayers = [], container) {
-    if (isTrackerBlockedLayer(targetId) || isOrbitalBlockedLayer(targetId)) return false;
+    if (isTrackerBlockedLayer(targetId)) return false;
     missingLayers.forEach((layer) => {
-        if (!layer?.id || !canUseLayer(layer.id) || isTrackerBlockedLayer(layer.id) || isOrbitalBlockedLayer(layer.id)) return;
+        if (!layer?.id || !canUseLayer(layer.id) || isTrackerBlockedLayer(layer.id)) return;
         __layerState[layer.id] = true;
     });
     __layerState[targetId] = true;
@@ -858,7 +816,7 @@ function notifyChange(id, val, changedIds = null) {
     enforceBasemapBorders(__layerState, id);
     __layerStateGeneration += 1;
     if (id === "*") {
-        LAYER_DEFS.filter((l) => l.uiOnly).forEach((l) => {
+        LAYER_DEFS.filter((l) => l.uiOnly && (!changedIds || changedIds.includes(l.id))).forEach((l) => {
             syncUiOnlyLayerToWidget(l.id, getEffectiveLayerState(l.id));
         });
     } else {
@@ -893,10 +851,10 @@ function notifyChange(id, val, changedIds = null) {
 function syncLayerItemState(item, id) {
     const def = getLayerDef(id);
     const enabled = getEffectiveLayerState(id);
-    const blocked = isTrackerBlockedLayer(id) || isOrbitalBlockedLayer(id);
+    const blocked = isTrackerBlockedLayer(id);
     const locked = (!!def?.premium && !canUseLayer(id)) || blocked;
     item.setAttribute("tabindex", blocked ? "-1" : "0");
-    item.setAttribute("title", blocked ? (__layerState["orbital-assets"] ? "Disable Orbital Intelligence to enable this layer" : "Disable Air and Naval Trackers to enable this layer") : def?.description || def?.label || "");
+    item.setAttribute("title", def?.description || def?.label || "");
 
     item.classList.toggle("is-on", enabled);
     item.classList.toggle("is-locked", locked);
@@ -948,18 +906,17 @@ function updateLayerSummary(container) {
 
 function setAllLayers(enabled, container) {
     const previousState = { ...__layerState };
-    if (__layerState["orbital-assets"]) restoreOrbitalIsolation();
     const previousTrackerState = { ...__layerState };
     PANEL_LAYER_DEFS.forEach((l) => {
         if (!canUseLayer(l.id)) return;
         __layerState[l.id] = !!enabled;
     });
     if (enabled) reconcileTrackerPriority(previousTrackerState);
-    if (__layerState["orbital-assets"]) applyOrbitalIsolation(__layerState);
 
+    enforceBasemapBorders(__layerState);
     saveState();
     syncAllLayerItemStates(container);
-    notifyChange("*", !!enabled);
+    notifyStateTransition(previousState, "*", !!enabled);
     updateBulkToggleState(container);
 }
 
@@ -993,12 +950,11 @@ function setSectionLayers(sectionId, enabled, container) {
         if (!canUseLayer(id)) return;
         __layerState[id] = !!enabled;
     });
-    if (__layerState["orbital-assets"]) applyOrbitalIsolation(previousTrackerState);
-    else if (previousTrackerState["orbital-assets"]) restoreOrbitalIsolation();
-    else reconcileTrackerPriority(previousTrackerState);
+    reconcileTrackerPriority(previousTrackerState);
+    enforceBasemapBorders(__layerState);
     saveState();
     syncAllLayerItemStates(container);
-    notifyChange("*", !!enabled);
+    notifyStateTransition(previousState, "*", !!enabled);
     updateBulkToggleState(container);
 }
 
@@ -1040,7 +996,7 @@ function renderTextStack(value = "") {
 }
 
 function renderLayerRow(layer) {
-    const blocked = isTrackerBlockedLayer(layer.id) || isOrbitalBlockedLayer(layer.id);
+    const blocked = isTrackerBlockedLayer(layer.id);
     const locked = (layer.premium && !canUseLayer(layer.id)) || blocked;
     return `
         <div class="wz-layer-item${getEffectiveLayerState(layer.id) ? " is-on" : ""}${layer.premium && !isStratOpsFeatureEnabled("access.public") ? " is-premium" : ""}${locked ? " is-locked" : ""}"
@@ -1099,7 +1055,7 @@ function bindLayerItem(container, item) {
             updateBulkToggleState(container);
             return;
         }
-        if (isTrackerBlockedLayer(id) || isOrbitalBlockedLayer(id)) return;
+        if (isTrackerBlockedLayer(id)) return;
         const currentlyEnabled = getEffectiveLayerState(id);
         let newVal = currentlyEnabled;
 

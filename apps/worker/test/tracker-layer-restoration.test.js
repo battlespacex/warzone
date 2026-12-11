@@ -16,7 +16,7 @@ function installFunctions(context, names) {
   }
 }
 
-test("real layer notifications restore cached event Entities and imagery after each final tracker OFF", async () => {
+test("tracker and orbital notifications preserve the existing Cesium event entity", async () => {
   const noop = () => {};
   const events = new CustomDataSource("restoration-test");
   const calls = { statuses: 0, orbital: [], renders: 0, gnssLoads: 0, warnings: [] };
@@ -79,15 +79,15 @@ test("real layer notifications restore cached event Entities and imagery after e
   const callbackStart = appSource.indexOf("onLayerChange((id, enabled, state, changedLayerIds) => {");
   const callbackEnd = appSource.indexOf("\n        __aircraftLayerChangeReady", callbackStart);
   vm.runInContext(appSource.slice(callbackStart, callbackEnd), context);
+  globe.addEvents([{ id: "regional-report", _layerId: "strikes" }]);
+  const report = events.entities.values[0];
   for (const id of ["aircraft", "naval", "orbital-assets"]) {
     context.resetLayerStateForFreshLoad();
     context.setLayer(id, true);
-    assert.equal(events.entities.values.length, 0, `${id}: isolated event entities removed`);
-    context.__eventsCache = [{ id: `${id}-new-region-event`, category: "strike" }];
-    failNextStatus = id === "orbital-assets";
+    assert.equal(events.entities.values[0], report);
     context.setLayer(id, false);
     assert.equal(events.entities.values.length, 1, `${id}: restored real Cesium EntityCollection`);
-    assert.equal(events.entities.values[0].id, `${id}-new-region-event`);
+    assert.equal(events.entities.values[0], report);
     assert.equal(events.entities.values[0].show, true);
     assert.equal(imagery.show, true);
     assert.equal(borders.show, false, "borders remain off under the authoritative defaults");
@@ -95,8 +95,11 @@ test("real layer notifications restore cached event Entities and imagery after e
     assert.equal(borders.show, true, "a restored eligible control reaches the real application handler");
     context.setLayer("country-borders", false);
   }
+  failNextStatus = true;
+  context.setLayer("airspace", false);
+  context.setLayer("airspace", true);
   await new Promise(resolve => setTimeout(resolve, 5));
-  assert.equal(calls.statuses, 1, "rapid final exits share one deferred status refresh without blocking restoration");
+  assert.equal(calls.statuses, 1, "only the explicit airspace change requests status");
   assert.equal(calls.gnssLoads, 0, "GNSS defaults off; no fabricated restoration fetches");
   assert.ok(calls.renders > 0);
   assert.equal(calls.orbital.at(-1), false);

@@ -23,6 +23,15 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+.stratops-ico-geospatial-1:before {
+  content: "\e964";
+}
+.stratops-ico-license-1:before {
+  content: "\e965";
+}
+.stratops-ico-evaluation-1:before {
+  content: "\e966";
+}
 .stratops-ico-observed-1:before {
   content: "\e961";
 }

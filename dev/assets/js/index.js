@@ -481,11 +481,14 @@ function initializeSatelliteTools(viewer) {
 async function initializeOperationalDataAfterMap(viewer) {
     markStartupPerformance("stratops-operational-data-start");
     try {
-        const [uiModule, realtimeModule] = await Promise.all([
-            import("./warzone-ui.js"),
-            import("./warzone-realtime.js"),
-        ]);
+        const uiModulePromise = import("./warzone-ui.js");
+        const realtimeModulePromise = import("./warzone-realtime.js").catch((error) => {
+            console.warn("Realtime module unavailable:", error);
+            return null;
+        });
+        const uiModule = await uiModulePromise;
         uiModule.bindWarzoneUi();
+        markStartupPerformance("stratops-operational-controls-bound");
         await initWarzoneApp();
         if (window.__warzoneViewer) {
             attachWarzoneAppViewer(window.__warzoneViewer);
@@ -494,19 +497,20 @@ async function initializeOperationalDataAfterMap(viewer) {
         }
         // GLBs are requested by focus/formation loaders, never an entry warm-up.
 
-        if (isStratOpsFeatureEnabled("system.realtimeEvents")) {
+        if (isStratOpsFeatureEnabled("system.eventPolling")) {
+            startEventPollingFallback();
+        }
+        if (isStratOpsFeatureEnabled("system.audio")) {
+            initAudio();
+        }
+        const realtimeModule = await realtimeModulePromise;
+        if (realtimeModule && isStratOpsFeatureEnabled("system.realtimeEvents")) {
             void realtimeModule.subscribeToLiveEvents().catch((error) => {
                 console.warn("Realtime events subscription failed:", error);
             });
         }
-        if (isStratOpsFeatureEnabled("system.eventPolling")) {
-            startEventPollingFallback();
-        }
-        if (isStratOpsFeatureEnabled("alerts.sirenBroadcasts")) {
+        if (realtimeModule && isStratOpsFeatureEnabled("alerts.sirenBroadcasts")) {
             realtimeModule.subscribeToSirenBroadcast();
-        }
-        if (isStratOpsFeatureEnabled("system.audio")) {
-            initAudio();
         }
     } finally {
         markStartupPerformance("stratops-operational-ready");

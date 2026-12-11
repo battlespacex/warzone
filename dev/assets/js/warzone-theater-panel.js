@@ -1,5 +1,5 @@
 ﻿// File Path: /assets/js/warzone-theater-panel.js
-import { getTheaterDefinitions } from "./warzone-theaters.js";
+import { getTheaterDefinitions, theaterMatchesRegion } from "./warzone-theaters.js";
 import { isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 let containerEl = null;
 export function initTheaterPanel() {
@@ -7,9 +7,9 @@ export function initTheaterPanel() {
     if (!containerEl) return;
     renderEmpty("Loading regional data");
 }
-export function updateTheaterPanel(events = [], availabilityMessage = "") {
+export function updateTheaterPanel(events = [], availabilityMessage = "", region) {
     if (!containerEl) return;
-    const theaters = getTheaterDefinitions();
+    const theaters = getTheaterDefinitions().filter((theater) => theaterMatchesRegion(theater, region));
     const stats = theaters.map((t) => {
         let score = 0;
         let reports = 0;
@@ -26,18 +26,22 @@ export function updateTheaterPanel(events = [], availabilityMessage = "") {
             reports,
         };
     });
-    render(stats, availabilityMessage);
+    render(stats, availabilityMessage, region, events.length > 0);
 }
-function renderEmpty(message = "No eligible reports in this view") {
+function renderEmpty(message) {
     containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
     containerEl.firstElementChild.textContent = message;
 }
-function render(stats, availabilityMessage) {
+function render(stats, availabilityMessage, region, hasReports) {
+    const scope = region?.id === "global" ? "Global summary" : region?.label;
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
         .sort((a, b) => b.score - a.score || b.reports - a.reports);
     if (!sorted.length) {
-        renderEmpty(availabilityMessage || undefined);
+        const message = availabilityMessage || (hasReports
+            ? "No named theater matches the loaded reports."
+            : "No eligible historical reports in the loaded 72-hour data. Coverage may be incomplete.");
+        renderEmpty([scope, message].filter(Boolean).join(" · "));
         return;
     }
     containerEl.innerHTML = sorted.map(t => {
@@ -54,10 +58,10 @@ function render(stats, availabilityMessage) {
             </div>
         `;
     }).join("");
-    if (availabilityMessage) {
+    if (scope || availabilityMessage) {
         const status = document.createElement("div");
         status.className = "wz-theater-empty";
-        status.textContent = availabilityMessage;
+        status.textContent = [scope, availabilityMessage].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }
 }

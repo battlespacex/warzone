@@ -615,12 +615,7 @@ function dispatchHotspotClusterSelection(cluster = {}, screenPosition = null) {
     detail.clusterEvents = items;
     detail.lat = Number(cluster?.lat);
     detail.lon = Number(cluster?.lon);
-    detail.locationLabel = String(
-        cluster?.location_label
-        || cluster?.label
-        || detail.locationLabel
-        || ""
-    );
+    detail.locationLabel = selectClusterLocalityLabel(cluster);
     detail.screenPosition = screenPosition;
     document.dispatchEvent(new CustomEvent("wz:event-marker-selected", { detail }));
 }
@@ -629,13 +624,20 @@ function makeHotspotEventSignature(events = []) {
     if (!arr.length) return "0";
     let hash = 2166136261 >>> 0;
     for (const event of arr) {
-        const idLen = String(event?.id || "").length;
         const ts = Date.parse(event?.occurred_at || event?.updated_at || "") || 0;
         const lat = Number(event?.lat);
         const lon = Number(event?.lon);
         const latKey = Number.isFinite(lat) ? Math.round(lat * 1000) : 0;
         const lonKey = Number.isFinite(lon) ? Math.round(lon * 1000) : 0;
         const qualityKey = [
+            event?.id,
+            event?.dedupe_key,
+            event?.event_fingerprint || event?.event_quality?.event_fingerprint || event?.metadata?.event_quality?.event_fingerprint,
+            event?.report_type,
+            event?.display_title || event?.title,
+            event?.event_country,
+            event?.event_region,
+            event?.event_city,
             event?.category,
             event?.severity,
             event?.confidence,
@@ -644,8 +646,6 @@ function makeHotspotEventSignature(events = []) {
             event?.location_precision,
             event?.map_eligible,
         ].join("|");
-        hash ^= idLen;
-        hash = Math.imul(hash, 16777619);
         hash ^= ts;
         hash = Math.imul(hash, 16777619);
         hash ^= latKey;

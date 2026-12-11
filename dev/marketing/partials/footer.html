@@ -1,10 +1,11 @@
 <footer class="site-footer">
   <div class="shell footer-top">
     <div class="footer-about">
-      <img src="/assets/stratops.svg" width="205" height="61" loading="lazy" alt="StratOps by BattlespaceX">
-      <p class="footer-lead">Military-focused intelligence, 3D asset visualization and operational reporting in one
-        geographic workspace.</p>
+      <img src="/assets/images/web/stratops-full-logo.svg" width="205" height="61" loading="lazy" alt="StratOps by BattlespaceX">
+      <p class="footer-lead">Multi-domain battlespace intelligence, military asset tracking and operational reporting in one
+        integrated geospatial environment.</p>
       <p>Independent public-source research and visualization, developed by BattlespaceX.</p>
+      {{STRATOPS_NEWSLETTER_FORM}}
     </div>
     <nav class="footer-col" aria-label="Explore StratOps">
       <h3>Explore</h3>
@@ -12,7 +13,7 @@
         <li><a href="/">Overview</a></li>
         <li><a href="/capabilities/">Capabilities</a></li>
         <li><a href="/intelligence/">Intelligence</a></li>
-        <li><a href="{{PORTAL_ORIGIN}}/">Enter StratOps</a></li>
+        <li><a data-portal-launch href="{{PORTAL_ORIGIN}}/" target="_blank" rel="noopener">Enter StratOps</a></li>
       </ul>
     </nav>
     <nav class="footer-col" aria-label="Intelligence domains">
@@ -71,13 +72,17 @@
       </strong>
       <p>Defense evaluations, licensed data integration, geospatial technology and co-development.</p>
     </div>
-    <a class="btn btn-ghost" href="/contact/?intent=commercial#contact-form-section"><span>Get in touch</span></a>
+    <a class="btn btn-secondary" href="/contact/?intent=commercial#contact-form-section"><span>Get in touch</span></a>
   </div>
+  <p class="shell footer-attribution">
+    <span>Independent platform. Technology and data acknowledgements: <a href="/about/#technology-sources">CesiumJS, Esri ArcGIS and Copernicus</a>. </span>
+    <span>Provider names identify technologies and sources, not sponsorship or endorsement.</span>
+  </p>
   <div class="shell footer-parent">
     <a class="parent-brand" href="https://battlespacex.com/" rel="noopener noreferrer" aria-label="BattlespaceX"
       target="_blank">
       <span>Powered By</span>
-      <img src="/assets/battlespacex.svg" height="40" loading="lazy" alt="BattlespaceX">
+      <img src="/assets/images/web/battlespacex-full-logo.svg" height="40" loading="lazy" alt="BattlespaceX">
     </a>
     <p>StratOps is developed by BattlespaceX.</p>
   </div>

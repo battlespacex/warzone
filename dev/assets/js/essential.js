@@ -306,16 +306,11 @@ function bindWidgetLayerToggles() {
 }
 
 function getWarzoneAoiDataSnapshot() {
-    const mapSourceEvents = __viewportScoped ? __visibleEventsCache : __eventsCache;
     return {
-        events: [...(mapSourceEvents || [])],
-        filteredEvents: [...(__eventsCache || [])],
-        visibleEvents: [...(__visibleEventsCache || [])],
-        allEvents: [...(__allEventsCache || [])],
-        statusEvents: [...(__statusEventsCache || [])],
-        aircraftHistory: [...(__aircraftHistoryCache || [])],
-        viewportScoped: Boolean(__viewportScoped),
-        generatedAt: Date.now(),
+        events: applyOperationalScopeFilters(__eventsCache).filter((event) =>
+            retainReportedConflictMapEvent(event)),
+        state: __regionalEventFeed.state,
+        bounds: getMapEventsRegionRequest()?.bounds || null,
     };
 }
 
@@ -426,6 +421,7 @@ let __foregroundPipelineResumeTimer = 0;
 let __visibilityPipelinesSuspended = false;
 let __authModalRenderBudgetBackup = null;
 let __regionReloadSeq = 0;
+let __regionReloadController = null;
 const FOREGROUND_RECOVERY_LOADER_MIN_MS = 320;
 const FOREGROUND_RECOVERY_LOADER_MAX_MS = 4200;
 const FOREGROUND_RECOVERY_LOADER_THRESHOLD_MS = 60 * 1000;
@@ -1882,13 +1878,15 @@ const debouncedRenderUI = debounce((events) => {
 // the currently selected theater scope, not camera zoom level.
 // Stored as a closure so it always reads the live cache at call time.
 const debouncedRenderRaw = debounce(() => {
+    const region = getActiveRegion();
     const scopedEvents = applyOperationalScopeFilters(__eventsCache || []);
     const signature = `${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents)}`;
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
-    updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage());
+    updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region);
     renderStrikeCounters(scopedEvents);
-    renderEscalation(scopedEvents);
+    renderEscalation(scopedEvents, region);
+    renderSummary(scopedEvents);
 }, 800);
 function getRegionalEventFeedMessage() {
     switch (__regionalEventFeed.state) {
@@ -1896,6 +1894,7 @@ function getRegionalEventFeedMessage() {
         case "partial": return "Partial regional data";
         case "stale": return "Regional refresh failed. Showing available reports";
         case "unavailable": return "Regional data unavailable";
+        case "failed": return "Regional data request failed";
         default: return "";
     }
 }
@@ -1903,7 +1902,7 @@ function recordRegionalEventRead(state, meta) {
     __regionalEventFeed.state = state;
     if (state === "ready" || state === "partial") {
         __regionalEventFeed.lastSuccessAt = meta?.loadedAt || new Date().toISOString();
-    } else if (state === "stale" || state === "unavailable") {
+    } else if (state === "stale" || state === "unavailable" || state === "failed") {
         __regionalEventFeed.lastFailureAt = new Date().toISOString();
     }
     debouncedRenderRaw();
@@ -1933,11 +1932,11 @@ function renderCurrentIntelWireView() {
 const debouncedRenderFeed = debounce(() => {
     renderCurrentIntelWireView();
 }, 400);
-const debouncedRenderHeavy = debounce((events) => {
+const debouncedRenderHeavy = debounce((events, regionId, lens) => {
+    if (regionId !== getActiveRegion()?.id || lens !== getActiveLens()) return;
     const signature = makeWidgetRenderSignature(events);
     if (signature === __lastHeavyWidgetSignature) return;
     __lastHeavyWidgetSignature = signature;
-    renderSummary(events);
     renderTimeline(events);
     renderAnalytics(events);
     renderRecon(events);
@@ -3760,7 +3759,9 @@ function requestNavalWidgetRender(delay = NAVAL_WIDGET_RENDER_THROTTLE_MS) {
             pageSize: LIVE_NAVAL_WIDGET_MAX_ITEMS,
             emptyMessage: __navalHistoryMessage || (__navalInitialRequestPending
                 ? "Loading naval tracks…"
-                : __navalRegionReadError || noContactsMessage),
+                : __navalRegionReadError || (["partial", "stale"].includes(__regionalEventFeed.state)
+                    ? "Naval observation coverage is incomplete."
+                    : noContactsMessage)),
         });
         if (statusVessels.length) markTrackerPerf("naval", "first tracker row rendered");
     }, getLiveWidgetRenderDelay(delay));
@@ -3926,8 +3927,9 @@ async function fetchViewportEvents() {
         // full cache (region/lens/layer filters still apply inside syncFilteredUi).
         syncFilteredUi(__eventsCache);
         requestAnimationFrame(() => {
-            if (requestSeq !== __viewportFetchSeq || isDocumentHidden()) return;
-            syncInitialEventsToGlobe(nextVisibleEvents, { animateTracks: false });
+            if (requestSeq !== __viewportFetchSeq || isDocumentHidden() ||
+                regionId !== (getActiveRegion?.()?.id || "global")) return;
+            syncInitialEventsToGlobe(nextVisibleEvents, { animateTracks: false, syncHotspots: false });
             window.__warzoneViewer?.scene?.requestRender?.();
         });
     } catch (err) {
@@ -6657,7 +6659,7 @@ function renderAirspaceStatus(events) {
     }).join("");
     renderStatusFeedRows(container, "airspace", `<div class="wz-status-summary" aria-label="Country status">${markup}</div>`);
 }
-function renderEscalation(events) {
+function renderEscalation(events, region) {
     // Report history belongs to the map activity summary, not the live alert score.
     events = events.filter((event) => !isReportedConflictMapEvent(event));
     const critical = events.filter((e) => e.severity === "critical").length;
@@ -6687,8 +6689,9 @@ function renderEscalation(events) {
     if (!incomplete || score > 0) updateDefcon(score);
     const list = document.getElementById("escalation-breakdown");
     if (!list) return;
+    const scope = region?.id === "global" ? "Global summary" : region?.label;
     if (incomplete && score === 0 && events.length === 0) {
-        list.textContent = "";
+        list.textContent = scope || "";
         return;
     }
     list.innerHTML = `
@@ -6698,9 +6701,9 @@ function renderEscalation(events) {
         <li>${closedAirspace} airspace closures</li>
         <li>${events.length} total incidents in window</li>
     `;
-    if (incomplete) {
+    if (scope || incomplete) {
         const status = document.createElement("li");
-        status.textContent = getRegionalEventFeedMessage();
+        status.textContent = [scope, getRegionalEventFeedMessage()].filter(Boolean).join(" · ");
         list.prepend(status);
     }
 }
@@ -6718,9 +6721,15 @@ function renderSummary(events) {
     if (!p || !meta) return;
     const region = getActiveRegion?.();
     const lens = getActiveLens?.() || "live";
-    const lensLabel = getLensLabel(lens);
+    const lensLabel = lens === "flashpoint" && region?.id !== "global" ? "Flashpoints" : getLensLabel(lens);
     const regionLabel = region?.label || "Global View";
-    const topTheaters = deriveFocusTheaters(events, getActiveLens?.() || "live", 3)
+    const availability = getRegionalEventFeedMessage();
+    meta.textContent = `Generated: ${new Date().toLocaleString()} | Lens: ${lensLabel} | Region: ${regionLabel} | Incidents analyzed: ${events.length || (availability ? "—" : 0)}`;
+    if (!events.length) {
+        p.textContent = availability || "No eligible mapped reports in the loaded data. Historical coverage may be incomplete.";
+        return;
+    }
+    const topTheaters = deriveFocusTheaters(events, lens, 3)
         .map(t => t.label)
         .join(", ");
     const topWeapons = countBy(events, "weapon_type")
@@ -6732,8 +6741,12 @@ function renderSummary(events) {
     const highCount = events.filter((e) => String(e.severity || "").toLowerCase() === "high").length;
     const alertCount = events.filter((e) => String(e.category || "").toLowerCase() === "alert").length;
     const strikeCount = events.filter((e) => String(e.category || "").toLowerCase() === "strike").length;
-    p.textContent = `${lensLabel} view is currently focused on ${regionLabel}. The active event picture shows ${events.length} mapped incidents, including ${strikeCount} strike-related events and ${alertCount} alert-driven signals. High-severity activity remains elevated with ${criticalCount} critical and ${highCount} high-severity records in the current filtered stream. Primary theaters currently surfacing in this view are ${topTheaters || "mixed strategic areas"}, while the most frequently observed weapon categories are ${topWeapons || "mixed systems"}.`;
-    meta.textContent = `Generated: ${new Date().toLocaleString()} | Lens: ${lensLabel} | Region: ${regionLabel} | Incidents analyzed: ${events.length}`;
+    p.textContent = [
+        availability,
+        `${events.length} mapped incidents in ${regionLabel}, including ${strikeCount} strike reports and ${alertCount} alerts. ${criticalCount} critical and ${highCount} high-severity records.`,
+        topTheaters && `Theaters: ${topTheaters}.`,
+        topWeapons && `Reported weapon categories: ${topWeapons}.`,
+    ].filter(Boolean).join(" ");
 }
 function renderTimeline(events) {
     const wrap = document.getElementById("timeline-list");
@@ -9358,27 +9371,19 @@ function renderAll(events, { replaceCache = true, replaceAllCache = replaceCache
     if (replaceAllCache) {
         __allEventsCache = normalizedEvents;
     }
-    const regionScopedEvents = trimSortedEventList(
-        sortEvents(filterEventsToActiveRegion(normalizedEvents)),
-        EVENT_CACHE_MAX_ITEMS
-    );
+    const regionScopedEvents = filterEventsToActiveRegion(normalizedEvents).slice();
     if (replaceCache) {
         __eventsCache = regionScopedEvents;
     }
     __visibleEventsCache = trimSortedEventList(regionScopedEvents, EVENT_VISIBLE_CACHE_MAX_ITEMS);
-    const scoped = applyOperationalScopeFilters(regionScopedEvents);
-    const filtered = applyAllFilters(regionScopedEvents);
-    debouncedRenderFeed(filtered);
-    debouncedRenderUI(scoped);
-    debouncedRenderHeavy(filtered);
-    debouncedRenderRaw();
+    syncFilteredUi(regionScopedEvents);
 }
 function syncFilteredUi(events) {
     const scoped = applyOperationalScopeFilters(events);
-    const filtered = applyAllFilters(events);
+    const filtered = scoped.filter((event) => isEventVisible(event));
     debouncedRenderFeed(filtered);
     debouncedRenderUI(scoped);
-    debouncedRenderHeavy(filtered);
+    debouncedRenderHeavy(filtered, getActiveRegion()?.id, getActiveLens());
     debouncedRenderRaw();
     return filtered;
 }
@@ -9391,7 +9396,7 @@ function syncStrikeArcLayerEvents(events = []) {
 }
 function syncHotspotLayerEvents(events = []) {
     if (!__hotspotLayer) return;
-    if (!isLayerEnabled("hotspots") || !hasEnabledGlobeEventLayer()) {
+    if (!isLayerEnabled("hotspots")) {
         __hotspotLayer.setEvents([]);
         return;
     }
@@ -9402,7 +9407,7 @@ function syncHotspotLayerEvents(events = []) {
     }
     // Fallback: viewport-scoped sources can occasionally be empty due bounds
     // edge cases while theater counters still have valid conflict events.
-    const fallback = applyHotspotFilters(__eventsCache, { respectRegion: true }).filter((event) => isEventVisible(event));
+    const fallback = applyHotspotFilters(__eventsCache, { respectRegion: true });
     __hotspotLayer.setEvents(getHotspotSourceEvents(fallback));
 }
 function ensureHotspotLayer(viewer, hotspotRoot) {
@@ -9614,7 +9619,7 @@ function syncInitialEventsToGlobe(events, {
     }
     if (!globeEventLayersEnabled) {
         if (syncHotspots) {
-            syncHotspotLayerEvents([]);
+            syncHotspotLayerEvents(hotspotsEnabled ? applyHotspotFilters(__eventsCache, { respectRegion: true }) : []);
         }
         globe.clearEventEntities?.();
         if (window.__warzoneViewer) {
@@ -9634,18 +9639,12 @@ function syncInitialEventsToGlobe(events, {
     const visible = applyAllFilters(events);
     const hotspotStableSource = hotspotsEnabled
         && syncHotspots
-        ? applyHotspotFilters(events, { respectRegion: true }).filter((event) => isEventVisible(event))
+        ? applyHotspotFilters(__eventsCache, { respectRegion: true })
         : [];
     const globeVisible = visible.filter(
         (event) => !isNavalSignalEvent(event) && !isAircraftTelemetryEvent(event)
     );
-    const hotspotGlobeVisible = hotspotsEnabled
-        && syncHotspots
-        ? hotspotStableSource.filter(
-            (event) => !isNavalSignalEvent(event) && !isAircraftTelemetryEvent(event)
-        )
-        : [];
-    const renderVisible = globeVisible.length ? globeVisible : hotspotGlobeVisible;
+    const renderVisible = globeVisible;
     const globeClusterBucket = String(globe.getEventClusterBucket?.() || "default");
     const visibleSignature = `${makeEventSignature(renderVisible)}|cluster:${globeClusterBucket}`;
     const rangesEnabled = isLayerEnabled("ranges");
@@ -9686,7 +9685,7 @@ function syncInitialEventsToGlobe(events, {
         }
         if (__lastGlobeSyncKey !== "__empty__") {
             globe.clearEventEntities?.();
-            __militaryTracks?.setTracks([]);
+            if (syncNaval) __militaryTracks?.setTracks([]);
             if (window.__warzoneViewer) {
                 clearRanges(window.__warzoneViewer);
                 clearSweepers(window.__warzoneViewer);
@@ -9709,7 +9708,7 @@ function syncInitialEventsToGlobe(events, {
                 _layerId: getEventLayerId(event),
             }))
         );
-        if (__militaryTracks) {
+        if (syncNaval && __militaryTracks) {
             __militaryTracks.setTracks(
                 globeVisible.filter((event) => isMilitaryTrackEvent(event) && isEventVisible(event))
             );
@@ -9765,7 +9764,7 @@ function scheduleGlobeEventRecluster(delay = 120) {
         syncInitialEventsToGlobe(getCurrentMapSourceEvents(), {
             animateTracks: false,
             updatePerformance: false,
-            syncHotspots: true,
+            syncHotspots: false,
             syncNaval: false,
         });
     }, Math.max(0, Number(delay || 0)));
@@ -9783,7 +9782,7 @@ function scheduleHotspotLayerRefresh(delay = 80) {
         if (!__hotspotLayer) return;
         syncHotspotLayerEvents(
             hotspotEnabled
-                ? applyHotspotFilters(getCurrentMapSourceEvents(), { respectRegion: true })
+                ? applyHotspotFilters(__eventsCache, { respectRegion: true })
                 : []
         );
     }, Math.max(0, Number(delay || 0)));
@@ -9891,6 +9890,26 @@ export function initWarzoneApp() {
     return __warzoneAppInitPromise;
 }
 
+async function readInitialRegionMapEvents() {
+    for (;;) {
+        const regionId = getActiveRegion()?.id;
+        const controller = new AbortController();
+        const unsubscribe = onRegionChange(({ region }) => {
+            if (region.id !== regionId) controller.abort();
+        });
+        try {
+            const result = await api.getMapEvents(getMapEventsRegionRequest(), {
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+            });
+            if (!controller.signal.aborted && getActiveRegion()?.id === regionId) return result;
+        } catch (error) {
+            if (!controller.signal.aborted && getActiveRegion()?.id === regionId) throw error;
+        } finally {
+            unsubscribe();
+        }
+    }
+}
+
 async function initializeWarzoneAppOnce() {
     applyStratOpsFeatureVisibility();
     if (!__operationalGlobalUiInitialized) {
@@ -9923,17 +9942,12 @@ async function initializeWarzoneAppOnce() {
             return __gnssInterferenceCellsCache;
         })
         : Promise.resolve(__gnssInterferenceCellsCache);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout for events
-
     try {
         let events = [];
         markStartupPerformance("stratops-map-events-request-start");
         try {
-            const { data, error, meta } = await api.getMapEvents(
-                getMapEventsRegionRequest(),
-                { signal: controller.signal }
-            );
+            const { data, error, meta } = await readInitialRegionMapEvents();
+            markStartupPerformance("stratops-map-events-request-end");
             if (error) {
                 recordRegionalEventRead("unavailable");
                 __navalRegionReadError = "Naval observations could not be loaded. The regional data service is unavailable.";
@@ -9947,8 +9961,9 @@ async function initializeWarzoneAppOnce() {
                 events = Array.isArray(data) ? data.map((row) => normalizeEvent(row)).filter(Boolean) : [];
                 __eventsApiRestrictedUntil = 0;
             }
+            markStartupPerformance("stratops-map-events-parse-complete");
         } catch (err) {
-            recordRegionalEventRead("unavailable");
+            recordRegionalEventRead("failed");
             __navalRegionReadError = "Naval observations could not be loaded. Check the connection.";
             if (!isRequestAbortError(err)) {
                 logEventsApiError("Initial events fetch failed:", err);
@@ -9962,7 +9977,6 @@ async function initializeWarzoneAppOnce() {
             requestNavalWidgetRender(0);
         }
         markStartupPerformance("stratops-map-events-request-end");
-        markStartupPerformance("stratops-map-events-parse-complete");
         markStartupPerformance("stratops-events-loaded");
         scheduleStatusRefresh();
 
@@ -9984,26 +9998,25 @@ async function initializeWarzoneAppOnce() {
             "stratops-events-render-start",
             "stratops-events-render-complete"
         );
-        markStartupPerformance("stratops-hotspots-start");
-        const hotspotRoot = document.getElementById("warzone-hotspot-layer");
         const viewer = window.__warzoneViewer;
         if (viewer) attachWarzoneAppViewer(viewer);
-        if (hotspotRoot && viewer && isLayerEnabled("hotspots")) {
-            ensureHotspotLayer(viewer, hotspotRoot);
-        }
-        const hotspotEnabled = isLayerEnabled("hotspots");
-        syncHotspotRootVisibility(hotspotEnabled);
-        syncHotspotLayerEvents(
-            hotspotEnabled
+        // Let the browser present the basic event layer before preparing activity areas.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            markStartupPerformance("stratops-hotspots-start");
+            const hotspotRoot = document.getElementById("warzone-hotspot-layer");
+            const hotspotEnabled = isLayerEnabled("hotspots");
+            if (hotspotRoot && viewer && hotspotEnabled) ensureHotspotLayer(viewer, hotspotRoot);
+            syncHotspotRootVisibility(hotspotEnabled);
+            syncHotspotLayerEvents(hotspotEnabled
                 ? applyHotspotFilters(__eventsCache, { respectRegion: true })
-                : []
-        );
-        markStartupPerformance("stratops-hotspots-ready");
-        measureStartupPerformance(
-            "stratops-hotspots",
-            "stratops-hotspots-start",
-            "stratops-hotspots-ready"
-        );
+                : []);
+            markStartupPerformance("stratops-hotspots-ready");
+            measureStartupPerformance(
+                "stratops-hotspots",
+                "stratops-hotspots-start",
+                "stratops-hotspots-ready"
+            );
+        }));
         syncGnssInterferenceLayer();
         if (viewer && !__militaryTracks && isStratOpsFeatureEnabled("tracking.militaryTracks")) {
             __militaryTracks = initMilitaryTracks(viewer);
@@ -10021,7 +10034,12 @@ async function initializeWarzoneAppOnce() {
                 selectGnssObservationPeriod(periodInput?.value || "72h");
             });
             onRegionChange(() => {
+                const reloadSeq = ++__regionReloadSeq;
+                __regionReloadController?.abort();
+                __regionReloadController = null;
+                __viewportFetchSeq += 1;
                 __regionalEventFeed = { state: "loading", lastSuccessAt: null, lastFailureAt: null };
+                window.__warzoneAoiLens?.invalidateRegionalResults?.();
                 debouncedRenderRaw();
                 __navalRegionReadError = "";
                 __navalInitialRequestPending = isNavalTrackingFeatureEnabled() && isLayerEnabled("naval");
@@ -10078,10 +10096,11 @@ async function initializeWarzoneAppOnce() {
                 requestAircraftMovementsWidgetRender(0);
                 requestNavalWidgetRender(0);
                 void refreshPrivateNavalHistory();
-                const reloadSeq = ++__regionReloadSeq;
                 const requestedRegion = getActiveRegion?.();
                 const requestedRegionId = String(requestedRegion?.id || "");
-                const regionSignal = AbortSignal.timeout(15000);
+                const regionController = new AbortController();
+                __regionReloadController = regionController;
+                const regionSignal = AbortSignal.any([regionController.signal, AbortSignal.timeout(15000)]);
                 api.getMapEvents(getMapEventsRegionRequest(requestedRegion), { signal: regionSignal })
                     .then(async ({ data, error, meta }) => {
                         if (reloadSeq !== __regionReloadSeq) return;
@@ -10097,6 +10116,8 @@ async function initializeWarzoneAppOnce() {
                         const freshEvents = Array.isArray(data)
                             ? data.map((row) => normalizeEvent(row)).filter(Boolean)
                             : [];
+                        __viewportFetchSeq += 1;
+                        __viewportScoped = false;
                         scheduleStatusRefresh();
                         renderAll(mergeMapBootstrapWithRealtime(freshEvents, requestedRegion));
                         syncNewsTickerForCurrentMode();
@@ -10117,15 +10138,22 @@ async function initializeWarzoneAppOnce() {
                     })
                     .catch((err) => {
                         if (reloadSeq !== __regionReloadSeq) return;
+                        if (String(getActiveRegion?.()?.id || "") !== requestedRegionId) return;
                         if (isRequestAbortError(err) && !regionSignal.aborted) return;
-                        recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable");
+                        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed");
                         __navalRegionReadError = "Naval observations could not be loaded. Check the connection.";
                         console.error("Region refresh events failed:", err);
                     })
                     .finally(() => {
                         if (reloadSeq !== __regionReloadSeq) return;
+                        __regionReloadController = null;
                         __navalInitialRequestPending = false;
                         requestNavalWidgetRender(0);
+                        if (String(getActiveRegion?.()?.id || "") === requestedRegionId) {
+                            void window.__warzoneAoiLens?.scanCurrent?.()?.catch((error) => {
+                                console.warn("Regional AOI refresh failed:", error?.name || "Error");
+                            });
+                        }
                     });
             });
         }
@@ -10179,8 +10207,7 @@ async function initializeWarzoneAppOnce() {
                 requestNavalWidgetRender(0);
                 syncStrikeArcLayerEvents(getCurrentMapSourceEvents());
                 if (isLayerEnabled("hotspots")) {
-                    const hotspotSource = __viewportScoped ? __visibleEventsCache : __eventsCache;
-                    syncHotspotLayerEvents(applyHotspotFilters(hotspotSource, { respectRegion: true }));
+                    syncHotspotLayerEvents(applyHotspotFilters(__eventsCache, { respectRegion: true }));
                 } else {
                     syncHotspotLayerEvents([]);
                 }
@@ -10281,11 +10308,13 @@ async function initializeWarzoneAppOnce() {
                 window.__warzoneViewer?.scene?.requestRender?.();
                 return;
             }
-            if (id === "orbital-assets") {
+            if (layerChanged("orbital-assets")) {
                 syncOrbitalWidgetVisibilityForLayer();
                 void setWarzoneMilSatsEnabledDeferred(shouldEnableMilSatsLayer());
-                window.__warzoneViewer?.scene?.requestRender?.();
-                return;
+                if (id === "orbital-assets") {
+                    window.__warzoneViewer?.scene?.requestRender?.();
+                    return;
+                }
             }
             if (id === "region-plate") {
                 globe?.setRaisedRegionVisible?.(isLayerEnabled("region-plate"), getActiveRegion?.());
@@ -10430,8 +10459,6 @@ async function initializeWarzoneAppOnce() {
     } catch (err) {
         console.error("initWarzoneApp failed:", err);
         return [];
-    } finally {
-        clearTimeout(timeoutId);
     }
 }
 function expireConflictEvents(now = Date.now()) {
@@ -10448,10 +10475,11 @@ function expireConflictEvents(now = Date.now()) {
         viewer.__warzone?.addEvents?.(viewer.__warzoneLastSourceEvents.filter(keep));
     }
     syncStrikeArcLayerEvents(getCurrentMapSourceEvents());
-    syncHotspotLayerEvents(applyHotspotFilters(__viewportScoped ? __visibleEventsCache : __eventsCache, { respectRegion: true }));
+    syncHotspotLayerEvents(applyHotspotFilters(__eventsCache, { respectRegion: true }));
 }
 async function pollLatestEvents(options = {}) {
     const force = options?.force === true;
+    if (__regionReloadController) return;
     if (shouldSuspendMapWork() && !force) return;
     if (isDocumentHidden() && !force) return;
     expireConflictEvents();
@@ -10510,8 +10538,7 @@ async function pollLatestEvents(options = {}) {
                         scheduleStatusRefresh();
                         renderAll(mergeMapBootstrapWithRealtime(fullEvents, refreshRegion));
                         syncInitialEventsToGlobe(__eventsCache, { animateTracks: false });
-                        const hotspotSource = __viewportScoped ? __visibleEventsCache : __eventsCache;
-                        syncHotspotLayerEvents(applyHotspotFilters(hotspotSource, { respectRegion: true }));
+                        syncHotspotLayerEvents(applyHotspotFilters(__eventsCache, { respectRegion: true }));
                         const newestTs = Date.parse(sortEvents(fullEvents)[0]?.occurred_at || "");
                         if (Number.isFinite(newestTs)) {
                             __lastSeenOccurredAt = new Date(
@@ -10538,16 +10565,16 @@ async function pollLatestEvents(options = {}) {
             }
             return;
         }
-        if (["stale", "unavailable"].includes(__regionalEventFeed.state)) {
+        if (["stale", "unavailable", "failed"].includes(__regionalEventFeed.state)) {
             recordRegionalEventRead("partial");
         }
         const incomingRegionId = String(getActiveRegion?.()?.id || "");
         await applyIncomingEventBatch(
             regionRows.sort((a, b) => new Date(a.occurred_at) - new Date(b.occurred_at)),
-            () => requestSeq === __pollRequestSeq && !isDocumentHidden() &&
+            () => requestSeq === __pollRequestSeq && regionSeq === __regionReloadSeq && !isDocumentHidden() &&
                 String(getActiveRegion?.()?.id || "") === incomingRegionId
         );
-        if (requestSeq !== __pollRequestSeq || isDocumentHidden() ||
+        if (requestSeq !== __pollRequestSeq || regionSeq !== __regionReloadSeq || isDocumentHidden() ||
             String(getActiveRegion?.()?.id || "") !== incomingRegionId) return;
         const newest = regionRows[regionRows.length - 1];
         if (newest?.occurred_at) {
@@ -10556,7 +10583,7 @@ async function pollLatestEvents(options = {}) {
     } catch (err) {
         if (requestSeq !== __pollRequestSeq || regionSeq !== __regionReloadSeq || isDocumentHidden()) return;
         if (isRequestAbortError(err) && !signal.aborted) return;
-        recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable");
+        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed");
         logEventsApiError("Polling latest events failed:", err);
         __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
     } finally {

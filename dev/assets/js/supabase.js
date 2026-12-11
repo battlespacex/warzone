@@ -192,10 +192,16 @@ async function readJsonResponse(res, label = "API") {
         const preview = text.slice(0, 80).replace(/\s+/g, " ").trim();
         throw new Error(`${label} returned non-JSON response${preview ? `: ${preview}` : ""}`);
     }
+    const parseStart = typeof window !== "undefined" && window.__stratopsStartupDiagnostics
+        && label.startsWith("Map events") ? performance.now() : null;
     try {
         return JSON.parse(text);
     } catch (error) {
         throw new Error(`${label} returned invalid JSON: ${error.message}`);
+    } finally {
+        if (parseStart !== null) {
+            performance.measure("stratops-map-json-parse", { start: parseStart, end: performance.now() });
+        }
     }
 }
 
@@ -639,6 +645,9 @@ export const api = {
                     .order("updated_at", { ascending: false }).limit(AIRCRAFT_HISTORY_LIMIT);
                 query = query.abortSignal(requestSignal);
                 const { data, error } = await query;
+                if (!error && !Array.isArray(data)) {
+                    return { data: [], error: new Error("Invalid aircraft observation response") };
+                }
                 return { data: data || [], error };
             }
             try {
@@ -647,7 +656,8 @@ export const api = {
                     return { data: [], error: Object.assign(new Error("Aircraft fetch failed"), { status: res.status }) };
                 }
                 const json = await res.json();
-                return { data: json.tracks || [], error: null };
+                if (!Array.isArray(json?.tracks)) throw new Error("Invalid aircraft observation response");
+                return { data: json.tracks, error: null };
             } catch (error) {
                 return { data: [], error };
             }

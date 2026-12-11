@@ -1,18 +1,29 @@
-  <header class="site-header" id="site-header">
-    <div class="header-inner shell">
-      <a class="header-brand" href="/" aria-label="StratOps, return to top">
-        <img src="/assets/stratops.svg" width="177" height="53" decoding="async" alt="StratOps by BattlespaceX">
+<header class="site-header" id="site-header">
+  <div class="header-inner shell">
+    <a class="header-brand" href="/" aria-label="StratOps, return to top">
+      <img class="header-brand-full" src="/assets/images/web/stratops-full-logo.svg" width="177" height="53"
+        decoding="async" alt="StratOps by BattlespaceX">
+      <img class="header-brand-symbol" src="/assets/images/web/stratops-symbol-logo-v1.svg" width="34" height="34"
+        decoding="async" alt="">
+    </a>
+    <nav id="site-navigation" class="site-navigation" aria-label="Main navigation">
+      <a href="/" {{NAV_HOME}}>Home</a>
+      <a href="/capabilities/" {{NAV_CAPABILITIES}}>Capabilities</a>
+      <a href="/intelligence/" {{NAV_INTELLIGENCE}}>Intelligence</a>
+      <a href="/about/" {{NAV_ABOUT}}>About</a>
+      <a href="/partners/" {{NAV_PARTNERS}}>Partners</a>
+      <a href="/contact/" {{NAV_CONTACT}}>Contact</a>
+    </nav>
+    <a class="btn btn-hollow portal-launch" data-portal-launch href="{{PORTAL_ORIGIN}}/" target="_blank"
+      rel="noopener">Enter StratOps</a>
+
+    <div class="mobile-navigation">
+      <a class="mobile-portal-launch" data-portal-launch href="https://app.stratops.space/"
+        aria-label="Enter StratOps platform" target="_blank" rel="noopener">
+        <span class="font-icon stratops-ico-geospatial-1"></span>
       </a>
-      <nav id="site-navigation" class="site-navigation" aria-label="Main navigation">
-        <a href="/" {{NAV_HOME}}>Home</a>
-        <a href="/capabilities/" {{NAV_CAPABILITIES}}>Capabilities</a>
-        <a href="/intelligence/" {{NAV_INTELLIGENCE}}>Intelligence</a>
-        <a href="/about/" {{NAV_ABOUT}}>About</a>
-        <a href="/partners/" {{NAV_PARTNERS}}>Partners</a>
-        <a href="/contact/" {{NAV_CONTACT}}>Contact</a>
-      </nav>
-      <a class="header-launch clippath-3" href="{{PORTAL_ORIGIN}}/" target="_blank" rel="noopener">Enter StratOps</a>
-      <button class="mobile-menu-button" type="button" aria-label="Open navigation" aria-controls="site-navigation" aria-expanded="false">
+      <button class="mobile-menu-button" type="button" aria-label="Open navigation" aria-controls="site-navigation"
+        aria-expanded="false">
         <span aria-hidden="true"></span>
         <span aria-hidden="true"></span>
         <span aria-hidden="true"></span>
@@ -21,4 +32,6 @@
         <span aria-hidden="true"></span>
       </button>
     </div>
-  </header>
+
+  </div>
+</header>

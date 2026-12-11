@@ -2,6 +2,11 @@
 <html lang="en">
 
 <head>
+  <!-- StratOps typography: heading, body and operational monospace fonts. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400..700&amp;family=Oxanium:wght@200..800&amp;display=swap">
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
@@ -15,24 +20,25 @@
   <meta property="og:title" content="Contact StratOps | Platform Access &amp; Collaboration">
   <meta property="og:description" content="Contact BattlespaceX about StratOps platform access, evaluations, research collaboration, data partnerships and multi-domain intelligence workflows.">
   <meta property="og:url" content="<%= domains.publicOrigin %>/contact/">
-  <meta property="og:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
-  <meta property="og:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <meta property="og:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
+  <meta property="og:image:secure_url" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
+  <meta property="og:image:alt" content="StratOps battlespace intelligence interface showing geospatial activity and operational context">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Contact StratOps | Platform Access &amp; Collaboration">
   <meta name="twitter:description" content="Contact BattlespaceX about StratOps platform access, evaluations, research collaboration, data partnerships and multi-domain intelligence workflows.">
-  <meta name="twitter:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
+  <meta name="twitter:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ContactPage","name":"Contact StratOps | Platform Access & Collaboration","url":"https://stratops.space/contact/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Contact BattlespaceX about StratOps platform access, evaluations, research collaboration, data partnerships and multi-domain intelligence workflows.","inLanguage":"en","@id":"https://stratops.space/contact/#webpage"}</script>
-  <meta name="twitter:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <meta name="twitter:image:alt" content="StratOps battlespace intelligence interface showing geospatial activity and operational context">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://stratops.space/"},{"@type":"ListItem","position":2,"name":"Contact","item":"https://stratops.space/contact/"}]}</script>
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/jpeg">
-  <link rel="icon" type="image/png" sizes="96x96" href="/assets/images/fav/favicon-96x96.png">
-  <link rel="icon" type="image/svg+xml" href="/assets/images/fav/favicon.svg">
-  <link rel="shortcut icon" href="/assets/images/fav/favicon.ico">
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/fav/apple-touch-icon.png">
-  <link rel="manifest" href="/assets/images/fav/site.webmanifest">
+  <link rel="icon" type="image/png" sizes="96x96" href="/assets/images/web/favicon-96x96.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/images/web/favicon.svg">
+  <link rel="shortcut icon" href="/assets/images/web/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/web/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/images/web/site.webmanifest">
   <meta name="apple-mobile-web-app-title" content="StratOps">
 </head>
 
@@ -56,7 +62,7 @@
             <div class="banner-copy" data-reveal>
               <p class="eyebrow">GET IN TOUCH</p>
               <h1 id="page-title" class="display-heading">LET’S TALK<br><span>STRATOPS</span></h1>
-              <p class="banner-lead">Request a demonstration, ask about technical evaluation, or propose a data, research or commercial partnership.</p>
+              <p class="banner-lead">Request a demonstration or discuss technology support, authorized data integration, institutional evaluation, investment or a commercial partnership.</p>
             </div>
             <div aria-hidden="true"></div>
           </div>
@@ -69,7 +75,6 @@
               <h2 class="display-heading">START THE RIGHT<br><span>CONVERSATION</span></h2>
               </div>
               <div class="guide">
-                <div>
                   <h3>Pick the closest topic</h3>
                   <dl class="topic-list">
                     <dt>General enquiry</dt>
@@ -83,14 +88,6 @@
                     <dt>Media request</dt>
                     <dd>Journalists, editorial teams, broadcast demonstrations and press enquiries.</dd>
                   </dl>
-                </div>
-                <div>
-                  <h3>Include</h3>
-                  <p>Your role or organization, what you are investigating or proposing, and any region, layer or link
-                    that helps us understand it.</p>
-                </div>
-                <div class="caution"><b>Leave out</b>Classified or sensitive operational information, passwords and
-                  personal data. Every submission is checked before delivery.</div>
               </div>
             </div>
             <div class="contact-form-shell clippath-1" data-reveal>
@@ -115,7 +112,6 @@
                     <input id="contact-organization" name="organization" type="text" maxlength="120" autocomplete="organization" aria-describedby="error-organization">
                       <small class="field-error" id="error-organization"></small>
                   </div>
-
                   <div class="contact-field">
                     <label for="contact-topic">Enquiry type <span>*</span></label>
                     <div class="select-wrapper">
@@ -128,7 +124,6 @@
                         <option value="Media request">Media request</option>
                       </select>
                     </div>
-
                     <small class="field-error" id="error-topic"></small>
                   </div>
 
@@ -142,7 +137,7 @@
                     blank</label><input id="contact-website" name="website" type="text" tabindex="-1"
                     autocomplete="off"></div>
                 <div class="contact-captcha">
-                  <div><label for="contact-captcha-answer">Human verification <span>*</span></label>
+                  <div><label for="contact-captcha-answer">Human Verification <span>*</span></label>
                     <p id="contact-captcha-question" aria-live="polite">Loading a security question…</p><small
                       id="contact-captcha-help">Enter the sum to confirm the form.</small>
                   </div>
@@ -153,7 +148,7 @@
                 <p class="contact-notice">Your information will be used to respond to your enquiry. Do not include
                   passwords, sensitive or classified information.</p>
                 <div class="contact-action"><button class="btn btn-primary" type="submit" id="contact-submit" disabled>SEND MESSAGE</button>
-                  <button class="contact-refresh" type="button" id="contact-reload">New question</button>
+                  <button class="btn btn-secondary" type="button" id="contact-reload">New question</button>
                 </div>
                 <p id="contact-status" class="contact-status" role="status" aria-live="polite" aria-atomic="true"></p>
               </form>

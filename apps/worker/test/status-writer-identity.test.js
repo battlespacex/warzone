@@ -119,6 +119,7 @@ test("worker health is opt-in and rejects remote and forwarded requests", () => 
     isConflictFeedRunning: false, isStatusFeedRunning: true, isCopernicusRunning: false, isReportingRunning: false,
     STATUS_FEED_ENABLED: true,
     getStatusFeedHealth: () => ({ state: "ready", fetched: 2 }),
+    workerHealth: { snapshot: () => ({ version: "1.0.0" }) },
   });
   const dispatch = vm.runInContext(`(req, res) => { ${source.slice(start, end)} }`, context);
   const request = (remoteAddress, headers = { host: "127.0.0.1:3000" }) => {
@@ -134,4 +135,5 @@ test("worker health is opt-in and rejects remote and forwarded requests", () => 
   const response = request("::ffff:127.0.0.1");
   assert.equal(response.code, 200);
   assert.deepEqual(JSON.parse(response.body).statusFeed, { enabled: true, state: "ready", fetched: 2 });
+  assert.deepEqual(JSON.parse(response.body).service, { version: "1.0.0" });
 });
