@@ -4,13 +4,14 @@ import { readFileSync } from "node:fs";
 import { isActiveConflictItem, isConflictIntelligenceEvent, earliestConflictDate, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import { mergeEventQuality, readEventQuality } from "../src/event-quality.js";
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
-import { isMapEventHistoricallyRelevant } from "../../shared/map-event-policy.js";
-import { collectMapEventPages } from "../../shared/map-event-pages.js";
+import { isMapEventHistoricallyRelevant, isReportedConflictMapEvent, retainReportedConflictMapEvent } from "../../shared/map-event-policy.js";
+import { collectMapEventPages, mergeMapSnapshot } from "../../shared/map-event-pages.js";
 import { readConflictBackfill, maintainConflictRetention } from "../src/conflict-retention.js";
 import { upsertConflictFeedItems } from "../src/conflict-supabase-writer.js";
 import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter.js";
 import { normalizeConflictItemToEventPayload } from "../src/intelligence-normalizer.js";
 import { mergeDuplicateGroup, runConflictFeedSync } from "../src/conflict-feed-runner.js";
+import { toPublicMapEvent } from "../../api/src/public-event-normalizer.js";
 
 const now = Date.parse("2026-11-26T12:00:00Z");
 const date = (hours) => new Date(now - hours * 3600000).toISOString();
@@ -76,10 +77,58 @@ test("strict expiry affects conflict intelligence only, including legacy fallbac
     assert.equal(isMapEventHistoricallyRelevant({ ...event, occurred_at: date(73), severity: "critical" }, { now }), false);
   }
   assert.equal(isMapEventHistoricallyRelevant({ report_type: "seismic", occurred_at: date(73), severity: "high" }, { now }), true);
-  for (const report_type of ["news", "osint", "signal", "notam", "flight_tracking"]) {
+  for (const report_type of ["signal", "notam", "flight_tracking"]) {
     assert.equal(isConflictIntelligenceEvent({ report_type }), false);
     assert.equal(isMapEventHistoricallyRelevant({ report_type, occurred_at: date(73), severity: "high" }, { now }), true);
   }
+  for (const report_type of ["news", "osint", "reddit", "strike"]) {
+    assert.equal(isConflictIntelligenceEvent({ report_type }), false, "legacy report ownership is unchanged");
+    assert.equal(isMapEventHistoricallyRelevant({ report_type, occurred_at: date(73), severity: "high" }, { now }), false);
+    assert.equal(isMapEventHistoricallyRelevant({ report_type, occurred_at: date(71) }, { now }), true);
+  }
+});
+
+test("map snapshots keep in-window reports across partial refreshes, preserve updated rows, and discard expired data", () => {
+  const retained = [
+    { id: "held", report_type: "news", occurred_at: date(71) },
+    { id: "retired", report_type: "news", occurred_at: date(72) },
+    { id: "legacy", report_type: "osint", occurred_at: date(12), summary: "before" },
+    { id: "unrelated", report_type: "signal", occurred_at: date(1) },
+  ];
+  const updated = { ...retained[2], summary: "corroborating evidence added" };
+  const newPublicationAboutOldEvent = { id: "old", report_type: "osint", occurred_at: date(1), metadata: {
+    timeline: { timestamp_basis: "source_occurrence", occurred_at: date(73), published_at: date(1) },
+  } };
+  const rows = mergeMapSnapshot(retained, [updated, newPublicationAboutOldEvent], now);
+  assert.deepEqual(rows, [retained[0], updated]);
+  assert.equal(retainReportedConflictMapEvent({ report_type: "news", fetched_at: date(1) }, now), false);
+});
+
+test("an industry headline stays in Intel Wire even when the summary cites an attack", () => {
+  const item = report({ title: "Manufacturer wins contract for new equipment", summary: "An explosion damaged civilian buildings last month." });
+  const result = normalizeConflictItemToEventPayload(item);
+  assert.equal(result.map_eligible, false);
+  assert.equal(result.reason, "intel_wire_only_news");
+  assert.equal(item.title, "Manufacturer wins contract for new equipment");
+});
+
+test("an existing eligible conflict report retains its occurrence, source and locality in the map projection", () => {
+  const item = report({
+    title: "Shelling damaged buildings in a test locality",
+    summary: "The published report documents damage from shelling.",
+    occurred_at: date(60), published_at: date(1), incident_lat: 10, incident_lon: 20,
+    location_precision: "LOCAL", location_label: "Test locality",
+  });
+  const { event, map_eligible } = normalizeConflictItemToEventPayload(item);
+  assert.equal(map_eligible, true);
+  const publicEvent = toPublicMapEvent(event);
+  assert.equal(publicEvent.map_eligible, true);
+  assert.equal(publicEvent.occurred_at, new Date(date(60)).toISOString());
+  assert.equal(publicEvent.location_precision, "LOCAL");
+  assert.equal(publicEvent.metadata.timeline.timestamp_basis, "source_occurrence");
+  assert.equal(publicEvent.source_name, item.source_name);
+  assert.equal(toPublicMapEvent({ ...event, lat: null }).map_eligible, false);
+  assert.equal(toPublicMapEvent({ ...event, map_eligible: false }).map_eligible, false);
 });
 
 test("main worker conflict escalation preserves occurrence time and uses actual schema columns", () => {
@@ -197,14 +246,17 @@ test("client consumes every page and deduplicates page overlaps by stable id", a
     offsets.push(offset); return { events: [{ id: "a" }, { id: "b" }], meta: { has_more: false } };
   });
   assert.deepEqual(offsets, [800]); assert.deepEqual(rows.map((row) => row.id), ["a", "b"]);
-  await assert.rejects(collectMapEventPages({ meta: { has_more: true, next_offset: -1 } }, () => {}), /pagination/);
+  await assert.rejects(collectMapEventPages({ events: [], meta: { has_more: true, next_offset: -1 } }, () => {}), /pagination/);
+  await assert.rejects(collectMapEventPages({}, () => {}), /Invalid map event response/);
+  await assert.rejects(collectMapEventPages({ events: [{ id: "a" }], meta: { has_more: true, next_offset: 1 } },
+    async () => ({ error: "Unavailable" })), /Invalid map event response/);
 });
 
 test("map caches keep all active conflict reports while preserving the independent-row bound", () => {
   const source = readFileSync(new URL("../../../dev/assets/js/supabase.js", import.meta.url), "utf8");
   const body = source.slice(source.indexOf("function retainMapEventRows("), source.indexOf("function filterLegacyMapEventsToRegion("));
-  const merge = new Function("isConflictIntelligenceEvent", "isActiveConflictItem", "MAP_EVENTS_BOOTSTRAP_LIMIT", `${body}; return mergeMapEventRows;`)(
-    isConflictIntelligenceEvent, isActiveConflictItem, 800,
+  const merge = new Function("isReportedConflictMapEvent", "retainReportedConflictMapEvent", "MAP_EVENTS_BOOTSTRAP_LIMIT", `${body}; return mergeMapEventRows;`)(
+    isReportedConflictMapEvent, retainReportedConflictMapEvent, 800,
   );
   const currentTime = new Date().toISOString();
   const rows = Array.from({ length: 1000 }, (_, i) => ({ id: `signal-${i}`, report_type: "signal" }))
@@ -229,10 +281,10 @@ test("existing event polling expires only conflict markers even when no new repo
   const rows = [old, live, independent];
   const globeUpdates = [];
   const widgetUpdates = [];
-  const state = new Function("isConflictIntelligenceEvent", "isActiveConflictItem", "window", "renderAll", "syncHotspotLayerEvents", "applyHotspotFilters",
+  const state = new Function("retainReportedConflictMapEvent", "window", "renderAll", "syncHotspotLayerEvents", "applyHotspotFilters",
     "__allEventsCache", "__eventsCache", "__visibleEventsCache", "__liveRecentEvents", "__viewportScoped", "syncStrikeArcLayerEvents", "getCurrentMapSourceEvents",
     `${body}; return { expire: expireConflictEvents, read: () => __allEventsCache };`)(
-    isConflictIntelligenceEvent, isActiveConflictItem,
+    retainReportedConflictMapEvent,
     { __warzoneViewer: { __warzoneLastSourceEvents: rows, __warzone: { addEvents: (events) => globeUpdates.push(events) } } },
     (events) => widgetUpdates.push(events), () => {}, (events) => events,
     rows, rows, rows, rows, false, () => {}, () => rows,

@@ -1,10 +1,12 @@
 ﻿// File Path: /assets/js/supabase.js
 import { createClient } from "@supabase/supabase-js";
 import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
-import { collectMapEventPages } from "../../../apps/shared/map-event-pages.js";
-import { isConflictIntelligenceEvent, isActiveConflictItem, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
+import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
+import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
+    isReportedConflictMapEvent,
+    retainReportedConflictMapEvent,
     applyGeneralEventDeliveryFilters,
     applyMapEventHistoricalQueryFilter,
 } from "../../../apps/shared/map-event-policy.js";
@@ -48,7 +50,7 @@ const REPORTS_API_BASE =
 const EVENTS_HISTORY_WINDOW_HOURS = MAP_EVENT_HISTORY_WINDOW_HOURS;
 const EVENTS_HISTORY_WINDOW_MS = EVENTS_HISTORY_WINDOW_HOURS * 60 * 60 * 1000;
 const EVENTS_INITIAL_LIMIT = 2000;
-export const MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS = 72;
+export const MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS = CONFLICT_RETENTION_HOURS;
 export const MAP_EVENTS_BOOTSTRAP_LIMIT = 800;
 const MAP_EVENTS_CACHE_TTL_MS = 2 * 60 * 1000;
 const MAP_EVENTS_SELECT_COLUMNS = [
@@ -98,8 +100,9 @@ function getMapEventsCacheKey(region = {}) {
 
 function retainMapEventRows(rows = []) {
     let otherCount = 0;
+    const now = Date.now();
     return rows.filter((row) => {
-        if (isConflictIntelligenceEvent(row)) return isActiveConflictItem(row);
+        if (isReportedConflictMapEvent(row)) return retainReportedConflictMapEvent(row, now);
         return ++otherCount <= MAP_EVENTS_BOOTSTRAP_LIMIT;
     });
 }
@@ -156,21 +159,14 @@ async function fetchLatest(key, url, options = {}) {
     const requestKey = String(key || url);
     __activeApiRequests.get(requestKey)?.abort();
     const controller = new AbortController();
-    const externalSignal = options?.signal;
-    const abortFromExternal = () => controller.abort();
-    if (externalSignal?.aborted) {
-        controller.abort();
-    } else {
-        externalSignal?.addEventListener?.("abort", abortFromExternal, { once: true });
-    }
+    const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     __activeApiRequests.set(requestKey, controller);
     try {
         return await fetch(url, {
             ...options,
-            signal: controller.signal,
+            signal,
         });
     } finally {
-        externalSignal?.removeEventListener?.("abort", abortFromExternal);
         if (__activeApiRequests.get(requestKey) === controller) {
             __activeApiRequests.delete(requestKey);
         }
@@ -282,9 +278,11 @@ export const api = {
                 .gt("occurred_at", since);
             eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
             eventsQuery = applyMapEventHistoricalQueryFilter(eventsQuery);
+            if (options.signal) eventsQuery = eventsQuery.abortSignal(options.signal);
             const { data, error } = await eventsQuery
                 .order("occurred_at", { ascending: false })
                 .limit(EVENTS_SINCE_LIMIT);
+            if (!error && !Array.isArray(data)) throw new Error("Invalid events response");
             return { data: data || [], error };
         }
         const res = await fetchLatest(
@@ -294,7 +292,8 @@ export const api = {
         );
         if (!res.ok) throw new Error("Events since fetch failed");
         const json = await res.json();
-        return { data: json.events || [], error: null };
+        if (!Array.isArray(json?.events)) throw new Error("Invalid events response");
+        return { data: json.events, error: null };
     },
 
     async getStatusFeedItems(options = {}) {
@@ -304,7 +303,8 @@ export const api = {
         if(includeNotices)query.set('include_notices','true');
         const res = await fetch(`${API_BASE}/events/status-feed${query.size?'?'+query:''}`, requestOptions);
         const json = await readJsonResponse(res, "Status feed fetch");
-        return { data: json.items || [], error: null, meta:{state:json.state,refreshAfterMs:json.refreshAfterMs} };
+        if (!Array.isArray(json?.items)) throw new Error("Invalid status feed response");
+        return { data: json.items, error: null, meta:{state:json.state,refreshAfterMs:json.refreshAfterMs} };
     },
 
     async getIntelFeedItems() {
@@ -493,7 +493,7 @@ export const api = {
         const cacheKey = getMapEventsCacheKey(region);
         const cached = __mapEventsRegionCache.get(cacheKey);
         if (options.force !== true && cached && (Date.now() - cached.storedAt) < MAP_EVENTS_CACHE_TTL_MS) {
-            return { data: cached.rows, error: null, meta: { ...cached.meta, cached: true } };
+            return { data: retainMapEventRows(cached.rows), error: null, meta: { ...cached.meta, cached: true, loadedAt: new Date(cached.storedAt).toISOString() } };
         }
         const cutoffIso = new Date(Date.now() - (MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS * 60 * 60 * 1000)).toISOString();
         if (!API_BASE) {
@@ -510,6 +510,7 @@ export const api = {
                     .lte("lon", region.bounds.maxLon);
                 eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
                 eventsQuery = applyConflictRetentionQuery(eventsQuery);
+                if (options.signal) eventsQuery = eventsQuery.abortSignal(options.signal);
                 const { data, error } = await eventsQuery
                     .order("is_breaking", { ascending: false })
                     .order("priority_score", { ascending: false, nullsFirst: false })
@@ -517,11 +518,12 @@ export const api = {
                     .order("id", { ascending: true })
                     .range(offset, offset + MAP_EVENTS_BOOTSTRAP_LIMIT - 1);
                 if (error) return { data: [], error };
-                rows.push(...(data || []));
-                if ((data || []).length < MAP_EVENTS_BOOTSTRAP_LIMIT) break;
+                if (!Array.isArray(data)) throw new Error("Invalid map event response");
+                rows.push(...data);
+                if (data.length < MAP_EVENTS_BOOTSTRAP_LIMIT) break;
             }
             assertCurrent();
-            const retainedRows = retainMapEventRows(rows);
+            const retainedRows = retainMapEventRows(mergeMapSnapshot(cached?.rows || [], rows));
             __mapEventsRegionCache.set(cacheKey, {
                 rows: retainedRows,
                 storedAt: Date.now(),
@@ -550,25 +552,28 @@ export const api = {
                 options
             );
             const legacyJson = await readJsonResponse(res, "Legacy map events fetch");
+            if (!Array.isArray(legacyJson?.events)) throw new Error("Invalid legacy map event response");
             json = {
-                events: filterLegacyMapEventsToRegion(legacyJson.events || [], region),
+                events: filterLegacyMapEventsToRegion(legacyJson.events, region),
                 meta: {
                     region_id: region.id,
                     window_hours: MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS,
                     limit: MAP_EVENTS_BOOTSTRAP_LIMIT,
                     compatibility_fallback: true,
+                    partial: true,
                 },
             };
         } else {
             json = await readJsonResponse(res, "Map events fetch");
         }
-        const rows = retainMapEventRows(await collectMapEventPages(json, async (offset) => {
+        const fetchedRows = await collectMapEventPages(json, async (offset) => {
             assertCurrent();
             params.set("offset", String(offset));
             const page = await fetchLatest("events:map", `${API_BASE}/events/map?${params.toString()}`, options);
             return readJsonResponse(page, "Map events page fetch");
-        }));
+        });
         assertCurrent();
+        const rows = retainMapEventRows(mergeMapSnapshot(__mapEventsRegionCache.get(cacheKey)?.rows || [], fetchedRows));
         const meta = { ...(json.meta || {}), cached: false };
         __mapEventsRegionCache.set(cacheKey, { rows, meta, storedAt: Date.now() });
         return { data: rows, error: null, meta };
@@ -693,7 +698,8 @@ export const api = {
         }
         if (options.search) params.set("search", String(options.search));
         const response = await fetch(`${API_BASE}/events/naval/history?${params}`, {
-            credentials: "include", cache: "no-store", signal: options.signal,
+            credentials: "include", cache: "no-store",
+            signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
             headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error(response.status === 401 || response.status === 403

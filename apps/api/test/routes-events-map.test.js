@@ -124,7 +124,7 @@ test("map endpoint returns lightweight fields plus available satellite context",
                 },
             }));
         },
-        clock: (() => { let value = 100; return () => value += 5; })(),
+        clock: (() => { let value = Date.parse("2026-09-14T12:00:00Z"); return () => value += 5; })(),
         logger: { info() {} },
     });
     const res = createResponseRecorder();

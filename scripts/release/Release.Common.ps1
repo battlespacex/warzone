@@ -55,6 +55,11 @@ function Invoke-ReleaseNative {
         $category=switch -Regex ([IO.Path]::GetFileNameWithoutExtension($Program)){'^aws$'{'aws';break};'^git$'{'git';break};'^npm$'{'build-or-dependencies';break};'^node$'{'validation';break};default{'native'}}
         $failure=New-Object InvalidOperationException ('Release command failed stage='+$script:ReleaseValidationStage+' category='+$category+' exit='+$code)
         $failure.Data['StratOpsNativeExitCode']=[int]$code;$failure.Data['StratOpsCategory']=$category
+        # Only emit allowlisted, constant source validation reasons, never arbitrary stderr.
+        if($category -eq 'validation' -and $Arguments.Count -and $Arguments[0] -eq 'scripts/release/source-tools.cjs'){
+            $safeReasons=@('Private/unsafe path','Deleted paths require a separate reviewed release','Symlink','Invalid/oversized source','Potential embedded credential','Explicit nonempty unique path list required','Existing staged changes: stop','Unapproved local source change; use a separate reviewed checkout or approve explicitly','Complete explicit source review required','Stale/unrecognized plan','Source changed after review')
+            foreach($reason in $safeReasons){if(($result|Out-String).Contains('Release source validation failed: '+$reason)){$failure.Data['StratOpsSafeHint']='Source validation: '+$reason;break}}
+        }
         # Inspect captured output only to recognize authentication expiry. Never echo it.
         if($category -eq 'aws' -and ($result|Out-String) -match '(?i)SSO.*(expired|invalid|does not exist)|Token has expired|Error loading SSO Token|UnauthorizedException.*(token|session)'){$failure.Data['StratOpsSsoExpired']=$true}
         throw $failure

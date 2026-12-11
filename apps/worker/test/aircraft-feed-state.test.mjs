@@ -113,3 +113,49 @@ test('superseded refresh cannot overwrite newer status or clear its controller',
     assert.equal(context.__aircraftHistoryFetchError, null);
     assert.equal(context.renders, 0);
 });
+
+test('a map response body remains cancellable after headers arrive', async () => {
+    const start = apiSource.indexOf('async function fetchLatest(');
+    const end = apiSource.indexOf('function abortPendingApiRequests(', start);
+    let receivedSignal;
+    const context = vm.createContext({ AbortSignal, AbortController, __activeApiRequests: new Map(),
+        fetch: async (_url, { signal }) => {
+            receivedSignal = signal;
+            return { text: () => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) };
+        },
+    });
+    vm.runInContext(apiSource.slice(start, end), context);
+    const controller = new AbortController();
+    const response = await context.fetchLatest('fixture', 'https://example.invalid', { signal: controller.signal });
+    const body = response.text();
+    controller.abort();
+    await assert.rejects(body, { name: 'AbortError' });
+    assert.equal(receivedSignal.aborted, true);
+    assert.equal(context.__activeApiRequests.size, 0);
+});
+
+test('naval history keeps its authenticated request and aborts a stalled response body', async () => {
+    const start = apiSource.indexOf('    async getNavalHistory(');
+    const end = apiSource.indexOf('    async getNavalPositionHistory(', start);
+    const deadline = new AbortController();
+    let request;
+    let markReading;
+    const reading = new Promise(resolve => { markReading = resolve; });
+    const api = vm.runInNewContext('({' + apiSource.slice(start, end) + '})', {
+        URLSearchParams, API_BASE: 'https://example.invalid',
+        AbortSignal: { timeout(ms) { assert.equal(ms, 20000); return deadline.signal; }, any: AbortSignal.any },
+        fetch: async (_url, options) => {
+            request = options;
+            return { ok: true, json: () => new Promise((_, reject) => {
+                options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+                markReading();
+            }) };
+        },
+    });
+    const pending = api.getNavalHistory({}, { signal: new AbortController().signal });
+    await reading;
+    deadline.abort(new DOMException('Request timed out', 'TimeoutError'));
+    await assert.rejects(pending, { name: 'TimeoutError' });
+    assert.equal(request.credentials, 'include');
+    assert.equal(request.cache, 'no-store');
+});

@@ -1,5 +1,6 @@
 import {
     LOCATION_PRECISION,
+    hasFiniteCoordinates,
     hasTrustedMapCoordinates,
     readEventLocation,
 } from "../../shared/event-location-policy.js";
@@ -239,12 +240,7 @@ function cleanLocationLabel(value = "") {
 }
 
 function isValidCoordinate(latValue, lonValue) {
-    const lat = Number(latValue);
-    const lon = Number(lonValue);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-    if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
-    if (Math.abs(lat) < 0.000001 && Math.abs(lon) < 0.000001) return false;
-    return true;
+    return hasFiniteCoordinates(latValue, lonValue);
 }
 
 function isCoarseCountryCentroid(latValue, lonValue, labelValue = "") {
@@ -280,9 +276,9 @@ function toPublicEvent(event = {}) {
     const locationLabel = cleanLocationLabel(event.location_label);
     const eventLocation = readEventLocation(event);
     const coordinatesOk =
-        isValidCoordinate(lat, lon) &&
+        isValidCoordinate(event.lat, event.lon) &&
         !isCoarseCountryCentroid(lat, lon, locationLabel) &&
-        hasTrustedMapCoordinates(event, { lat, lon });
+        hasTrustedMapCoordinates(event);
     const sourceName = cleanSourceName(event.source_name);
     const rawTitle = cleanPublicText(event.title, 240);
     const rawSummary = cleanPublicText(event.summary, 1200);
@@ -327,7 +323,8 @@ function toPublicEvent(event = {}) {
         origin_label: originLabel,
         lat: coordinatesOk ? lat : null,
         lon: coordinatesOk ? lon : null,
-        map_eligible: coordinatesOk && !lowInformationSignal,
+        map_eligible: event.map_eligible !== false && event.mapEligible !== false &&
+            event.metadata?.normalization?.map_eligible !== false && coordinatesOk && !lowInformationSignal,
         ...eventQuality,
         event_country: eventLocation.event_country,
         event_region: eventLocation.event_region,

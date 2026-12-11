@@ -212,26 +212,6 @@ function getAirplanesLiveFeedUrl() {
     if (isLocalDevHost) return AIRCRAFT_PROXY_PATHS[0];
     return window.__stratopsConfig?.aircraftFeedUrl || PUBLIC_AIRCRAFT_FEED_URL;
 }
-function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
-    const timeoutController = new AbortController();
-    const externalSignal = options?.signal || null;
-    if (externalSignal) {
-        if (externalSignal.aborted) {
-            timeoutController.abort();
-        } else {
-            externalSignal.addEventListener("abort", () => timeoutController.abort(), { once: true });
-        }
-    }
-    const timer = window.setTimeout(() => timeoutController.abort(), timeoutMs);
-    const { signal: _ignoredSignal, ...restOptions } = (options || {});
-    return fetch(url, {
-        ...restOptions,
-        signal: timeoutController.signal,
-        cache: "no-store",
-    }).finally(() => {
-        window.clearTimeout(timer);
-    });
-}
 function classifySubtype(record = {}) {
     const typeCode = normalizeString(record.t || record.type || "").toLowerCase();
     const desc = normalizeString(record.desc || record.category || record.r || "").toLowerCase();
@@ -495,7 +475,11 @@ function cleanupStaleTracks() {
     }
 }
 async function fetchAirplanesLiveRecords(signal) {
-    const response = await fetchWithTimeout(getAirplanesLiveFeedUrl(), { signal });
+    const deadline = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+    const response = await fetch(getAirplanesLiveFeedUrl(), {
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+        cache: "no-store",
+    });
     if (signal?.aborted) return [];
     if (!response.ok) {
         const error = new Error(`aircraft feed request failed (${response.status})`);
@@ -504,7 +488,8 @@ async function fetchAirplanesLiveRecords(signal) {
         throw error;
     }
     const payload = await response.json();
-    return Array.isArray(payload?.ac) ? payload.ac : [];
+    if (!Array.isArray(payload?.ac)) throw new Error("Invalid aircraft observation response");
+    return payload.ac;
 }
 async function refreshPublicAirTracks(options = {}) {
     const force = options?.force === true;
@@ -595,10 +580,7 @@ async function refreshPublicAirTracks(options = {}) {
                     FAILURE_BACKOFF_BASE_MS * (2 ** Math.max(0, __failureCount - 1))
                 );
                 const retryAfterMs = Number(error?.retryAfterMs || 0);
-                const backoffMs = Math.min(
-                    FAILURE_BACKOFF_MAX_MS,
-                    Math.max(exponentialDelay, Number.isFinite(retryAfterMs) ? retryAfterMs : 0)
-                );
+                const backoffMs = Math.max(exponentialDelay, Number.isFinite(retryAfterMs) ? retryAfterMs : 0);
                 __nextRetryAt = Date.now() + backoffMs;
                 __lastFailureHttpStatus = Number(error?.httpStatus || 0);
                 setFeedStatus("backoff", {
@@ -626,7 +608,7 @@ export async function refreshPublicAirTracksNow(options = {}) {
 function schedulePublicAirPoll(delayMs = POLL_INTERVAL_MS) {
     if (!__pollingActive || __pollTimer) return;
     const generation = __pollGeneration;
-    const delay = Math.max(0, Number(delayMs || 0));
+    const delay = Math.min(2147483647, Math.max(0, Number(delayMs || 0)));
     __pollTimer = window.setTimeout(async () => {
         __pollTimer = null;
         if (!__pollingActive || generation !== __pollGeneration) return;

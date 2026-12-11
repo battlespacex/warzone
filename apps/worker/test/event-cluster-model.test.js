@@ -27,6 +27,19 @@ function event(id, lat, lon, overrides = {}) {
   };
 }
 
+test("shared incident keys count once and missing or regional coordinates never form a point", () => {
+  const first = event("a", 10, 20, { dedupe_key: "fixture-incident", independent_source_family_count: 2 });
+  const same = event("b", 10, 20, { dedupe_key: first.dedupe_key });
+  const separate = event("c", 10, 20);
+  const regional = event("d", 10, 20, { location_precision: "REGIONAL" });
+  const missing = event("e", null, 20);
+  const clusters = buildSpatialEventClusters([first, same, separate, regional, missing], { nowMs: NOW, distanceKm: 50 });
+  assert.equal(clusters.length, 1);
+  assert.equal(clusters[0].actual_event_count, 2);
+  assert.deepEqual(clusters[0].event_ids, ["a", "c"]);
+  assert.equal(clusters[0]._clusterEvents[0].independent_source_family_count, 2);
+});
+
 test("cluster center is an underlying incident coordinate and inputs are not mutated", () => {
   const incidents = [
     event("a", 24.7136, 46.6753),

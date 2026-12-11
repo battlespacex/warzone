@@ -64,11 +64,12 @@ test('status summaries and reports have independent parents and reported colors 
     const container={innerHTML:'',setAttribute(){},replaceChildren(){this.innerHTML='';},insertAdjacentHTML(_where,html){this.innerHTML+=html;}};
     const c=vm.createContext({document:{getElementById:()=>container},installCountryStatusTooltip:()=>{},countryStatusTooltip,isLayerEnabled:()=>true,rankCountryRows:()=>[{status:'limited_data',label:'Qatar',evidenceLabel:'Reports',assessment:{reason:'Insufficient monitoring coverage',evidence:[]}}],
       __statusFeedItemsCache:[{domain,kind:'reported_signal',title:'Reported fixture',country:'Qatar',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}],
-      __statusFeedUnavailable:false,__statusFeedLoading:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),normalizeCountryName:x=>x,countryNameFromCode:x=>x,escapeHtml:String,URL});
+      __statusFeedUnavailable:false,__statusFeedPartial:true,__statusFeedLoading:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),normalizeCountryName:x=>x,countryNameFromCode:x=>x,escapeHtml:String,URL});
     for(const name of ['isCurrentStatusReport','renderStatusFeedRows',domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus'])vm.runInContext(source.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],c);
     c[domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus']([]);
     assert.match(container.innerHTML,/wz-status-summary/);assert.match(container.innerHTML,/wz-status-details/);assert.match(container.innerHTML,/status-pill--limited_data/);
     assert.doesNotMatch(container.innerHTML,/status-pill--critical/);
+    assert.match(container.innerHTML,/Status feed coverage is partial/);
     if(domain==='cyber')assert.match(container.innerHTML,/cyber-status.svg/);
   }
 });

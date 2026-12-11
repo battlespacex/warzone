@@ -576,6 +576,7 @@ function buildHotspotEventPopupDetail(event = {}) {
             || ""
         ),
         occurredAt: String(event?.occurred_at || ""),
+        timestampBasis: event?.metadata?.timeline?.timestamp_basis,
         confidence: event?.confidence ?? null,
         weaponType: String(event?.weapon_type || ""),
         sourceUrl: String(event?.source_url || ""),
@@ -1106,7 +1107,7 @@ function renderActivityStack(stackNode, model, group, viewport) {
         stackEl.innerHTML = `
             <header class="wzhs-activity-stack__header">
                 <span>${escapeHtml(sanitizeText(model.area_label))}</span>
-                <strong>${escapeHtml(model.total_event_count)} ACTIVE ${model.total_event_count === 1 ? "EVENT" : "EVENTS"}</strong>
+                <strong>${escapeHtml(model.total_event_count)} ${model.total_event_count === 1 ? "EVENT" : "EVENTS"}</strong>
             </header>
             <div class="wzhs-activity-stack__entries">
                 ${model.entries.map((entry) => `

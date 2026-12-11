@@ -1,6 +1,5 @@
 // apps/worker/src/status-supabase-writer.js
 
-import { supabase } from "./supabase.js";
 import {
   cleanDisplayText,
   cleanTitle,
@@ -14,7 +13,6 @@ function normalizeStatusSeverity(value = "") {
     ? severity
     : "unknown";
 }
-
 function prepareStatusItemForDb(item = {}) {
   const title = cleanTitle(item.title);
   const summary = cleanDisplayText(item.summary, 1200);
@@ -26,8 +24,8 @@ function prepareStatusItemForDb(item = {}) {
     source_category: item.source_category || null,
     title,
     summary: summary || null,
-    url: item.url || null,
-    guid: item.guid || null,
+    url: String(item.url || "").trim() || null,
+    guid: String(item.guid || "").trim() || null,
     published_at: safeDate(item.published_at),
     fetched_at: safeDate(item.fetched_at) || new Date().toISOString(),
     region: cleanDisplayText(item.region, 80) || null,
@@ -42,145 +40,110 @@ function prepareStatusItemForDb(item = {}) {
   };
 }
 
-async function runUpsert(cleanItems = [], onConflict = "guid") {
-  if (!cleanItems.length) {
-    return {
-      ok: true,
-      inserted_count: 0,
-      items: []
-    };
-  }
+const STATUS_WRITE_BATCH_SIZE = 250;
+const KNOWN_OUTCOMES = new Set(["inserted", "updated", "marked_irrelevant", "identity_conflict", "invalid", "older", "unchanged"]);
 
-  let data = null;
-  let error = null;
-
-  try {
-    const result = await supabase
-      .from("status_feed_items")
-      .upsert(cleanItems, {
-        onConflict,
-        ignoreDuplicates: false
-      })
-      .select("id, title, source_name, category, severity, confidence_score");
-
-    data = result.data;
-    error = result.error;
-  } catch (err) {
-    error = err;
-  }
-
-  if (error) {
-    return {
-      ok: false,
-      inserted_count: 0,
-      items: [],
-      error: error.message || String(error)
-    };
-  }
-
-  return {
-    ok: true,
-    inserted_count: data?.length || 0,
-    items: data || []
-  };
+function safeStatusWriteCode(code) {
+  return /^(?:[A-Z0-9]{5}|PGRST[0-9]{3}|TIMEOUT|TRANSPORT|BAD_REPLY)$/.test(String(code || "")) ? code : "UNKNOWN";
 }
 
-async function upsertStatusFeedItems(items = []) {
-  const cleanItems = (Array.isArray(items) ? items : [])
-    .map(prepareStatusItemForDb)
-    .filter((item) => item.title && (item.guid || item.url));
+export async function upsertStatusFeedItems(items = [], { rejectedItems = [], db } = {}) {
+  const outcomes = {};
+  const errors = {};
+  const guids = new Set();
+  const urls = new Set();
+  const batchRows = [];
+  let skipped = 0;
+  let failed = 0;
+  let unconfirmed = 0;
+  let database = "unchecked";
 
-  if (!cleanItems.length) {
-    return {
-      ok: true,
-      inserted_count: 0,
-      skipped: true
-    };
+  function addError(code, count) {
+    const safeCode = safeStatusWriteCode(code);
+    errors[safeCode] = (errors[safeCode] || 0) + count;
   }
 
-  const withGuid = cleanItems.filter((item) => item.guid);
-  const withoutGuid = cleanItems.filter((item) => !item.guid && item.url);
-
-  const guidResult = await runUpsert(withGuid, "guid");
-  if (!guidResult.ok) {
-    console.error("[status] Supabase guid upsert failed:", guidResult.error || "unknown error");
-    return guidResult;
-  }
-
-  const urlResult = await runUpsert(withoutGuid, "url");
-  if (!urlResult.ok) {
-    console.error("[status] Supabase url upsert failed:", urlResult.error || "unknown error");
-    return {
-      ok: false,
-      inserted_count: guidResult.inserted_count || 0,
-      error: urlResult.error
-    };
-  }
-
-  return {
-    ok: true,
-    inserted_count: (guidResult.inserted_count || 0) + (urlResult.inserted_count || 0),
-    items: [...(guidResult.items || []), ...(urlResult.items || [])]
-  };
-}
-
-function uniqueValues(values = []) {
-  return Array.from(new Set(
-    values
-      .map((value) => String(value || "").trim())
-      .filter(Boolean)
-  ));
-}
-
-async function markStatusFeedItemsIrrelevant(items = []) {
-  const candidates = (Array.isArray(items) ? items : [])
-    .filter((item) => item && (item.guid || item.url));
-  const guids = uniqueValues(candidates.map((item) => item.guid));
-  const urls = uniqueValues(candidates.filter((item) => !item.guid).map((item) => item.url));
-  let updatedCount = 0;
-
-  async function runUpdate(column, values) {
-    if (!values.length) return { ok: true, count: 0 };
-    const { data, error } = await supabase
-      .from("status_feed_items")
-      .update({
-        is_status_relevant: false,
-        updated_at: new Date().toISOString()
-      })
-      .in(column, values)
-      .select("id");
-
-    if (error) {
-      return {
-        ok: false,
-        count: 0,
-        error: error.message || String(error)
-      };
+  for (const item of items) {
+    const row = prepareStatusItemForDb(item);
+    if (!row.title || !row.source_name || (!row.guid && !row.url)) {
+      skipped++;
+      continue;
     }
-
-    return {
-      ok: true,
-      count: Array.isArray(data) ? data.length : 0
-    };
+    if (row.guid) guids.add(row.guid);
+    if (row.url) urls.add(row.url);
+    batchRows.push(row);
+  }
+  for (const item of rejectedItems) {
+    const row = prepareStatusItemForDb(item);
+    // Accepted observations win over rejected aliases in the same refresh.
+    // Rejections with no source fetch time also cannot retire a stored row.
+    if ((!row.guid && !row.url) || guids.has(row.guid) || urls.has(row.url) || !safeDate(item.fetched_at)) {
+      skipped++;
+      continue;
+    }
+    batchRows.push({ ...row, is_status_relevant: false });
   }
 
-  const guidResult = await runUpdate("guid", guids);
-  if (!guidResult.ok) return guidResult;
-  updatedCount += guidResult.count || 0;
+  if (batchRows.length && !db) ({ supabase: db } = await import("./supabase.js"));
+  for (let offset = 0; offset < batchRows.length; offset += STATUS_WRITE_BATCH_SIZE) {
+    const batch = batchRows.slice(offset, offset + STATUS_WRITE_BATCH_SIZE);
+    const signal = AbortSignal.timeout(20000);
+    let response;
+    try {
+      response = await db.rpc("stratops_write_status_feed", { p_items: batch }).abortSignal(signal);
+    } catch {
+      unconfirmed += batch.length;
+      addError(signal.aborted ? "TIMEOUT" : "TRANSPORT", batch.length);
+      if (database === "unchecked") database = "unconfirmed";
+      continue;
+    }
+    if (response?.error) {
+      // A PostgREST transport failure may arrive as a result instead of a throw.
+      if (signal.aborted || !response.error.code) {
+        unconfirmed += batch.length;
+        addError(signal.aborted ? "TIMEOUT" : "TRANSPORT", batch.length);
+        if (database === "unchecked") database = "unconfirmed";
+      } else {
+        failed += batch.length;
+        addError(response.error.code, batch.length);
+        if (/^[A-Z0-9]{5}$/.test(response.error.code)) database = "reachable";
+        else if (database !== "reachable") database = "unconfirmed";
+      }
+      continue;
+    }
+    const counts = Object.entries(response?.data || {});
+    if (counts.some(([name, count]) => !Number.isInteger(count) || count <= 0 ||
+        (!KNOWN_OUTCOMES.has(name) && !/^failed:[A-Z0-9]{5}$/.test(name))) ||
+        counts.reduce((sum, [, count]) => sum + count, 0) !== batch.length) {
+      unconfirmed += batch.length;
+      addError("BAD_REPLY", batch.length);
+      if (database === "unchecked") database = "unconfirmed";
+      continue;
+    }
+    database = "reachable";
+    for (const [name, count] of counts) {
+      if (name.startsWith("failed:")) {
+        failed += count;
+        addError(name.slice(7), count);
+      } else {
+        outcomes[name] = (outcomes[name] || 0) + count;
+      }
+    }
+  }
 
-  const urlResult = await runUpdate("url", urls);
-  if (!urlResult.ok) return urlResult;
-  updatedCount += urlResult.count || 0;
-
+  const inserted = outcomes.inserted || 0;
+  const updated = outcomes.updated || 0;
+  const marked = outcomes.marked_irrelevant || 0;
   return {
-    ok: true,
-    updated_count: updatedCount
+    ok: failed === 0 && unconfirmed === 0,
+    inserted_count: inserted,
+    updated_count: updated,
+    marked_irrelevant_count: marked,
+    skipped_count: skipped + (outcomes.identity_conflict || 0) + (outcomes.older || 0) + (outcomes.invalid || 0) + (outcomes.unchanged || 0),
+    identity_conflict_count: outcomes.identity_conflict || 0,
+    failed_count: failed,
+    unconfirmed_count: unconfirmed,
+    database,
+    errors,
   };
 }
-
-export {
-  safeDate,
-  markStatusFeedItemsIrrelevant,
-  prepareStatusItemForDb,
-  upsertStatusFeedItems
-};

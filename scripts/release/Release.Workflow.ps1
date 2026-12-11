@@ -117,6 +117,8 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         $stateRoot=Join-Path $Root '.generated/stratops-releases';New-Item -ItemType Directory -Path $stateRoot -Force|Out-Null
         Set-ReleaseValidationStage 'routine.lock'
         $lock=[IO.File]::Open((Join-Path $stateRoot '.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+        Set-ReleaseValidationStage 'routine.website-lane'
+        if(Get-Command Assert-IndependentWebsiteLane -ErrorAction SilentlyContinue){Assert-IndependentWebsiteLane -StateRoot $stateRoot -ForRoutine}
         $latest=Join-Path $stateRoot 'latest.txt';$journal=$null;$prior=$null
         if(Test-Path -LiteralPath $latest){
             $id=(Get-Content -LiteralPath $latest -Raw).Trim();if($id -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid release pointer.'}
@@ -144,6 +146,27 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
             Set-RoutineField $journal 'BackendVerified' $true
             Set-RoutineField $journal 'BackendRecovery' 'live-preflight-matching-commit'
             Set-RoutineField $journal 'RecoveredBackendCommit' $verified.commit
+        }
+        # A failed local build/validation with no publication intent is safe to rebuild.
+        # Preserve the old journal in place; never supersede a commit, backend or site attempt.
+        if($journal.PSObject.Properties['SourceHead'] -and $journal.PSObject.Properties['BuildComplete'] -and $journal.BuildComplete -and
+            !$journal.BackendAttempted -and !@($journal.Sites).Count -and
+            (!$journal.PSObject.Properties['StageOwned'] -or !$journal.StageOwned) -and
+            (!$journal.PSObject.Properties['PushVerified'] -or !$journal.PushVerified) -and
+            !@($source.staged).Count -and $source.head -eq $journal.SourceHead -and $journal.Commit -eq $journal.SourceHead){
+            $unchanged=$true
+            try{Assert-RoutineSourceUnchanged $journal.SourceFiles $source}catch{$unchanged=$false}
+            if(!$unchanged){
+                $remote=Invoke-ReleaseNative git @('ls-remote',$Config.GitRemote,('refs/heads/'+$Config.Branch))
+                if(($remote -split '\s+')[0] -ne $journal.SourceHead){throw 'Remote moved; cannot rebuild unpublished release.'}
+                $snapshot=Join-Path $releaseDir ('unpublished-'+[guid]::NewGuid().ToString('N')+'.json')
+                Write-ReleaseJson $journal $snapshot
+                Set-RoutineField $journal 'BuildComplete' $false
+                Set-RoutineField $journal 'SourceFiles' @($source.files)
+                Set-RoutineField $journal 'CommitMessage' $CommitMessage
+                Write-ReleaseJson $journal $journalPath
+                Write-Host 'Unpublished source changed; rebuilding without discarding the release history.'
+            }
         }
         if($journal.PSObject.Properties['SourceHead']){
             if($source.head -ne $journal.Commit -and $source.head -ne $journal.SourceHead){
@@ -234,6 +257,10 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         $code=if($null -ne $_.Exception.Data['StratOpsNativeExitCode']){$_.Exception.Data['StratOpsNativeExitCode']}else{1}
         $stage=if($_.Exception.Data['StratOpsStage']){$_.Exception.Data['StratOpsStage']}else{$script:ReleaseValidationStage}
         [Console]::Error.WriteLine(('STRATOPS_DEPLOY_FAILED stage='+$stage+' category='+$category+' exit='+$code+'; retained journal will be checked on retry.'))
+        if($_.Exception.Data['StratOpsSafeHint']){[Console]::Error.WriteLine([string]$_.Exception.Data['StratOpsSafeHint'])}
+        if($stage -eq 'git.runtime.status'){[Console]::Error.WriteLine('Backend runtime verification failed. Do not restart services or erase the journal. If no website publication was attempted, -Marketing or -Websites is available as a separate local-build release.')}
+        if($stage -eq 'routine.website-lane'){[Console]::Error.WriteLine('Finish the independent website release or reconcile the earlier backend release before replaying the full routine. Do not delete its journal.')}
+
         $failure=[InvalidOperationException]::new('Deployment stopped; sanitized stage already reported.');$failure.Data['StratOpsReported']=$true;throw $failure
     }finally{if($lock){$lock.Dispose()};if($pushed){Pop-Location}}
 }

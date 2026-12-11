@@ -23,6 +23,15 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+.stratops-ico-observed-1:before {
+  content: "\e961";
+}
+.stratops-ico-reported-1:before {
+  content: "\e962";
+}
+.stratops-ico-predicted-1:before {
+  content: "\e963";
+}
 .stratops-ico-focus-2:before {
   content: "\e960";
 }

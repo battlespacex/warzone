@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-military-tracks.js
 import * as Cesium from "cesium";
+import { isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 
 function cssVar(name, fallback = "") {
     const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -309,7 +310,7 @@ export function initMilitaryTracks(viewer) {
 }
 
 export function isMilitaryTrackEvent(event) {
-    if (!event) return false;
+    if (!event || isReportedConflictMapEvent(event)) return false;
 
     const cat = String(event.category || "").toLowerCase();
     const src = normalizeSrc(event.source_name || "");

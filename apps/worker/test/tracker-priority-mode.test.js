@@ -10,8 +10,12 @@ const regions=readFileSync(new URL('../../../dev/assets/js/warzone-region-select
 const ids=vm.runInNewContext(regions+';REGIONS.map(r=>r.id)');
 for(const region of ids)for(const [aircraft,naval] of [[false,false],[true,false],[false,true],[true,true]])test(region+' state matrix '+aircraft+'/'+naval,()=>{
  context.resetLayerStateForFreshLoad();context.setLayer('alerts',false);context.setLayer('ranges',true);context.setLayer('gnss',true);
+ context.setLayer('recon',true);
  const before=snapshot();context.setLayer('aircraft',aircraft);context.setLayer('naval',naval);const after=snapshot();
  for(const {id} of defs)assert.equal(after[id],id==='aircraft'?aircraft:id==='naval'?naval:before[id],id);
+ for(const category of ['air_activity','naval_activity'])assert.equal(context.isEventVisible({category,report_type:'osint'}),true);
+ assert.equal(context.isEventVisible({category:'air_activity',track_type:'aircraft'}),aircraft);
+ assert.equal(context.isEventVisible({category:'naval_activity',track_type:'naval'}),naval);
  context.setLayer('aircraft',false);context.setLayer('naval',false);assert.deepEqual(snapshot(),before);
 });
 test('authorization remains enforced',()=>{context.resetLayerStateForFreshLoad();context.window.__stratopsAuthState.isAuthenticated=false;try{assert.equal(context.setLayer('aircraft',true),false);assert.equal(context.setLayer('naval',true),false);}finally{context.window.__stratopsAuthState.isAuthenticated=true;}});

@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'release/Release.Common.ps1')
+. (Join-Path $PSScriptRoot 'release/Release.Websites.ps1')
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $config=Get-Content -LiteralPath $ConfigFile -Raw | ConvertFrom-Json
 if($Routine){
@@ -37,8 +38,8 @@ if ($EnvPatchFile) {
 Push-Location $root
 $lock=$null; $inspectionFile=$null; $preparedPaths=$null
 try {
-    $changed=@((Invoke-ReleaseNative git @('diff','--name-only','HEAD')) -split '\r?\n')+@((Invoke-ReleaseNative git @('ls-files','--others','--exclude-standard')) -split '\r?\n')
-    $source=[pscustomobject]@{branch=(Invoke-ReleaseNative git @('branch','--show-current'));head=(Invoke-ReleaseNative git @('rev-parse','HEAD'));staged=@((Invoke-ReleaseNative git @('diff','--cached','--name-only')) -split '\r?\n'|Where-Object{$_});changed=@($changed|Where-Object{$_ -and $_ -notmatch '^(production|public-site|\.generated)/'}|Sort-Object -Unique)}
+    Set-ReleaseValidationStage 'git.source.inspect'
+    $source=Invoke-ReleaseNative node @('scripts/release/source-tools.cjs','inspect',$root)|ConvertFrom-Json
     $inspectionFile=[IO.Path]::GetTempFileName();Write-ReleaseJson $source $inspectionFile
     if($All -and $Execute -and $source.changed.Count -and !$ApprovedPathsFile -and !$CommitMessage){
         $candidate=Join-Path $root '.generated/stratops-release-review/candidate.json'
@@ -70,6 +71,8 @@ try {
     $stateRoot=Join-Path $root '.generated/stratops-releases'
     New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
     $lock=[IO.File]::Open((Join-Path $stateRoot '.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    Set-ReleaseValidationStage 'routine.website-lane'
+    Assert-IndependentWebsiteLane -StateRoot $stateRoot -ForRoutine -ForRollback:$Rollback
     if ($Rollback) {
         if ($ReleaseId -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$') { throw 'Invalid ReleaseId.' }
         $journalPath=Join-Path $stateRoot "$ReleaseId/release.json"
@@ -98,7 +101,7 @@ try {
             }
             if (@($entry.Plan | Where-Object Uploaded).Count) { $id=Invoke-ReleaseAws $config @('cloudfront','create-invalidation','--distribution-id',$site.Distribution,'--paths','/*','--query','Invalidation.Id','--output','text'); $null=Invoke-ReleaseAws $config @('cloudfront','wait','invalidation-completed','--distribution-id',$site.Distribution,'--id',$id) }
         }
-        if ($journal.BackendAttempted) { $null=Invoke-ControlledBackend $config 'Rollback' $ReleaseId $journal.Commit 'none' }
+        if ($journal.BackendAttempted) { $backendId=if($journal.PSObject.Properties['BackendReleaseId']){$journal.BackendReleaseId}else{$ReleaseId};$null=Invoke-ControlledBackend $config 'Rollback' $backendId $journal.Commit 'none' }
         $journal.Complete=$true;Write-ReleaseJson $journal $journalPath
         Write-Host 'Rollback restored retained prior objects/files. New asset keys and Git history are retained; run health checks before resuming releases.'; return
     }

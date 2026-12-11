@@ -2,9 +2,15 @@
 
 import { fetchAllStatusItems } from "./status-fetcher.js";
 import { enrichStatusItem } from "./status-filter.js";
+import { upsertStatusFeedItems } from "./status-supabase-writer.js";
 
 const DEFAULT_STATUS_MINIMUM_SCORE = 24;
 const DEFAULT_STATUS_MAX_AGE_DAYS = 7;
+const statusFeedHealth = { state: "waiting", lastSuccessAt: null, lastFailureAt: null };
+
+export function getStatusFeedHealth() {
+  return structuredClone(statusFeedHealth);
+}
 
 function safeTimestamp(value) {
   const parsed = new Date(value || "");
@@ -31,8 +37,11 @@ function dedupeStatusItems(items = []) {
   const seen = new Set();
 
   return (Array.isArray(items) ? items : []).filter((item) => {
-    const key = item.guid || item.url || `${item.source_name || "unknown"}::${item.title || ""}`;
-    if (!key || seen.has(key)) return false;
+    const guid = String(item.guid || "").trim();
+    const url = String(item.url || "").trim();
+    // Keep aliases and conflicting identity pairs for the database to resolve.
+    const key = JSON.stringify(guid || url ? [guid, url] : [item.source_name, item.title]);
+    if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -66,6 +75,8 @@ async function runStatusFeedFetch(options = {}) {
     fetched_at: new Date().toISOString(),
     source_count: fetchResult.source_count,
     failed_source_count: fetchResult.failed_count,
+    skipped_source_count: fetchResult.skipped_count,
+    cached_source_count: fetchResult.cached_source_count,
     fetched_item_count: fetchResult.fetched_item_count,
     recent_item_count: normalized.recent_item_count,
     filtered_item_count: items.length,
@@ -84,14 +95,23 @@ export function createStatusFeedCache({env=process.env,fetchStatus=runStatusFeed
   function refresh(){
     if(disposed||pending||now()<until)return;
     state=rows.length?'stale':'loading';
-    pending=fetchStatus({env,onSourceResult(result){
+    const onSourceResult = (result) => {
       if(disposed)return;
       if(result.ok)bySource.set(result.source.id,result.items || []);
       else if(bySource.has(result.source.id))bySource.set(result.source.id,bySource.get(result.source.id).map(item=>({...item,raw:{...item.raw,cached:true,cache_reason:'last_known_valid'}})));
       rows=normalizeStatusFeedItems([...bySource.values()].flat()).items;
-    }}).then(result=>{
-      if(disposed)return;rows=bySource.size?normalizeStatusFeedItems([...bySource.values()].flat()).items:result.items;state=result.failed_source_count?'stale':rows.length?'ready':'empty';until=now()+900000;
-    }).catch(()=>{state='unavailable';until=now()+60000;}).finally(()=>pending=null);
+    };
+    let request;
+    try {
+      request = fetchStatus({ env, onSourceResult });
+    } catch (error) {
+      request = Promise.reject(error);
+    }
+    pending=Promise.resolve(request).then(result=>{
+      if(disposed)return;rows=bySource.size?normalizeStatusFeedItems([...bySource.values()].flat()).items:result.items;
+      const unavailable = result.source_count <= result.failed_source_count + (result.skipped_source_count || 0);
+      state=unavailable?(rows.length?'stale':'unavailable'):result.failed_source_count?'partial':rows.length?'ready':'empty';until=now()+900000;
+    }).catch(()=>{if(!disposed){state=rows.length?'stale':'unavailable';until=now()+60000;}}).finally(()=>pending=null);
   }
   return {async list(){refresh();
     if(pending&&!rows.length){let timer;await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(resolve,250);})]);clearTimeout(timer);}
@@ -101,55 +121,54 @@ export function createStatusFeedCache({env=process.env,fetchStatus=runStatusFeed
 
 async function runStatusFeedSync(options = {}) {
   const logger = options.logger || console;
-  const startedAt = Date.now();
-
+  const priorState = statusFeedHealth.state;
   try {
-    logger.log("[status] sync started");
-
-    const fetchResult = await runStatusFeedFetch(options);
-
-    logger.log(`[status] source count: ${fetchResult.source_count}`);
-    logger.log(`[status] fetched item count: ${fetchResult.fetched_item_count}`);
-    logger.log(`[status] recent item count: ${fetchResult.recent_item_count}`);
-    logger.log(`[status] filtered item count: ${fetchResult.filtered_item_count}`);
-    logger.log(`[status] failed source count: ${fetchResult.failed_source_count}`);
-
-    const { markStatusFeedItemsIrrelevant, upsertStatusFeedItems } = await import("./status-supabase-writer.js");
-    const cleanupResult = await markStatusFeedItemsIrrelevant(fetchResult.rejected_items);
-    const writeResult = await upsertStatusFeedItems(fetchResult.items);
-
-    logger.log(`[status] marked irrelevant count: ${cleanupResult.updated_count || 0}`);
-    logger.log(`[status] inserted/updated count: ${writeResult.inserted_count || 0}`);
-
-    if (!cleanupResult.ok) {
-      logger.error(`[status] Supabase cleanup failed: ${cleanupResult.error || "unknown error"}`);
+    const fetchResult = await (options.fetchStatus || runStatusFeedFetch)(options);
+    const writeResult = await (options.writeStatus || upsertStatusFeedItems)(fetchResult.items, {
+      rejectedItems: fetchResult.rejected_items,
+    });
+    const providers = fetchResult.source_count;
+    const failedProviders = fetchResult.failed_source_count;
+    const providerState = providers <= failedProviders + (fetchResult.skipped_source_count || 0)
+      ? "unavailable" : failedProviders ? "partial" : "available";
+    let state = providerState === "available" ? "ready" : providerState;
+    if (writeResult.identity_conflict_count) state = "identity-conflict";
+    if (!writeResult.ok) state = "write-failed";
+    const errorSignature = Object.keys(writeResult.errors).sort().join(",");
+    const previousErrors = Object.keys(statusFeedHealth.write?.errors || {}).sort().join(",");
+    const changed = state !== priorState || errorSignature !== previousErrors;
+    Object.assign(statusFeedHealth, {
+      state,
+      providerState,
+      providers,
+      failedProviders,
+      skippedProviders: fetchResult.skipped_source_count ?? 0,
+      cachedProviders: fetchResult.cached_source_count ?? 0,
+      fetched: fetchResult.fetched_item_count,
+      write: writeResult,
+    });
+    if (state === "ready") statusFeedHealth.lastSuccessAt = fetchResult.fetched_at;
+    else statusFeedHealth.lastFailureAt = fetchResult.fetched_at;
+    if (changed) {
+      const report = state === "ready" ? "log" : "warn";
+      logger[report]?.("[status] sync state", getStatusFeedHealth());
     }
-
-    if (!writeResult.ok) {
-      logger.error(`[status] Supabase write failed: ${writeResult.error || "unknown error"}`);
-    }
-
-    logger.log(`[status] sync finished in ${Date.now() - startedAt}ms`);
-
     return {
-      ok: writeResult.ok,
+      ok: writeResult.ok && providerState !== "unavailable",
       fetched_at: fetchResult.fetched_at,
       fetched_item_count: fetchResult.fetched_item_count,
       filtered_item_count: fetchResult.filtered_item_count,
       failed_source_count: fetchResult.failed_source_count,
-      marked_irrelevant_count: cleanupResult.updated_count || 0,
+      marked_irrelevant_count: writeResult.marked_irrelevant_count || 0,
       inserted_count: writeResult.inserted_count || 0,
       fetch: fetchResult,
-      cleanup: cleanupResult,
       write: writeResult
     };
-  } catch (error) {
-    logger.error("[status] Status feed sync failed:", error?.stack || error?.message || error);
-
-    return {
-      ok: false,
-      error: error?.message || String(error)
-    };
+  } catch {
+    statusFeedHealth.state = "cycle-failed";
+    statusFeedHealth.lastFailureAt = new Date().toISOString();
+    if (priorState !== "cycle-failed") logger.error("[status] Status feed cycle failed");
+    return { ok: false, error: "STATUS_CYCLE_FAILED" };
   }
 }
 

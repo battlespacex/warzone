@@ -14,13 +14,14 @@ import { hasTrustedMapCoordinates } from '../../shared/event-location-policy.js'
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
-import { applyConflictRetentionQuery } from "../../shared/conflict-retention.js";
+import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS } from "../../shared/conflict-retention.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
     applyGeneralEventDeliveryFilters,
     applyMapEventHistoricalQueryFilter,
     applyPublicNavalSignalQueryFilter,
     isArchivedNavalSignal,
+    retainReportedConflictMapEvent,
 } from "../../shared/map-event-policy.js";
 import {
     getAircraftIdentifierAliases,
@@ -33,8 +34,8 @@ const MAX_EVENTS_WINDOW_HOURS = MAP_EVENT_HISTORY_WINDOW_HOURS;
 const DEFAULT_EVENTS_LIMIT = 2000;
 const MIN_EVENTS_LIMIT = 200;
 const MAX_EVENTS_LIMIT = 4000;
-export const MAP_EVENTS_WINDOW_HOURS = 72;
-export const MAP_EVENTS_MAX_WINDOW_HOURS = 72;
+export const MAP_EVENTS_WINDOW_HOURS = CONFLICT_RETENTION_HOURS;
+export const MAP_EVENTS_MAX_WINDOW_HOURS = CONFLICT_RETENTION_HOURS;
 export const MAP_EVENTS_LIMIT = 800;
 export const MAP_EVENTS_SELECT_COLUMNS = [
     "id",
@@ -252,7 +253,9 @@ export function createMapEventsHandler({
             const serializationStartedAt = clock();
             const hasMore = (data || []).length > options.limit;
             const page = (data || []).slice(0, options.limit);
-            const eventsWithSatellite = await attachSatellite(supabase, page.filter((event) => !isArchivedNavalSignal(event, requestStartedAt)));
+            const eligibleRows = page.filter((event) => retainReportedConflictMapEvent(event, requestStartedAt) &&
+                !isArchivedNavalSignal(event, requestStartedAt));
+            const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
             const events = eventsWithSatellite.map(toPublicMapEvent);
             const payload = JSON.stringify({
                 events,
@@ -757,12 +760,20 @@ export function eventsRouter({ broadcast }) {
                 .gte("fetched_at", new Date(Date.now() - 30 * 86400000).toISOString())
                 .order("fetched_at", { ascending: false }).limit(300);
             let noticeItems=[];
-            if(req.query?.include_notices==='true'&&['minLat','maxLat','minLon','maxLon'].every(k=>Number.isFinite(Number(req.query[k])))){
-                try{const {getSharedNoticeService,toNoticeStatusSignals}=await import('./routes.notices.js');
-                    noticeItems=toNoticeStatusSignals((await getSharedNoticeService().list({...req.query,military:'all'})).notices);
-                }catch{/* A notice provider failure must not hide available cyber reports. */}
+            let noticeAvailable = false;
+            let noticeIncomplete = false;
+            if (req.query?.include_notices === 'true' && ['minLat','maxLat','minLon','maxLon'].every(k => Number.isFinite(Number(req.query[k])))) {
+                try {
+                    const { getSharedNoticeService, toNoticeStatusSignals } = await import('./routes.notices.js');
+                    const result = await getSharedNoticeService().list({ ...req.query, military: 'all' });
+                    noticeItems = toNoticeStatusSignals(result.notices);
+                    noticeAvailable = result.state === 'ready' || result.state === 'stale';
+                    noticeIncomplete = result.state !== 'ready' || result.partial || result.pagination?.hasMore;
+                } catch {
+                    noticeIncomplete = true;
+                }
             }
-            if (error&&!noticeItems.length) return res.status(503).json({ error: "Status sources unavailable" });
+            if (error && !noticeAvailable) return res.status(503).json({ error: "Status sources unavailable", state: "unavailable" });
             const seen = new Set();
             const items = (data || []).map(item => toPublicStatusSignal(item)).filter(item => {
                 if (!item || seen.has(item.id)) return false;
@@ -770,9 +781,10 @@ export function eventsRouter({ broadcast }) {
             });
             res.setHeader("Cache-Control", "public, max-age=60");
             const combined=[...items,...noticeItems];
-            res.json({ items:combined,country_evaluations:evaluateCountryStatuses(combined),state:combined.length?'ready':'limited_data',refreshAfterMs:15*60*1000 });
+            const state = error || noticeIncomplete || data?.length === 300 ? 'partial' : combined.length ? 'ready' : 'limited_data';
+            res.json({ items:combined,country_evaluations:evaluateCountryStatuses(combined),state,refreshAfterMs:15*60*1000 });
         } catch {
-            res.status(503).json({ error: "Status sources unavailable" });
+            res.status(503).json({ error: "Status sources unavailable", state: "unavailable" });
         }
     });
 

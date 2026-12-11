@@ -6,28 +6,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large">
-  <title>StratOps Capabilities | 3D Military Tracking, Reports &amp; OSINT</title>
-  <meta name="description"
-    content="Explore StratOps 3D aircraft and naval visualization, conflict intelligence, AOI scanning, NOTAM Take Shot captures and automated operational reports.">
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <title>Military Tracking &amp; OSINT Capabilities | StratOps</title>
+  <meta name="description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
   <link rel="canonical" href="<%= domains.publicOrigin %>/capabilities/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="StratOps by BattlespaceX">
-  <meta property="og:title" content="StratOps Capabilities | 3D Military Tracking, Reports &amp; OSINT">
-  <meta property="og:description"
-    content="Explore StratOps 3D aircraft and naval visualization, conflict intelligence, AOI scanning, NOTAM Take Shot captures and automated operational reports.">
+  <meta property="og:title" content="Military Tracking &amp; OSINT Capabilities | StratOps">
+  <meta property="og:description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
   <meta property="og:url" content="<%= domains.publicOrigin %>/capabilities/">
-  <meta property="og:image" content="<%= domains.publicOrigin %>/assets/stratops-og-preview.jpg">
+  <meta property="og:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
+  <meta property="og:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="StratOps Capabilities | 3D Military Tracking, Reports &amp; OSINT">
-  <meta name="twitter:description"
-    content="Explore StratOps 3D aircraft and naval visualization, conflict intelligence, AOI scanning, NOTAM Take Shot captures and automated operational reports.">
-  <meta name="twitter:image" content="<%= domains.publicOrigin %>/assets/stratops-og-preview.jpg">
-  <script
-    type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"StratOps Capabilities","url":"https://stratops.space/capabilities/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"}}</script>
+  <meta name="twitter:title" content="Military Tracking &amp; OSINT Capabilities | StratOps">
+  <meta name="twitter:description" content="Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.">
+  <meta name="twitter:image" content="<%= domains.publicOrigin %>/assets/images/web/stratops-social-preview.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Military Tracking & OSINT Capabilities | StratOps","url":"https://stratops.space/capabilities/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Explore 3D military aircraft and naval tracking, satellite intelligence, NOTAMs, GNSS monitoring, conflict events, area analysis and operational reports.","inLanguage":"en","@id":"https://stratops.space/capabilities/#webpage"}</script>
+  <meta name="twitter:image:alt" content="StratOps 3D theater intelligence interface showing geospatial activity and operational context">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://stratops.space/"},{"@type":"ListItem","position":2,"name":"Capabilities","item":"https://stratops.space/capabilities/"}]}</script>
+  <meta property="og:locale" content="en_US">
+  <meta property="og:image:type" content="image/jpeg">
+  <link rel="icon" type="image/png" sizes="96x96" href="/assets/images/fav/favicon-96x96.png">
+  <link rel="icon" type="image/svg+xml" href="/assets/images/fav/favicon.svg">
+  <link rel="shortcut icon" href="/assets/images/fav/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/fav/apple-touch-icon.png">
+  <link rel="manifest" href="/assets/images/fav/site.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="StratOps">
 </head>
 
 <body class="stratops-public stratops-subpage page-capabilities">
+  <div class="page-preloader" aria-hidden="true" hidden></div>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="reading-progress" aria-hidden="true"><span id="reading-progress-bar"></span></div>
   <%= partials("icons") %>
@@ -35,10 +45,11 @@
       <main id="main" tabindex="-1">
         <section class="page-banner banner--full" aria-labelledby="page-title">
           <div class="banner-media">
-            <div class="img-slot real-shot" data-slot="CAP-BANNER"><img
-                src="/assets/images/web/stratops-aircraft-global.webp"
+            <div class="img-slot real-shot" data-slot="CAP-BANNER">
+              <img src="/assets/images/web/stratops-aircraft-global.webp"
                 alt="StratOps operational globe with military activity panels" loading="eager" fetchpriority="high"
-                decoding="async" width="1600" height="900"></div>
+                decoding="async" width="1800" height="663">
+            </div>
           </div>
           <div class="banner-shade" aria-hidden="true"></div>
           <div class="shell banner-inner">
@@ -49,7 +60,6 @@
               <p class="banner-lead">Every layer in StratOps answers a specific question. This guide shows what each one
                 does, how to use it, and what it cannot tell you.</p>
             </div>
-
             <div aria-hidden="true"></div>
           </div>
         </section>
@@ -66,10 +76,12 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-AIR"><img
-                    src="/assets/images/web/mkt-img-air-tracker-3.webp"
+                    src="/assets/images/web/stratops-img-air-tracker-3.webp"
                     alt="A focused military KC-135R 3D aircraft with telemetry panel in StratOps" loading="lazy"
-                    decoding="async" width="1600" height="900"><span class="shot-caption" aria-hidden="true">AIR /
-                    FOCUSED TRACK</span></div>
+                    decoding="async" width="1920" height="1080"><span class="shot-caption" aria-hidden="true">AIR /
+                    FOCUSED TRACK</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
+                </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Military aviation in StratOps.</span></figcaption>
               </figure>
             </div>
@@ -82,12 +94,13 @@
                 StratOps sets each one against identity references and a military taxonomy, so a contact arrives with
                 its evidence attached, not just an icon.</p>
               <div class="faq-item">
-                <h3><button class="faq-trigger" type="button" id="fea-q1" aria-expanded="false" aria-controls="fea-q1">
+                <h3><button class="faq-trigger" type="button" id="fea-q1" aria-expanded="false"
+                    aria-controls="fea-q1-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q1" role="region" aria-labelledby="fea-q1">
+                <div class="faq-panel" id="fea-q1-panel" role="region" aria-labelledby="fea-q1">
                   <ul class="chapter-details-body">
                     <li>Search and filter contacts, then focus a single track in 3D.</li>
                     <li>Read altitude, speed and heading next to the source and the age of the last observation.</li>
@@ -109,11 +122,13 @@
           <article class="chapter" id="sea">
             <div class="chapter-media" data-reveal>
               <figure class="fig">
-                <div class="img-slot r-4x3 real-shot" data-slot="CAP-SEA"><img
-                    src="/assets/images/web/mkt-img-naval-tracker-1.webp"
+                <div class="img-slot r-4x3 real-shot" data-slot="CAP-SEA">
+                  <img src="/assets/images/web/stratops-img-naval-tracker-1.webp"
                     alt="StratOps naval tracker with a generic 3D vessel visualization and source-status panel"
-                    loading="lazy" decoding="async" width="1600" height="900"><span class="shot-caption"
-                    aria-hidden="true">SEA / SOURCE-AWARE VIEW</span></div>
+                    loading="lazy" decoding="async" width="1920" height="1080">
+                  <span class="shot-caption" aria-hidden="true">SEA / SOURCE-AWARE VIEW</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
+                </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Naval activity in StratOps.</span></figcaption>
               </figure>
             </div>
@@ -127,12 +142,13 @@
                 and port visits. StratOps keeps them in separate lanes.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q2" aria-expanded="false" aria-controls="fea-q2">
+                  <button class="faq-trigger" type="button" id="fea-q2" aria-expanded="false"
+                    aria-controls="fea-q2-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q2" role="region" aria-labelledby="fea-q2">
+                <div class="faq-panel" id="fea-q2-panel" role="region" aria-labelledby="fea-q2">
                   <ul class="chapter-details-body">
                     <li>Filter and select AIS contacts, then inspect details, contact age and eligible history.</li>
                     <li>Open the naval activity widget to browse publications by type, geography and date, with source
@@ -156,10 +172,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-ORBIT"><img
-                    src="/assets/images/web/mkt-img-sat-2.webp"
+                    src="/assets/images/web/stratops-img-sat-2.webp"
                     alt="StratOps 3D satellite models with predicted orbital arcs and contextual metadata"
-                    loading="lazy" decoding="async" width="1600" height="900">
+                    loading="lazy" decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">SPACE / PROPAGATED ORBIT</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Orbital intelligence in StratOps.</span></figcaption>
               </figure>
@@ -174,12 +191,13 @@
                 age of that data in view.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q3" aria-expanded="false" aria-controls="fea-q3">
+                  <button class="faq-trigger" type="button" id="fea-q3" aria-expanded="false"
+                    aria-controls="fea-q3-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q3" role="region" aria-labelledby="fea-q3">
+                <div class="faq-panel" id="fea-q3-panel" role="region" aria-labelledby="fea-q3">
                   <ul class="chapter-details-body">
                     <li>Search the catalog and select a satellite by its NORAD identity.</li>
                     <li>Focus, follow and release a satellite, with orbital details and footprint where shown.</li>
@@ -202,10 +220,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-NOTAMR"><img
-                    src="/assets/images/web/mkt-img-notam-1.webp"
+                    src="/assets/images/web/stratops-img-notam-1.webp"
                     alt="A restriction polygon on the globe with its notice text and validity window." loading="lazy"
-                    decoding="async" width="1600" height="900">
+                    decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-NOTAMR</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>NOTAM &amp; airspace in StratOps.</span></figcaption>
               </figure>
@@ -220,12 +239,13 @@
                 and when it applies.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q4" aria-expanded="false" aria-controls="fea-q4">
+                  <button class="faq-trigger" type="button" id="fea-q4" aria-expanded="false"
+                    aria-controls="fea-q4-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q4" role="region" aria-labelledby="fea-q4">
+                <div class="faq-panel" id="fea-q4-panel" role="region" aria-labelledby="fea-q4">
                   <ul class="chapter-details-body">
                     <li>Search and filter notices, then select one to focus its geometry.</li>
                     <li>Read the published text, source, status and effective period side by side.</li>
@@ -249,10 +269,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-GNSS">
-                  <img src="/assets/images/web/mkt-img-gnss-1.webp"
+                  <img src="/assets/images/web/stratops-img-gnss-1.webp"
                     alt="GNSS interference estimate hexagon grid over the globe in StratOps" loading="lazy"
-                    decoding="async" width="1600" height="900"><span class="shot-caption" aria-hidden="true">
+                    decoding="async" width="1920" height="1080"><span class="shot-caption" aria-hidden="true">
                     SIGNALS / GNSS CONTEXT</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>GNSS interference in StratOps.</span></figcaption>
               </figure>
@@ -266,12 +287,13 @@
                 cells. Regional patterns show up at a glance, and so do the limits of the data behind them.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q5" aria-expanded="false" aria-controls="fea-q5">
+                  <button class="faq-trigger" type="button" id="fea-q5" aria-expanded="false"
+                    aria-controls="fea-q5-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q5" role="region" aria-labelledby="fea-q5">
+                <div class="faq-panel" id="fea-q5-panel" role="region" aria-labelledby="fea-q5">
                   <ul class="chapter-details-body">
                     <li>Switch the layer on and choose a supported observation period.</li>
                     <li>Filter by geography and severity.</li>
@@ -295,10 +317,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-CONFLICT"><img
-                    src="/assets/images/web/mkt-img-conflict-1.webp"
+                    src="/assets/images/web/stratops-img-conflict-1.webp"
                     alt="Conflict event markers on the globe with one event card open, source and date visible."
-                    loading="lazy" decoding="async" width="1600" height="900">
+                    loading="lazy" decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-CONFLICT</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>NOTAM &amp; airspace in StratOps.</span></figcaption>
               </figure>
@@ -313,12 +336,13 @@
                 the context of its region.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q6" aria-expanded="false" aria-controls="fea-q6">
+                  <button class="faq-trigger" type="button" id="fea-q6" aria-expanded="false"
+                    aria-controls="fea-q6-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q6" role="region" aria-labelledby="fea-q6">
+                <div class="faq-panel" id="fea-q6-panel" role="region" aria-labelledby="fea-q6">
                   <ul class="chapter-details-body">
                     <li>Toggle event categories and select a marker for its source, date, severity and available media.
                     </li>
@@ -342,10 +366,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-AOI"><img
-                    src="/assets/images/web/mkt-img-aoi-1.webp"
+                    src="/assets/images/web/stratops-img-aoi-1.webp"
                     alt="A drawn polygon over a coastline with the area summary panel beside it." loading="lazy"
-                    decoding="async" width="1600" height="900">
+                    decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-AOI</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Area of interest in StratOps.</span></figcaption>
               </figure>
@@ -360,12 +385,13 @@
                 environmental events.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q7" aria-expanded="false" aria-controls="fea-q7">
+                  <button class="faq-trigger" type="button" id="fea-q7" aria-expanded="false"
+                    aria-controls="fea-q7-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q7" role="region" aria-labelledby="fea-q7">
+                <div class="faq-panel" id="fea-q7-panel" role="region" aria-labelledby="fea-q7">
                   <ul class="chapter-details-body">
                     <li>Activate the tool, draw a polygon and adjust its vertices.</li>
                     <li>Scan for the aircraft, vessels, events and bases currently available in that area.</li>
@@ -390,10 +416,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-IMAGERY"><img
-                    src="/assets/images/web/mkt-img-sat-obs-1.webp"
+                    src="/assets/images/web/stratops-img-sat-obs-1.webp"
                     alt="An event marker with its linked satellite image reference and acquisition metadata."
-                    loading="lazy" decoding="async" width="1600" height="900">
+                    loading="lazy" decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-IMAGERY</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Satellite observations in StratOps.</span></figcaption>
               </figure>
@@ -407,12 +434,13 @@
                 to events and shows when each was acquired and where it came from.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q8" aria-expanded="false" aria-controls="fea-q8">
+                  <button class="faq-trigger" type="button" id="fea-q8" aria-expanded="false"
+                    aria-controls="fea-q8-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q8" role="region" aria-labelledby="fea-q8">
+                <div class="faq-panel" id="fea-q8-panel" role="region" aria-labelledby="fea-q8">
                   <ul class="chapter-details-body">
                     <li>Open eligible event media and source previews.</li>
                     <li>Read acquisition date, source and available metadata.</li>
@@ -433,10 +461,11 @@
             <div class="chapter-media" data-reveal>
               <figure class="fig">
                 <div class="img-slot r-4x3 real-shot" data-slot="CAP-CYBER"><img
-                    src="/assets/images/web/mkt-img-notam-1.webp"
+                    src="/assets/images/web/stratops-img-notam-1.webp"
                     alt="The cyber status feed beside a regional view with a disruption observation selected."
-                    loading="lazy" decoding="async" width="1600" height="900">
+                    loading="lazy" decoding="async" width="1920" height="1080">
                   <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-CYBER</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Cyber &amp; infrastructure in StratOps.</span></figcaption>
               </figure>
@@ -451,12 +480,13 @@
                 and supported location.</p>
               <div class="faq-item">
                 <h3>
-                  <button class="faq-trigger" type="button" id="fea-q9" aria-expanded="false" aria-controls="fea-q9">
+                  <button class="faq-trigger" type="button" id="fea-q9" aria-expanded="false"
+                    aria-controls="fea-q9-panel">
                     Where does the data come from?
                     <i aria-hidden="true"></i>
                   </button>
                 </h3>
-                <div class="faq-panel" id="fea-q9" role="region" aria-labelledby="fea-q9">
+                <div class="faq-panel" id="fea-q9-panel" role="region" aria-labelledby="fea-q9">
                   <ul class="chapter-details-body">
                     <li>Open the cyber status feed and browse reports by category, source and date.</li>
                     <li>Read geographic attribution and the evidence offered with each item.</li>
@@ -488,7 +518,7 @@
               <p class="section-aside">The strongest questions pair two kinds of evidence on the same geography, without
                 treating one as proof of the other.</p>
             </div>
-            <div class="pairs">
+            <div class="pairs4">
               <div class="pair clippath-1" data-reveal>
                 <p class="pair-codes">NOTAM<span class="static-icon stratops-ico-focus-2"></span>AIR</p>
                 <p>A restriction is published over a region. Which tracked aircraft were observed near it, and when?</p>
@@ -517,7 +547,7 @@
                 <div class="img-slot r-21x9 real-shot" data-slot="CAP-LAYERS"><img
                     src="/assets/images/web/stratops-gnss-satellite.webp"
                     alt="StratOps multi-layer globe showing GNSS raster and orbital panels" loading="lazy"
-                    decoding="async" width="1600" height="900"><span class="shot-caption"
+                    decoding="async" width="1567" height="714"><span class="shot-caption"
                     aria-hidden="true">MULTI-DOMAIN / OPERATIONAL VIEW</span></div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Several layers on one theater, each with its own
                     source.</span></figcaption>
@@ -538,10 +568,11 @@
             <div data-reveal>
               <figure class="fig">
                 <div class="img-slot real-shot r-4x3" data-slot="CAP-SHOT">
-                  <img src="/assets/images/web/mkt-img-notam-2.webp"
+                  <img src="/assets/images/web/stratops-img-notam-2.webp"
                     alt="Take Shot framing overlay on the globe (16:9 crop box visible)." loading="lazy"
-                    decoding="async" width="1600" height="900"><span class="shot-caption" aria-hidden="true">IMAGE SLOT
-                    CAP-SHOT</span>
+                    decoding="async" width="1920" height="1080">
+                  <span class="shot-caption" aria-hidden="true">IMAGE SLOT CAP-SHOT</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
                 </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>Take Shot framing a view.</span></figcaption>
               </figure>
@@ -553,11 +584,13 @@
             </div>
             <div data-reveal>
               <figure class="fig">
-                <div class="img-slot real-shot r-4x3" data-slot="CAP-REPORT"><img
-                    src="/assets/images/web/mkt-img-report-4.webp"
+                <div class="img-slot real-shot r-4x3" data-slot="CAP-REPORT">
+                  <img src="/assets/images/web/stratops-img-report-4.webp"
                     alt="An example published StratOps operational PDF report open in the built-in viewer"
-                    loading="lazy" decoding="async" width="1600" height="900"><span class="shot-caption"
-                    aria-hidden="true">EXAMPLE / PUBLISHED REPORT</span></div>
+                    loading="lazy" decoding="async" width="1920" height="1080">
+                  <span class="shot-caption" aria-hidden="true">EXAMPLE / PUBLISHED REPORT</span>
+                  <span class="clip-edge clippath-1" aria-hidden="true"></span>
+                </div>
                 <figcaption class="fig-cap"><b>FIG</b><span>The PDF report viewer.</span></figcaption>
               </figure>
               <h3 class="duo-title">Automated daily intelligence briefings</h3>
@@ -570,6 +603,7 @@
 
       </main>
       <%= partials("footer") %>
+<div class="shimmer-bg shimmer-fixed"></div>
 </body>
 
 </html>

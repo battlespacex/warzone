@@ -31,7 +31,15 @@ test('status API uses bounded fresh queries, suppresses duplicates and exposes n
 });
 test('status API reports unavailable instead of fabricating a normal result on database failure',async()=>{
   const {handler,response}=fixture(null,{message:'not exposed'});await handler({},response);
-  assert.equal(response.statusCode,503);assert.equal(response.body.error,'Status sources unavailable');
+  assert.equal(response.statusCode,503);assert.equal(response.body.error,'Status sources unavailable');assert.equal(response.body.state,'unavailable');
+});
+test('status API distinguishes a successful empty read and a capped read',async()=>{
+  for (const [count, expected] of [[0, 'limited_data'], [300, 'partial']]) {
+    const {handler,response}=fixture(Array.from({length:count},()=>({})));
+    await handler({},response);
+    assert.equal(response.statusCode,200);
+    assert.equal(response.body.state,expected);
+  }
 });
 test('frontend status adapter reaches the real preview proxy and status route over HTTP',async()=>{
   const require=createRequire(import.meta.url),saved={NODE_ENV:process.env.NODE_ENV,API_UPSTREAM_URL:process.env.API_UPSTREAM_URL};

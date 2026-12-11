@@ -1,7 +1,7 @@
-import { applyConflictRetentionQuery, isActiveConflictItem, isConflictIntelligenceEvent } from "./conflict-retention.js";
+import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS, CONFLICT_RETENTION_MS, isConflictIntelligenceEvent } from "./conflict-retention.js";
 
 const MAP_EVENT_HISTORY_WINDOW_HOURS = 7 * 24;
-const MAP_EVENT_FULL_RELEVANCE_WINDOW_HOURS = 72;
+const MAP_EVENT_FULL_RELEVANCE_WINDOW_HOURS = CONFLICT_RETENTION_HOURS;
 const MAP_EVENT_HISTORY_WINDOW_MS = MAP_EVENT_HISTORY_WINDOW_HOURS * 60 * 60 * 1000;
 const MAP_EVENT_FULL_RELEVANCE_WINDOW_MS = MAP_EVENT_FULL_RELEVANCE_WINDOW_HOURS * 60 * 60 * 1000;
 
@@ -14,6 +14,31 @@ const GENERAL_EVENT_REPORT_TYPE_FILTER =
 const GENERAL_EVENT_SOURCE_FILTER =
   "source_name.is.null,and(source_name.not.ilike.*ads-b*,source_name.not.ilike.*airplanes.live*,source_name.not.ilike.*opensky*)";
 const PUBLIC_NAVAL_POSITION_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CONFLICT_REPORT_TYPES = new Set(["news", "osint", "conflict", "reddit", "strike"]);
+const PROCUREMENT_HEADLINE_ACTION = /\b(?:awards?|awarded|signs?|signed|approves?|approved|announces?|announced|secures?|secured|wins?|won|agrees? to|agreed to)\b.{0,70}\b(?:contracts?|procurement|purchases?|arms sales?|weapons? sales?|sales? of|acquisition|orders?|defen[cs]e budgets?)\b/i;
+
+function isProcurementHeadline(title = "") {
+  return PROCUREMENT_HEADLINE_ACTION.test(String(title));
+}
+
+function isReportedConflictMapEvent(event = {}) {
+  return isConflictIntelligenceEvent(event) || CONFLICT_REPORT_TYPES.has(String(event.report_type || "").toLowerCase());
+}
+
+function getReportedConflictMapTimestamp(event = {}) {
+  const timeline = event.metadata?.timeline;
+  const stored = getEventTimestampMs(event);
+  const sourceTime = Date.parse(event.raw?._original_occurred_at ||
+    (timeline?.timestamp_basis === "source_occurrence" ? timeline.occurred_at : timeline?.published_at) || "");
+  if (!Number.isFinite(sourceTime)) return stored;
+  return stored === null ? sourceTime : Math.min(stored, sourceTime);
+}
+
+function retainReportedConflictMapEvent(event, now = Date.now()) {
+  if (!isReportedConflictMapEvent(event)) return true;
+  const timestamp = getReportedConflictMapTimestamp(event);
+  return timestamp !== null && timestamp > now - CONFLICT_RETENTION_MS && timestamp <= now;
+}
 
 function isArchivedNavalSignal(event = {}, now = Date.now()) {
   const isAis = event.report_type === "signal" &&
@@ -56,7 +81,7 @@ function getEventSourceCount(event = {}) {
 
 function isMapEventHistoricallyRelevant(event = {}, options = {}) {
   const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
-  if (isConflictIntelligenceEvent(event)) return isActiveConflictItem(event, now);
+  if (isReportedConflictMapEvent(event)) return retainReportedConflictMapEvent(event, now);
   const timestamp = getEventTimestampMs(event);
   if (!Number.isFinite(timestamp)) return true;
 
@@ -99,7 +124,11 @@ function applyGeneralEventDeliveryFilters(query) {
 }
 
 function applyMapEventHistoricalQueryFilter(query, options = {}) {
-  return applyConflictRetentionQuery(query, options.now).or(buildMapEventHistoricalQueryFilter(options));
+  const now = options.now ?? Date.now();
+  const cutoff = new Date(now - CONFLICT_RETENTION_MS).toISOString();
+  return applyConflictRetentionQuery(query, now)
+    .or(`report_type.is.null,report_type.not.in.(${[...CONFLICT_REPORT_TYPES].join(",")}),and(occurred_at.gt.${cutoff},occurred_at.lte.${new Date(now).toISOString()})`)
+    .or(buildMapEventHistoricalQueryFilter({ now }));
 }
 
 export {
@@ -119,4 +148,8 @@ export {
   buildMapEventHistoricalQueryFilter,
   isArchivedNavalSignal,
   isMapEventHistoricallyRelevant,
+  isProcurementHeadline,
+  getReportedConflictMapTimestamp,
+  isReportedConflictMapEvent,
+  retainReportedConflictMapEvent,
 };

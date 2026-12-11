@@ -82,6 +82,9 @@ function isUnsafeLocationMethod(value) {
 }
 
 function hasFiniteCoordinates(latValue, lonValue) {
+  if (latValue == null || lonValue == null ||
+    (typeof latValue === "string" && !latValue.trim()) ||
+    (typeof lonValue === "string" && !lonValue.trim())) return false;
   const lat = Number(latValue);
   const lon = Number(lonValue);
   return (

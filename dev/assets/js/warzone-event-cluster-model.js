@@ -132,6 +132,9 @@ function isDedicatedTelemetry(event = {}) {
 }
 
 function isPointClusterEligible(event = {}) {
+    if (event.lat == null || event.lon == null ||
+        (typeof event.lat === "string" && !event.lat.trim()) ||
+        (typeof event.lon === "string" && !event.lon.trim())) return false;
     const lat = Number(event.lat);
     const lon = Number(event.lon);
     const precision = getLocationPrecision(event);
@@ -238,10 +241,14 @@ function flattenUniqueEvents(events = []) {
         else flattened.push(event);
     }
     const unique = new Map();
+    const seenDedupeKeys = new Set();
     flattened.forEach((event, index) => {
         if (!isPointClusterEligible(event)) return;
         const key = eventKey(event, index);
-        if (!unique.has(key)) unique.set(key, { ...event, __clusterEventKey: key });
+        const dedupeKey = String(event.dedupe_key || "").trim();
+        if (unique.has(key) || (dedupeKey && seenDedupeKeys.has(dedupeKey))) return;
+        if (dedupeKey) seenDedupeKeys.add(dedupeKey);
+        unique.set(key, { ...event, __clusterEventKey: key });
     });
     return [...unique.values()].sort((a, b) => (
         Number(a.lat) - Number(b.lat)

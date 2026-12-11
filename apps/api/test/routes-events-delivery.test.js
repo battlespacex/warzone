@@ -46,11 +46,12 @@ test("general events exclude aircraft telemetry before ordering and limiting", (
         .filter((index) => index >= 0);
 
     assert.equal(MAP_EVENT_HISTORY_WINDOW_HOURS, 168);
-    assert.equal(filterIndexes.length, 5);
+    assert.equal(filterIndexes.length, 6);
     assert.ok(filterIndexes.every((index) => index < orderIndex));
     assert.ok(filterIndexes.every((index) => index < limitIndex));
     assert.match(recorder.calls[filterIndexes[0]][1], /flight_tracking/);
     assert.match(recorder.calls[filterIndexes[1]][1], /ads-b/);
+    assert.ok(filterIndexes.some((index) => /report_type\.not\.in\.\(news,osint,conflict,reddit,strike\).*occurred_at\.gt\.2026-08-05/.test(recorder.calls[index][1])));
 });
 
 test("public event query limits AIS signals to the current 24-hour position window", () => {

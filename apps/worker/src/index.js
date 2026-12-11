@@ -77,7 +77,7 @@ import { createNavalProviders } from "./tracking/naval/registry.js";
 import { canReadNavalDiagnostics, navalProviderDiagnostics } from "./naval-diagnostics.js";
 import { startOrefPoller, handleIsraelWarRoomMessage } from "./warzone-siren-poller.js";
 import { runConflictFeedSync } from "./conflict-feed-runner.js";
-import { runStatusFeedSync } from "./status-feed-runner.js";
+import { getStatusFeedHealth, runStatusFeedSync } from "./status-feed-runner.js";
 import {
     formatSourceFailure,
     recordSourceFailure,
@@ -141,6 +141,21 @@ async function syncSourceRegistryFromConfig() {
 const PORT = process.env.PORT || 3000;
 let readNavalDiagnostics = () => ({ status: "starting" });
 http.createServer((req, res) => {
+    if (req.url === "/diagnostics/health") {
+        const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+        const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || "");
+        if (req.method !== "GET" || process.env.STRATOPS_LOCAL_HEALTH_DIAGNOSTICS !== "true" || !local || !localHost ||
+            Object.keys(req.headers).some((name) => name === "forwarded" || name === "via" || name.startsWith("x-forwarded-"))) {
+            res.writeHead(404); res.end(); return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({
+            worker: { uptimeSeconds: Math.floor(process.uptime()), backgroundJobs: activeWorkerJobs.size },
+            jobs: { conflictFeed: isConflictFeedRunning, statusFeed: isStatusFeedRunning, copernicus: isCopernicusRunning, reporting: isReportingRunning },
+            statusFeed: { enabled: STATUS_FEED_ENABLED, ...getStatusFeedHealth() },
+        }));
+        return;
+    }
     if (req.url === "/diagnostics/ais") {
         if (!canReadNavalDiagnostics(process.env, req.socket.remoteAddress)) {
             res.writeHead(404); res.end(); return;
@@ -4586,15 +4601,12 @@ async function runConflictFeedCycle() {
 }
 async function runStatusFeedCycle() {
     if (!STATUS_FEED_ENABLED) return;
-    if (isStatusFeedRunning) {
-        console.log("[status] Previous status feed sync still running, skipping this tick");
-        return;
-    }
+    if (isStatusFeedRunning) return;
     isStatusFeedRunning = true;
     try {
         await runStatusFeedSync();
-    } catch (err) {
-        console.error("[status] Status feed cycle failed:", err?.message || err);
+    } catch {
+        console.error("[status] Status feed cycle failed");
     } finally {
         isStatusFeedRunning = false;
     }

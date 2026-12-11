@@ -16,7 +16,7 @@ const DEFAULT_STATUS_FETCH_CONCURRENCY = 4;
 
 function readPositiveInteger(value, fallback) {
   const parsed = Number.parseInt(String(value || ""), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  return /^\d+$/.test(String(value || "").trim()) && parsed > 0 && parsed <= 2147483647 ? parsed : fallback;
 }
 
 const STATUS_FETCH_TIMEOUT_MS = readPositiveInteger(
@@ -180,7 +180,7 @@ async function fetchSingleStatusSource(source,options={}) {
   if(source.enabled===false)return {source,ok:true,skipped:true,items:[],fetched_count:0,count:0};
   const cached = lastValidBySource.get(source.id);
   const cachedResult = (reason) => ({ source, ok: true, cached: true, note: reason,
-    health: getSourceHealth(source), fetched_count: cached.items.length, count: cached.items.length,
+    health: getSourceHealth(source), fetched_count: 0, count: cached.items.length,
     items: cached.items.map(item => ({ ...item, raw: { ...item.raw, cached: true, cache_reason: reason } })) });
   if (cached && Date.now() - cached.at < (source.cache_ttl_ms || 900000)) return cachedResult("cache_ttl");
   if (!shouldAttemptSource(source)) {
@@ -188,8 +188,6 @@ async function fetchSingleStatusSource(source,options={}) {
     return { source, ok: false, items: [], fetched_count: 0, health: getSourceHealth(source), error: "Source in backoff" };
   }
   try {
-    console.log(`[status] fetching source: ${source.name}`);
-
     let result = null;
     switch (String(source.adapter || source.type || "").toLowerCase()) {
       case 'cloudflare_radar':
@@ -251,8 +249,6 @@ async function fetchSingleStatusSource(source,options={}) {
     };
   } catch (error) {
     recordSourceFailure(source, error);
-    console.warn(`[status] source failed: ${source.name}`);
-    console.warn(`status=${error.status || "unavailable"}`);
     if (cached && Date.now() - cached.at < 86400000) return cachedResult("last_known_valid");
 
     return {
@@ -297,8 +293,10 @@ async function fetchAllStatusItems(options = {}) {
   return {
     fetched_at: new Date().toISOString(),
     source_count: sources.length,
-    success_count: results.filter((result) => result.ok).length,
-    failed_count: results.filter((result) => !result.ok).length,
+    success_count: results.filter((result) => result.ok && !result.skipped && (!result.cached || result.note === "cache_ttl")).length,
+    failed_count: results.filter((result) => !result.ok || (result.cached && result.note !== "cache_ttl")).length,
+    skipped_count: results.filter((result) => result.skipped).length,
+    cached_source_count: results.filter((result) => result.cached).length,
     fetched_item_count: results.reduce((total, result) => total + (result.fetched_count || 0), 0),
     item_count: items.length,
     results,

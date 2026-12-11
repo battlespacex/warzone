@@ -5,6 +5,27 @@ import vm from 'node:vm';
 import { parseExpressionAt } from 'acorn';
 
 const read=name=>fs.readFileSync(new URL(`../../../dev/assets/js/${name}`,import.meta.url),'utf8');
+
+test('turning off event markers reconciles naval observations without clearing the tracker collection', () => {
+    const source = read('essential.js');
+    const start = source.indexOf('function syncInitialEventsToGlobe(');
+    const node = parseExpressionAt(source, start, { ecmaVersion: 'latest' });
+    const calls = [];
+    const fixture = { id: 'synthetic-contact', type: 'naval' };
+    const globe = { setEventMarkersSuppressed: value => calls.push(['suppressed', value]), clearEventEntities: () => calls.push(['cleared-events']) };
+    const context = vm.createContext({
+        window: { __warzoneViewer: { __warzone: globe } },
+        isLayerEnabled: id => id === 'naval', isNavalTrackingFeatureEnabled: () => true,
+        hasEnabledGlobeEventLayer: () => false, syncStrikeArcLayerEvents() {},
+        __eventsCache: [fixture], applyAllFilters: rows => rows,
+        isNavalSignalEvent: row => row.type === 'naval', syncNavalSignals: rows => calls.push(['naval', rows]),
+        __militaryTracks: { setTracks() { assert.fail('event-layer cleanup must not reset the tracker'); } },
+        syncHotspotLayerEvents() {}, clearRanges() {}, clearSweepers() {},
+    });
+    vm.runInContext(source.slice(start, node.end), context);
+    context.syncInitialEventsToGlobe([]);
+    assert.deepEqual(calls, [['suppressed', true], ['naval', [fixture]], ['cleared-events']]);
+});
 test('GNSS, orbital intelligence and both trackers coexist through repeated independent toggles and notifications',()=>{
     const context=vm.createContext({isStratOpsFeatureEnabled:()=>true,getStratOpsLayerFeaturePath:()=>'',
         window:{__stratopsAuthState:{isAuthenticated:true}},document:{body:{classList:{contains:()=>false}},querySelector:()=>null,getElementById:()=>null},

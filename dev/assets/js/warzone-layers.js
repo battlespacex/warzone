@@ -421,6 +421,10 @@ export function getEventLayerId(event) {
     // candidates deliberately retain category "unverified".
     if (trackType === "naval" || (trackType !== "aircraft" && event.report_type === "signal" &&
         (aisKey.startsWith("ais-") || metadata.mmsi))) return "naval";
+    if (trackType === "aircraft") return "aircraft";
+
+    const reportedIncident = /^(?:news|osint|conflict|reddit|strike)$/i.test(event.report_type || "");
+    if (reportedIncident && ["air_activity", "naval_activity"].includes(cat)) return "recon";
 
     if (cat === "alert") return "alerts";
     if (cat === "cyber") return "cyber";
@@ -434,8 +438,8 @@ export function getEventLayerId(event) {
     if (cat === "seismic" || cat === "signal") return "seismic";
 
     if (cat === "military") {
-        if (NAVAL_LAYER_SUBTYPES.has(subcat)) return "naval";
-        if (isAircraftTelemetryLayerEvent(event, subcat)) return "aircraft";
+        if (!reportedIncident && NAVAL_LAYER_SUBTYPES.has(subcat)) return "naval";
+        if (!reportedIncident && isAircraftTelemetryLayerEvent(event, subcat)) return "aircraft";
         if (["drone", "uav", "shahed"].includes(subcat)) return "drones";
         return "recon";
     }

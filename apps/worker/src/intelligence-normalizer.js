@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
 import { isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
+import { isProcurementHeadline } from "../../shared/map-event-policy.js";
 import {
   LOCATION_PRECISION,
   isMapMarkerPrecision,
@@ -1309,7 +1310,7 @@ function normalizeConflictItemToEventPayload(item = {}) {
   // Advocacy/roundups may mention attacks without reporting a new incident.
   const backgroundHeadline = /\b(?:roundup|opinion|call(?:s|ed)? for (?:an? )?end|calling for (?:an? )?end|calling for end)\b/i.test(title || "");
   const hasIncidentSignal = Boolean(title && !backgroundHeadline && hasOperationalEventSignal(narrativeText));
-  const intelWireOnly = isIntelWireOnlyNewsText(narrativeText);
+  const intelWireOnly = isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText);
   const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at || normalizedItem.published_at);
   const mapEligible = Boolean(location.mapEligible && hasIncidentSignal && !intelWireOnly);
   const locationMetadata = buildLocationMetadata(normalizedItem, { ...location, mapEligible });

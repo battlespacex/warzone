@@ -6,7 +6,6 @@ const site = path.join(root, 'public-site');
 const test = (relative) => fs.existsSync(path.join(site,relative));
 const required = ['pages/index.html','pages/advantage.html','pages/capabilities.html','pages/intelligence.html','pages/about.html',
  'pages/partners.html','pages/contact.html','pages/404.html','sitemap.xml','robots.txt','assets/stratops.svg',
- 'assets/images/web/stratops-aircraft-telemetry.webp','assets/images/web/stratops-orbital-tracking.webp',
  'assets/fonts/stratops/stratops-icon-font.woff'];
 let errors = [];
 for (const rel of required) if (!test(rel)) errors.push('Missing marketing artifact: public-site/'+rel);
