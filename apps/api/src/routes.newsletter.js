@@ -14,12 +14,14 @@ const hash = (text) => createHash("sha256").update(text).digest("hex");
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const unsubscribePattern = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
 const unavailable = { error: "StratOps newsletter is unavailable." };
+const paths = new Set(["/availability", "/subscribe", "/confirm", "/unsubscribe"]);
 
 export function newsletterSettings(env = process.env) {
     const secret = /^[0-9a-f]{64}$/i.test(env.STRATOPS_NEWSLETTER_TOKEN_KEY || "")
         ? Buffer.from(env.STRATOPS_NEWSLETTER_TOKEN_KEY, "hex") : null;
     const smtp = env.STRATOPS_NEWSLETTER_SMTP_URL || "";
     const from = env.STRATOPS_NEWSLETTER_FROM || "";
+    const senderIdentity = env.STRATOPS_NEWSLETTER_SENDER_IDENTITY?.trim() || "";
     const mailingAddress = env.STRATOPS_NEWSLETTER_MAILING_ADDRESS?.trim() || "";
     const username = env.STRATOPS_NEWSLETTER_SMTP_USER;
     const password = env.STRATOPS_NEWSLETTER_SMTP_PASSWORD;
@@ -29,9 +31,10 @@ export function newsletterSettings(env = process.env) {
         enabled: Boolean(databaseConfigured && secret && env.STRATOPS_NEWSLETTER_ENABLED === "true" &&
             env.STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE === "true" &&
             /^smtps?:\/\/[a-z0-9.-]+:(?:465|587)$/i.test(smtp) &&
-            validEmail(from) && mailingAddress && mailingAddress.length <= 400 &&
+            validEmail(from) && senderIdentity && senderIdentity.length <= 160 &&
+            mailingAddress && mailingAddress.length <= 400 &&
             username && !username.includes(":") && password),
-        smtp, from, mailingAddress, username, password,
+        smtp, from, senderIdentity, mailingAddress, username, password,
     };
 }
 
@@ -42,27 +45,31 @@ function unsubscribeSignature(id, secret) {
 function sendConfirmation(settings, { email, id, confirmation }) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
     const unsubscribeUrl = `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, settings.secret)}`;
+    const body = [
+        "You requested StratOps platform updates and selected public briefings.",
+        "Confirm your subscription within 48 hours:", confirmUrl, "",
+        "Cancel this request or unsubscribe:", unsubscribeUrl, "",
+        "StratOps", settings.senderIdentity, settings.mailingAddress, settings.from, "",
+    ].join("\r\n");
+    const encodedLines = Buffer.from(body, "utf8").toString("base64").match(/.{1,76}/g);
     const message = [
         `Date: ${new Date().toUTCString()}`,
         `From: StratOps <${settings.from}>`, `To: <${email}>`,
         "Subject: Confirm your StratOps newsletter subscription",
-        "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "",
-        "You requested StratOps platform updates and selected public briefings.",
-        "Confirm your subscription within 48 hours:", confirmUrl, "",
-        "Cancel this request or unsubscribe:", unsubscribeUrl, "",
-        "StratOps", settings.mailingAddress, settings.from, "",
+        "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding: base64", "", ...encodedLines, "",
     ].join("\r\n");
     return new Promise((resolve, reject) => {
         const mailer = spawn(process.platform === "win32" ? "curl.exe" : "curl", [
             "--disable", "--silent", "--ssl-reqd", "--noproxy", "*", "--connect-timeout", "5", "--max-time", "12",
             "--url", settings.smtp, "--variable", "%STRATOPS_MAIL_AUTH",
             "--expand-user", "{{STRATOPS_MAIL_AUTH}}", "--mail-from", settings.from,
-            "--mail-rcpt", email, "--upload-file", "-",
+            "--variable", "%STRATOPS_MAIL_TO", "--expand-mail-rcpt", "{{STRATOPS_MAIL_TO}}", "--upload-file", "-",
         ], {
             windowsHide: true,
             stdio: ["pipe", "ignore", "ignore"],
             env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-                STRATOPS_MAIL_AUTH: `${settings.username}:${settings.password}` },
+                STRATOPS_MAIL_AUTH: `${settings.username}:${settings.password}`, STRATOPS_MAIL_TO: email },
         });
         mailer.once("error", reject);
         mailer.once("close", (code) => code === 0 ? resolve() : reject(new Error("SMTP unavailable")));
@@ -80,10 +87,23 @@ export function newsletterRouter({
 } = {}) {
     const router = express.Router();
     let minute = -1;
-    let requests = 0;
     let active = 0;
     let db;
+    const requests = new Map();
     const peers = new Map();
+    let utcDay = -1;
+    const calls = new Map();
+    const reserveCall = (action) => {
+        const today = Math.floor(clock() / 86_400_000);
+        if (utcDay !== today) {
+            utcDay = today;
+            calls.clear();
+        }
+        const used = calls.get(action) || 0;
+        if (used >= 200) return false;
+        calls.set(action, used + 1);
+        return true;
+    };
     const rpc = async (name, args) => {
         db ||= getDb();
         const { data, error } = await db.rpc(name, args).abortSignal(AbortSignal.timeout(4000));
@@ -98,15 +118,17 @@ export function newsletterRouter({
     });
     router.use(cors({ origin: [...sources.keys()], methods: ["GET", "POST"], allowedHeaders: ["Content-Type"] }));
     router.use((req, res, next) => {
+        if (!paths.has(req.path)) return res.sendStatus(404);
         const window = Math.floor(clock() / 60_000);
         if (window !== minute) {
             minute = window;
-            requests = 0;
+            requests.clear();
             peers.clear();
         }
-        if (requests >= 30) return res.status(429).json(unavailable);
-        requests++;
-        const peer = req.socket.remoteAddress;
+        const total = (requests.get(req.path) || 0) + 1;
+        if (total > 30) return res.status(429).json(unavailable);
+        requests.set(req.path, total);
+        const peer = `${req.path}:${req.socket.remoteAddress}`;
         const count = (peers.get(peer) || 0) + 1;
         if (count > 8) return res.status(429).json(unavailable);
         peers.set(peer, count);
@@ -120,6 +142,7 @@ export function newsletterRouter({
         const email = typeof raw === "string" ? raw.trim().toLowerCase() : "";
         if (!validEmail(email) || consent !== true || typeof website !== "string") return res.sendStatus(400);
         if (website) return res.sendStatus(202);
+        if (!reserveCall("subscribe")) return res.status(429).json(unavailable);
         active++;
         let sending = false;
         try {
@@ -149,6 +172,7 @@ export function newsletterRouter({
             const valid = action === "confirm" ? tokenPattern.test(token)
                 : match && timingSafeEqual(Buffer.from(match[2]), Buffer.from(unsubscribeSignature(match[1], settings.secret)));
             if (!valid) return res.sendStatus(400);
+            if (!reserveCall(action)) return res.status(429).json(unavailable);
             try {
                 const applied = await rpc("stratops_newsletter_apply", {
                     p_action: action, p_value: action === "confirm" ? hash(token) : match[1],

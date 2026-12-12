@@ -4,6 +4,9 @@ import '../css/site.css';
 // import './icon-fallback.js';
 import '../css/pages.css';
 import './contact.js';
+import { startStratOpsAudience } from '../../../assets/js/stratops-audience.js';
+
+startStratOpsAudience("marketing");
 
 /* StratOps public marketing interactions.
    No dependencies. This file does not touch the operational globe or its trackers. */

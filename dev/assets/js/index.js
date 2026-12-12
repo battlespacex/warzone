@@ -20,9 +20,11 @@ import {
 import { initStratopsBilling } from "./warzone-billing.js";
 import { isLayerEnabled } from "./warzone-layers.js";
 import { initStartupBackground } from "./warzone-startup-background.js";
+import { startStratOpsAudience } from "./stratops-audience.js";
 
 const isPosterGeneratorPage = document.documentElement.classList.contains("poster-generator-document");
 if (!isPosterGeneratorPage) markStartupPerformance("stratops-main-module-start");
+if (!isPosterGeneratorPage) startStratOpsAudience("app");
 
 const isLocalDevHost =
     window.location.hostname === "localhost" ||

@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const source = readFileSync(new URL("../dev/assets/js/stratops-audience.js", import.meta.url), "utf8");
+const scheduleWebAnalytics = vm.runInNewContext(
+    `(${source.match(/export (function scheduleWebAnalytics\([^]*?\n})/)[1]})`,
+);
+
+function fixture(origin, { hash = "", search = "", referrer = "" } = {}) {
+    const scripts = [];
+    const scheduled = [];
+    const doc = {
+        readyState: "loading",
+        referrer,
+        querySelector: () => scripts[0],
+        createElement: () => ({ setAttribute(name, value) { this[name] = value; } }),
+        head: { append: (element) => scripts.push(element) },
+    };
+    return {
+        scripts, scheduled, doc,
+        location: { origin, hash, search },
+        win: { addEventListener: (name, action) => { assert.equal(name, "load"); scheduled.push(action); } },
+    };
+}
+
+test("the analytics beacon is deferred, site-specific and added once", () => {
+    const site = "https://app.stratops.space";
+    const browser = fixture(site);
+    const token = "f".repeat(32);
+    scheduleWebAnalytics({ ...browser, origin: site, token });
+    scheduleWebAnalytics({ ...browser, origin: site, token });
+    assert.equal(browser.scripts.length, 0);
+    browser.scheduled.forEach((run) => run());
+    assert.equal(browser.scripts.length, 1);
+    const [beacon] = browser.scripts;
+    assert.equal(beacon.src, "https://static.cloudflareinsights.com/beacon.min.js");
+    assert.equal(beacon.async, true);
+    assert.deepEqual(JSON.parse(beacon["data-cf-beacon"]), { token, spa: false });
+});
+
+test("disabled, foreign, query, fragment and sensitive-referrer visits schedule zero beacons", () => {
+    const site = "https://stratops.space";
+    const token = "a".repeat(32);
+    for (const [browser, key] of [
+        [fixture(site), ""], [fixture(site), "placeholder"], [fixture("https://battlespacex.com"), token],
+        [fixture(site, { hash: "#newsletter-confirm=fixture" }), token], [fixture(site, { search: "?code=fixture" }), token],
+        [fixture(site, { referrer: site + "/?code=fixture" }), token],
+    ]) {
+        scheduleWebAnalytics({ ...browser, origin: site, token: key });
+        assert.equal(browser.scheduled.length, 0);
+        assert.equal(browser.scripts.length, 0);
+    }
+});

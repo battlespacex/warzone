@@ -5508,6 +5508,7 @@ UNUSED CANDIDATE END */
     grid-template-columns: 12rem minmax(0, 1fr);
     border-bottom: .2rem solid var(--color-bg-header);
     margin: 1rem 0;
+    padding: 1rem 0
 }
 
 .wz-feed-list .timeline-item:last-child {
