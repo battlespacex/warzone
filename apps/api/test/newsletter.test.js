@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { Writable } from "node:stream";
 import express from "express";
-import { newsletterRouter, newsletterSettings } from "../src/routes.newsletter.js";
+import { newsletterRouter, newsletterSettings, sendConfirmation } from "../src/routes.newsletter.js";
 
 const marketing = "https://stratops.space";
 const portal = "https://app.stratops.space";
@@ -20,24 +22,69 @@ async function serve(t, options) {
     });
 }
 
-test("signup requires complete sender configuration and explicit no-overage confirmation", () => {
+test("signup requires explicit SES authorization, a verified StratOps sender, and STARTTLS on 587", () => {
     const env = {
         SUPABASE_URL: "https://fixture.invalid",
         SUPABASE_SERVICE_ROLE_KEY: "test",
         STRATOPS_NEWSLETTER_TOKEN_KEY: "f".repeat(64),
         STRATOPS_NEWSLETTER_ENABLED: "true",
-        STRATOPS_NEWSLETTER_SMTP_URL: "smtps://relay.example.com:465",
-        STRATOPS_NEWSLETTER_FROM: "updates@example.com",
+        STRATOPS_NEWSLETTER_SMTP_URL: "smtp://email-smtp.us-east-1.amazonaws.com:587",
+        STRATOPS_NEWSLETTER_FROM: "noreply@stratops.space",
         STRATOPS_NEWSLETTER_MAILING_ADDRESS: "Fixture mailing address",
         STRATOPS_NEWSLETTER_SENDER_IDENTITY: "Fixture sender",
         STRATOPS_NEWSLETTER_SMTP_USER: "test",
         STRATOPS_NEWSLETTER_SMTP_PASSWORD: "test",
     };
     assert.equal(newsletterSettings(env).enabled, false);
-    env.STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE = "true";
+    env.STRATOPS_NEWSLETTER_SES_ENABLED = "true";
+    assert.equal(newsletterSettings(env).enabled, false);
+    env.STRATOPS_NEWSLETTER_SENDER_VERIFIED = "true";
     assert.equal(newsletterSettings(env).enabled, true);
-    assert.equal(newsletterSettings({ ...env, STRATOPS_NEWSLETTER_MAILING_ADDRESS: "" }).enabled, false);
-    assert.equal(newsletterSettings({ ...env, STRATOPS_NEWSLETTER_SMTP_URL: "smtp://relay.example.com:25" }).enabled, false);
+    for (const overrides of [
+        { STRATOPS_NEWSLETTER_ENABLED: "false" },
+        { STRATOPS_NEWSLETTER_MAILING_ADDRESS: "" },
+        { STRATOPS_NEWSLETTER_SENDER_IDENTITY: "Other sender <private@example.com>" },
+        { STRATOPS_NEWSLETTER_FROM: "other@stratops.space" },
+        { STRATOPS_NEWSLETTER_SMTP_URL: "smtps://email-smtp.us-east-1.amazonaws.com:465" },
+        { STRATOPS_NEWSLETTER_SMTP_URL: "smtp://email-smtp.us-east-1.amazonaws.com:25" },
+        { STRATOPS_NEWSLETTER_SMTP_URL: "smtp://email-smtp.us-east-1.amazonaws.com.invalid:587" },
+    ]) assert.equal(newsletterSettings({ ...env, ...overrides }).enabled, false);
+});
+
+test("the confirmation uses mandatory verified STARTTLS and only the StratOps public sender", async () => {
+    const settings = {
+        smtp: "smtp://email-smtp.us-east-1.amazonaws.com:587",
+        username: "fixture-smtp-user", password: "fixture-smtp-password",
+        senderIdentity: "Fixture legal identity", mailingAddress: "Fixture mailing address",
+        secret: Buffer.alloc(32, 7),
+    };
+    const email = "subscriber@example.com";
+    let message = "";
+    await sendConfirmation(settings, {
+        email, id: "6cfb7b5d-a17d-41ec-8702-3ab3d0f853e7", confirmation: "fixture-confirmation",
+    }, (_binary, args, options) => {
+        assert.equal(args[args.indexOf("--url") + 1], settings.smtp);
+        assert.equal(args[args.indexOf("--proto") + 1], "=smtp");
+        assert.equal(args[args.indexOf("--mail-from") + 1], "noreply@stratops.space");
+        assert.ok(args.includes("--ssl-reqd"));
+        assert.ok(args.includes("--tlsv1.2"));
+        assert.ok(!args.includes("--insecure"));
+        assert.doesNotMatch(args.join(" "), /fixture-smtp|subscriber@example/);
+        assert.equal(options.env.STRATOPS_MAIL_AUTH, `${settings.username}:${settings.password}`);
+        assert.deepEqual(options.stdio, ["pipe", "ignore", "ignore"]);
+        const process = new EventEmitter();
+        process.stdin = new Writable({ write(chunk, _encoding, done) { message += chunk.toString(); done(); } });
+        process.stdin.on("finish", () => process.emit("close", 0));
+        return process;
+    });
+    const [headers, payload] = message.split("\r\n\r\n");
+    const body = Buffer.from(payload, "base64").toString("utf8");
+    assert.match(headers, /^From: StratOps <noreply@stratops\.space>\r?$/m);
+    assert.doesNotMatch(headers, /^Reply-To:/im);
+    assert.match(body, /Fixture legal identity\r\nFixture mailing address\r\nContact StratOps: https:\/\/stratops\.space\/contact\//);
+    assert.match(body, /#newsletter-confirm=fixture-confirmation/);
+    assert.match(body, /#newsletter-unsubscribe=/);
+    assert.doesNotMatch(message + body, /fixture-smtp|@battlespacex\./);
 });
 
 test("disabled signup is explicit and avoids database access", async (t) => {

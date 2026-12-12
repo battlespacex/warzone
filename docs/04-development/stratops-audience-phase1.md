@@ -12,23 +12,26 @@ Phase 1 collects page-level metrics only. A beacon is scheduled after page load 
 
 ## Newsletter configuration
 
-Use only an existing SMTP relay that the owner confirms permits this traffic within its existing allowance, with a hard stop before paid usage. The existing AWS contact setup is separate from this feature. Keep signup disabled if there is any uncertainty about incremental email or infrastructure charges. The public [StratOps Intelligence page](https://stratops.space/intelligence/) is available without email delivery.
+Use the existing regional Amazon SES SMTP endpoint and dedicated StratOps credentials. The authorized newsletter email budget is **USD $5 per month**. At 100 accepted sends, published base send charges are USD $0.01 on à la carte pricing or USD $0.016 on Essentials. The application limits its own single-recipient, plain-text messages. Check the actual SES plan and existing charges before activation, since AWS can bill separately for data transfer, account and regional features, and usage outside this route. [Amazon SES pricing](https://aws.amazon.com/ses/pricing/)
 
 Set these variables privately on the existing API service before enabling newsletter signup.
 
 | Variable | Required value |
 | --- | --- |
-| `STRATOPS_NEWSLETTER_ENABLED` | `true` after the migration and SMTP checks |
-| `STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE` | `true` only after verifying the existing relay prevents paid overages |
-| `STRATOPS_NEWSLETTER_SMTP_URL` | Existing relay URL, using TLS on port 465 or mandatory STARTTLS on port 587 |
-| `STRATOPS_NEWSLETTER_SMTP_USER` and `STRATOPS_NEWSLETTER_SMTP_PASSWORD` | Existing SMTP credentials |
-| `STRATOPS_NEWSLETTER_FROM` | Verified sender and monitored reply address for StratOps |
-| `STRATOPS_NEWSLETTER_SENDER_IDENTITY` | Confirmed legal sender identification |
-| `STRATOPS_NEWSLETTER_MAILING_ADDRESS` | Confirmed valid mailing address |
+| `STRATOPS_NEWSLETTER_ENABLED` | `true` when ready to accept signups at the API |
+| `STRATOPS_NEWSLETTER_SES_ENABLED` | `true` to explicitly activate usage-based SES sending |
+| `STRATOPS_NEWSLETTER_SMTP_URL` | `smtp://email-smtp.<verified-aws-region>.amazonaws.com:587`. The client requires STARTTLS, certificate verification and TLS 1.2 or newer |
+| `STRATOPS_NEWSLETTER_SMTP_USER` and `STRATOPS_NEWSLETTER_SMTP_PASSWORD` | Existing dedicated SES SMTP credentials for the same region |
+| `STRATOPS_NEWSLETTER_FROM` | `noreply@stratops.space` |
+| `STRATOPS_NEWSLETTER_SENDER_IDENTITY` | Confirmed legal sender identification as one line of public text |
+| `STRATOPS_NEWSLETTER_MAILING_ADDRESS` | Confirmed valid mailing address as one line of public text |
+| `STRATOPS_NEWSLETTER_SENDER_VERIFIED` | `true` after confirming the legal identity, mailing address, and public contact form |
 | `STRATOPS_NEWSLETTER_TOKEN_KEY` | Private, stable 32-byte random key encoded as 64 hexadecimal characters |
 | `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` | Existing API-only database configuration |
 
-Check the EC2 service account can run `curl.exe --version` with SMTP/SMTPS support and curl 8.3 or later. Verify it can use the already-approved relay with the existing sender identity and TLS configuration. Phase 1 adds no npm or worker dependencies. Sender identification, express consent, and functional unsubscribe are needed for Canadian commercial email. [curl variable support](https://curl.se/docs/manpage.html#Variables) · [CRTC anti-spam guidance](https://crtc.gc.ca/eng/internet/anti/reg.htm)
+Remove the obsolete `STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE` setting when convenient. Check that the EC2 API account can run `curl.exe --version` with SMTP support and curl 8.3 or later. Verify SES production access in the same region before accepting public signups. Sandbox delivery is limited to verified recipients and the SES mailbox simulator. [curl variable support](https://curl.se/docs/manpage.html#Variables) · [SES production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html)
+
+Before setting `STRATOPS_NEWSLETTER_SENDER_VERIFIED=true`, confirm the identity identifies the sender and any party on whose behalf the message is sent. Use a valid, current mailing address where the sender can be contacted. Confirm that the [public StratOps contact form](https://stratops.space/contact/) works and keep the published contact details valid for at least 60 days after sending. The message includes this contact URL and an unsubscribe link. [CRTC sender and unsubscribe requirements](https://crtc.gc.ca/eng/com500/faq500.htm)
 
 Set `STRATOPS_NEWSLETTER_PUBLIC=true` in the webpack build shell for both sites only after verifying the API and relay. With the flag unset, both forms show the unavailable state and make zero newsletter availability or signup requests. The confirmation and unsubscribe screens stay accessible for existing links when the API signer remains configured.
 
@@ -36,10 +39,34 @@ The database reserves at most **10 confirmation attempts per UTC day**, **100 pe
 
 ## Manual release
 
-1. Review and apply [the additive migration](stratops-newsletter-phase1.sql) once in Supabase SQL Editor. Confirm table RLS and privileges with the read-only check below. Subscriber records remain service-role-only.
-2. Build with `npm run build` after setting the desired public flags. Commit and publish only reviewed source through the existing workflow. Pull the reviewed API code and restart the existing **API** service with the intended environment. The worker needs no restart.
-3. Upload `public-site/` to the existing marketing bucket and `production/` to the existing operational app bucket. Upload new hashed assets before their HTML and invalidate the two affected CloudFront distributions.
-4. Before making signup public, verify `GET /stratops/newsletter/availability` accepts only the two StratOps origins and reports the expected configuration. Test with a controlled mailbox and verify the sender details and the confirmation and unsubscribe links. Use the checklist below for both sites.
+The migration and RLS checks are already complete in production. The SES update requires only an API release. After publishing the reviewed backend commit, use the existing production checkout and PM2 identity on EC2. Confirm the process name and checkout match the production service before restarting.
+
+```powershell
+Set-Location 'C:\websites\warzone-worker\warzone'
+git status --short
+git pull --ff-only
+pm2 describe warzone-api
+# Set the private API values above in apps/api/.env.production before restarting.
+pm2 restart warzone-api --update-env
+curl.exe -fsS 'https://api.battlespacex.com/health'
+curl.exe -fsS -H 'Origin: https://stratops.space' 'https://api.battlespacex.com/stratops/newsletter/availability'
+curl.exe -fsS -H 'Origin: https://app.stratops.space' 'https://api.battlespacex.com/stratops/newsletter/availability'
+```
+
+Use a controlled mailbox before publishing the signup forms. Enabling the API makes its signup route reachable even with the forms disabled. To publish previously disabled forms, retain both working public analytics tokens in the build shell. Use your existing verified bucket names, distribution IDs, and AWS CLI profile. These commands assume the build outputs are served from the existing bucket roots.
+
+```powershell
+$env:STRATOPS_NEWSLETTER_PUBLIC = 'true'
+npm run build
+# Set $StratOpsMarketingBucket, $StratOpsAppBucket, $StratOpsMarketingDistribution,
+# and $StratOpsAppDistribution to the existing verified targets.
+aws s3 sync public-site/ "s3://$StratOpsMarketingBucket/" --exclude '*.html'
+aws s3 sync production/ "s3://$StratOpsAppBucket/" --exclude '*.html'
+aws s3 sync public-site/ "s3://$StratOpsMarketingBucket/" --exclude '*' --include '*.html'
+aws s3 sync production/ "s3://$StratOpsAppBucket/" --exclude '*' --include '*.html'
+aws cloudfront create-invalidation --distribution-id $StratOpsMarketingDistribution --paths '/*'
+aws cloudfront create-invalidation --distribution-id $StratOpsAppDistribution --paths '/*'
+```
 
 ```sql
 select
@@ -59,9 +86,18 @@ Every column should return true. In an approved test environment, exercise the m
 ## Browser checklist
 
 - At desktop and mobile widths, expand the marketing footer form and the app’s **About → Governance** form. Tab through the fields and privacy link. Confirm consent starts unchecked.
-- With settings disabled, confirm there are no newsletter requests or analytics beacons. With analytics configured, confirm one deferred Cloudflare beacon per eligible page and the expected token for each hostname. Exercise the app’s normal guest entry and globe interaction.
-- With existing SMTP confirmed and configured, submit a controlled address on one site and the same address on the other. Check for a single confirmation email, pending status before explicit confirmation, and working unsubscribe. Opening a link alone should leave the subscription unchanged. Repeat with an invalid address or missing consent.
+- With newsletter forms disabled, confirm there are no availability or signup requests. Confirm one deferred Cloudflare beacon per eligible page and the expected token for each hostname. Exercise the app’s normal guest entry and globe interaction.
+- When the API is enabled, test using the same controlled mailbox from both origins. Expect HTTP 202 from both requests and one confirmation email. HTTP 202 records request acceptance, so verify delivery in the inbox. Check From, sender identification, mailing address, and the public contact link. Confirm the private row stays pending until explicit confirmation, becomes active, then becomes unsubscribed after the unsubscribe button is pressed. Opening either link alone should leave the state unchanged. Repeat from the forms after launch.
+
+```powershell
+$newsletterTestMailbox = Read-Host 'Controlled newsletter test mailbox'
+$newsletterTestBody = @{ email = $newsletterTestMailbox; consent = $true; website = '' } | ConvertTo-Json -Compress
+foreach ($newsletterTestOrigin in @('https://stratops.space', 'https://app.stratops.space')) {
+    $newsletterTestResponse = Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'https://api.battlespacex.com/stratops/newsletter/subscribe' -Headers @{ Origin = $newsletterTestOrigin } -ContentType 'application/json' -Body $newsletterTestBody
+    $newsletterTestResponse.StatusCode
+}
+```
 
 ## Rollback
 
-Set `STRATOPS_NEWSLETTER_ENABLED=false` and restart the API to close signup. Keep the newsletter routes, database records and the same signer available so issued unsubscribe links continue to work. Unset the public build flag and analytics tokens, rebuild, and manually upload the two frontend outputs. Keep the marketing confirmation and unsubscribe page available for issued links. Preserve the consent and suppression records when rolling back UI or analytics.
+Set `STRATOPS_NEWSLETTER_ENABLED=false` and restart the API to close signup. Keep the newsletter routes, database records and the same signer available so issued unsubscribe links continue to work. To return both forms to their static unavailable state, unset the public newsletter build flag and rebuild with the existing analytics tokens. Keep the marketing confirmation and unsubscribe page available for issued links.

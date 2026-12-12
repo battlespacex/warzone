@@ -15,6 +15,12 @@ const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const unsubscribePattern = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
 const unavailable = { error: "StratOps newsletter is unavailable." };
 const paths = new Set(["/availability", "/subscribe", "/confirm", "/unsubscribe"]);
+const newsletterSender = "noreply@stratops.space";
+const sesEndpoint = /^smtp:\/\/email-smtp\.[a-z0-9-]+\.amazonaws\.com:587$/i;
+
+function validSenderDetail(value, maxLength) {
+    return Boolean(value && value.length <= maxLength && !/[@\p{Cc}]/u.test(value));
+}
 
 export function newsletterSettings(env = process.env) {
     const secret = /^[0-9a-f]{64}$/i.test(env.STRATOPS_NEWSLETTER_TOKEN_KEY || "")
@@ -29,12 +35,13 @@ export function newsletterSettings(env = process.env) {
     return {
         secret: databaseConfigured ? secret : null,
         enabled: Boolean(databaseConfigured && secret && env.STRATOPS_NEWSLETTER_ENABLED === "true" &&
-            env.STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE === "true" &&
-            /^smtps?:\/\/[a-z0-9.-]+:(?:465|587)$/i.test(smtp) &&
-            validEmail(from) && senderIdentity && senderIdentity.length <= 160 &&
-            mailingAddress && mailingAddress.length <= 400 &&
+            env.STRATOPS_NEWSLETTER_SES_ENABLED === "true" &&
+            env.STRATOPS_NEWSLETTER_SENDER_VERIFIED === "true" &&
+            sesEndpoint.test(smtp) && smtp === smtp.trim() &&
+            from === newsletterSender && validSenderDetail(senderIdentity, 160) &&
+            validSenderDetail(mailingAddress, 400) &&
             username && !username.includes(":") && password),
-        smtp, from, senderIdentity, mailingAddress, username, password,
+        smtp, senderIdentity, mailingAddress, username, password,
     };
 }
 
@@ -42,28 +49,30 @@ function unsubscribeSignature(id, secret) {
     return createHmac("sha256", secret).update(`stratops-newsletter:unsubscribe:${id}`).digest("base64url");
 }
 
-function sendConfirmation(settings, { email, id, confirmation }) {
+export function sendConfirmation(settings, { email, id, confirmation }, startMailer = spawn) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
     const unsubscribeUrl = `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, settings.secret)}`;
     const body = [
         "You requested StratOps platform updates and selected public briefings.",
         "Confirm your subscription within 48 hours:", confirmUrl, "",
         "Cancel this request or unsubscribe:", unsubscribeUrl, "",
-        "StratOps", settings.senderIdentity, settings.mailingAddress, settings.from, "",
+        "StratOps", settings.senderIdentity, settings.mailingAddress,
+        `Contact StratOps: ${publicOrigin}/contact/`, "",
     ].join("\r\n");
     const encodedLines = Buffer.from(body, "utf8").toString("base64").match(/.{1,76}/g);
     const message = [
         `Date: ${new Date().toUTCString()}`,
-        `From: StratOps <${settings.from}>`, `To: <${email}>`,
+        `From: StratOps <${newsletterSender}>`, `To: <${email}>`,
         "Subject: Confirm your StratOps newsletter subscription",
         "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8",
         "Content-Transfer-Encoding: base64", "", ...encodedLines, "",
     ].join("\r\n");
     return new Promise((resolve, reject) => {
-        const mailer = spawn(process.platform === "win32" ? "curl.exe" : "curl", [
-            "--disable", "--silent", "--ssl-reqd", "--noproxy", "*", "--connect-timeout", "5", "--max-time", "12",
+        const mailer = startMailer(process.platform === "win32" ? "curl.exe" : "curl", [
+            "--disable", "--silent", "--proto", "=smtp", "--ssl-reqd", "--tlsv1.2", "--noproxy", "*",
+            "--connect-timeout", "5", "--max-time", "12",
             "--url", settings.smtp, "--variable", "%STRATOPS_MAIL_AUTH",
-            "--expand-user", "{{STRATOPS_MAIL_AUTH}}", "--mail-from", settings.from,
+            "--expand-user", "{{STRATOPS_MAIL_AUTH}}", "--mail-from", newsletterSender,
             "--variable", "%STRATOPS_MAIL_TO", "--expand-mail-rcpt", "{{STRATOPS_MAIL_TO}}", "--upload-file", "-",
         ], {
             windowsHide: true,

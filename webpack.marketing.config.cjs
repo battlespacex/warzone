@@ -16,6 +16,7 @@ module.exports = (_env = {}, argv = {}) => {
   const environment = isDev ? require('./scripts/dev-environment.cjs').getDevelopmentEnvironment(root) : null;
   const siteRoot = path.join(root, 'dev/marketing');
   const output = path.join(root, 'public-site');
+  const marketingWebAssets = path.join(siteRoot, 'assets/images/web');
   const portalDomains = isDev ? { ...domains, portalOrigin: 'http://localhost:4173' } : domains;
   const configuredContact = (process.env.STRATOPS_CONTACT_API_URL || contactSettings.contactApiBaseUrl || '').trim().replace(/\/+$/, '');
   if (configuredContact && !/^https:\/\/[\w.-]+(?::\d+)?(?:\/[\w/-]*)?$/.test(configuredContact) &&
@@ -65,8 +66,11 @@ module.exports = (_env = {}, argv = {}) => {
           { from: 'dev/assets/fonts/stratops', to: 'assets/fonts/stratops', globOptions: { ignore: ['**/*.json'] } },
           { from: 'dev/assets/Branding/StratOps-Branding/stratops-full-logo.svg', to: 'assets/stratops.svg' },
           { from: 'dev/assets/Branding/Battlespacex-Branding/battlespacex-full-logo.svg', to: 'assets/battlespacex.svg' },
-          // Existing marketing homepage footer references this shared logo.
-          { from: 'dev/assets/images/web/Battlespacex-full-logo.svg', to: 'assets/images/web/Battlespacex-full-logo.svg', noErrorOnMissing: true },
+          // Marketing owns its footer logo. Use the shared branding file only as a fallback.
+          ...(!fs.existsSync(path.join(marketingWebAssets, 'battlespacex-full-logo.svg')) ? [{
+            from: 'dev/assets/Branding/Battlespacex-Branding/battlespacex-full-logo.svg',
+            to: 'assets/images/web/battlespacex-full-logo.svg'
+          }] : []),
           { from: 'dev/marketing/seo/robots.txt', to: 'robots.txt' },
           { from: 'dev/marketing/seo/sitemap.xml', to: 'sitemap.xml' },
           ...['mkt-report-dashboard.webp', 'mkt-notam-shot.webp', 'mkt-military-3d.webp', 'mkt-operational-globe.webp'].map(name => ({
@@ -75,7 +79,7 @@ module.exports = (_env = {}, argv = {}) => {
             noErrorOnMissing: true
           })),
           // Real, user-supplied StratOps screenshots optimized for the marketing website.
-          { from: 'dev/marketing/assets/images/web', to: 'assets/images/web', noErrorOnMissing: true },
+          { from: marketingWebAssets, to: 'assets/images/web', noErrorOnMissing: false },
           { from: 'dev/assets/images/web/mkt-footer-bg-1.jpg', to: 'assets/images/web/mkt-footer-bg-1.jpg'
           },
         ].map(pattern => ({
@@ -90,12 +94,17 @@ module.exports = (_env = {}, argv = {}) => {
     // App dev server stays on 4173. Marketing dev server stays on 4174.
     devServer: {
       port: 4174, open: { target: ['/'] },
-      static: [{ directory: path.join(root, 'dev/assets/fonts/stratops'), publicPath: '/assets/fonts/stratops', watch: false }],
+      static: [
+        { directory: marketingWebAssets, publicPath: '/assets/images/web', watch: false },
+        { directory: path.join(root, 'dev/assets/fonts/stratops'), publicPath: '/assets/fonts/stratops', watch: false }
+      ],
       // Friendly URLs resolve to HTML files in one generated pages/ directory.
       // Keep public URLs and canonical tags unchanged (/about/, /intelligence/, etc.).
       historyApiFallback: {
         disableDotRule: true,
         rewrites: [
+          // Missing assets must return a real 404, not an HTML page.
+          { from: /^\/assets\//, to: context => context.parsedUrl.pathname },
           { from: /^\/(?:index\.html)?$/, to: '/pages/index.html' },
           ...['advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(name => ({
             from: new RegExp('^/' + name + '/?$'), to: '/pages/' + name + '.html'
