@@ -202,7 +202,7 @@ async function fetchAllLiveHtmlConflictItems(options = {}) {
     fetched_at: new Date().toISOString(),
     source_count: sources.length,
     success_count: results.filter((result) => result.ok).length,
-    failed_count: results.filter((result) => !result.ok).length,
+    failed_count: results.filter((result) => !result.ok && !result.skipped).length,
     fetched_item_count: results.reduce((total, result) => total + (result.fetched_count || 0), 0),
     filtered_item_count: items.length,
     item_count: items.length,

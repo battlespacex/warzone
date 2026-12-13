@@ -42,7 +42,7 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         else totals.skippedCycles++;
 
         const record = { state, completedAt, ...totals };
-        for (const key of ["successfulOperations", "failedOperations", "durationMs"]) {
+        for (const key of ["successfulOperations", "failedOperations", "emptyOperations", "cooldownOperations", "pendingOperations", "durationMs"]) {
             if (Number.isSafeInteger(result[key]) && result[key] >= 0) record[key] = result[key];
         }
         jobs.set(job, record);

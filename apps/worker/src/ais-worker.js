@@ -602,9 +602,17 @@ export async function runAisWorker(options = {}) {
     const priority = new Map(providers.map((provider) => [provider.id, provider.priority]));
     let aisStreamDiagnostics = null;
     const providerDiagnostics = {};
+    const acceptedByProviderObservation = new WeakMap();
     let observations = providerResults.flatMap(({ provider, observations: items, diagnostics }) => {
         providerDiagnostics[provider.id] = diagnostics || {};
-        const providerMilitary = items.map(toLegacyVessel).filter((vessel) => isMilitaryVessel(vessel, qualificationOptions)).length;
+        let providerMilitary = 0;
+        const prioritized = items.map((item) => {
+            const accepted = isMilitaryVessel(toLegacyVessel(item), qualificationOptions);
+            if (accepted) providerMilitary++;
+            const observation = { ...item, priority: priority.get(item.source || provider.id) ?? 999 };
+            acceptedByProviderObservation.set(observation, accepted);
+            return observation;
+        });
         if (provider.id === "aisstream") {
             aisStreamDiagnostics = diagnostics || {};
             if (diagnostics?.connected) logger.log?.("[ais:aisstream] CONNECTED");
@@ -615,7 +623,7 @@ export async function runAisWorker(options = {}) {
         } else {
             logger.log?.(`[ais:${provider.id}] fetched=${diagnostics?.fetched ?? items.length} normalized=${diagnostics?.normalized ?? items.length} valid=${diagnostics?.valid ?? items.length} military=${providerMilitary}`);
         }
-        return items.map((item) => ({ ...item, priority: priority.get(item.source || provider.id) ?? 999 }));
+        return prioritized;
     });
 
     for (const provider of enrichmentProviders) {
@@ -625,10 +633,9 @@ export async function runAisWorker(options = {}) {
         const cachedMmsi = new Set(cached.map((item) => item.mmsi));
         observations.push(...cached.map((item) => ({ ...item, priority: priority.get(provider.id) ?? 999 })));
 
-        const lookupCandidate = observations
-            .filter((item) => item.source !== provider.id && item.mmsi && !cachedMmsi.has(item.mmsi))
-            .map((item) => ({ item, vessel: toLegacyVessel(item) }))
-            .find(({ vessel }) => isMilitaryVessel(vessel, qualificationOptions))?.item;
+        const lookupCandidate = observations.find((item) => item.source !== provider.id && item.mmsi
+            && !cachedMmsi.has(item.mmsi) && (acceptedByProviderObservation.get(item)
+                ?? isMilitaryVessel(toLegacyVessel(item), qualificationOptions)));
         if (!lookupCandidate) {
             if (cached.length) logger.log?.(`[ais:${provider.id}] cache_hits=${cached.length}`);
             else if (options.reportProviderStates === true) logger.log?.(`[ais:${provider.id}] DEGRADED idle_no_enrichment_candidate`);
@@ -707,14 +714,19 @@ export async function runAisWorker(options = {}) {
     let privateHistory = null;
     if (options.privateHistoryEnabled ?? process.env.NAVAL_PRIVATE_HISTORY_ENABLED === "true") {
         const cache = options.privateHistoryCache || committedPrivateNavalWrites;
-        const pending = military.filter((vessel) =>
-            cache.get(vessel.trackIdentity) !== privateHistorySignature(vessel));
+        const signatures = new Map();
+        const pending = military.filter((vessel) => {
+            const signature = privateHistorySignature(vessel);
+            if (cache.get(vessel.trackIdentity) === signature) return false;
+            signatures.set(vessel, signature);
+            return true;
+        });
         if (pending.length) {
             try {
                 privateHistory = await (options.persistPrivateHistory || persistPrivateNavalHistory)(pending);
                 for (const vessel of pending) {
                     cache.delete(vessel.trackIdentity);
-                    cache.set(vessel.trackIdentity, privateHistorySignature(vessel));
+                    cache.set(vessel.trackIdentity, signatures.get(vessel));
                 }
                 while (cache.size > 50_000) cache.delete(cache.keys().next().value);
             } catch (error) {

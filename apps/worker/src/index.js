@@ -268,7 +268,7 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         );
         return { skipped: true };
     }
-    if (!shouldAttemptSource(healthSource)) return { skipped: true };
+    if (!shouldAttemptSource(healthSource)) return { skipped: true, cooldown: true };
     if (activeWorkerFeeds.has(key)) {
         logWorkerOnce(`feed-overlap:${key}`, `[source:${feed.name || key}] previous request still active; skipping`);
         return { skipped: true };
@@ -286,9 +286,10 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
     );
 
     try {
-        await withWorkerTimeout(task, timeoutMs, feed.name || key);
-        recordSourceSuccess(healthSource, 1);
-        return { ok: true };
+        const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
+        if (result?.ok === false || result?.skipped) return result;
+        recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
+        return { ok: true, empty: result?.fetchedCount === 0 };
     } catch (error) {
         const health = recordSourceFailure(healthSource, error);
         if (shouldLogSourceFailure(healthSource, health)) {
@@ -303,6 +304,8 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
         let nextIndex = 0;
         let successfulOperations = 0;
         let failedOperations = 0;
+        let emptyOperations = 0;
+        let cooldownOperations = 0;
         const workers = Array.from(
             { length: Math.min(Math.max(1, concurrency), Math.max(1, feeds.length)) },
             async () => {
@@ -311,13 +314,15 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
                     const result = await processFeedSafely(feed, timeoutMs);
                     if (result?.ok === true) successfulOperations += 1;
                     if (result?.ok === false) failedOperations += 1;
+                    if (result?.empty) emptyOperations += 1;
+                    if (result?.cooldown) cooldownOperations += 1;
                     if (name === "telegram" && result?.timedOut) break;
                 }
             }
         );
         const completions = await Promise.allSettled(workers);
         failedOperations += completions.filter((result) => result.status === "rejected").length;
-        return { successfulOperations, failedOperations };
+        return { successfulOperations, failedOperations, emptyOperations, cooldownOperations };
     });
 }
 const CONFLICT_FEED_ENABLED = readBooleanEnv(process.env.CONFLICT_FEED_ENABLED, true);
@@ -1413,6 +1418,7 @@ async function clearExpiredAlerts() {
     if (error) {
         console.error("Active alert cleanup error:", error.message);
     }
+    return !error;
 }
 async function upsertAirspaceStatus(status) {
     const payload = {
@@ -1536,7 +1542,7 @@ async function findOrCreateCluster(event) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     const { data, error } = await supabase
         .from("event_clusters")
-        .select("*")
+        .select("id, lat, lon, event_count")
         .limit(50);
     if (error) {
         console.error("Cluster fetch error:", error.message);
@@ -1682,6 +1688,7 @@ async function pruneStaleData() {
         .lt("updated_at", clusterCutoff);
     if (clusterError) console.error("Cluster prune error:", clusterError.message);
     else console.log("[prune] Old event clusters removed");
+    return !maintenance.error && !aircraftError && !clusterError;
 }
 /* ----------------------------------------
  * ACLED
@@ -1855,6 +1862,7 @@ async function processUcdpFeed(feed) {
             if (!event) continue;
             await insertEventIfValid(event);
         }
+        return { fetchedCount: allItems.length };
     } catch (error) {
         const status = error.response?.status;
         if (status === 401 || status === 403) {
@@ -1862,6 +1870,7 @@ async function processUcdpFeed(feed) {
         } else {
             console.error("[UCDP] Feed error:", status || error.message);
         }
+        return { ok: false };
     }
 }
 /* ----------------------------------------
@@ -4023,8 +4032,10 @@ async function processMilitaryFlightsFeed(feed) {
             if (!event) continue;
             await insertEventIfValid(event);
         }
+        return { fetchedCount: rows.length };
     } catch (error) {
         console.error("Military flights fetch failed:", error.response?.status || error.message);
+        return { ok: false };
     }
 }
 /* ----------------------------------------
@@ -4326,7 +4337,7 @@ async function processOoniFeed(feed) {
  * Main feed processor
  * -------------------------------------- */
 async function processFeed(feed) {
-    console.log("Fetching:", feed.name, feed.url || "[telegram]");
+    console.log("Fetching:", feed.name);
     if (feed.parser === "telegram") {
         await processTelegramFeed(feed);
         return;
@@ -4376,8 +4387,7 @@ async function processFeed(feed) {
         return;
     }
     if (feed.parser === "adsb-military") {
-        await processMilitaryFlightsFeed(feed);
-        return;
+        return processMilitaryFlightsFeed(feed);
     }
     if (feed.parser === "acled") {
         const payload = await fetchAcledEvents();
@@ -4386,11 +4396,10 @@ async function processFeed(feed) {
             const event = normalizeAcledEvent(item, feed);
             await insertEventIfValid(event);
         }
-        return;
+        return { fetchedCount: items.length };
     }
     if (feed.parser === "ucdp") {
-        await processUcdpFeed(feed);
-        return;
+        return processUcdpFeed(feed);
     }
     if (feed.parser === "gdelt") {
         const response = await axios.get(feed.url, {
@@ -4435,10 +4444,11 @@ async function processFeed(feed) {
                 const event = normalizeEonetEvent(item, feed);
                 await insertEventIfValid(event);
             }
+            return { fetchedCount: items.length };
         } catch (error) {
             console.error("EONET skipped this cycle:", error.response?.status || error.message);
+            return { ok: false };
         }
-        return;
     }
     if (feed.parser === "events-array") {
         let seedEndpoint;
@@ -4495,6 +4505,7 @@ async function processFeed(feed) {
         return;
     }
     console.log("Skipped unsupported parser:", feed.parser);
+    return { skipped: true };
 }
 /* ----------------------------------------
  * Worker loop
@@ -4571,6 +4582,8 @@ async function runWorkerCycle() {
     ]);
     let successfulOperations = 0;
     let failedOperations = 0;
+    let emptyOperations = 0;
+    let cooldownOperations = 0;
     cycleResults.forEach((result, index) => {
         if (result.status === "rejected") {
             failedOperations += 1;
@@ -4578,18 +4591,20 @@ async function runWorkerCycle() {
         } else {
             successfulOperations += result.value?.successfulOperations || 0;
             failedOperations += result.value?.failedOperations || 0;
+            emptyOperations += result.value?.emptyOperations || 0;
+            cooldownOperations += result.value?.cooldownOperations || 0;
         }
     });
 
     await runLockedWorkerJob("maintenance", async () => {
         try {
-            await clearExpiredAlerts();
+            if (await clearExpiredAlerts() === false) failedOperations += 1;
         } catch (err) {
             failedOperations += 1;
             console.error("Alert cleanup error:", err.message);
         }
         try {
-            await pruneStaleData();
+            if (await pruneStaleData() === false) failedOperations += 1;
         } catch (err) {
             failedOperations += 1;
             console.error("Data pruning error:", err.message);
@@ -4604,7 +4619,7 @@ async function runWorkerCycle() {
         }
     });
     return {
-        successfulOperations, failedOperations,
+        successfulOperations, failedOperations, emptyOperations, cooldownOperations,
         ok: failedOperations === 0 || successfulOperations > 0,
         partial: failedOperations > 0 && successfulOperations > 0,
         skipped: successfulOperations === 0 && failedOperations === 0,
@@ -4618,12 +4633,21 @@ async function runConflictFeedCycle() {
         return;
     }
     isConflictFeedRunning = true;
+    const startedAt = Date.now();
     try {
         const result = await runConflictFeedSync({
             includeReliefWeb: CONFLICT_FEED_INCLUDE_RELIEFWEB,
             promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS
         });
-        workerHealth.complete("conflict", { ok: result.ok, partial: result.failed_source_count > 0 });
+        workerHealth.complete("conflict", {
+            ok: result.ok && !(result.collection === "unavailable" && result.failed_source_count > 0),
+            partial: result.failed_source_count > 0 || result.cooldown_source_count > 0,
+            failedOperations: result.failed_source_count,
+            emptyOperations: result.empty_source_count,
+            cooldownOperations: result.cooldown_source_count,
+            pendingOperations: result.promotion?.deferred_count,
+            durationMs: Date.now() - startedAt,
+        });
     } catch (err) {
         workerHealth.complete("conflict", { ok: false });
         console.error("[conflict] Conflict feed cycle failed:", err?.message || err);

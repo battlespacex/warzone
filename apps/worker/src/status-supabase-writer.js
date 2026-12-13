@@ -13,7 +13,7 @@ function normalizeStatusSeverity(value = "") {
     ? severity
     : "unknown";
 }
-function prepareStatusItemForDb(item = {}) {
+export function prepareStatusItemForDb(item = {}) {
   const title = cleanTitle(item.title);
   const summary = cleanDisplayText(item.summary, 1200);
 

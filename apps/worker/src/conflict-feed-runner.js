@@ -9,6 +9,9 @@ import { aggregateEventQuality } from "./event-quality.js";
 import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
 import { earliestConflictDate } from "../../shared/conflict-retention.js";
 import { readConflictBackfill, maintainConflictRetention } from "./conflict-retention.js";
+import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
+
+const backlogCaches = new WeakMap();
 
 const DEDUPE_STOP_WORDS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "after", "into", "over",
@@ -253,6 +256,7 @@ function summarizeSourceHealth(resultGroups = []) {
     source_id: result.source?.id || null,
     source_name: result.source?.name || null,
     status: result.health?.status || (result.ok ? "healthy" : "failing"),
+    outcome: result.skipped ? "cooldown" : !result.ok ? "failed" : result.fetched_count ? "fetched" : "empty",
     reason: result.health?.reason || result.error || null,
     retrieved_count: result.fetched_count || 0,
     accepted_count: result.items?.length || 0,
@@ -298,6 +302,10 @@ async function runConflictFeedFetch(options = {}) {
 
   const reliefWebFailedCount =
     reliefWebResult.skipped || reliefWebResult.ok ? 0 : 1;
+  const cooldownSourceCount = sourceHealth.entries.filter((entry) => entry.outcome === "cooldown").length;
+  const failedSourceCount = rssResult.failed_count + liveHtmlResult.failed_count + telegramResult.failed_count + reliefWebFailedCount;
+  const sourceCount = rssResult.source_count + liveHtmlResult.source_count + telegramResult.source_count + (includeReliefWeb ? 1 : 0);
+  const unavailableCount = failedSourceCount + cooldownSourceCount;
 
   return {
     fetched_at: new Date().toISOString(),
@@ -337,8 +345,12 @@ async function runConflictFeedFetch(options = {}) {
       error: reliefWebResult.error || null
     },
 
-    source_count: rssResult.source_count + liveHtmlResult.source_count + telegramResult.source_count + (includeReliefWeb ? 1 : 0),
-    failed_source_count: rssResult.failed_count + liveHtmlResult.failed_count + telegramResult.failed_count + reliefWebFailedCount,
+    source_count: sourceCount,
+    failed_source_count: failedSourceCount,
+    cooldown_source_count: cooldownSourceCount,
+    collection: unavailableCount === 0 ? "available" : unavailableCount >= sourceCount ? "unavailable" : "degraded",
+    empty_source_count: sourceHealth.entries.filter((entry) => entry.outcome === "empty").length
+      + Number(includeReliefWeb && reliefWebResult.ok && !reliefWebResult.fetched_count),
     fetched_item_count:
       (rssResult.fetched_item_count || 0)
       + (liveHtmlResult.fetched_item_count || 0)
@@ -366,6 +378,7 @@ async function runConflictFeedSync(options = {}) {
     logger.log(`[conflict] fetched item count: ${fetchResult.fetched_item_count}`);
     logger.log(`[conflict] filtered item count: ${fetchResult.filtered_item_count}`);
     logger.log(`[conflict] failed source count: ${fetchResult.failed_source_count}`);
+    logger.log(`[conflict] cooldown sources=${fetchResult.cooldown_source_count || 0} empty sources=${fetchResult.empty_source_count || 0}`);
     logger.log(`[conflict] source health: ${JSON.stringify(fetchResult.source_health?.counts || {})}`);
 
     const { upsertConflictFeedItems } = await import("./conflict-supabase-writer.js");
@@ -381,6 +394,7 @@ async function runConflictFeedSync(options = {}) {
       logger.error(`[conflict] Supabase write failed: ${writeResult.error || "unknown error"}`);
     }
 
+    let repairResult = null;
     let promotionResult = {
       ok: true,
       skipped: true,
@@ -390,15 +404,26 @@ async function runConflictFeedSync(options = {}) {
     if (options.promoteEvents !== false) {
       const { promoteConflictFeedItemsToEvents } = await import("./conflict-event-promoter.js");
       const now = Date.now();
+      let memoize;
+      if (options.optimizeBacklog !== false) {
+        if (!backlogCaches.has(db)) backlogCaches.set(db, createConflictBacklogCache());
+        memoize = backlogCaches.get(db)(options.backlogMetrics);
+      }
       const backlog = await readConflictBackfill(db, { now });
       const locationRepairs = backlog.filter((item) => item.lat == null || item.lon == null)
-        .map(normalizeConflictFeedItemForStorage)
-        .filter((item) => item.lat != null && item.lon != null);
+        .map((item) => {
+          const repair = () => {
+            const normalized = normalizeConflictFeedItemForStorage(item);
+            return normalized.lat != null && normalized.lon != null ? normalized : null;
+          };
+          return memoize ? memoize("geography", item, repair, (value) => value === null) : repair();
+        })
+        .filter(Boolean);
       if (locationRepairs.length) {
-        const repaired = await upsertConflictFeedItems(locationRepairs, { db, now });
-        logger.log(`[conflict] stored geographic enrichments=${repaired.updated_count || 0} ok=${repaired.ok}`);
+        repairResult = await upsertConflictFeedItems(locationRepairs, { db, now });
+        logger.log(`[conflict] stored geographic enrichments=${repairResult.updated_count || 0} ok=${repairResult.ok}`);
       }
-      promotionResult = await promoteConflictFeedItemsToEvents(backlog, { logger, db, now });
+      promotionResult = await promoteConflictFeedItemsToEvents(backlog, { logger, db, now, memoize });
       promotionResult.retained_report_count = backlog.length;
       promotionResult.collected_report_count = fetchResult.fetched_item_count || 0;
 
@@ -411,15 +436,19 @@ async function runConflictFeedSync(options = {}) {
     logger.log(`[conflict] conflict feed sync finished in ${Date.now() - startedAt}ms`);
 
     return {
-      ok: writeResult.ok && promotionResult.ok !== false,
+      ok: writeResult.ok && repairResult?.ok !== false && promotionResult.ok !== false && retention.ok,
       fetched_at: fetchResult.fetched_at,
       fetched_item_count: fetchResult.fetched_item_count,
       filtered_item_count: fetchResult.filtered_item_count,
       failed_source_count: fetchResult.failed_source_count,
+      cooldown_source_count: fetchResult.cooldown_source_count || 0,
+      empty_source_count: fetchResult.empty_source_count || 0,
+      collection: fetchResult.collection,
       inserted_count: insertedCount,
       promoted_event_count: promotionResult.promoted_count || 0,
       fetch: fetchResult,
       write: writeResult,
+      repair: repairResult,
       promotion: promotionResult,
       retention
     };

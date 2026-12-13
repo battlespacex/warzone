@@ -10,7 +10,9 @@ import { readConflictBackfill, maintainConflictRetention } from "../src/conflict
 import { upsertConflictFeedItems } from "../src/conflict-supabase-writer.js";
 import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter.js";
 import { normalizeConflictItemToEventPayload } from "../src/intelligence-normalizer.js";
-import { mergeDuplicateGroup, runConflictFeedSync } from "../src/conflict-feed-runner.js";
+import { mergeDuplicateGroup, runConflictFeedSync, summarizeSourceHealth } from "../src/conflict-feed-runner.js";
+import { createConflictBacklogCache } from "../src/conflict-backlog-cache.js";
+import { conflictDatabase as database } from "./fixtures/conflict-database.js";
 import { toPublicMapEvent } from "../../api/src/public-event-normalizer.js";
 
 const now = Date.parse("2026-11-26T12:00:00Z");
@@ -22,45 +24,6 @@ const report = (extra = {}) => ({
   source_name: "Reuters", source_type: "rss", url: "https://example.test/incident",
   published_at: date(60), is_conflict_relevant: true, ...extra,
 });
-
-// In-memory query engine exercises actual writer/promoter operations, with no network.
-function database(initial = {}) {
-  const tables = { events: [], conflict_feed_items: [], ...structuredClone(initial) };
-  const calls = [];
-  return { tables, calls, from(table) {
-    let filters = [], operation = "read", payload, slice;
-    const q = {
-      select() { return q; },
-      eq(key, value) { filters.push((row) => key.includes("->") ? false : row[key] === value); return q; },
-      in(key, values) { filters.push((row) => values.includes(row[key])); return q; },
-      or() { filters.push((row) => isConflictIntelligenceEvent(row) || (!row.metadata?.intelligence_pipeline && ["news", "osint", "reddit", "strike"].includes(row.report_type))); return q; },
-      gt(key, value) { filters.push((row) => row[key] > value); return q; },
-      lte(key, value) { filters.push((row) => row[key] <= value); return q; },
-      order() { return q; }, limit(n) { slice = [0, n]; return q; },
-      range(a, b) { calls.push(["range", table, a, b]); slice = [a, b + 1]; return q; },
-      insert(rows) { operation = "insert"; payload = rows; return q; },
-      upsert(rows) { operation = "upsert"; payload = rows; return q; },
-      update(row) { operation = "update"; payload = row; return q; },
-      then(resolve, reject) {
-        let rows = tables[table].filter((row) => filters.every((filter) => filter(row)));
-        if (operation === "update") {
-          assert.equal("updated_at" in payload, false, "events has no updated_at column");
-          rows.forEach((row) => Object.assign(row, payload));
-        } else if (operation === "insert" || operation === "upsert") {
-          rows = payload.map((item) => {
-            const old = operation === "upsert" && tables[table].find((row) => row.url === item.url);
-            if (old) return Object.assign(old, item);
-            const created = { id: `${table}-${tables[table].length}`, ...item };
-            tables[table].push(created); return created;
-          });
-        }
-        calls.push([operation, table]);
-        return Promise.resolve({ data: structuredClone(slice ? rows.slice(...slice) : rows), error: null }).then(resolve, reject);
-      },
-    };
-    return q;
-  } };
-}
 
 test("strict UTC window uses original time, never ingestion or future dates", () => {
   assert.equal(isActiveConflictItem({ published_at: date(71), fetched_at: date(0) }, now), true);
@@ -308,4 +271,100 @@ test("an empty or failed provider refresh preserves and replays stored intellige
   assert.equal(failedResult.ok, false);
   assert.equal(db.tables.conflict_feed_items.length, 1);
   assert.equal(db.tables.events.length, 1);
+});
+
+test("backlog reuse preserves fresh ingestion time, notices evidence edits and expires unresolved results", () => {
+  let clock = 0;
+  const beginCycle = createConflictBacklogCache({ ttlMs: 10, now: () => clock });
+  const item = report({ id: "row", fetched_at: date(2), raw: { summary: "original evidence" } });
+  const original = normalizeConflictItemToEventPayload(item);
+  let runs = 0;
+  function read(row) {
+    return beginCycle()("promotion", row, () => { runs++; return normalizeConflictItemToEventPayload(row); });
+  }
+  assert.deepEqual(read(item), original);
+  const fresh = { ...item, fetched_at: date(1) };
+  assert.deepEqual(read(fresh), normalizeConflictItemToEventPayload(fresh));
+  assert.equal(runs, 1);
+  read({ ...fresh, raw: { summary: "corrected evidence" } });
+  assert.equal(runs, 2);
+
+  const unresolved = beginCycle();
+  assert.equal(unresolved("geography", item, () => null), null);
+  assert.equal(beginCycle()("geography", item, () => assert.fail("unchanged negative result should be reused")), null);
+  clock = 10;
+  assert.equal(beginCycle()("geography", item, () => "rechecked"), "rechecked");
+});
+
+test("warm replay batches exact duplicates and re-promotes missing events after a restart", async () => {
+  const items = Array.from({ length: 6 }, (_, index) => report({
+    id: `report-${index}`, url: `https://example.test/${index}`,
+    title: `Explosion ${index} at Isfahan International Airport`,
+    fetched_at: date(2), incident_lat: 32.75, incident_lon: 51.86, location_label: `Fixture locality ${index}`,
+  }));
+  const seed = database();
+  await promoteConflictFeedItemsToEvents(items, { db: seed, now, logger });
+  await promoteConflictFeedItemsToEvents(items, { db: seed, now, logger });
+  const db = database({ events: seed.tables.events });
+  const memoize = createConflictBacklogCache();
+  const previous = await promoteConflictFeedItemsToEvents(items, { db, now, logger });
+  const regularReads = db.calls.filter(([type, table]) => type === "read" && table === "events").length;
+  db.calls.length = 0;
+  const cached = await promoteConflictFeedItemsToEvents(items, { db, now, logger, memoize: memoize() });
+  assert.deepEqual(cached, previous);
+  assert.equal(db.calls.filter(([type]) => type === "read").length, 1);
+  assert.equal(regularReads, items.length);
+
+  const restarted = database({ events: db.tables.events.filter((row) => row.source_url !== items[0].url) });
+  const recovery = await promoteConflictFeedItemsToEvents(items, {
+    db: restarted, now, logger, memoize: createConflictBacklogCache()(),
+  });
+  assert.equal(recovery.ok, true);
+  assert.equal(recovery.promoted_count, 1);
+  assert.equal(restarted.tables.events.length, items.length);
+});
+
+test("a failed promotion remains pending with a warm cache and deferred arrivals retain ordering", async () => {
+  const items = [0, 1].map((index) => report({
+    id: `retry-${index}`, url: `https://example.test/retry/${index}`,
+    title: `Explosion at fixture depot ${index}`, incident_lat: 10, incident_lon: 20,
+    location_label: `Fixture depot ${index}`, fetched_at: date(2),
+  }));
+  const db = database();
+  const from = db.from;
+  let failInsert = true;
+  db.from = (table) => {
+    const query = from(table);
+    const insert = query.insert;
+    query.insert = (rows) => {
+      if (table === "events" && failInsert) {
+        failInsert = false;
+        return Promise.resolve({ error: { message: "temporary write failure" } });
+      }
+      return insert(rows);
+    };
+    return query;
+  };
+  const beginCycle = createConflictBacklogCache();
+  const failed = await promoteConflictFeedItemsToEvents(items.slice(0, 1), { db, now, logger, memoize: beginCycle() });
+  assert.equal(failed.ok, false);
+  assert.equal(db.tables.events.length, 0);
+
+  const recovered = await promoteConflictFeedItemsToEvents(items, { db, now, logger, limit: 1, memoize: beginCycle() });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.deferred_count, 1);
+  assert.equal(db.tables.events[0].source_url, items[0].url);
+  const next = await promoteConflictFeedItemsToEvents(items, { db, now, logger, limit: 1, memoize: beginCycle() });
+  assert.equal(next.promoted_count, 1);
+  assert.equal(db.tables.events[1].source_url, items[1].url);
+  const expired = await promoteConflictFeedItemsToEvents(items, {
+    db, now: now + CONFLICT_RETENTION_MS, logger, memoize: beginCycle(),
+  });
+  assert.equal(expired.skipped_old_count, 2);
+});
+
+test("source diagnostics distinguish cooldown, failed fetches and empty successes", () => {
+  const results = [{ ok: false, skipped: true }, { ok: false }, { ok: true }, { ok: true, fetched_count: 1 }];
+  const summary = summarizeSourceHealth([{ results }]);
+  assert.deepEqual(summary.entries.map(({ outcome }) => outcome), ["cooldown", "failed", "empty", "fetched"]);
 });

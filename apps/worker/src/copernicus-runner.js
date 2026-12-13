@@ -9,6 +9,7 @@ import {
   getUsageRow,
   incrementUsage,
   setRateLimitedUntil,
+  summarizeCopernicusUsage,
 } from "./copernicus-usage.js";
 import {
   getSatelliteExpiresAt,
@@ -84,7 +85,7 @@ async function listCandidateEvents(supabase, config) {
 async function getObservationForEvent(supabase, eventId) {
   const { data, error } = await supabase
     .from("event_satellite_observations")
-    .select("*")
+    .select("id, status, attempt_count, next_retry_at")
     .eq("event_id", eventId)
     .order("updated_at", { ascending: false })
     .limit(1);
@@ -223,13 +224,6 @@ async function markRetryableError(supabase, row, error, config) {
 }
 
 async function processOneEvent(supabase, event, config, logger = console) {
-  const eligibility = isEventEligibleForCopernicus(event, config);
-  if (!eligibility.eligible) {
-    await incrementUsage(supabase, { skipped_events: 1 });
-    logger.log?.(`[copernicus] skipped event=${event.id} reason=${eligibility.reason}`);
-    return { ok: true, skipped: true, reason: eligibility.reason };
-  }
-
   const existing = await getObservationForEvent(supabase, event.id);
   if (!shouldAttemptObservation(existing, config)) {
     return { ok: true, skipped: true, reason: "existing_state" };
@@ -356,7 +350,7 @@ async function runCopernicusSatelliteSync({ supabase, logger = console, config =
   const guard = canStartSatelliteJob(usage, config);
   if (!guard.ok) {
     logger.log?.(`[copernicus] quota guard activated reason=${guard.reason}`);
-    return { ok: true, skipped: true, reason: guard.reason, status: await getCopernicusStatusSummary(supabase, config) };
+    return { ok: true, skipped: true, reason: guard.reason, status: summarizeCopernicusUsage(usage, config) };
   }
 
   const candidates = prioritizeCandidateEvents(await listCandidateEvents(supabase, config));

@@ -9,10 +9,17 @@ import { __reportingServiceTestUtils, generate72HourSnapshot } from "../../share
 import { run72HourReportingCheck, validate72HourConfig } from "../src/reporting-72hour-scheduler.js";
 
 const anchor = "2026-01-01T00:00:00.000Z";
-const config = readReportingConfig({
+const productionConfig = readReportingConfig({
   REPORTING_SCHEDULE_ENABLED: "true", REPORTING_72H_ENABLED: "true",
   REPORTING_72H_ANCHOR_UTC: anchor, REPORTING_72H_CATCHUP_START_UTC: anchor,
   REPORTING_72H_MAX_CATCHUP_PER_RUN: "2",
+});
+const config = { ...productionConfig, hour72: { ...productionConfig.hour72, enabled: true } };
+
+test("production config leaves the standalone 72-hour scheduler disabled", async () => {
+  assert.deepEqual(await run72HourReportingCheck({ config: productionConfig }), {
+    skipped: true, reason: "72hour_disabled",
+  });
 });
 
 test("fixed UTC windows close exactly once with no gaps or overlaps", () => {

@@ -118,7 +118,10 @@ async function setRateLimitedUntil(supabase, until, errorCode = "rate_limited") 
 }
 
 async function getCopernicusStatusSummary(supabase, config = {}) {
-  const row = await getUsageRow(supabase);
+  return summarizeCopernicusUsage(await getUsageRow(supabase), config);
+}
+
+function summarizeCopernicusUsage(row, config) {
   return {
     copernicusEnabled: config.enabled === true,
     dailyLimit: config.dailyEventLimit,
@@ -143,4 +146,5 @@ export {
   incrementUsage,
   isRateLimited,
   setRateLimitedUntil,
+  summarizeCopernicusUsage,
 };

@@ -185,14 +185,15 @@ test("explicit valid coordinates are accepted and invalid zero coordinates are r
 
   const exact = resolveEventLocation({
     title: "Explosion reported near depot",
-    lat: "49.9900",
-    lon: "36.2300",
+    incident_lat: "49.9900",
+    incident_lon: "36.2300",
     location_label: "Depot perimeter"
   });
 
   assert.equal(exact.mapEligible, true);
   assert.equal(exact.quality, "exact");
   assert.equal(exact.label, "Depot perimeter");
+  assert.equal(resolveEventLocation({ title: "Explosion reported near depot", lat: 49.99, lon: 36.23 }).mapEligible, false);
 });
 
 test("unsafe title and source fallbacks are removed before storage", () => {
@@ -243,8 +244,8 @@ test("generic worker event rows do not persist unsafe display fallbacks", () => 
     summary: "Explosion reported near depot",
     source_name: "Unknown Source",
     location_label: "Unknown location",
-    lat: "49.9900",
-    lon: "36.2300",
+    incident_lat: "49.9900",
+    incident_lon: "36.2300",
     occurred_at: "2026-07-26T10:00:00Z",
     severity: "unknown"
   });
@@ -300,5 +301,6 @@ test("status feed rows do not persist unknown source or untitled fallback", () =
   assert.equal(row.title, null);
   assert.equal(row.summary, "Airspace restriction notice issued");
   assert.equal(row.source_name, null);
-  assert.equal(row.severity, "normal");
+  assert.equal(row.severity, "unknown");
+  assert.equal(prepareStatusItemForDb({ severity: "normal" }).severity, "normal");
 });

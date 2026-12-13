@@ -531,8 +531,7 @@ function markSeen(icao) {
 
 // ─── Build Supabase Payloads ────────────────────────────────────────────────
 
-function buildAdsbEvent(a) {
-    const role = classifyAircraft(a.typeCode, a.callsign, a.icao, a.modelName, a.operator);
+function buildAdsbEvent(a, role) {
 
     // Build a clean, informative title
     // Priority: ModelName > typeCode > callsign > ICAO hex
@@ -614,8 +613,7 @@ function buildAdsbEvent(a) {
     };
 }
 
-function buildAdsbTrack(a) {
-    const role = classifyAircraft(a.typeCode, a.callsign, a.icao, a.modelName, a.operator);
+function buildAdsbTrack(a, role) {
     const displayName = a.modelName || a.typeCode || a.callsign || a.icao.toUpperCase();
     const displayId = a.callsign || a.reg || a.icao.toUpperCase();
     const displayOrg = a.operator || a.country;
@@ -816,6 +814,7 @@ export async function runAdsbWorker(options = {}) {
     const processed = [];
     const eventCandidates = [];
     const rawRoleCounts = {};
+    const roleCounts = {};
     const dropCounts = {
         invalid_position: 0,
         ground: 0,
@@ -862,16 +861,18 @@ export async function runAdsbWorker(options = {}) {
             continue;
         }
 
-        processed.push(a);
+        const qualified = { aircraft: a, role };
+        processed.push(qualified);
+        roleCounts[role] = (roleCounts[role] || 0) + 1;
         if (!wasSeen(a.trackIdentity)) {
-            eventCandidates.push(a);
+            eventCandidates.push(qualified);
             markSeen(a.trackIdentity);
         }
     }
 
     logger.log?.(`${label} Raw role breakdown:`, rawRoleCounts);
     logger.log?.(`${label} Dropped aircraft:`, dropCounts);
-    const corroborated = processed.filter((item) => item.sourceCount > 1).length;
+    const corroborated = processed.filter(({ aircraft }) => aircraft.sourceCount > 1).length;
 
     if (!processed.length) {
         logger.log?.(`${label} candidates=${militaryCandidates.length} canonical=0 corroborated=0 upserted=0`);
@@ -879,8 +880,8 @@ export async function runAdsbWorker(options = {}) {
             provider_states: providerPipelineSnapshot("adsb", providers, providerDiagnostics, now) };
     }
 
-    const events = eventCandidates.map(buildAdsbEvent);
-    const tracks = processed.map(buildAdsbTrack);
+    const events = eventCandidates.map(({ aircraft, role }) => buildAdsbEvent(aircraft, role));
+    const tracks = processed.map(({ aircraft, role }) => buildAdsbTrack(aircraft, role));
     const historyRows = tracks.map(buildAdsbTrackHistoryRow);
 
     await persistence.upsertEvents(events);
@@ -888,12 +889,6 @@ export async function runAdsbWorker(options = {}) {
     await persistence.upsertHistory(historyRows);
     logger.log?.(`${label} candidates=${militaryCandidates.length} canonical=${tracks.length} corroborated=${corroborated} upserted=${upserted}`);
 
-    // Log breakdown by role
-    const roleCounts = {};
-    for (const a of processed) {
-        const role = classifyAircraft(a.typeCode, a.callsign, a.icao, a.modelName, a.operator);
-        roleCounts[role] = (roleCounts[role] || 0) + 1;
-    }
     logger.log?.(`${label} Role breakdown:`, roleCounts);
     return {
         provider_count: providers.length,

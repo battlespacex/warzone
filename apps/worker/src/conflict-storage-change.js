@@ -1,4 +1,5 @@
 import { safeDate } from "./intelligence-normalizer.js";
+import { isDeepStrictEqual } from "node:util";
 
 export function compactConflictPayload(row = {}) {
   const raw = { ...row.raw };
@@ -18,5 +19,8 @@ function stable(value) {
 export function sameConflictPayload(previous, incoming) {
   const read = (row) => Object.fromEntries(Object.keys(incoming).filter((key) => key !== "fetched_at")
     .map((key) => [key, key === "published_at" ? safeDate(row[key]) : row[key] ?? null]));
-  return JSON.stringify(stable(read(compactConflictPayload(previous)))) === JSON.stringify(stable(read(incoming)));
+  const previousPayload = read(compactConflictPayload(previous));
+  const incomingPayload = read(incoming);
+  return isDeepStrictEqual(previousPayload, incomingPayload) ||
+    JSON.stringify(stable(previousPayload)) === JSON.stringify(stable(incomingPayload));
 }
