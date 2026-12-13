@@ -15,17 +15,17 @@ const HOTSPOT_DOMAINS = Object.freeze({
 
 const DEFAULT_CLUSTER_DISTANCE_KM = Object.freeze({
     world: 900,
-    theater: 420,
-    regional: 190,
-    local: 85,
-    district: 28,
+    theater: 220,
+    regional: 90,
+    local: 30,
+    district: 8,
     street: 0.5,
 });
 const HISTORICAL_CLUSTER_DISTANCE_KM = Object.freeze({
     world: 300,
-    theater: 160,
-    regional: 85,
-    local: 45,
+    theater: 120,
+    regional: 60,
+    local: 22,
 });
 
 const SEVERITY_WEIGHT = Object.freeze({ low: 0.72, medium: 1, high: 1.55, critical: 2.2 });
@@ -288,28 +288,27 @@ function haversineDistanceKm(a = {}, b = {}) {
     return 6371.0088 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
 }
 
-function weightedSphericalCentroid(events = [], nowMs = Date.now()) {
-    let x = 0;
-    let y = 0;
-    let z = 0;
-    let total = 0;
-    for (const event of events) {
-        const lat = Number(event.lat) * Math.PI / 180;
-        const lon = Number(event.lon) * Math.PI / 180;
-        const weight = Math.max(0.1, calculateEventActivityScore(event, { nowMs }));
-        x += Math.cos(lat) * Math.cos(lon) * weight;
-        y += Math.cos(lat) * Math.sin(lon) * weight;
-        z += Math.sin(lat) * weight;
-        total += weight;
-    }
-    if (!(total > 0)) return null;
-    x /= total;
-    y /= total;
-    z /= total;
+function addCentroidPoint(sum, event, nowMs) {
+    const lat = Number(event.lat) * Math.PI / 180;
+    const lon = Number(event.lon) * Math.PI / 180;
+    const weight = Math.max(0.1, calculateEventActivityScore(event, { nowMs }));
+    sum.x += Math.cos(lat) * Math.cos(lon) * weight;
+    sum.y += Math.cos(lat) * Math.sin(lon) * weight;
+    sum.z += Math.sin(lat) * weight;
+}
+
+function centroidFromSum({ x, y, z }) {
     return {
         lat: Math.atan2(z, Math.sqrt(x * x + y * y)) * 180 / Math.PI,
         lon: normalizeLongitude(Math.atan2(y, x) * 180 / Math.PI),
     };
+}
+
+function weightedSphericalCentroid(events = [], nowMs = Date.now()) {
+    if (!events.length) return null;
+    const sum = { x: 0, y: 0, z: 0 };
+    for (const event of events) addCentroidPoint(sum, event, nowMs);
+    return centroidFromSum(sum);
 }
 
 function selectWeightedMedoid(events = [], centroid = null) {
@@ -405,23 +404,26 @@ function clusterEventGroups(events, distanceKm, historicalDistanceKm, nowMs) {
     const groups = [];
     for (const event of events) {
         const historical = isReportedConflictMapEvent(event);
+        const diameter = historical ? historicalDistanceKm : distanceKm;
+        const pointKey = `${Number(event.lat)},${normalizeLongitude(event.lon)}`;
         let selected = null;
         let selectedDistance = Number.POSITIVE_INFINITY;
         for (const group of groups) {
             if (group.historical !== historical) continue;
             const distance = haversineDistanceKm(event, group.centroid);
-            if (distance > distanceKm || distance >= selectedDistance) continue;
-            if (historical && (distance > historicalDistanceKm ||
-                group.events.some((member) => haversineDistanceKm(event, member) > historicalDistanceKm))) continue;
+            if (distance > diameter || distance >= selectedDistance) continue;
+            if (!group.points.has(pointKey) && [...group.points.values()].some((member) => haversineDistanceKm(event, member) > diameter)) continue;
             selected = group;
             selectedDistance = distance;
         }
         if (!selected) {
-            groups.push({ events: [event], historical, centroid: { lat: Number(event.lat), lon: normalizeLongitude(event.lon) } });
-            continue;
+            selected = { events: [], historical, centroid: null, points: new Map(), sum: { x: 0, y: 0, z: 0 } };
+            groups.push(selected);
         }
         selected.events.push(event);
-        selected.centroid = weightedSphericalCentroid(selected.events, nowMs) || selected.centroid;
+        selected.points.set(pointKey, event);
+        addCentroidPoint(selected.sum, event, nowMs);
+        selected.centroid = centroidFromSum(selected.sum);
     }
     return groups.map((group) => group.events);
 }

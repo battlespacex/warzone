@@ -59,6 +59,15 @@ const REGION_SUBREGION_MATCH = {
     east_asia: new Set(["EASTERN ASIA", "SOUTH-EASTERN ASIA"]),
     latin_america: new Set(["CENTRAL AMERICA", "CARIBBEAN"]),
 };
+// Include the full Asian land coverage during initial fetch or when the country asset fails.
+const ASIA_EVENT_FALLBACK_BOUNDS = {
+    south_asia: { minLat: -1, maxLat: 39, minLon: 60, maxLon: 100 },
+    east_asia: { minLat: -12, maxLat: 56, minLon: 73, maxLon: 180 },
+};
+const ASIA_FALLBACK_COUNTRIES = {
+    south_asia: new Set(["AF", "BD", "BT", "IN", "LK", "MV", "NP", "PK"]),
+    east_asia: new Set(["BN", "CN", "HK", "ID", "JP", "KH", "KP", "KR", "LA", "MM", "MN", "MO", "MY", "PH", "SG", "TH", "TL", "TW", "VN"]),
+};
 let __regionFlyLoaderTimer = 0;
 let __regionFlyGeneration = 0;
 let __cancelPendingRegionFly = null;
@@ -859,7 +868,8 @@ function scheduleRegionButtonHintRefresh(viewer, delayMs = REGION_HINT_SETTLED_D
 }
 export function filterEventsByRegion(events, region) {
     if (!region || region.id === "global") return events;
-    const bounds = getRegionBounds(region) || region.bounds;
+    const bounds = getRegionRequestBounds(region);
+    if (!bounds) return [];
     const { minLat, maxLat, minLon, maxLon } = bounds;
     const metersToLatDeg = (meters) => meters / 111320;
     const metersToLonDeg = (meters, atLatDeg) => {
@@ -876,9 +886,12 @@ export function filterEventsByRegion(events, region) {
     };
     return events.filter((e) => {
         // Rectangles are fetch envelopes, not evidence of incident-country membership.
-        if (isReportedConflictMapEvent(e) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id))) return false;
-        const lat = Number(e.display_lat ?? e.lat ?? e.impact_lat);
-        const lon = Number(e.display_lon ?? e.lon ?? e.impact_lon);
+        if (isReportedConflictMapEvent(e) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id) || ASIA_FALLBACK_COUNTRIES[region.id])) return false;
+        const rawLat = e.display_lat ?? e.lat ?? e.impact_lat;
+        const rawLon = e.display_lon ?? e.lon ?? e.impact_lon;
+        if (rawLat == null || rawLon == null || rawLat === "" || rawLon === "") return false;
+        const lat = Number(rawLat);
+        const lon = Number(rawLon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
         if (lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon) {
             return true;
@@ -904,7 +917,7 @@ export function getActiveRegion() { return __activeRegion; }
 export function isRegionTransitionInFlight() { return __regionTransitionInFlight; }
 export function getActiveLens() { return __activeLens; }
 export function getRegionRequestBounds(region = __activeRegion) {
-    const bounds = getRegionBounds(region) || region?.bounds || null;
+    const bounds = __regionCountryBoundsById.get(region?.id) || ASIA_EVENT_FALLBACK_BOUNDS[region?.id] || region?.bounds;
     if (!bounds) return null;
     return {
         minLat: Number(bounds.minLat),

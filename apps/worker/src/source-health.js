@@ -6,6 +6,7 @@ const FAILURE_THRESHOLD = 3;
 const FAILURE_COOLDOWN_MS = 30 * 60 * 1000;
 const FORBIDDEN_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const TLS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const MISSING_ENDPOINT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const TRANSIENT_BACKOFF_STEPS_MS = Object.freeze([30_000, 60_000, 120_000, 300_000]);
 
 function sourceKey(source = {}) {
@@ -102,7 +103,8 @@ function recordSourceFailure(source = {}, error, now = Date.now()) {
   if (consecutiveFailures >= FAILURE_THRESHOLD && ![401, 403, 429].includes(statusCode)) {
     delayMs = Math.max(delayMs, FAILURE_COOLDOWN_MS);
   }
-  const retryAfter = statusCode === 404 ? null : new Date(now + delayMs).toISOString();
+  if (statusCode === 404) delayMs = MISSING_ENDPOINT_COOLDOWN_MS;
+  const retryAfter = new Date(now + delayMs).toISOString();
   const next = {
     status,
     reason: String(error?.message || error || "unknown_error").slice(0, 240),
@@ -143,9 +145,10 @@ function formatSourceFailure(source = {}, health = getSourceHealth(source)) {
 }
 
 function shouldAttemptSource(source = {}, now = Date.now()) {
+  if (source.enabled === false) return false;
   const health = getSourceHealth(source);
-  if (health.status === SOURCE_HEALTH_STATES.DISABLED) return false;
   const retryAt = Date.parse(health.retry_after || "");
+  if (health.status === SOURCE_HEALTH_STATES.DISABLED && !Number.isFinite(retryAt)) return false;
   return !Number.isFinite(retryAt) || retryAt <= now;
 }
 

@@ -20,6 +20,7 @@ for(let index=0;index<pairs.length;index+=2) {
     for(const alias of [alpha2,alpha3,value.name])lookup.set(normalize(alias),value);
 }
 for(const [alias,code]of Object.entries({UK:'GB',UAE:'AE','Palestine':'PS','Turkey':'TR','United Arab Emirates':'AE','United States of America':'US',
+    Myanmar:'MM',Burma:'MM',
     'United Kingdom of Great Britain and Northern Ireland':'GB','Republic of Korea':'KR','Korea, South':'KR',
     'Korea, North':'KP','Russian Federation':'RU','Czech Republic':'CZ','Ivory Coast':'CI','Türkiye':'TR',
     'Democratic Republic of the Congo':'CD','DR Congo':'CD','DRC':'CD','Republic of the Congo':'CG'}))lookup.set(normalize(alias),lookup.get(normalize(code)));

@@ -619,9 +619,9 @@
     --hotspot-pulse-strong-alpha: 0.70;
     --hotspot-pulse-subtle-alpha: 0.35;
     --hotspot-cluster-distance-world-km: 900;
-    --hotspot-cluster-distance-theater-km: 420;
-    --hotspot-cluster-distance-regional-km: 190;
-    --hotspot-cluster-distance-local-km: 85;
+    --hotspot-cluster-distance-theater-km: 220;
+    --hotspot-cluster-distance-regional-km: 90;
+    --hotspot-cluster-distance-local-km: 30;
     --hotspot-cluster-distance-district-km: 28;
     --hotspot-cluster-distance-street-km: 0.5;
     --activity-air: var(--color-green-glow);

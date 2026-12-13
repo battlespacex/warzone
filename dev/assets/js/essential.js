@@ -1359,7 +1359,7 @@ function isHotspotEventEligible(event, { respectRegion = false } = {}) {
             !filterEventsByRegion ||
             !region ||
             region.id === "global" ||
-            eventMatchesBounds(event, region.bounds);
+            filterEventsByRegion([event], region).length > 0;
         if (!inRegion) return false;
     }
     if (isAircraftTelemetryEvent(event)) return false;
@@ -2083,9 +2083,11 @@ function syncOrbitalWidgetVisibilityForLayer() {
     } catch { }
     window.__syncWarzoneDock?.();
 }
-function syncIdleSceneState() {
-    syncOrbitalWidgetVisibilityForLayer();
-    void setWarzoneMilSatsEnabledDeferred(shouldEnableMilSatsLayer());
+function syncIdleSceneState({ syncOrbital = true } = {}) {
+    if (syncOrbital) {
+        syncOrbitalWidgetVisibilityForLayer();
+        void setWarzoneMilSatsEnabledDeferred(shouldEnableMilSatsLayer());
+    }
     if (isStratOpsFeatureEnabled("system.eventPolling")) {
         if (shouldSuspendMapWork() || isDocumentHidden()) {
             stopEventPollingFallback();
@@ -2984,6 +2986,7 @@ function bindGlobeEventPopup() {
     const weaponEl = document.getElementById("wz-event-popup-weapon");
     const confidenceEl = document.getElementById("wz-event-popup-confidence");
     const actionsEl = document.getElementById("wz-event-popup-actions");
+    const bodyEl = popup.querySelector(".wz-event-popup__body");
     const mediaEl = document.getElementById("wz-event-popup-media");
     const satelliteEl = document.getElementById("wz-event-popup-satellite");
     const relatedEl = document.getElementById("wz-event-popup-related");
@@ -3173,6 +3176,7 @@ function bindGlobeEventPopup() {
     };
     const showPopup = (detail = {}, options = {}) => {
         if (__eventPopupDevInspectionFrozen && detail?.devInspectionPreview !== true) return;
+        const newSelection = popup.hidden || String(activePopupDetail?.id || "") !== String(detail.id || "");
         const clusterCount = Math.max(1, Number(detail.clusterCount || detail.cluster_count || 1));
         const categoryLabel = sanitizeEventPopupText(
             getPlatformCategoryLabel(detail, { surface: "popup", fallback: "Event" }),
@@ -3217,7 +3221,8 @@ function bindGlobeEventPopup() {
         }
         if (timeEl) {
             const basis = detail.timestampBasis || __eventsCache.find((event) => event.id === detail.id)?.metadata?.timeline?.timestamp_basis;
-            const label = basis === "source_publication" ? "Published (incident time unknown)"
+            const label = basis === "source_indexed" ? "Indexed by source (incident time unknown)"
+                : basis === "source_publication" ? "Published (incident time unknown)"
                 : basis === "source_occurrence" ? "Reported occurrence" : "Time";
             const text = occurredAt ? `${label}: ${formatTime(occurredAt)}` : "";
             timeEl.textContent = text;
@@ -3257,6 +3262,7 @@ function bindGlobeEventPopup() {
         popup.classList.add("is-visible");
         bindAnchoredPopupTracking();
         renderRichSections();
+        if (newSelection && bodyEl) bodyEl.scrollTop = 0;
         popup.__wzPopupSize = {
             width: popup.offsetWidth || 448,
             height: popup.offsetHeight || 260,
@@ -3307,7 +3313,7 @@ function bindGlobeEventPopup() {
     });
     closeBtn?.addEventListener("click", () => hidePopup());
     document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.defaultPrevented) {
             hidePopup();
             closeSatelliteImageryViewer();
         }
@@ -3326,8 +3332,8 @@ function bindGlobeEventPopup() {
     });
     const restoreReplayPopup=event=>{
         if(!replayPopupDetail||String(replayPopupDetail.id)!==String(event.detail.id)||String(activePopupDetail?.id)!==String(event.detail.id))return;
-        const detail=replayPopupDetail;
-        popup.classList.add('wz-strike-popup-restoring');popup.classList.remove('wz-strike-popup-faded');showPopup(detail,{hydrate:false});replayPopupDetail=null;
+        popup.classList.add('wz-strike-popup-restoring');popup.classList.remove('wz-strike-popup-faded');replayPopupDetail=null;
+        positionPopupNearMarker(getPopupAnchorScreenPosition());
         popup.addEventListener('transitionend',()=>popup.classList.remove('wz-strike-popup-restoring'),{once:true});
     };
     document.addEventListener('wz:strike-popup-restore',restoreReplayPopup);
@@ -6684,13 +6690,14 @@ function renderEscalation(events, region) {
     else if (score >= 120) label = "Critical";
     else if (score >= 80) label = "High";
     else if (score >= 45) label = "Elevated";
-    setText("escalation-score", incomplete && score === 0 ? "—" : score);
-    setText("escalation-label", incomplete && score === 0 ? getRegionalEventFeedMessage() : label);
-    if (!incomplete || score > 0) updateDefcon(score);
+    const insufficient = score === 0 && (incomplete || !events.length);
+    setText("escalation-score", insufficient ? "—" : score);
+    setText("escalation-label", insufficient ? getRegionalEventFeedMessage() || "Limited intelligence coverage" : label);
+    updateDefcon(insufficient ? null : score);
     const list = document.getElementById("escalation-breakdown");
     if (!list) return;
     const scope = region?.id === "global" ? "Global summary" : region?.label;
-    if (incomplete && score === 0 && events.length === 0) {
+    if (insufficient && events.length === 0) {
         list.textContent = scope || "";
         return;
     }
@@ -10270,6 +10277,7 @@ async function initializeWarzoneAppOnce() {
             const changedAt = Date.now();
             const changedIds = id === "*" ? changedLayerIds || LAYER_DEFS.map((layer) => layer.id) : [id];
             const layerChanged = (layerId) => changedIds.includes(layerId);
+            const trackersOnly = changedIds.length > 0 && changedIds.every((layerId) => layerId === "aircraft" || layerId === "naval");
             if ((layerChanged("airspace") && isLayerEnabled("airspace")) ||
                 (layerChanged("cyber") && isLayerEnabled("cyber"))) {
                 __statusNextRefreshAt = 0;
@@ -10286,8 +10294,8 @@ async function initializeWarzoneAppOnce() {
                 });
             });
             syncWidgetLayerToggleState(id);
-            syncIdleSceneState();
-            syncFocusAwareBackgroundLoops();
+            syncIdleSceneState({ syncOrbital: !trackersOnly });
+            if (!trackersOnly) syncFocusAwareBackgroundLoops();
             const globe = window.__warzoneViewer?.__warzone;
             const mapSourceEvents = getCurrentMapSourceEvents();
             globe?.setEventMarkersSuppressed?.(!hasEnabledGlobeEventLayer());
@@ -10409,6 +10417,10 @@ async function initializeWarzoneAppOnce() {
                 changedIds.forEach((layerId) => syncImmediateEventLayerVisibility(globe, layerId));
             } else {
                 syncImmediateEventLayerVisibility(globe, id);
+            }
+            if (trackersOnly) {
+                window.__warzoneViewer?.scene?.requestRender?.();
+                return;
             }
             const shouldResyncGlobeEvents =
                 id === "*"

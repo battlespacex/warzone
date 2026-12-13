@@ -18,6 +18,13 @@ test('replay evidence retains unknown origins and disputed attribution independe
 test('ordinary explosions, artillery, future/undated or unsourced reports do not become aerial replay events',()=>{
     for(const patch of [{weapon_type:'explosion'},{weapon_type:'artillery'},{occurred_at:null},{occurred_at:'2100-01-01'},{source_url:null},{is_simulation:true}])assert.equal(classifyEventReplay({...event,...patch}).eligible,false,JSON.stringify(patch));
 });
+test('reported border and airspace incidents can use the popup area mode without enabling an aerial replay',()=>{
+    const report = {...event, weapon_type:null, category:'recon', title:'A reported airspace violation near a city'};
+    assert.equal(classifyEventReplay(report).eligible,false);
+    const illustration=classifyEventReplay(report,Date.now(),{allowIncidentArea:true});
+    assert.equal(illustration.kind,'neutral');assert.equal(illustration.available,true);
+    assert.equal(illustration.reportedOrigin,null);
+});
 test('missing, synthetic and regional coordinates yield summaries without guessed positions',()=>{
     for(const patch of [{lat:null},{lon:undefined},{location_precision:'REGIONAL'},{location_method:'country_centroid'},{location_method:'synthetic'}]){
         const info=classifyEventReplay({...event,...patch});assert.equal(info.available,false,JSON.stringify(patch));assert.equal(info.impact,null);
@@ -281,13 +288,31 @@ test('public regional pulse animates, restores its previous view, and removes it
     const h=harness(), c=cameraHarness(h);
     h.replay.load('neutral', {lon:40,lat:25}, {effect:'reported-area', label:'Reported drone interception'});
     const [area]=h.entities;
-    assert.equal(h.entities.size,1);assert.equal(area.point,undefined);assert.equal(area.model,undefined);assert.equal(area.polyline,undefined);
+    assert.equal(h.entities.size,1);assert.equal(area.point.pixelSize,12);assert.equal(area.model,undefined);assert.equal(area.polyline,undefined);
     assert.match(area.label.text,/Illustrative area/);
     h.replay.frame();assert.ok(c.flights[0].options.offset.range>=90000);
     c.flights[0].options.complete();h.replay.play();h.tick(100);const initial=area.ellipse.material.alpha;
     for(let i=2;i<=13;i++)h.tick(i*100);assert.ok(area.ellipse.material.alpha>initial);
     for(let i=14;i<=26;i++)h.tick(i*100);
+    assert.equal(h.entities.size,1);assert.equal(c.returns.length,0);
+    for(let i=27;i<=67;i++)h.tick(i*100);
     assert.equal(h.entities.size,0);assert.equal(h.tasks.size,0);assert.equal(c.returns.length,1);assert.deepEqual(c.returns[0].destination,c.snapshot.destination);
+});
+
+test('historical completion restores selection only after camera settlement', () => {
+    const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js', import.meta.url), 'utf8');
+    const calls = [];
+    let settle;
+    const context = vm.createContext({ activeEventId: 'incident', playGeneration: 1,
+        historical: { restoreCamera(callback) { settle = callback; }, clear() { calls.push('clear'); } },
+        document: { dispatchEvent(event) { calls.push(event.detail.id); } },
+        CustomEvent: class { constructor(_name, options) { this.detail = options.detail; } },
+    });
+    vm.runInContext(source.match(/function finishHistoricalReplay\([^]*?\n}/)[0], context);
+    context.finishHistoricalReplay('incident');
+    assert.deepEqual(calls, ['clear']);
+    settle();
+    assert.deepEqual(calls, ['clear', 'incident']);
 });
 
 test('user camera input or another asset focus yields ownership and prevents a later camera return',()=>{
@@ -314,10 +339,10 @@ test('event popup restoration is independent of arc visibility and cannot reopen
     const start=source.indexOf('    let replayPopupDetail=null;'),end=source.indexOf('    document.addEventListener("wz:satellite-imagery-selected"',start);
     assert.ok(start>=0&&end>start);const handlers=new Map(),classes=new Set(),shown=[];
     const context=vm.createContext({activePopupDetail:{id:'report'},popup:{classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},addEventListener(){}},
-        showPopup:(detail,options)=>shown.push({detail,options}),document:{addEventListener:(name,fn)=>handlers.set(name,fn)}});
+        positionPopupNearMarker:position=>shown.push(position),getPopupAnchorScreenPosition:()=>({x:20,y:30}),document:{addEventListener:(name,fn)=>handlers.set(name,fn)}});
     vm.runInContext(source.slice(start,end),context);
     handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:true}});assert.ok(classes.has('wz-strike-popup-faded'));
-    handlers.get('wz:strike-playback-finish')({detail:{id:'report'}});assert.equal(classes.has('wz-strike-popup-faded'),false);assert.equal(shown.length,1);assert.equal(shown[0].options.hydrate,false);
+    handlers.get('wz:strike-playback-finish')({detail:{id:'report'}});assert.equal(classes.has('wz-strike-popup-faded'),false);assert.deepEqual(shown,[{x:20,y:30}]);
     handlers.get('wz:strike-popup-restore')({detail:{id:'report'}});assert.equal(shown.length,1,'duplicate arc restoration does not remount the popup');
     handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:false}});assert.equal(classes.has('wz-strike-popup-faded'),false);
     handlers.get('wz:strike-playback-start')({detail:{id:'report',hidePopup:true}});context.activePopupDetail={id:'another'};

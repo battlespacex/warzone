@@ -269,8 +269,25 @@ test("an empty or failed provider refresh preserves and replays stored intellige
   assert.equal(db.tables.events.length, 1);
   const failedResult = await runConflictFeedSync({ db, logger: { ...logger, error() {} }, fetchFeed: async () => { throw new Error("provider unavailable"); } });
   assert.equal(failedResult.ok, false);
+  assert.deepEqual(failedResult.failedStages, ["collection"]);
   assert.equal(db.tables.conflict_feed_items.length, 1);
   assert.equal(db.tables.events.length, 1);
+});
+
+test("a cooldown and an empty provider are distinguished from a retention migration failure", async () => {
+  const db = database();
+  const fetchFeed = async () => ({ items: [], rss: {}, live_html: {}, telegram: {},
+    source_health: {}, cooldown_source_count: 1, empty_source_count: 1, failed_source_count: 0 });
+  const result = await runConflictFeedSync({ db, logger, fetchFeed });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.failedStages, []);
+  assert.equal(result.cooldown_source_count, 1);
+  assert.equal(result.empty_source_count, 1);
+  db.rpc = async () => ({ error: { code: "PGRST202" } });
+  const retention = await runConflictFeedSync({ db, logger, fetchFeed });
+  assert.equal(retention.ok, false);
+  assert.deepEqual(retention.failedStages, ["retention_migration"]);
+  assert.equal(retention.failed_source_count, 0);
 });
 
 test("backlog reuse preserves fresh ingestion time, notices evidence edits and expires unresolved results", () => {

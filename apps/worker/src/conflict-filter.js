@@ -189,6 +189,8 @@ const MILITARY_KEYWORDS = [
 ];
 
 const HIGH_VALUE_KEYWORDS = [
+  "airspace violation",
+  "violated airspace",
   // Operational conflict
   "airstrike",
   "air strike",
@@ -259,6 +261,8 @@ const HIGH_VALUE_KEYWORDS = [
 // These are the signals StratOps should care about.
 // Includes both active conflict and military tech/procurement signals.
 const HARD_CONFLICT_KEYWORDS = [
+  "airspace violation",
+  "violated airspace",
   // Operational conflict
   "war",
   "conflict",

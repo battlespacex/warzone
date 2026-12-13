@@ -1,4 +1,5 @@
 const JOBS = new Set(["general", "conflict", "status", "copernicus", "reporting"]);
+const CONFLICT_FAILURE_STAGES = new Set(["collection", "storage", "backlog", "repair", "promotion", "retention", "retention_migration"]);
 const HEARTBEAT_MS = 15 * 60_000;
 const TRANSITION_MS = 60_000;
 
@@ -42,6 +43,10 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         else totals.skippedCycles++;
 
         const record = { state, completedAt, ...totals };
+        if (job === "conflict" && Array.isArray(result.failedStages)) {
+            const failedStages = [...new Set(result.failedStages.filter((stage) => CONFLICT_FAILURE_STAGES.has(stage)))];
+            if (failedStages.length) record.failedStages = failedStages;
+        }
         for (const key of ["successfulOperations", "failedOperations", "emptyOperations", "cooldownOperations", "pendingOperations", "durationMs"]) {
             if (Number.isSafeInteger(result[key]) && result[key] >= 0) record[key] = result[key];
         }

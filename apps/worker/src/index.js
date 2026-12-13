@@ -195,6 +195,7 @@ const GDELT_HEALTH_SOURCE = Object.freeze({
     name: "GDELT Doc API",
     url: "https://api.gdeltproject.org/api/v2/doc/doc",
 });
+let nextGdeltFeed = 0;
 const DEFAULT_CONFLICT_FEED_INTERVAL_MS = 15 * 60 * 1000;
 const MIN_CONFLICT_FEED_INTERVAL_MS = 60 * 1000;
 const DEFAULT_STATUS_FEED_INTERVAL_MS = 15 * 60 * 1000;
@@ -2405,7 +2406,18 @@ function normalizeEonetEvent(item, feed) {
 /* ----------------------------------------
  * GDELT
  * -------------------------------------- */
+function parseGdeltIndexTime(value) {
+    const text = String(value || "");
+    if (!/^\d{8}T\d{6}Z$|^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(text)) return null;
+    const stamp = text.replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, "$1-$2-$3T$4:$5:$6Z");
+    const parsed = Date.parse(stamp);
+    if (!Number.isFinite(parsed) || parsed > Date.now()) return null;
+    const iso = new Date(parsed).toISOString();
+    return iso.slice(0, 19) === stamp.slice(0, 19) ? iso : null;
+}
 function normalizeGdeltEvent(item, feed) {
+    const indexedAt = parseGdeltIndexTime(item.seendate);
+    if (!indexedAt) return null;
     const { lat, lon, label: gdeltLabel } = extractGdeltCoords(item);
     const rawTitle = normalizeText(item.title || "");
     const rawSummary = normalizeText(item.summary || item.description || item.seendate || "");
@@ -2503,7 +2515,8 @@ function normalizeGdeltEvent(item, feed) {
         summary,
         source_name: "GDELT",
         source_url: sourceUrl,
-        occurred_at: normalizeOccurredAt(item.seendate),
+        occurred_at: indexedAt,
+        metadata: { timeline: { indexed_at: indexedAt, timestamp_basis: "source_indexed" } },
         lat,
         lon,
         location_label: gdeltLabel || null,
@@ -4417,7 +4430,8 @@ async function processFeed(feed) {
             }
         });
 
-        const items = Array.isArray(response.data?.articles) ? response.data.articles : [];
+        if (!Array.isArray(response.data?.articles)) throw new Error("Invalid GDELT JSON article list");
+        const items = response.data.articles;
 
         console.log(`[GDELT] fetched ${items.length} article candidates`);
 
@@ -4427,7 +4441,7 @@ async function processFeed(feed) {
             await insertEventIfValid(event);
         }
 
-        return;
+        return { fetchedCount: items.length };
     }
     if (feed.parser === "eonet") {
         try {
@@ -4554,6 +4568,12 @@ async function runWorkerCycle() {
         .map((entry) => entry.feed);
     const statusFeeds = prioritizedFeeds.filter((feed) => statusFeedPriority.has(String(feed.parser || "").toLowerCase()));
     const gdeltFeeds = prioritizedFeeds.filter((feed) => feed.parser === "gdelt");
+    if (gdeltFeeds.length > 1 && shouldAttemptSource(GDELT_HEALTH_SOURCE)) {
+        // The queries share provider backoff, so rotate the starting query.
+        const offset = nextGdeltFeed % gdeltFeeds.length;
+        gdeltFeeds.push(...gdeltFeeds.splice(0, offset));
+        nextGdeltFeed = (offset + 1) % gdeltFeeds.length;
+    }
     const telegramFeeds = prioritizedFeeds.filter((feed) => feed.parser === "telegram");
     const redditFeeds = prioritizedFeeds.filter((feed) => feed.parser === "reddit");
     const rssFeeds = prioritizedFeeds.filter((feed) => feed.parser === "rss");
@@ -4646,6 +4666,7 @@ async function runConflictFeedCycle() {
             emptyOperations: result.empty_source_count,
             cooldownOperations: result.cooldown_source_count,
             pendingOperations: result.promotion?.deferred_count,
+            failedStages: result.failedStages,
             durationMs: Date.now() - startedAt,
         });
     } catch (err) {

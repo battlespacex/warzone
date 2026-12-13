@@ -26,7 +26,7 @@ test("disabled sources preserve their reason and are not attempted", () => {
   assert.equal(shouldAttemptSource(source), false);
 });
 
-test("HTTP source policies apply long 403 cooldowns, disable 404s and honor Retry-After", () => {
+test("HTTP source policies apply long 403 cooldowns, recheck 404s and honor Retry-After", () => {
   resetSourceHealth();
   const now = Date.parse("2026-09-25T12:00:00Z");
 
@@ -43,7 +43,12 @@ test("HTTP source policies apply long 403 cooldowns, disable 404s and honor Retr
     now
   );
   assert.equal(missing.status, "disabled");
-  assert.equal(shouldAttemptSource({ id: "missing" }, now + 24 * 60 * 60 * 1000), false);
+  assert.equal(shouldAttemptSource({ id: "missing" }, now + 24 * 60 * 60 * 1000 - 1), false);
+  assert.equal(shouldAttemptSource({ id: "missing" }, now + 24 * 60 * 60 * 1000), true);
+  const recovered = recordSourceSuccess({ id: "missing" }, 0, now + 24 * 60 * 60 * 1000);
+  assert.equal(recovered.consecutive_failures, 0);
+  assert.equal(recovered.retry_after, null);
+  assert.equal(shouldAttemptSource({ id: "missing", enabled: false }, now + 48 * 60 * 60 * 1000), false);
 
   const limited = recordSourceFailure(
     { id: "limited" },

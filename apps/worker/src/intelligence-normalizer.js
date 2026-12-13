@@ -498,11 +498,15 @@ function getEventNarrativeText(item = {}) {
 }
 
 function hasOperationalEventSignal(text = "") {
-  return OPERATIONAL_EVENT_SIGNAL_RE.test(String(text || ""));
+  return OPERATIONAL_EVENT_SIGNAL_RE.test(String(text || "")) || hasReportedAirspaceViolation(text);
 }
 
 function hasLiveHappeningSignal(text = "") {
-  return LIVE_HAPPENING_SIGNAL_RE.test(String(text || ""));
+  return LIVE_HAPPENING_SIGNAL_RE.test(String(text || "")) || hasReportedAirspaceViolation(text);
+}
+
+function hasReportedAirspaceViolation(text) {
+  return /\b(?:violated (?:the |its )?(?:[\w-]+['’]s )?airspace|(?:confirmed|reported|detected) (?:an? )?airspace violation)\b/i.test(String(text || ""));
 }
 
 function isIntelWireOnlyNewsText(text = "") {
@@ -589,15 +593,21 @@ function hasExplicitLocationPreposition(text = "", index = -1) {
 
 function findTextLocationCandidates(text = "", source = "summary", options = {}) {
   const candidates = [];
+  const input = String(text);
+  const folded = input.toLowerCase();
   for (const entry of EVENT_LOCATION_CATALOG) {
     if (entry.conflictOnly && !options.conflictIntelligence) continue;
     for (const alias of entry.aliases || []) {
+      // The regex still verifies boundaries and context for every possible match.
+      if (!folded.includes(alias.toLowerCase()) && /^[\x00-\x7f]+$/.test(alias)) continue;
       // A publisher/actor mention may precede the actual incident location.
-      for (const match of String(text).matchAll(aliasPattern(alias, "gi"))) {
+      for (const match of input.matchAll(aliasPattern(alias, "gi"))) {
       const index = match.index;
       if (!options.conflictIntelligence && index !== matchAlias(text, alias)) break;
       const precision = normalizeLocationPrecision(entry.precision);
       const incidentContext = hasIncidentLocationContext(text, alias, index, options);
+      const prefix = input.slice(Math.max(0, index - 24), index);
+      if (entry.requireIncidentArea && !/\b(?:in|near|at|around|outside|over|across)\s*$/i.test(prefix)) continue;
       if (options.conflictIntelligence && entry.precision === "country_hint" && ![entry.country, entry.label].some((name) => String(name || "").toLowerCase() === alias.toLowerCase())) continue;
       if (entry.precision === "country_hint" && !hasExplicitLocationPreposition(text, index)) {
         continue;
@@ -614,7 +624,7 @@ function findTextLocationCandidates(text = "", source = "summary", options = {})
         match_source: source,
         match_index: index,
         proximity_qualified: /\b(?:near|around|outside|outskirts of)\s*$/i.test(
-          String(text || "").slice(Math.max(0, index - 24), index)
+          prefix
         ),
         incident_context: incidentContext,
         score: scoreLocationMatch(entry, alias, source, index)
@@ -772,10 +782,12 @@ function findExplicitCountryContexts(textSources = [], options = {}) {
   const seen = new Set();
   for (const [source, value] of textSources) {
     const text = String(value || "");
+    const folded = text.toLowerCase();
     for (const entry of EVENT_COUNTRY_CONTEXTS) {
       // Country names describing the incident area can constrain a geocode;
       // attacker nationality or "Iran says" cannot veto a named foreign locality.
       const alias = entry.aliases.find((candidate) => {
+        if (!folded.includes(candidate) && /^[\x00-\x7f]+$/.test(candidate)) return false;
         if (!options.conflictIntelligence) return matchAlias(text, candidate) !== -1;
         if (![entry.country, entry.label].some((name) => String(name || "").toLowerCase() === candidate)) return false;
         for (const match of text.matchAll(aliasPattern(candidate, "gi"))) {

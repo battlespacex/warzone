@@ -146,6 +146,7 @@ export {
   applyMapEventHistoricalQueryFilter,
   applyPublicNavalSignalQueryFilter,
   buildMapEventHistoricalQueryFilter,
+  getEventTimestampMs,
   isArchivedNavalSignal,
   isMapEventHistoricallyRelevant,
   isProcurementHeadline,

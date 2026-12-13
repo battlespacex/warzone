@@ -76,13 +76,17 @@ export function createEventReplay(viewer, key) {
         for (let i = 0; i <= route.count; i++) { const t = i / route.count, p = replayPresentationPoint(route.start, route.end, t, route.peak); routeSamples.push(Cesium.Cartesian3.fromDegrees(p.lon, p.lat, p.height + route.baseHeight * (1 - t) + route.endHeight * t)); }
     };
     let trailPositions = [], following = false, cameraOwned = false, arrival = false, lastLoad = null, modelReady = false, cameraSnapshot = null;
-    let regional = false, framing = false, recoveryFlight = false, cameraGeneration = 0;
-    const restoreCamera = () => {
+    let regional = false, managedPlayback = false, framing = false, recoveryFlight = false, cameraGeneration = 0;
+    const restoreCamera = (onSettled = () => {}) => {
         const owned = cameraOwned, snapshot = cameraSnapshot; cameraOwned = false; cameraSnapshot = null;
         framing = false; const generation = ++cameraGeneration; releaseCamera();
-        if (!owned || viewer.trackedEntity || style['auto-camera-restore'] < .5 || !impact) return;
+        if (!owned || viewer.trackedEntity || style['auto-camera-restore'] < .5 || !impact || !viewer.camera.flyTo) { onSettled(); return; }
         viewer.camera.cancelFlight?.();
-        const settled = () => { if (generation === cameraGeneration) recoveryFlight = false; };
+        const settled = () => {
+            if (generation !== cameraGeneration) return;
+            recoveryFlight = false;
+            onSettled();
+        };
         const transition = { duration: style['post-camera-transition-duration'] / 1000, complete: settled, cancel: settled };
         recoveryFlight = Boolean(viewer.camera.flyTo);
         if (!synthetic && snapshot) { viewer.camera.flyTo?.({ ...snapshot, ...transition }); return; }
@@ -95,8 +99,8 @@ export function createEventReplay(viewer, key) {
     const draw = () => {
         if (!model) return;
         if (regional) {
-            const pulse = Math.sin(Math.PI * progress);
-            (model.ellipse || model.rectangle).material = Cesium.Color.fromCssColorString('#76d9df').withAlpha(0.08 + 0.24 * pulse);
+            const pulse = 0.5 + 0.5 * Math.sin(progress * Math.PI * 4);
+            (model.ellipse || model.rectangle).material = Cesium.Color.fromCssColorString('#76d9df').withAlpha(0.32 + 0.21 * pulse);
             viewer.scene.requestRender();
             listener({ progress, playing, completed: progress >= 1 });
             return;
@@ -160,17 +164,17 @@ export function createEventReplay(viewer, key) {
             }
             if (framing && playing) { last = 0; return true; }
             // Background suspension must not advance the presentation by hours.
-            if (last) progress = Math.min(1, progress + Math.min(100, Math.max(0, now - last)) * speed / (regional ? Math.max(2400, style['impact-duration']) : route ? style['animation-duration'] + style['impact-duration'] : style['impact-duration']));
+            if (last) progress = Math.min(1, progress + Math.min(100, Math.max(0, now - last)) * speed / (regional ? Math.max(6500, style['impact-duration']) : route ? style['animation-duration'] + style['impact-duration'] : style['impact-duration']));
             last = now; draw();
-            if (progress >= 1) { if (loop) { progress = 0; arrival = false; } else { pause(); restoreCamera(); for (const entity of entities) viewer.entities.remove(entity); entities = []; model = ring = line = null; rings = []; return false; } }
+            if (progress >= 1) { if (loop) { progress = 0; arrival = false; } else { pause(); if (managedPlayback) return false; restoreCamera(); for (const entity of entities) viewer.entities.remove(entity); entities = []; model = ring = line = null; rings = []; return false; } }
             return true;
         }); return true;
     };
     let areaRange = 90000;
-    const load = (nextKind, point, { preview = false, origin = null, schematic = false, effect = 'reported-impact', label = '', bounds = null, arcCategory = nextKind === 'drone' ? 'drone' : nextKind === 'cruise' ? 'cruise' : 'unknown' } = {}) => {
+    const load = (nextKind, point, { preview = false, origin = null, schematic = false, effect = 'reported-impact', label = '', bounds = null, managed = false, arcCategory = nextKind === 'drone' ? 'drone' : nextKind === 'cruise' ? 'cruise' : 'unknown' } = {}) => {
         clear(); kind = nextKind; impact = point; synthetic = preview; regional = !preview && effect === 'reported-area'; locationOnly = !preview && (effect === 'reported-location' || regional); incidentLabel = label; failure = null; style = readReplayStyle(kind, overrides);
         const target = preview ? { lon: CALIBRATION_PREVIEW_ANCHOR.lon + 0.2, lat: CALIBRATION_PREVIEW_ANCHOR.lat } : bounds ? { lon: (bounds.minLon + bounds.maxLon) / 2, lat: (bounds.minLat + bounds.maxLat) / 2 } : point;
-        impact = target; arrival = false; modelReady = false; lastLoad = [nextKind, point, { preview, origin, schematic, effect, label, bounds, arcCategory }];
+        impact = target; managedPlayback = managed; arrival = false; modelReady = false; lastLoad = [nextKind, point, { preview, origin, schematic, effect, label, bounds, managed, arcCategory }];
         route = preview ? { start: CALIBRATION_PREVIEW_ANCHOR, end: target } : !locationOnly && origin ? { start: origin, end: target } : null;
         if (route) { route.synthetic = preview; route.defaultCategory = arcCategory; const height = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(target.lon, target.lat)); route.endHeight = Number.isFinite(height) ? height : 0; rebuildRoute(); }
         const ground = Number(viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(target.lon, target.lat)) || 0) + 20;
@@ -179,8 +183,10 @@ export function createEventReplay(viewer, key) {
             areaRange = bounds ? Math.max(bounds.maxLat - bounds.minLat, bounds.maxLon - bounds.minLon) * 160000 : 90000;
             model = viewer.entities.add({ id: `${task}:area`, position: anchor,
                 ...(bounds ? { rectangle: { coordinates: Cesium.Rectangle.fromDegrees(bounds.minLon, bounds.minLat, bounds.maxLon, bounds.maxLat) } }
-                    : { ellipse: { semiMajorAxis: 30000, semiMinorAxis: 30000, heightReference: Cesium.HeightReference?.CLAMP_TO_GROUND } }),
-                label: { text: `${label} · Illustrative area, not an incident boundary`, font: style.labelFont }
+                    : { ellipse: { semiMajorAxis: 18000, semiMinorAxis: 18000 },
+                        point: { pixelSize: 12, color: Cesium.Color.fromCssColorString('#76d9df'), outlineColor: Cesium.Color.BLACK, outlineWidth: 2 } }),
+                label: { text: `${label}\nIllustrative area · boundary unverified`, font: style.labelFont,
+                    showBackground: true, pixelOffset: new Cesium.Cartesian2(0, -24) }
             });
             entities = [model]; position = anchor; draw(); return;
         }
@@ -223,7 +229,7 @@ export function createEventReplay(viewer, key) {
             releaseCamera();
             cameraOwned = true;
             if (viewer.camera.flyToBoundingSphere) {
-                const distance = route ? Math.max(style['camera-distance'], 1000) : Math.max(regional ? areaRange : 0, style['impact-camera-distance'], style['impact-radius'] * style['impact-scale'] * 3, locationOnly ? viewer.camera.positionCartographic?.height || 0 : 0);
+                const distance = route ? Math.max(style['camera-distance'], 1000) : Math.max(regional ? areaRange : 0, style['impact-camera-distance'], style['impact-radius'] * style['impact-scale'] * 3, locationOnly && !regional ? viewer.camera.positionCartographic?.height || 0 : 0);
                 const framedModel = model;
                 framing = true;
                 viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(position, 1), {
@@ -258,8 +264,12 @@ let historical;
 let playGeneration = 0, activeEventId = '';
 function finishHistoricalReplay(id) {
     if (activeEventId !== id) return;
-    historical?.restoreCamera(); historical?.clear({ keepRecovery: true }); activeEventId = '';
-    document.dispatchEvent(new CustomEvent('wz:strike-playback-finish', { detail: { id } }));
+    const generation = playGeneration;
+    activeEventId = '';
+    historical.restoreCamera(() => {
+        if (generation === playGeneration) document.dispatchEvent(new CustomEvent('wz:strike-playback-finish', { detail: { id } }));
+    });
+    historical.clear({ keepRecovery: true });
 }
 const controls = new WeakMap();
 export function mountReplayInformation(row) {
@@ -281,7 +291,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     const previous = controls.get(host); previous?.remove();
     if (Number(event.clusterCount) > 1) { controls.delete(host); return null; }
     if (event.clusterEvents?.length === 1) event = event.clusterEvents[0];
-    const info = classifyEventReplay(event);
+    const info = classifyEventReplay(event, Date.now(), { allowIncidentArea: true });
     if (!info.eligible) { controls.delete(host); return; }
     const row = document.createElement('div'); row.className = 'wz-event-replay';
     host.hidden = false;
@@ -322,19 +332,21 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         if (generation !== playGeneration || !row.isConnected) return;
         const viewer = window.__warzoneViewer; if (!viewer) return;
         historical ||= createEventReplay(viewer, 'historical');
-        historical.load('neutral', info.impact, { effect: 'reported-area', bounds: region?.bounds, label: region ? `${info.intelligence.incidentType} · ${region.label}` : info.intelligence.incidentType });
+        historical.load('neutral', info.impact, { effect: 'reported-area', managed: true, bounds: region?.bounds, label: region ? `${info.intelligence.incidentType} · ${region.label}` : info.intelligence.incidentType });
         activeEventId = info.id;
-        const playback = { id: info.id, overlay: false, hidePopup: true }; document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: playback }));
+        const canFrame = !viewer.trackedEntity && !isRegionTransitionInFlight() && !getAssetFocusController().getState().assetId;
+        const playback = { id: info.id, overlay: false, hidePopup: canFrame }; document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: playback }));
         historical.presentation({ line: !playback.overlay });
         historical.subscribe(state => {
             if (state.completed || state.failed) { status.textContent = state.failed ? state.error : `Complete — ${presentationLabel}`; queueMicrotask(() => { if(generation===playGeneration)finishHistoricalReplay(info.id); }); }
         });
         // Keep active operational tracking and its camera untouched.
-        if (!viewer.trackedEntity && !isRegionTransitionInFlight() && !getAssetFocusController().getState().assetId) historical.frame();
+        if (canFrame) historical.frame();
+        else { status.hidden = false; status.textContent = `${presentationLabel} | Current camera focus retained`; }
         historical.play();
     });
     host.append(row); controls.set(host, row);
     return row;
 }
 globalThis.window?.addEventListener?.('pagehide', () => { playGeneration++; if (activeEventId) finishHistoricalReplay(activeEventId); historical?.dispose(); historical = null; });
-globalThis.document?.addEventListener?.('keydown', event => { if (event.key === 'Escape') { playGeneration++; if(activeEventId)finishHistoricalReplay(activeEventId); } });
+globalThis.document?.addEventListener?.('keydown', event => { if (event.key === 'Escape' && activeEventId) { event.preventDefault(); playGeneration++; finishHistoricalReplay(activeEventId); } });

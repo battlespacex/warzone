@@ -366,11 +366,13 @@ async function runConflictFeedFetch(options = {}) {
 async function runConflictFeedSync(options = {}) {
   const logger = options.logger || console;
   const startedAt = Date.now();
+  let failureStage = "collection";
 
   try {
     logger.log("[conflict] conflict feed sync started");
 
     const fetchResult = await (options.fetchFeed || runConflictFeedFetch)(options);
+    failureStage = "storage";
 
     logger.log(`[conflict] RSS source count: ${fetchResult.rss.source_count}`);
     logger.log(`[conflict] Live HTML source count: ${fetchResult.live_html.source_count}`);
@@ -402,6 +404,7 @@ async function runConflictFeedSync(options = {}) {
     };
 
     if (options.promoteEvents !== false) {
+      failureStage = "backlog";
       const { promoteConflictFeedItemsToEvents } = await import("./conflict-event-promoter.js");
       const now = Date.now();
       let memoize;
@@ -420,9 +423,11 @@ async function runConflictFeedSync(options = {}) {
         })
         .filter(Boolean);
       if (locationRepairs.length) {
+        failureStage = "repair";
         repairResult = await upsertConflictFeedItems(locationRepairs, { db, now });
         logger.log(`[conflict] stored geographic enrichments=${repairResult.updated_count || 0} ok=${repairResult.ok}`);
       }
+      failureStage = "promotion";
       promotionResult = await promoteConflictFeedItemsToEvents(backlog, { logger, db, now, memoize });
       promotionResult.retained_report_count = backlog.length;
       promotionResult.collected_report_count = fetchResult.fetched_item_count || 0;
@@ -431,12 +436,20 @@ async function runConflictFeedSync(options = {}) {
       logger.log(`[conflict] operational candidate count: ${promotionResult.candidate_count || 0}`);
       logger.log(`[conflict] promotion diagnostics: ${JSON.stringify(promotionResult)}`);
     }
+    failureStage = "retention";
     const retention = await maintainConflictRetention(db, logger);
+    const failedStages = [
+      ...(!writeResult.ok ? ["storage"] : []),
+      ...(repairResult?.ok === false ? ["repair"] : []),
+      ...(promotionResult.ok === false ? ["promotion"] : []),
+      ...(!retention.ok ? [retention.migration_required ? "retention_migration" : "retention"] : []),
+    ];
 
     logger.log(`[conflict] conflict feed sync finished in ${Date.now() - startedAt}ms`);
 
     return {
-      ok: writeResult.ok && repairResult?.ok !== false && promotionResult.ok !== false && retention.ok,
+      ok: failedStages.length === 0,
+      failedStages,
       fetched_at: fetchResult.fetched_at,
       fetched_item_count: fetchResult.fetched_item_count,
       filtered_item_count: fetchResult.filtered_item_count,
@@ -457,6 +470,7 @@ async function runConflictFeedSync(options = {}) {
 
     return {
       ok: false,
+      failedStages: [failureStage],
       error: error?.message || String(error)
     };
   }

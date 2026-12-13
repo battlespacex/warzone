@@ -955,11 +955,11 @@ function getHotspotRadiusDiameterPx(viewer, cluster, zoomCfg) {
     const zoomScale = Math.max(0.15, Number(zoomCfg?.radiusScale || 1));
     const minDiameter = Math.max(16, cssNumber("--hotspot-overlay-size-min", 58));
     const maxDiameter = Math.max(minDiameter, cssNumber("--hotspot-overlay-size-max", 168));
-    return scoreToRadius(cluster?.weighted_activity_score || cluster?._activityScore || 0, {
+    return Math.min(maxDiameter, scoreToRadius(cluster?.weighted_activity_score || cluster?._activityScore || 0, {
         min: minDiameter,
         max: maxDiameter,
         scoreAtMax: cssNumber("--hotspot-score-at-max", 80),
-    }) * zoomScale;
+    }) * zoomScale);
 }
 function createClusterUxLabelEl() {
     const el = document.createElement("div");

@@ -65,6 +65,34 @@ const OPERATIONAL_LOCATION_CATALOG = [
   { label: "Rostov-on-Don, Russia", city: "Rostov-on-Don", country: "Russia", region: "Rostov Oblast", lat: 47.2357, lon: 39.7015, precision: "city", aliases: ["rostov-on-don", "rostov on don"] },
   { label: "Bryansk, Russia", city: "Bryansk", country: "Russia", region: "Bryansk Oblast", lat: 53.2521, lon: 34.3717, precision: "city", aliases: ["bryansk"] },
 
+  // GeoNames city references require explicit incident-area wording; they are not impact coordinates.
+  ...[
+    ["Peshawar", "Pakistan", "South Asia", 34.00800, 71.57849, 1168197],
+    ["Kabul", "Afghanistan", "South Asia", 34.52813, 69.17233, 1138958],
+    ["New Delhi", "India", "South Asia", 28.62137, 77.21480, 1261481],
+    ["Dhaka", "Bangladesh", "South Asia", 23.71040, 90.40744, 1185241],
+    ["Beijing", "China", "East Asia", 39.90750, 116.39723, 1816670],
+    ["Taipei", "Taiwan", "Indo-Pacific", 25.05306, 121.52639, 1668341],
+    ["Tokyo", "Japan", "East Asia", 35.68950, 139.69171, 1850147],
+    ["Pyongyang", "North Korea", "East Asia", 39.03385, 125.75432, 1871859],
+    ["Seoul", "South Korea", "East Asia", 37.56600, 126.97840, 1835848],
+    ["Yangon", "Myanmar", "Southeast Asia", 16.80528, 96.15611, 1298824],
+    ["Manila", "Philippines", "Southeast Asia", 14.60420, 120.98220, 1701668],
+  ].map(([city, country, region, lat, lon, id]) => ({
+    label: `${city}, ${country}`, city, country, region, lat, lon, precision: "city",
+    aliases: [city.toLowerCase()], conflictOnly: true, requireIncidentArea: true,
+    reference: `https://www.geonames.org/${id}/`,
+  })),
+  ...[
+    ["Pakistan", "South Asia"], ["Afghanistan", "South Asia"], ["India", "South Asia"],
+    ["Bangladesh", "South Asia"], ["China", "East Asia"], ["Japan", "East Asia"],
+    ["North Korea", "East Asia"], ["South Korea", "East Asia"],
+    ["Myanmar", "Southeast Asia"], ["Philippines", "Southeast Asia"],
+  ].map(([country, region]) => ({
+    label: country, country, region, precision: "country_hint", mapEligible: false,
+    aliases: [country.toLowerCase()], conflictOnly: true,
+  })),
+
   // Broad areas are classified for reporting but never promoted as exact markers.
   { label: "Southern Lebanon", country: "Lebanon", region: "Southern Lebanon", lat: 33.2500, lon: 35.4500, precision: "region", mapEligible: false, aliases: ["southern lebanon", "south lebanon"] },
   { label: "Northern Israel", country: "Israel", region: "Northern Israel", lat: 32.9500, lon: 35.3500, precision: "region", mapEligible: false, aliases: ["northern israel", "north israel"] },

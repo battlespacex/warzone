@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { initTheaterPanel, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
+import { initTheaterPanel, selectTheaterHistory, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
 
 const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
 
@@ -42,12 +42,12 @@ test("a failed or partial snapshot cannot display the successful-empty score", (
     assert.equal(values.get("escalation-label"), label);
     assert.equal(values.get("stat-total"), "—");
   }
-  assert.deepEqual(defcon, []);
+  assert.deepEqual(defcon, [null, null, null, null]);
   context.recordRegionalEventRead("ready", { loadedAt: "2026-01-01T12:00:00.000Z" });
   context.renderEscalation([]);
   context.renderStrikeCounters([]);
-  assert.equal(values.get("escalation-score"), 0);
-  assert.equal(values.get("escalation-label"), "No scored activity");
+  assert.equal(values.get("escalation-score"), "—");
+  assert.equal(values.get("escalation-label"), "Limited intelligence coverage");
   assert.equal(values.get("stat-total"), 0);
   assert.equal(context.__regionalEventFeed.lastSuccessAt, "2026-01-01T12:00:00.000Z");
   assert.ok(context.__regionalEventFeed.lastFailureAt);
@@ -57,17 +57,17 @@ test("a failed or partial snapshot cannot display the successful-empty score", (
 test("Theater Intelligence rejects a foreign theater classification in a regional view", (t) => {
   const previous = globalThis.document;
   const panel = { innerHTML: "", firstElementChild: {}, prepend() {} };
-  globalThis.document = { getElementById: () => panel, createElement: () => ({}) };
+  globalThis.document = { getElementById: (id) => id === "wz-theater-panel" ? panel : null, createElement: () => ({}) };
   t.after(() => { globalThis.document = previous; });
   initTheaterPanel();
-  const reports = [{ report_type: "news", theater: { id: "taiwan-strait", score: 4 } }];
+  const reports = [{ report_type: "news", occurred_at: new Date().toISOString(), theater: { id: "taiwan-strait", score: 4 } }];
   updateTheaterPanel(reports, "", { id: "global" });
   assert.match(panel.innerHTML, /Taiwan/);
   updateTheaterPanel(reports, "", { id: "north_america", label: "North America" });
   assert.doesNotMatch(panel.innerHTML, /Taiwan/);
-  assert.match(panel.firstElementChild.textContent, /North America.*No named theater/);
+  assert.match(panel.firstElementChild.textContent, /North America.*1 mapped report/);
   updateTheaterPanel([], "", { id: "south_asia", label: "South Asia" });
-  assert.match(panel.firstElementChild.textContent, /South Asia.*72-hour.*Coverage may be incomplete/);
+  assert.match(panel.firstElementChild.textContent, /South Asia.*coverage is limited/);
 });
 
 test("an AOI scan cannot publish after its region changes", async () => {
@@ -126,7 +126,21 @@ test("retained history remains countable without scoring it as current escalatio
   assert.equal(values.get("stat-mapped"), 1);
   context.recordRegionalEventRead("ready");
   context.renderEscalation(rows);
-  assert.equal(values.get("escalation-score"), 0);
+  assert.equal(values.get("escalation-score"), "—");
   context.renderEscalation([...rows, { category: "alert", severity: "critical" }]);
   assert.equal(values.get("escalation-score"), 17);
+});
+
+test("history windows use the original report time and seven days never extends conflict retention", () => {
+  const now = Date.parse("2026-01-08T00:00:00Z");
+  const ago = (hours) => new Date(now - hours * 3600_000).toISOString();
+  const rows = [
+    { id: "new", report_type: "news", occurred_at: ago(3) },
+    { id: "retained", report_type: "news", occurred_at: ago(50) },
+    { id: "expired", report_type: "news", occurred_at: ago(3), raw: { _original_occurred_at: ago(90) } },
+    { id: "other", report_type: "seismic", occurred_at: ago(100) },
+  ];
+  assert.deepEqual(selectTheaterHistory(rows, 24, now).map(row => row.id), ["new"]);
+  assert.deepEqual(selectTheaterHistory(rows, 72, now).map(row => row.id), ["new", "retained"]);
+  assert.deepEqual(selectTheaterHistory(rows, 168, now).map(row => row.id), ["new", "retained", "other"]);
 });

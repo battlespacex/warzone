@@ -1077,6 +1077,7 @@ display: grid;
 
 .wz-event-popup__head {
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
@@ -1147,7 +1148,10 @@ display: grid;
 
 .wz-event-popup__body {
     height: auto;
+    min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior-y: contain;
     opacity: 1;
     transition: height 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
     will-change: height, opacity;
@@ -1156,11 +1160,12 @@ display: grid;
     gap: .7rem;
     display: flex;
     flex-direction: column;
-    clip-path: var(--clippath-shape-1);
 }
 
 .wz-event-popup__title {
     margin: 0;
+    flex: none;
+    overflow-wrap: anywhere;
     font-size: var(--text-lg);
     line-height: 1.2;
     color: var(--color-text-heading);
@@ -2532,6 +2537,20 @@ display: grid;
 
 /* #endregion =========== */
 /* #region =========== THREAT INTELLIGENCE =========== */
+.wz-theater-history {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    font-size: var(--text-sm);
+}
+
+.wz-theater-history select {
+    color: var(--color-text-heading);
+    background: var(--color-bg-dark);
+    font: inherit;
+}
+
 .wz-theater-panel {
     display: flex;
     flex-direction: column;

@@ -48,7 +48,7 @@ function illustrativeCountry(event,text) {
     return countries.size===1?{country:[...countries][0],basis:'reported weapon association; launch location unknown'}:null;
 }
 // Categories may be supported by the report text when structured weapon data is absent.
-export function classifyEventReplay(event = {}, now = Date.now()) {
+export function classifyEventReplay(event = {}, now = Date.now(), { allowIncidentArea = false } = {}) {
     const weapon = String(event.weapon_type || event.weaponType || event.metadata?.weapon_type || "").toLowerCase().replace(/[_-]/g, " ");
     const category = String(event.subcategory || event.category || "").toLowerCase();
     const text=reportText(event);
@@ -59,7 +59,8 @@ export function classifyEventReplay(event = {}, now = Date.now()) {
         : /air.?strike|aerial attack/i.test(value) || attackContext && /\bdrones?\b|\buavs?\b|unmanned (?:aerial vehicle|aircraft)/i.test(value) ? "neutral" : "";
     const typedKind=kindOf(weapon),reportedKind=attackContext?kindOf(text):"";
     const originPoint=reportedStrikeOrigin(event);
-    const kind=(typedKind==='neutral'&&reportedKind?reportedKind:typedKind) || reportedKind || (/air.?strike|aerial attack/.test(category)||originPoint&&/^(?:strike|missiles?|rockets?|drone|uav)$/.test(category)?"neutral":"");
+    const incidentArea = allowIncidentArea && /\b(?:border clashes?|airspace violations?|incursions?|intercept(?:ed|ion)|shelling|explosions?)\b/i.test(text);
+    const kind=(typedKind==='neutral'&&reportedKind?reportedKind:typedKind) || reportedKind || (incidentArea||/air.?strike|aerial attack/.test(category)||originPoint&&/^(?:strike|missiles?|rockets?|drone|uav)$/.test(category)?"neutral":"");
     const date = event.occurred_at || event.occurredAt || event.published_at || null;
     const timestamp = Date.parse(date || "");
     const references = event.source_references || event.sources;

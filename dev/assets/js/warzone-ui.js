@@ -236,6 +236,11 @@ export function updateDefcon(escalationScore) {
     const badge = document.getElementById("wz-defcon-badge");
     const levelEl = document.getElementById("wz-defcon-level");
     if (!badge || !levelEl) return;
+    if (escalationScore == null) {
+        levelEl.textContent = "—";
+        delete badge.dataset.level;
+        return;
+    }
 
     let level = 5;
     if (escalationScore >= 180) level = 1;
