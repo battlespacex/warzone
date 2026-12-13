@@ -165,7 +165,7 @@ async function fetchSingleLiveHtmlSource(source = {}) {
     } catch (error) {
       lastError = error;
       const status = Number(error?.status || 0);
-      const permanentlyBlocked = [403, 404, 429].includes(status)
+      const permanentlyBlocked = [401, 403, 404, 410, 429].includes(status)
         || /certificate|unable to verify/i.test(String(error?.message || ""));
       if (attempt < retryAttempts && !permanentlyBlocked) {
         await new Promise((resolve) => setTimeout(resolve, retryBackoffMs * (attempt + 1)));

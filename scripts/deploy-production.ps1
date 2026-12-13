@@ -160,8 +160,8 @@ function Assert-PosterBuild {
         }
     }
 
-    $primary = Get-Content -LiteralPath $posterOutputs[0] -Raw
-    $compatibility = Get-Content -LiteralPath $posterOutputs[1] -Raw
+    $primary = (Get-FileHash -LiteralPath $posterOutputs[0] -Algorithm SHA256).Hash
+    $compatibility = (Get-FileHash -LiteralPath $posterOutputs[1] -Algorithm SHA256).Hash
     if ($primary -cne $compatibility) {
         throw 'poster/index.html and pages/poster.html do not contain the same generated document.'
     }
@@ -175,8 +175,18 @@ function Assert-PosterBuild {
     Write-Host "Validated asynchronous Poster Generator chunk: $posterChunkReference"
 }
 
+function Get-ResponseBodyHash($Response) {
+    $stream = $Response.RawContentStream
+    if (!$stream -or !$stream.CanSeek) { throw 'Live response body bytes are unavailable.' }
+    $position = $stream.Position
+    try {
+        $stream.Position = 0
+        return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+    } finally { $stream.Position = $position }
+}
+
 function Assert-LivePoster {
-    $expectedHtml = Get-Content -LiteralPath $posterOutputs[0] -Raw
+    $expectedHash = (Get-FileHash -LiteralPath $posterOutputs[0] -Algorithm SHA256).Hash
     $expectedReferences = @(Get-PosterAssetReferences -HtmlPath $posterOutputs[0])
     $routes = @('/poster', '/poster/', '/poster/index.html', '/pages/poster.html')
 
@@ -188,7 +198,7 @@ function Assert-LivePoster {
         if ($response.Headers['Content-Type'] -notmatch '^text/html') {
             throw "Live poster route returned an unexpected content type: $route ($($response.Headers['Content-Type']))"
         }
-        if ($response.Content -cne $expectedHtml) {
+        if ((Get-ResponseBodyHash $response) -cne $expectedHash) {
             throw "Live poster route does not match the generated production HTML: $route"
         }
     }

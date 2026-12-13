@@ -4,6 +4,23 @@ import { getEventTimestampMs, getReportedConflictMapTimestamp, isReportedConflic
 let containerEl = null;
 let periodEl = null;
 let lastUpdate = [];
+let reportSummary;
+let refreshAfter = 0;
+let pendingSummary = false;
+
+export function refreshTheaterReportSummary(loadSummary) {
+    if (!containerEl || pendingSummary || Date.now() < refreshAfter) return;
+    pendingSummary = true;
+    Promise.resolve().then(loadSummary).then((result) => {
+        reportSummary = result?.periods ? result : null;
+    }).catch(() => {
+        reportSummary = null;
+    }).finally(() => {
+        refreshAfter = Date.now() + 5 * 60_000;
+        pendingSummary = false;
+        updateTheaterPanel(...lastUpdate);
+    });
+}
 export function initTheaterPanel() {
     containerEl = document.getElementById("wz-theater-panel");
     if (!containerEl) return;
@@ -37,7 +54,7 @@ export function updateTheaterPanel(events = [], availabilityMessage = "", region
             reports,
         };
     });
-    render(stats, availabilityMessage, region, history.length, hours);
+    render(stats, availabilityMessage, region, history.filter(isReportedConflictMapEvent).length, hours);
 }
 export function selectTheaterHistory(events, hours, now = Date.now()) {
     const period = [24, 72, 168].includes(hours) ? hours : 72;
@@ -57,12 +74,22 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const historicalStatus = historicalCount
         ? `${historicalCount} mapped ${historicalCount === 1 ? "report" : "reports"} in the selected period`
         : "No reported mapped activity in the selected data. Regional coverage is limited or unverified.";
+    const totals = reportSummary?.periods?.[hours === 24 ? 24 : 72]?.[region?.id || "global"];
+    const reportStatus = reportSummary
+        ? (reportSummary.limited ? "Latest report sample: " : "")
+            + (totals?.reports || 0) + " regional reports"
+            + (totals?.strategic ? " · " + totals.strategic + " strategic" : "")
+            + (totals?.countryLevel ? " · " + totals.countryLevel + " country-level" : "")
+            + (totals?.regionLevel ? " · " + totals.regionLevel + " region-level" : "")
+            + (totals?.subjectContext ? " · " + totals.subjectContext + " strategic context without an incident location" : "")
+            + (totals?.unresolved ? " · " + totals.unresolved + " with unresolved incident location" : "")
+        : reportSummary === null ? "Regional report totals unavailable." : "";
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
         .sort((a, b) => b.score - a.score || b.reports - a.reports);
     if (!sorted.length) {
-        renderEmpty([scope, availabilityMessage, historicalStatus, periodNote].filter(Boolean).join(" · "));
+        renderEmpty([scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · "));
         return;
     }
     containerEl.innerHTML = sorted.map(t => {
@@ -82,7 +109,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     if (scope || availabilityMessage || historicalStatus) {
         const status = document.createElement("div");
         status.className = "wz-theater-empty";
-        status.textContent = [scope, availabilityMessage, historicalStatus, periodNote].filter(Boolean).join(" · ");
+        status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }
 }

@@ -1,9 +1,11 @@
 // apps/worker/src/conflict-reliefweb-fetcher.js
 
 import { enrichConflictItem } from "./conflict-filter.js";
+import { getSourceHealth, recordSourceFailure, recordSourceSuccess, shouldAttemptSource } from "./source-health.js";
 
 const RELIEFWEB_API_URL =
   "https://api.reliefweb.int/v2/reports?appname=battlespacex-stratops-conflict-feed";
+const SOURCE = { id: "reliefweb-reports", name: "ReliefWeb Reports", type: "api" };
 
 function cleanHtml(value = "") {
   return String(value)
@@ -23,9 +25,7 @@ function normalizeReliefWebItem(row = {}) {
     fields.source?.[0]?.name ||
     "ReliefWeb";
 
-  const country =
-    fields.country?.[0]?.name ||
-    null;
+  const country = fields.country?.length === 1 ? fields.country[0].name : null;
 
   return {
     source_id: "reliefweb-reports",
@@ -42,7 +42,7 @@ function normalizeReliefWebItem(row = {}) {
     event_country: country,
     region: null,
 
-    published_at: fields.date?.created || null,
+    published_at: fields.date?.original || null,
     fetched_at: new Date().toISOString(),
 
     raw: row
@@ -50,6 +50,9 @@ function normalizeReliefWebItem(row = {}) {
 }
 
 async function fetchReliefWebConflictItems(options = {}) {
+  if (!shouldAttemptSource(SOURCE)) {
+    return { source: SOURCE, ok: false, skipped: true, items: [], health: getSourceHealth(SOURCE) };
+  }
   const limit = options.limit || 50;
   const minimumScore = options.minimumScore || 10;
 
@@ -76,7 +79,7 @@ async function fetchReliefWebConflictItems(options = {}) {
       include: [
         "title",
         "url",
-        "date.created",
+        "date.original",
         "source.name",
         "country.name",
         "body"
@@ -89,6 +92,7 @@ async function fetchReliefWebConflictItems(options = {}) {
 
     const response = await fetch(RELIEFWEB_API_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         "Content-Type": "application/json",
         "User-Agent": "StratOps Conflict Feed Worker/1.0"
@@ -97,10 +101,11 @@ async function fetchReliefWebConflictItems(options = {}) {
     });
 
     if (!response.ok) {
-      throw new Error(`ReliefWeb API failed: ${response.status} ${response.statusText}`);
+      throw Object.assign(new Error("ReliefWeb HTTP request failed"), { status: response.status, headers: response.headers });
     }
 
     const json = await response.json();
+    if (!Array.isArray(json?.data)) throw new Error("Invalid ReliefWeb JSON report list");
 
     const normalizedItems = (json.data || [])
       .map(normalizeReliefWebItem)
@@ -111,31 +116,25 @@ async function fetchReliefWebConflictItems(options = {}) {
       .filter(item => item.is_conflict_relevant);
 
     return {
-      source: {
-        id: "reliefweb-reports",
-        name: "ReliefWeb Reports",
-        type: "api"
-      },
+      source: SOURCE,
       ok: true,
       fetched_count: normalizedItems.length,
       count: items.length,
-      items
+      items,
+      health: recordSourceSuccess(SOURCE, normalizedItems.length)
     };
   } catch (error) {
     console.warn("ReliefWeb fetch failed");
     console.warn(error.message);
 
     return {
-      source: {
-        id: "reliefweb-reports",
-        name: "ReliefWeb Reports",
-        type: "api"
-      },
+      source: SOURCE,
       ok: false,
       fetched_count: 0,
       count: 0,
       items: [],
-      error: error.message
+      error: error.message,
+      health: recordSourceFailure(SOURCE, error)
     };
   }
 }

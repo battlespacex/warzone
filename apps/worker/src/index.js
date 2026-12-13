@@ -19,6 +19,7 @@ import { createSourceRegistryCache } from "./source-registry-cache.js";
 import { conflictEscalationLifetime } from "../../shared/conflict-alert-lifecycle.js";
 import { linkEventSources } from "./event-source-links.js";
 import { saveRawEvidence } from "./raw-evidence-writer.js";
+import { createProviderPacer, describeCollectionOperation } from "./collection-diagnostics.js";
 import crypto from "crypto";
 async function saveRawItem({
     source_name,
@@ -269,7 +270,7 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         );
         return { skipped: true };
     }
-    if (!shouldAttemptSource(healthSource)) return { skipped: true, cooldown: true };
+    if (!shouldAttemptSource(healthSource)) return { skipped: true, cooldown: true, health: getSourceHealth(healthSource) };
     if (activeWorkerFeeds.has(key)) {
         logWorkerOnce(`feed-overlap:${key}`, `[source:${feed.name || key}] previous request still active; skipping`);
         return { skipped: true };
@@ -289,14 +290,14 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
     try {
         const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
         if (result?.ok === false || result?.skipped) return result;
-        recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
-        return { ok: true, empty: result?.fetchedCount === 0 };
+        const health = recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
+        return { ...result, ok: true, empty: result?.fetchedCount === 0, health };
     } catch (error) {
         const health = recordSourceFailure(healthSource, error);
         if (shouldLogSourceFailure(healthSource, health)) {
             console.warn(formatSourceFailure(healthSource, health));
         }
-        return { ok: false, timedOut: error?.code === "ETIMEDOUT" };
+        return { ok: false, timedOut: error?.code === "ETIMEDOUT", health };
     }
 }
 
@@ -307,12 +308,20 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
         let failedOperations = 0;
         let emptyOperations = 0;
         let cooldownOperations = 0;
+        const operations = [];
         const workers = Array.from(
             { length: Math.min(Math.max(1, concurrency), Math.max(1, feeds.length)) },
             async () => {
                 while (nextIndex < feeds.length) {
                     const feed = feeds[nextIndex++];
                     const result = await processFeedSafely(feed, timeoutMs);
+                    const outcome = result?.cooldown ? "cooldown" : result?.skipped ? "skipped"
+                        : result?.empty ? "empty" : result?.ok === false ? "failed" : "fetched";
+                    operations.push(describeCollectionOperation(feed, outcome, {
+                        health: result?.health, error: result?.timedOut ? { code: "ETIMEDOUT" } : null,
+                        fetched: result?.fetchedCount, evaluated: result?.evaluatedCount,
+                        accepted: result?.acceptedCount, stored: result?.storedCount, withoutIncidentTime: result?.withoutIncidentTime,
+                    }));
                     if (result?.ok === true) successfulOperations += 1;
                     if (result?.ok === false) failedOperations += 1;
                     if (result?.empty) emptyOperations += 1;
@@ -323,7 +332,7 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
         );
         const completions = await Promise.allSettled(workers);
         failedOperations += completions.filter((result) => result.status === "rejected").length;
-        return { successfulOperations, failedOperations, emptyOperations, cooldownOperations };
+        return { successfulOperations, failedOperations, emptyOperations, cooldownOperations, operations };
     });
 }
 const CONFLICT_FEED_ENABLED = readBooleanEnv(process.env.CONFLICT_FEED_ENABLED, true);
@@ -2089,11 +2098,13 @@ async function processRssFeed(feed) {
     const items = rssItems(xml);
     console.log(`[RSS] ${feed.name}: ${items.length} items fetched`);
     let saved = 0;
+    let accepted = 0;
     for (const item of items.slice(0, 30)) {
         const event = await normalizeRssItem(item, feed);
         if (!event) continue;
-        if (!Number.isFinite(Number(event.lat)) || !Number.isFinite(Number(event.lon))) {
-            await saveRawItem({
+        accepted++;
+        if (!Number.isFinite(event.lat) || !Number.isFinite(event.lon)) {
+            const raw = await saveRawItem({
                 source_name: event.source_name,
                 source_type: "rss",
                 parser: "rss",
@@ -2108,12 +2119,13 @@ async function processRssFeed(feed) {
                 published_at: event.occurred_at,
                 location_hint: event.location_label
             });
+            if (raw?.id) saved++;
             continue;
         }
-        await insertEventIfValid(event);
-        saved++;
+        if (await insertEventIfValid(event)) saved++;
     }
     console.log(`[RSS] ${feed.name}: ${saved} military items saved`);
+    return { fetchedCount: items.length, evaluatedCount: Math.min(30, items.length), acceptedCount: accepted, storedCount: saved };
 }
 async function processNotamFeed(feed) {
     // Fetches active NOTAMs relevant to military/conflict zones.
@@ -2406,7 +2418,8 @@ function normalizeEonetEvent(item, feed) {
 /* ----------------------------------------
  * GDELT
  * -------------------------------------- */
-function parseGdeltIndexTime(value) {
+const paceGdeltRequests = createProviderPacer(5_000);
+function parseGdeltTimestamp(value) {
     const text = String(value || "");
     if (!/^\d{8}T\d{6}Z$|^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(text)) return null;
     const stamp = text.replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, "$1-$2-$3T$4:$5:$6Z");
@@ -2415,9 +2428,8 @@ function parseGdeltIndexTime(value) {
     const iso = new Date(parsed).toISOString();
     return iso.slice(0, 19) === stamp.slice(0, 19) ? iso : null;
 }
-function normalizeGdeltEvent(item, feed) {
-    const indexedAt = parseGdeltIndexTime(item.seendate);
-    if (!indexedAt) return null;
+function normalizeGdeltEvent(item, occurredAt) {
+    const indexedAt = parseGdeltTimestamp(item.seendate);
     const { lat, lon, label: gdeltLabel } = extractGdeltCoords(item);
     const rawTitle = normalizeText(item.title || "");
     const rawSummary = normalizeText(item.summary || item.description || item.seendate || "");
@@ -2515,8 +2527,8 @@ function normalizeGdeltEvent(item, feed) {
         summary,
         source_name: "GDELT",
         source_url: sourceUrl,
-        occurred_at: indexedAt,
-        metadata: { timeline: { indexed_at: indexedAt, timestamp_basis: "source_indexed" } },
+        occurred_at: occurredAt,
+        metadata: { timeline: { occurred_at: occurredAt, indexed_at: indexedAt, timestamp_basis: "source_occurrence" } },
         lat,
         lon,
         location_label: gdeltLabel || null,
@@ -4415,6 +4427,7 @@ async function processFeed(feed) {
         return processUcdpFeed(feed);
     }
     if (feed.parser === "gdelt") {
+        await paceGdeltRequests();
         const response = await axios.get(feed.url, {
             params: {
                 query: feed.query,
@@ -4435,13 +4448,24 @@ async function processFeed(feed) {
 
         console.log(`[GDELT] fetched ${items.length} article candidates`);
 
+        let acceptedCount = 0;
+        let storedCount = 0;
+        let withoutIncidentTime = 0;
         for (const item of items) {
-            const event = normalizeGdeltEvent(item, feed);
+            // DOC ArticleList's seendate is index metadata. Do not promote an indexed headline as a timed incident.
+            const occurredAt = parseGdeltTimestamp(item?.occurred_at);
+            if (!occurredAt) {
+                withoutIncidentTime++;
+                continue;
+            }
+            if (!isActiveConflictItem({ occurred_at: occurredAt })) continue;
+            const event = normalizeGdeltEvent(item, occurredAt);
             if (!event) continue;
-            await insertEventIfValid(event);
+            acceptedCount++;
+            if (await insertEventIfValid(event)) storedCount++;
         }
 
-        return { fetchedCount: items.length };
+        return { fetchedCount: items.length, evaluatedCount: items.length, acceptedCount, storedCount, withoutIncidentTime };
     }
     if (feed.parser === "eonet") {
         try {
@@ -4515,8 +4539,7 @@ async function processFeed(feed) {
         return;
     }
     if (feed.parser === "rss") {
-        await processRssFeed(feed);
-        return;
+        return processRssFeed(feed);
     }
     console.log("Skipped unsupported parser:", feed.parser);
     return { skipped: true };
@@ -4604,29 +4627,41 @@ async function runWorkerCycle() {
     let failedOperations = 0;
     let emptyOperations = 0;
     let cooldownOperations = 0;
+    const operations = [];
+    const groupNames = ["aircraft-fallback", "naval-fallback", "status", "gdelt", "telegram", "reddit", "rss", "other"];
     cycleResults.forEach((result, index) => {
         if (result.status === "rejected") {
             failedOperations += 1;
+            operations.push(describeCollectionOperation({ id: groupNames[index] }, "failed", { error: result.reason, operation: "group" }));
             logWorkerOnce(`worker-group:${index}:${result.reason?.message}`, `[worker] ingestion group failed: ${result.reason?.message || result.reason}`);
         } else {
             successfulOperations += result.value?.successfulOperations || 0;
             failedOperations += result.value?.failedOperations || 0;
             emptyOperations += result.value?.emptyOperations || 0;
             cooldownOperations += result.value?.cooldownOperations || 0;
+            operations.push(...(result.value?.operations || []));
         }
     });
 
     await runLockedWorkerJob("maintenance", async () => {
         try {
-            if (await clearExpiredAlerts() === false) failedOperations += 1;
+            if (await clearExpiredAlerts() === false) {
+                failedOperations += 1;
+                operations.push(describeCollectionOperation({ id: "expired-alert-maintenance" }, "failed", { operation: "storage" }));
+            }
         } catch (err) {
             failedOperations += 1;
+            operations.push(describeCollectionOperation({ id: "expired-alert-maintenance" }, "failed", { operation: "storage", error: err }));
             console.error("Alert cleanup error:", err.message);
         }
         try {
-            if (await pruneStaleData() === false) failedOperations += 1;
+            if (await pruneStaleData() === false) {
+                failedOperations += 1;
+                operations.push(describeCollectionOperation({ id: "prune-stale-data" }, "failed", { operation: "storage" }));
+            }
         } catch (err) {
             failedOperations += 1;
+            operations.push(describeCollectionOperation({ id: "prune-stale-data" }, "failed", { operation: "storage", error: err }));
             console.error("Data pruning error:", err.message);
         }
         if (COPERNICUS_CONFIG.enabled) {
@@ -4634,12 +4669,13 @@ async function runWorkerCycle() {
                 await cleanupExpiredSatelliteObservations({ supabase, config: COPERNICUS_CONFIG });
             } catch (err) {
                 failedOperations += 1;
+                operations.push(describeCollectionOperation({ id: "copernicus-retention" }, "failed", { operation: "storage", error: err }));
                 console.error("[copernicus] Satellite cleanup error:", err?.message || err);
             }
         }
     });
     return {
-        successfulOperations, failedOperations, emptyOperations, cooldownOperations,
+        successfulOperations, failedOperations, emptyOperations, cooldownOperations, operations,
         ok: failedOperations === 0 || successfulOperations > 0,
         partial: failedOperations > 0 && successfulOperations > 0,
         skipped: successfulOperations === 0 && failedOperations === 0,
@@ -4667,6 +4703,16 @@ async function runConflictFeedCycle() {
             cooldownOperations: result.cooldown_source_count,
             pendingOperations: result.promotion?.deferred_count,
             failedStages: result.failedStages,
+            operations: result.fetch?.source_health?.entries,
+            coverage: {
+                fetched: result.fetched_item_count,
+                acceptedAfterDeduplication: result.filtered_item_count,
+                inserted: result.inserted_count,
+                updated: result.write?.updated_count,
+                promoted: result.promoted_event_count,
+                promotionRejections: result.promotion?.rejection_reasons,
+                storedByScope: result.storedByScope,
+            },
             durationMs: Date.now() - startedAt,
         });
     } catch (err) {

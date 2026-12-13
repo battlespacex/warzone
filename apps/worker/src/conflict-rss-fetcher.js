@@ -1,4 +1,7 @@
 // apps/worker/src/conflict-rss-fetcher.js
+import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
+import { resolveEventLocation } from "./intelligence-normalizer.js";
+import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 
 import Parser from "rss-parser";
@@ -239,21 +242,34 @@ async function fetchSingleRssSource(source) {
       const xml = await fetchRssXml(source.url);
       const feed = await parser.parseString(xml);
 
-      const normalizedItems = (feed.items || [])
+      const parsedItems = feed.items || [];
+      const normalizedItems = parsedItems
         .map(item => normalizeRssItem(item, source))
         .filter(item => item.url);
 
-      const relevantItems = normalizedItems
-        .map(item => enrichConflictItem(item, { minimumScore }))
-        .filter(item => item.is_conflict_relevant);
-
-      const items = await enrichConflictItemsWithArticleMetadata(relevantItems);
+      const items = await enrichConflictItemsWithArticleMetadata(
+        normalizedItems.map(item => enrichConflictItem(item, { minimumScore })).filter(item => item.is_conflict_relevant)
+      );
+      // A number of publishers provide a terse teaser and longer context in the same feed entry.
+      // Re-evaluate only plausible security headlines, using the RSS payload already received.
+      const accepted = new Set(items.map((item) => item.url));
+      for (const item of normalizedItems) {
+        if (accepted.has(item.url)) continue;
+        const recovered = classifyRssBody(item, minimumScore);
+        if (recovered) {
+          items.push(recovered);
+          accepted.add(item.url);
+        }
+      }
 
       const health = recordSourceSuccess(source, normalizedItems.length);
       return {
         source,
         ok: true,
         fetched_count: normalizedItems.length,
+        parsed_count: parsedItems.length,
+        invalid_item_count: parsedItems.length - normalizedItems.length,
+        relevance_rejected_count: Math.max(0, normalizedItems.length - items.length),
         count: items.length,
         items,
         health
@@ -261,7 +277,7 @@ async function fetchSingleRssSource(source) {
     } catch (error) {
       lastError = error;
       const status = Number(error?.status || 0);
-      const permanentlyBlocked = [403, 404, 429].includes(status)
+      const permanentlyBlocked = [401, 403, 404, 410, 429].includes(status)
         || /certificate|unable to verify/i.test(String(error?.message || ""));
       if (attempt < retryAttempts && !permanentlyBlocked) {
         await sleep(retryBackoffMs * (attempt + 1));
@@ -297,6 +313,21 @@ async function fetchSingleRssSource(source) {
   }
 }
 
+function classifyRssBody(item, minimumScore, now = Date.now()) {
+  const publishedAt = Date.parse(parseAbsolutePublicationDate(item.published_at) || "");
+  if (!Number.isFinite(publishedAt) || publishedAt > now || publishedAt <= now - CONFLICT_RETENTION_MS) return null;
+  if (!/\b(?:ambush|army|air force|navy|military|airspace|border|insurgent|insurgency|militants?|coast guard|attack)\b/i.test(item.title)) return null;
+  const body = cleanHtml(extractTextValue(item.raw?.["content:encoded"] || item.raw?.content)).slice(0, 900);
+  if (!body || body === item.summary) return null;
+  const classified = enrichConflictItem({ ...item, summary: body }, { minimumScore });
+  if (!classified.is_conflict_relevant) return null;
+  const { country, region } = resolveEventLocation(classified, { conflictIntelligence: true });
+  // Keep the existing teaser and source attribution. The longer text was used for classification only.
+  return { ...classified, country, region, summary: item.summary,
+    raw: { source_id: item.source_id, source_name: item.source_name, allowPublicUrl: item.allowPublicUrl,
+      event_country: country, event_region: region } };
+}
+
 async function fetchAllRssConflictItems(options = {}) {
   const sources = options.sources || getRssSources();
 
@@ -322,6 +353,7 @@ async function fetchAllRssConflictItems(options = {}) {
 }
 
 export {
+  classifyRssBody,
   fetchSingleRssSource,
   fetchAllRssConflictItems
 };

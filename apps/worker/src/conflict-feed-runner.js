@@ -10,6 +10,8 @@ import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
 import { earliestConflictDate } from "../../shared/conflict-retention.js";
 import { readConflictBackfill, maintainConflictRetention } from "./conflict-retention.js";
 import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
+import { describeCollectionOperation } from "./collection-diagnostics.js";
+import { getReportScopes } from "../../shared/regional-intelligence.js";
 
 const backlogCaches = new WeakMap();
 
@@ -174,8 +176,8 @@ function areNearDuplicateItems(a = {}, b = {}) {
   if (!actionCompatible) return false;
   if (titleSimilarity >= 0.96 && within18Hours && locationCompatible) return true;
   if (titleSimilarity >= 0.84 && summarySimilarity >= 0.56 && within12Hours && locationCompatible) return true;
-  if (titleSimilarity >= 0.72 && locationA && locationA === locationB && within6Hours) return true;
-  if (titleSimilarity >= 0.72 && entitySimilarity >= 0.68 && within6Hours && locationCompatible) return true;
+  if (titleSimilarity >= 0.72 && entitySimilarity >= 0.68 && summarySimilarity >= 0.56 && within6Hours && locationCompatible
+      && locationA && locationA === locationB && !locationA.startsWith("country:")) return true;
   return false;
 }
 
@@ -257,11 +259,18 @@ function summarizeSourceHealth(resultGroups = []) {
     source_name: result.source?.name || null,
     status: result.health?.status || (result.ok ? "healthy" : "failing"),
     outcome: result.skipped ? "cooldown" : !result.ok ? "failed" : result.fetched_count ? "fetched" : "empty",
-    reason: result.health?.reason || result.error || null,
     retrieved_count: result.fetched_count || 0,
+    parsed_count: result.parsed_count ?? null,
+    invalid_item_count: result.invalid_item_count ?? null,
+    relevance_rejected_count: result.relevance_rejected_count ?? null,
     accepted_count: result.items?.length || 0,
     last_success: result.health?.last_success || null,
     retry_after: result.health?.retry_after || null,
+    ...describeCollectionOperation(result.source,
+      result.skipped ? "cooldown" : !result.ok ? "failed" : result.fetched_count ? "fetched" : "empty", {
+        health: result.health, error: typeof result.error === "string" ? { message: result.error } : result.error,
+        fetched: result.fetched_count, accepted: result.items?.length,
+      }),
   }));
   const counts = entries.reduce((out, entry) => {
     out[entry.status] = (out[entry.status] || 0) + 1;
@@ -270,12 +279,20 @@ function summarizeSourceHealth(resultGroups = []) {
   return { counts, entries };
 }
 
+async function collectConflictGroup(id, fetchGroup) {
+  try { return await fetchGroup(); }
+  catch (error) {
+    return { source_count: 1, success_count: 0, failed_count: 1, item_count: 0, items: [],
+      results: [{ source: { id, type: "group" }, ok: false, error }] };
+  }
+}
+
 async function runConflictFeedFetch(options = {}) {
   const includeReliefWeb = options.includeReliefWeb ?? false;
 
-  const rssResult = await fetchAllRssConflictItems();
-  const liveHtmlResult = await fetchAllLiveHtmlConflictItems();
-  const telegramResult = await fetchAllTelegramConflictItems();
+  const rssResult = await collectConflictGroup("conflict-rss", options.fetchRss || fetchAllRssConflictItems);
+  const liveHtmlResult = await collectConflictGroup("conflict-live", options.fetchLiveHtml || fetchAllLiveHtmlConflictItems);
+  const telegramResult = await collectConflictGroup("conflict-telegram", options.fetchTelegram || fetchAllTelegramConflictItems);
 
   let reliefWebResult = {
     ok: false,
@@ -298,7 +315,9 @@ async function runConflictFeedFetch(options = {}) {
     ...telegramResult.items,
     ...reliefWebResult.items
   ]);
-  const sourceHealth = summarizeSourceHealth([rssResult, liveHtmlResult, telegramResult]);
+  const reliefSummary = includeReliefWeb
+    ? { results: [{ ...reliefWebResult, source: reliefWebResult.source || { id: "reliefweb", type: "api" } }] } : null;
+  const sourceHealth = summarizeSourceHealth([rssResult, liveHtmlResult, telegramResult, reliefSummary]);
 
   const reliefWebFailedCount =
     reliefWebResult.skipped || reliefWebResult.ok ? 0 : 1;
@@ -349,8 +368,7 @@ async function runConflictFeedFetch(options = {}) {
     failed_source_count: failedSourceCount,
     cooldown_source_count: cooldownSourceCount,
     collection: unavailableCount === 0 ? "available" : unavailableCount >= sourceCount ? "unavailable" : "degraded",
-    empty_source_count: sourceHealth.entries.filter((entry) => entry.outcome === "empty").length
-      + Number(includeReliefWeb && reliefWebResult.ok && !reliefWebResult.fetched_count),
+    empty_source_count: sourceHealth.entries.filter((entry) => entry.outcome === "empty").length,
     fetched_item_count:
       (rssResult.fetched_item_count || 0)
       + (liveHtmlResult.fetched_item_count || 0)
@@ -438,6 +456,17 @@ async function runConflictFeedSync(options = {}) {
     }
     failureStage = "retention";
     const retention = await maintainConflictRetention(db, logger);
+    const storedByScope = {};
+    for (const item of writeResult.items || []) {
+      const report = getReportScopes(item);
+      for (const scope of ["global", ...report.scopes]) {
+        const counts = storedByScope[scope] ||= { changed: 0, coordinates: 0, countryLevel: 0, unresolved: 0 };
+        counts.changed++;
+        if (item.lat != null && item.lon != null) counts.coordinates++;
+        else if (report.basis === "country") counts.countryLevel++;
+        else if (report.basis === "unresolved") counts.unresolved++;
+      }
+    }
     const failedStages = [
       ...(!writeResult.ok ? ["storage"] : []),
       ...(repairResult?.ok === false ? ["repair"] : []),
@@ -458,6 +487,7 @@ async function runConflictFeedSync(options = {}) {
       empty_source_count: fetchResult.empty_source_count || 0,
       collection: fetchResult.collection,
       inserted_count: insertedCount,
+      storedByScope,
       promoted_event_count: promotionResult.promoted_count || 0,
       fetch: fetchResult,
       write: writeResult,

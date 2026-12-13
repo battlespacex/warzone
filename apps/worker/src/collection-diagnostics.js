@@ -1,0 +1,47 @@
+function identifier(value, fallback) {
+    const text = String(value || "").trim();
+    return /^[\p{L}\p{N} ._&()/-]{1,100}$/u.test(text) && !text.includes("//") ? text : fallback;
+}
+
+// Serial callers reserve request starts, without sleeping when a provider is in cooldown.
+export function createProviderPacer(minimumGapMs, { clock = Date.now, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+    let nextStart = 0;
+    return async () => {
+        const delay = nextStart - clock();
+        if (delay > 0) await wait(delay);
+        nextStart = clock() + minimumGapMs;
+    };
+}
+
+export function describeCollectionOperation(source, outcome, { health, error, fetched, evaluated, accepted, stored, withoutIncidentTime, operation } = {}) {
+    const status = Number(error?.status || error?.response?.status || health?.last_status_code || 0);
+    const detail = String(error?.code || "") + " " + String(error?.message || health?.reason || "");
+    let failure = null;
+    if (outcome === "failed" || outcome === "cooldown") {
+        if (status === 429 || health?.status === "rate_limited") failure = "rate_limit";
+        else if (status === 401 || status === 403) failure = "access_denied";
+        else if (status === 404 || status === 410) failure = "endpoint_unavailable";
+        else if (/timeout|ETIMEDOUT|ECONNABORTED|timed out/i.test(detail)) failure = "timeout";
+        else if (/certificate|untrusted|CERT_|self.signed/i.test(detail)) failure = "tls";
+        else if (/^storage$/.test(operation || "") || /database|supabase|postgres/i.test(detail)) failure = "storage";
+        else if (status >= 400) failure = "http";
+        else if (health?.status === "parser_error" || /parse|schema|invalid .*list|unexpected token/i.test(detail)) failure = "parse";
+        else if (/fetch failed|network|ENOTFOUND|ECONNRESET|EAI_AGAIN|ECONNREFUSED/i.test(detail)) failure = "network";
+        else failure = "unclassified";
+    }
+    return {
+        provider: identifier(source?.id || source?.name, "unidentified"),
+        operation: identifier(operation || source?.parser || source?.type, "collection"),
+        scope: identifier(source?.region_scope || source?.collection_scope, null),
+        outcome,
+        failure,
+        httpStatus: status >= 100 && status <= 599 ? status : null,
+        lastSuccessAt: health?.last_success || null,
+        retryEligibleAt: health?.retry_after || null,
+        fetched: Number.isSafeInteger(fetched) ? fetched : null,
+        evaluated: Number.isSafeInteger(evaluated) ? evaluated : null,
+        accepted: Number.isSafeInteger(accepted) ? accepted : null,
+        stored: Number.isSafeInteger(stored) ? stored : null,
+        withoutIncidentTime: Number.isSafeInteger(withoutIncidentTime) ? withoutIncidentTime : null,
+    };
+}

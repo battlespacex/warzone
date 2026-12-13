@@ -2,6 +2,7 @@
 import { query } from "./db.js";
 import { createClient } from "@supabase/supabase-js";
 import { getIntelWireMediaAsset, toPublicIntelWireItem } from "./intel-source-sanitizer.js";
+import { createRegionalIntelligenceSummary } from "./regional-intelligence-summary.js";
 import { getPublicGnssInterferenceCells } from "./gnss-interference-public.js";
 import { getGpsInterferenceSnapshot, getRollingGpsInterferenceSnapshot, selectGpsInterferenceRegion } from "./gnss-gpsinterference.js";
 import { gnssRasterStore, gnssRasterRoutes } from "./gnss-raster.js";
@@ -789,6 +790,7 @@ export function eventsRouter({ broadcast }) {
     });
 
     // ── Intel Wire feed items ─────────────────────────────────────
+    router.get("/regional-intelligence-summary", createRegionalIntelligenceSummary({ getSupabase }));
     router.get("/intel-feed", async (req, res) => {
         try {
             const requestedLimit = Number(req.query.limit);

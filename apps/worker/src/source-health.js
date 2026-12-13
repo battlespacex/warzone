@@ -17,7 +17,7 @@ function classifyFailure(error) {
   const message = String(error?.message || error || "").toLowerCase();
   const status = Number(error?.status || error?.statusCode || error?.response?.status || 0);
   if (status === 429) return SOURCE_HEALTH_STATES.RATE_LIMITED;
-  if (status === 404) return SOURCE_HEALTH_STATES.DISABLED;
+  if (status === 404 || status === 410) return SOURCE_HEALTH_STATES.DISABLED;
   if (/\b429\b|rate limit|too many requests/.test(message)) return SOURCE_HEALTH_STATES.RATE_LIMITED;
   if (/parse|xml|html instead|returned .*text\/html|unexpected token|invalid (?:rss|json)|expected json|feed not recognized/.test(message)) return SOURCE_HEALTH_STATES.PARSER_ERROR;
   return SOURCE_HEALTH_STATES.FAILING;
@@ -43,7 +43,7 @@ function getRetryAfterMs(error, now = Date.now()) {
 
 function isTlsFailure(error) {
   return /certificate|self signed|unable to verify|cert_has_expired|untrusted/i.test(
-    String(error?.code || error?.message || error || "")
+    [error?.code, error?.message, error?.cause?.code].filter(Boolean).join(" ")
   );
 }
 
@@ -103,7 +103,7 @@ function recordSourceFailure(source = {}, error, now = Date.now()) {
   if (consecutiveFailures >= FAILURE_THRESHOLD && ![401, 403, 429].includes(statusCode)) {
     delayMs = Math.max(delayMs, FAILURE_COOLDOWN_MS);
   }
-  if (statusCode === 404) delayMs = MISSING_ENDPOINT_COOLDOWN_MS;
+  if (statusCode === 404 || statusCode === 410) delayMs = MISSING_ENDPOINT_COOLDOWN_MS;
   const retryAfter = new Date(now + delayMs).toISOString();
   const next = {
     status,

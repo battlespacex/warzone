@@ -1,3 +1,5 @@
+import { summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+
 // apps/worker/src/conflict-filter.js
 // StratOps conflict + military technology + weapons procurement filter.
 // Goal: keep operational conflict, military movements, military tech, weapons programs,
@@ -1345,6 +1347,11 @@ function scoreConflictNews(item = {}) {
     score -= 25;
   }
 
+  if (!negativeMatches && !localCrimeNoise && !militaryAdminNoise &&
+      summarizeIntelligenceTopic(item.title, item.summary || item.description)) {
+    score = Math.max(score, 30);
+  }
+
   return score;
 }
 
@@ -1377,7 +1384,7 @@ function isConflictRelevant(item = {}, minimumScore = 30) {
 function enrichConflictItem(item = {}, options = {}) {
   const minimumScore = options.minimumScore || 30;
   const confidenceScore = scoreConflictNews(item);
-  const category = detectCategory(item);
+  const category = summarizeIntelligenceTopic(item.title, item.summary || item.description) || detectCategory(item);
 
   return {
     ...item,

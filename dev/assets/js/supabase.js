@@ -313,6 +313,12 @@ export const api = {
         return { data: json.items, error: null, meta:{state:json.state,refreshAfterMs:json.refreshAfterMs} };
     },
 
+    async getRegionalIntelligenceSummary() {
+        const res = await fetch(INTEL_FEED_API_BASE + "/events/regional-intelligence-summary",
+            { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) throw new Error("Regional report summary unavailable");
+        return res.json();
+    },
     async getIntelFeedItems() {
         const res = await fetch(`${INTEL_FEED_API_BASE}/events/intel-feed?limit=${INTEL_FEED_LIMIT}`);
         const json = await readJsonResponse(res, "Intel feed fetch");

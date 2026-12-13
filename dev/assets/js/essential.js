@@ -26,7 +26,7 @@ import { renderSweepers, clearSweepers, getSweeperDiagnostics } from "./warzone-
 import { renderGnssInterferenceLayer, clearGnssInterferenceLayer, getGnssDiagnostics } from "./warzone-gnss.js";
 import { resolveEventTheater, getTheaterById } from "./warzone-theaters.js";
 import { theaterMatchesRegion } from "./warzone-theaters.js";
-import { updateTheaterPanel } from "./warzone-theater-panel.js";
+import { refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -1880,7 +1880,8 @@ const debouncedRenderUI = debounce((events) => {
 const debouncedRenderRaw = debounce(() => {
     const region = getActiveRegion();
     const scopedEvents = applyOperationalScopeFilters(__eventsCache || []);
-    const signature = `${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents)}`;
+    refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary());
+    const signature = `${region?.id}:${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents)}`;
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
     updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region);

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
+import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 import { isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
 import { isProcurementHeadline } from "../../shared/map-event-policy.js";
 import {
@@ -802,6 +803,7 @@ function findExplicitCountryContexts(textSources = [], options = {}) {
       seen.add(key);
       matches.push({ ...entry, match_source: source, matched_alias: alias });
     }
+    if (source === "title" && options.conflictIntelligence && matches.length === 1 && hasOperationalEventSignal(text)) return matches;
   }
   return matches;
 }
@@ -1322,7 +1324,8 @@ function normalizeConflictItemToEventPayload(item = {}) {
   // Advocacy/roundups may mention attacks without reporting a new incident.
   const backgroundHeadline = /\b(?:roundup|opinion|call(?:s|ed)? for (?:an? )?end|calling for (?:an? )?end|calling for end)\b/i.test(title || "");
   const hasIncidentSignal = Boolean(title && !backgroundHeadline && hasOperationalEventSignal(narrativeText));
-  const intelWireOnly = isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText);
+  const intelWireOnly = isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
+    || isStrategicIntelligence(summarizeIntelligenceTopic(title));
   const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at || normalizedItem.published_at);
   const mapEligible = Boolean(location.mapEligible && hasIncidentSignal && !intelWireOnly);
   const locationMetadata = buildLocationMetadata(normalizedItem, { ...location, mapEligible });

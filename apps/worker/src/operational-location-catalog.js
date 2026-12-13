@@ -85,12 +85,37 @@ const OPERATIONAL_LOCATION_CATALOG = [
   })),
   ...[
     ["Pakistan", "South Asia"], ["Afghanistan", "South Asia"], ["India", "South Asia"],
-    ["Bangladesh", "South Asia"], ["China", "East Asia"], ["Japan", "East Asia"],
+    ["Bangladesh", "South Asia"], ["Sri Lanka", "South Asia"], ["Nepal", "South Asia"],
+    ["Bhutan", "South Asia"], ["Maldives", "South Asia"],
+    ["China", "East Asia"], ["Japan", "East Asia"], ["Mongolia", "East Asia"],
     ["North Korea", "East Asia"], ["South Korea", "East Asia"],
-    ["Myanmar", "Southeast Asia"], ["Philippines", "Southeast Asia"],
+    ["Myanmar", "Southeast Asia"], ["Philippines", "Southeast Asia"], ["Thailand", "Southeast Asia"],
+    ["Cambodia", "Southeast Asia"], ["Laos", "Southeast Asia"], ["Vietnam", "Southeast Asia"],
+    ["Malaysia", "Southeast Asia"], ["Singapore", "Southeast Asia"], ["Indonesia", "Southeast Asia"],
+    ["Brunei", "Southeast Asia"], ["Timor-Leste", "Southeast Asia"],
+    ["Kazakhstan", "Central Asia"], ["Kyrgyzstan", "Central Asia"], ["Tajikistan", "Central Asia"],
+    ["Turkmenistan", "Central Asia"], ["Uzbekistan", "Central Asia"],
+    ["Palestine", "Middle East"], ["Türkiye", "Middle East"],
+    ["Sudan", "Africa"], ["South Sudan", "Africa"], ["Somalia", "Africa"], ["Ethiopia", "Africa"],
+    ["Democratic Republic of the Congo", "Africa"], ["Mali", "Africa"], ["Burkina Faso", "Africa"],
+    ["Niger", "Africa"], ["Nigeria", "Africa"], ["Libya", "Africa"], ["Mozambique", "Africa"],
+    ["Belarus", "Europe"], ["Poland", "Europe"], ["Estonia", "Europe"], ["Latvia", "Europe"],
+    ["Lithuania", "Europe"], ["Serbia", "Europe"], ["Kosovo", "Europe"], ["Albania", "Europe"],
   ].map(([country, region]) => ({
     label: country, country, region, precision: "country_hint", mapEligible: false,
     aliases: [country.toLowerCase()], conflictOnly: true,
+  })),
+
+  ...[
+    ["Khyber Pakhtunkhwa", "Pakistan", "South Asia"],
+    ["Manipur", "India", "South Asia"],
+    ["Rakhine", "Myanmar", "Southeast Asia"],
+    ["Baidoa", "Somalia", "Africa"],
+    ["Cabo Delgado", "Mozambique", "Africa"],
+    ["North Kivu", "Democratic Republic of the Congo", "Africa"],
+  ].map(([label, country, region]) => ({
+    label, country, region, precision: "region", aliases: [label.toLowerCase()],
+    mapEligible: false, conflictOnly: true, requireIncidentArea: true,
   })),
 
   // Broad areas are classified for reporting but never promoted as exact markers.
