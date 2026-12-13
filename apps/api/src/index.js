@@ -37,7 +37,6 @@ const PORT = Number(process.env.PORT || 8080);
 const DEFAULT_CORS_ORIGINS = [
     domains.portalOrigin,
     domains.publicOrigin,
-    "https://stratops-staging.battlespacex.com",
     "http://localhost:3000",
     "http://localhost:3001",
     "http://localhost:4173",

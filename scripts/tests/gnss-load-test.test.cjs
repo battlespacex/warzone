@@ -4,9 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { validateConfig, sanitizeHar, isWorker, isGnssApi, isGnssRaster } = require("../gnss-load-test.cjs");
-const config = { baseUrl: "https://stratops-staging.battlespacex.com", flow: "flow.cjs", outputDirectory: "output" };
+const config = { baseUrl: "http://localhost:4173", flow: "flow.cjs", outputDirectory: "output" };
 test("load runner rejects production, credentials and unsupported concurrency", () => {
-    for (const baseUrl of ["https://stratops.battlespacex.com", "https://api.battlespacex.com", "https://other.example", "https://user:password@stratops-staging.battlespacex.com"]) {
+    for (const baseUrl of ["https://stratops.battlespacex.com", "https://api.battlespacex.com", "https://other.example", "https://user:password@localhost", "https://app.stratops.space", "https://stratops.space", "https://stratops-staging.battlespacex.com"]) {
         assert.throws(() => validateConfig({ ...config, baseUrl }), /permitted/);
     }
     assert.throws(() => validateConfig({ ...config, counts: [100] }), /Counts/);
@@ -42,7 +42,7 @@ test("early API adapters and app config use the staging base while retaining pro
     for (const [host, compiled, expected] of [
         ["localhost", undefined, "/api"],
         ["stratops.battlespacex.com", undefined, "https://api.battlespacex.com"],
-        ["stratops-staging.battlespacex.com", "https://api-staging.example.test", "https://api-staging.example.test"],
+        ["preview.example.test", "https://api-staging.example.test", "https://api-staging.example.test"],
     ]) {
         const context = vm.createContext({ window: { location: { hostname: host } } });
         if (compiled) context.STRATOPS_API_BASE_URL = compiled;

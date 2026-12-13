@@ -1,3 +1,5 @@
+> RETIRED PROCEDURE (2026-12-13): The StratOps AWS staging environment has been removed. The staging deployment and remote load-test instructions below are historical evidence only; do not execute them or substitute production resources. Use isolated local testing with non-production dependencies. This does not retire BattlespaceX staging.
+
 # GNSS / Cesium delivery reliability and 30-user staging acceptance
 
 Date: 2026-11-09. Base: local `main`, `13f98b3a`. This work extends `.generated/cesium-investigation-20261109/report.md`; it does not repeat its production sampling. Existing investigation artifacts were preserved. No AWS setting/object, deployed service, dependency version, branch, commit or PR was changed remotely.

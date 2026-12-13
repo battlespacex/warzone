@@ -1,3 +1,5 @@
+RETIRED PROCEDURE (2026-12-13): The StratOps AWS staging environment has been removed. The staging deployment and remote load-test instructions below are historical evidence only; do not execute them or substitute production resources. Use isolated local testing with non-production dependencies. This does not retire BattlespaceX staging.
+
 STRATOPS - BATTLESPACEX DEPLOYMENT GUIDE
 Last updated: 2026-07-30
 

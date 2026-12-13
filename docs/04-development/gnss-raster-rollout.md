@@ -1,3 +1,5 @@
+> RETIRED PROCEDURE (2026-12-13): The StratOps AWS staging environment has been removed. The staging deployment and remote load-test instructions below are historical evidence only; do not execute them or substitute production resources. Use isolated local testing with non-production dependencies. This does not retire BattlespaceX staging.
+
 # Operational GNSS raster implementation and staging release
 
 Local implementation, 2026-11-14. Source base: `e57fd541`. No deployment, AWS operation, production environment change, dependency update, commit or push was performed. The initial worktree was clean; checked-in `production/` output remains unchanged. Investigation/build evidence is under `.generated/gnss-raster-implementation-20261114/`.

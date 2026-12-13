@@ -10838,21 +10838,6 @@ function isLocalAuthBypassEnabled() {
     return isLocalHostName(window.location.hostname);
 }
 
-const STAGING_AUTH_BYPASS_HOSTS = new Set([
-    "stratops-staging.battlespacex.com",
-    "staging-battlespacex.battlespacex.com",
-    "stagging-battlespacex.battlespacex.com",
-]);
-
-function isStagingAuthBypassEnabled() {
-    const host = String(window.location.hostname || "").toLowerCase();
-    return STAGING_AUTH_BYPASS_HOSTS.has(host)
-        || (
-            host.endsWith(".battlespacex.com")
-            && /\bstag(?:e|ing|ging)\b|(?:^|[-.])stag(?:e|ing|ging)(?:[-.]|$)/i.test(host)
-        );
-}
-
 function getLocalDevAuthUser() {
     return {
         username: "Local Developer",
@@ -10862,21 +10847,9 @@ function getLocalDevAuthUser() {
     };
 }
 
-function getStagingAuthBypassUser() {
-    return {
-        username: "Staging Reviewer",
-        email: "staging-reviewer@battlespacex.com",
-        role: "staging-reviewer",
-        stagingBypass: true,
-    };
-}
-
 function getAuthBypassState() {
     if (isLocalAuthBypassEnabled()) {
         return { user: getLocalDevAuthUser(), base: "local-dev" };
-    }
-    if (isStagingAuthBypassEnabled()) {
-        return { user: getStagingAuthBypassUser(), base: "staging-bypass" };
     }
     return null;
 }

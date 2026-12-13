@@ -1,5 +1,5 @@
 {
-  "baseUrl": "https://stratops-staging.battlespacex.com/",
+  "baseUrl": "http://localhost:4173/",
   "counts": [1],
   "flow": "scripts/gnss-staging-flow.cjs",
   "outputDirectory": ".generated/gnss-load-results",

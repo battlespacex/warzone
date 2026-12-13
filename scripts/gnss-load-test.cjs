@@ -34,8 +34,8 @@ function sanitizeHar(har) {
 function validateConfig(config) {
     const url = new URL(config.baseUrl);
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    if ((!local && url.origin !== "https://stratops-staging.battlespacex.com") || url.username || url.password
-        || !/^https?:$/.test(url.protocol)) throw new Error("Only localhost or https://stratops-staging.battlespacex.com is permitted");
+    if (!local || url.username || url.password
+        || !/^https?:$/.test(url.protocol)) throw new Error("Only localhost is permitted");
     const counts = config.counts || [1, 10, 20, 30];
     if (!counts.length || counts.some((n) => ![1, 10, 20, 30].includes(n))) throw new Error("Counts must be selected from 1, 10, 20, 30");
     if (!config.flow || !config.outputDirectory) throw new Error("flow and outputDirectory are required");
@@ -153,7 +153,7 @@ async function runScenario(config, flow, count, cache, scenario, chromium) {
             session.result.session = session.index + 1;
             session.result.browserVersion = session.browser.version();
             await session.page.goto(config.baseUrl, { waitUntil: "domcontentloaded" });
-            if (new URL(session.page.url()).origin !== new URL(config.baseUrl).origin) throw new Error("Navigation left staging origin");
+            if (new URL(session.page.url()).origin !== new URL(config.baseUrl).origin) throw new Error("Navigation left configured local origin");
             await flow.prepare(session.page, config, session.index);
             await attachSceneProbe(session.page, config.timeoutMs);
             session.result.preparedMs = performance.now() - session.result.started;
