@@ -275,6 +275,7 @@ module.exports = (env, argv) => {
             new webpack.DefinePlugin({
                 STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_APP_ANALYTICS_TOKEN || ""),
                 STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
+                STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify(process.env.STRATOPS_ACCOUNTS_PUBLIC === "true"),
                 CESIUM_BASE_URL: JSON.stringify(cesiumRelease?.baseUrl || "/assets/cesium"),
                 CESIUM_ION_TOKEN: JSON.stringify(cesiumToken),
                 STRATOPS_API_BASE_URL: JSON.stringify(apiBaseUrl),

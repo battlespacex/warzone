@@ -1,0 +1,28 @@
+<dialog class="stratops-account" data-stratops-account aria-labelledby="stratops-account-title">
+    <header>
+        <h2 id="stratops-account-title">StratOps account</h2>
+        <form method="dialog"><button class="btn-secondary white" type="submit" aria-label="Close account dialog">Close</button></form>
+    </header>
+    <p data-account-status role="status" aria-live="polite"></p>
+    <form method="post" data-account-form>
+        <label data-account-name hidden>Name<input name="name" maxlength="80" autocomplete="name"></label>
+        <label data-account-email>Email address
+            <input name="email" type="email" maxlength="254" autocomplete="username" required>
+        </label>
+        <label data-account-password>Password
+            <input name="password" type="password" minlength="12" maxlength="72" autocomplete="current-password" required>
+        </label>
+        <label data-account-consent hidden>
+            <input name="consent" type="checkbox" disabled>
+            I agree to create a StratOps account and receive account verification emails.
+        </label>
+        <a href="https://stratops.space/about/#audience-privacy">Privacy Policy</a>
+        <button class="btn btn-primary" data-account-submit type="submit">Sign in</button>
+    </form>
+    <div class="stratops-account-actions">
+        <button class="btn-secondary white" type="button" data-account-view="login">Sign in</button>
+        <button class="btn-secondary white" type="button" data-account-view="register">Create account</button>
+        <button class="btn-secondary white" type="button" data-account-view="recover">Forgot password</button>
+        <button class="btn-secondary white" type="button" data-account-view="logout" hidden>Sign out</button>
+    </div>
+</dialog>

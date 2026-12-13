@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>StratOps | Email Composer</title>
+    <style>
+        * {
+            box-sizing: border-box
+        }
+
+        body {
+            margin: 0;
+            background: #0b1219;
+            color: #e4edf2;
+            font: 14px Arial, sans-serif
+        }
+
+        header {
+            padding: 22px 28px;
+            border-bottom: 1px solid #30434d;
+            display: flex;
+            align-items: center;
+            gap: 22px
+        }
+
+        header img {
+            width: 180px
+        }
+
+        h1 {
+            font-size: 19px;
+            margin: 0
+        }
+
+        small {
+            color: #9bb0bd
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 340px minmax(0, 1fr);
+            min-height: 85vh
+        }
+
+        aside {
+            padding: 24px;
+            border-right: 1px solid #30434d
+        }
+
+        label {
+            display: block;
+            margin: 13px 0 5px;
+            color: #a9c4d0;
+            font-size: 12px;
+            font-weight: bold
+        }
+
+        input,
+        textarea,
+        select {
+            width: 100%;
+            background: #172630;
+            color: #fff;
+            border: 1px solid #405760;
+            padding: 10px;
+            font: inherit
+        }
+
+        textarea {
+            min-height: 115px;
+            resize: vertical
+        }
+
+        button {
+            background: #78d5df;
+            color: #10202a;
+            border: 0;
+            padding: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            margin: 12px 6px 0 0
+        }
+
+        button.secondary {
+            background: #263a46;
+            color: #e4edf2
+        }
+
+        section {
+            padding: 20px;
+            min-width: 0
+        }
+
+        iframe {
+            width: 100%;
+            height: 760px;
+            border: 0;
+            background: #e9edf0
+        }
+
+        #notice {
+            line-height: 1.5;
+            color: #b8c9d2
+        }
+
+        @media(max-width:760px) {
+            main {
+                display: block
+            }
+
+            aside {
+                border: 0
+            }
+
+            section {
+                padding: 8px
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header><img src="../assets/images/email/stratops-full-logo.png" alt="StratOps">
+        <div>
+            <h1>Email template composer</h1><small>LOCAL PREVIEW / NO LIVE SEND</small>
+        </div>
+    </header>
+    <main>
+        <aside><label for="template">Template</label><select id="template"></select><label
+                for="logo">Logo</label><select id="logo">
+                <option value="stratops-full-logo.png">Full StratOps logo</option>
+                <option value="stratops-symbol-logo-v1.png">Symbol 01</option>
+                <option value="stratops-symbol-logo-v2.png">Symbol 02</option>
+            </select><label for="hero">Header image</label><select id="hero">
+                <option value="0">None</option>
+                <option value="1">Background 01</option>
+                <option value="2">Background 02</option>
+                <option value="3">Report image</option>
+            </select><label for="subject">Subject</label><input id="subject"><label for="heading">Heading</label><input
+                id="heading"><label for="body">Message</label><textarea id="body"></textarea><label for="cta">Button
+                label</label><input id="cta"><label for="url">Button URL</label><input id="url"><button
+                id="download">Export HTML</button><button class="secondary" id="draft">Export draft JSON</button><button
+                class="secondary" id="reset">Reset template</button>
+            <p id="notice">Preview uses sample links. Export preserves server tokens. Sending must be integrated through
+                the authenticated backend; no credentials or recipient lists belong here.</p>
+        </aside>
+        <section><label>Preview</label><iframe title="Email preview" sandbox="" id="preview"></iframe></section>
+    </main>
+    <script>const catalog = [{ "id": "confirm", "subject": "Confirm your StratOps subscription", "heading": "CONFIRM YOUR SUBSCRIPTION", "body": "You requested StratOps intelligence briefings and platform updates. Confirm your email address within 48 hours.", "cta": "Confirm subscription", "url": "{{confirm_url}}", "hero": 0, "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request<\/a>.<\/p>", "category": "SUBSCRIPTION" }, { "id": "subscribed", "subject": "Your StratOps subscription is active", "heading": "SUBSCRIPTION CONFIRMED", "body": "Your subscription is active. You can manage your preferences or unsubscribe at any time.", "cta": "Explore StratOps", "url": "https://stratops.space/intelligence/", "hero": 0, "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request<\/a>.<\/p>", "category": "SUBSCRIPTION" }, { "id": "unsubscribe", "subject": "StratOps subscription cancelled", "heading": "SUBSCRIPTION CANCELLED", "body": "Your email has been removed from the active StratOps newsletter list. You will no longer receive newsletter updates.", "cta": "Visit StratOps", "url": "https://stratops.space/", "hero": 0, "footer": "<p style=\"margin:0;\">Your subscription is cancelled.<\/p>", "category": "SUBSCRIPTION" }, { "id": "briefing", "subject": "StratOps intelligence briefing", "heading": "INTELLIGENCE BRIEFING", "body": "Enter your briefing summary here. Include source attribution and clear coverage limitations.", "cta": "Read briefing", "url": "https://stratops.space/intelligence/", "hero": 3, "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request<\/a>.<\/p>", "category": "INTELLIGENCE & UPDATES" }, { "id": "update", "subject": "StratOps platform update", "heading": "PLATFORM UPDATE", "body": "Enter your release notes, feature announcements or maintenance information here.", "cta": "Explore StratOps", "url": "https://stratops.space/", "hero": 2, "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request<\/a>.<\/p>", "category": "INTELLIGENCE & UPDATES" }, { "id": "editorial", "subject": "StratOps editorial", "heading": "RESEARCH & ANALYSIS", "body": "Enter your editorial or research summary here.", "cta": "Read more", "url": "https://stratops.space/intelligence/", "hero": 1, "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request<\/a>.<\/p>", "category": "INTELLIGENCE & UPDATES" }]; const layout = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"color-scheme\" content=\"light\"><title>{{subject}}<\/title><\/head><body style=\"margin:0;padding:0;background:#e9edf0;font-family:Arial,Helvetica,sans-serif;\"><table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" bgcolor=\"#e9edf0\"><tr><td align=\"center\" style=\"padding:24px 8px;\"><!--[if mso]><table role=\"presentation\" width=\"640\" cellspacing=\"0\" cellpadding=\"0\"><tr><td><![endif]--><table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\" style=\"max-width:640px;background:#101a22;color:#ffffff;\" bgcolor=\"#101a22\"><tr><td style=\"height:5px;background:#78d5df;font-size:0;line-height:5px;\">&nbsp;<\/td><\/tr><tr><td style=\"padding:28px 30px 20px;\"><img src=\"{{logo_url}}\" alt=\"StratOps\" width=\"{{logo_width}}\" style=\"display:block;width:{{logo_width}}px;max-width:100%;height:auto;border:0;\"><\/td><\/tr>{{hero}}<tr><td style=\"padding:22px 30px 32px;color:#ffffff;\"><p style=\"font-size:11px;letter-spacing:2px;color:#78d5df;font-weight:bold;margin:0 0 12px;\">STRATOPS / {{category}}<\/p><h1 style=\"font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:34px;margin:0 0 16px;color:#ffffff;\">{{heading}}<\/h1><p style=\"font-size:15px;line-height:24px;margin:0 0 24px;color:#dbe5eb;\">{{body}}<\/p><table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\" border=\"0\"><tr><td bgcolor=\"#78d5df\" style=\"padding:12px 20px;\"><a href=\"{{cta_url}}\" style=\"color:#10202a;font-size:14px;font-weight:bold;text-decoration:none;display:inline-block;\">{{cta_label}}<\/a><\/td><\/tr><\/table><\/td><\/tr><tr><td bgcolor=\"#192e3b\" style=\"padding:24px 30px;color:#dbe5eb;border-top:1px solid #345361;font-size:12px;line-height:19px;\"><p style=\"margin:0 0 10px;color:#ffffff;\">&copy; {{year}} StratOps<\/p><p style=\"margin:0 0 10px;\"><a style=\"color:#a3e5eb;\" href=\"https://stratops.space/\">Website<\/a> &nbsp;|&nbsp; <a style=\"color:#a3e5eb;\" href=\"https://stratops.space/contact/\">Contact<\/a> &nbsp;|&nbsp; <a style=\"color:#a3e5eb;\" href=\"https://stratops.space/about/#audience-privacy\">Privacy<\/a><\/p>{{footer_notice}}{{mailing_block}}<\/td><\/tr><\/table><!--[if mso]><\/td><\/tr><\/table><![endif]--><p style=\"font-size:12px;color:#33434c;line-height:18px;\">Please do not reply to this automated email.<\/p><\/td><\/tr><\/table><\/body><\/html>"; const   $= id =>document.getElementById(id); const e s c =s =>String(s).replace(/[&<>"']/ g ,c => ({'& ':'&amp; ','< ':'&lt; ','> ':'&gt; ','" ':'&quot; ',"' ":'&#39 ;'}[c])); const ba s e='https://stratops.space/assets/images/email/'; const fiel d s=['subject ','heading ','body ','cta ','url ','hero ','logo']; const curre n t= () =>catalog.find (x =>x. id= ==$('template').value); catalog.forEach (t = >{const   o=document.createElement('option' );o.val u e=t.i d;o.textConte n t=t.subjec t;$('template').append( o)}); function reset ( ){const   t=current(); f or(const f of field s)$(f).val u e =f= =='log o '?'stratops-full-logo.pn g ':t[f]; render ()} function safeUrl( s ){ if (s= =='{{confirm_url}} ')return  s;t r y{const   u=new URL(s ); if(u.protoc ol= =='https: ')return u.hr e f}cat c h {}return 'https://stratops.space /'} function generate(previe w ){const   t=current(), d i r=previ e w?new URL('../assets/images/email/ ',location.href).hr e f:bas e;const he r o=Number($('hero').value );const u r l=safeUrl($('url').value );const va l s ={subjec t:esc($('subject').value ),headin g:esc($('heading').value ),bod y:esc($('body').value).replace(/\r?\n/ g,'<br>' ),cta_ur l:previ ew &&u rl= =='{{confirm_url} } '?'#preview-onl y ':esc(url ),cta_labe l:esc($('cta').value ),logo_ur l:d i r+$('logo').valu e,logo_widt h:$('logo').value.includes('full ' )?'22 0 ':'96 ',categor y:t.categor y,yea r:new Date().getFullYear( ),her o:he r o?'<tr><td><img src= " '+d i r+'header - '+he r o+'.jpg" alt="" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr > ':' ',footer_notic e:previ e w?t.footer.replace('{{unsubscribe_url}} ','#preview-only ' ):t.foote r,mailing_bloc k:previ e w? ' ':'{{mailing_block} }' };return layout.replace(/\{\{(\w+)\}\}/ g,( m, k) =>Object.hasOwn(val s, k )?vals[ k ]: m)} function render ( ){$('preview').srcd o c=generate(tru e)} function save(nam e,conten t,typ e ){const   u=URL.createObjectURL(new Blob([content ] ,{ty pe}) );const   a=document.createElement('a' );a.hr e f= u;a.downlo a d=nam e;a.click( );setTimeout( () =>URL.revokeObjectURL(u ),100 0)} $('template').onchan g e=reset; fields.forEach (f =>$(f).addEventListener('input ',render) );$('reset').oncli c k=rese t;$('download').oncli c k= () =>save(current(). i d+'.html ',generate(false ),'text/html' );$('draft').oncli c k= () =>save(current(). i d+'.json ',JSON.stringify ({templat e:current().i d,...Object.fromEntries(fields.map (f =>[ f,$(f).value] )) },nul l,2 ),'application/json' );reset();</script>
+</body>
+
+</html>

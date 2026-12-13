@@ -29,6 +29,8 @@ import { stratopsRouter } from "./routes.stratops.js";
 import { satellitesRouter } from "./routes.satellites.js";
 import { navalIntelRouter } from './routes.naval-intel.js';
 import { newsletterRouter } from "./routes.newsletter.js";
+import { mountAccounts } from "./routes.accounts.js";
+import { mountStratOpsEntry } from "./routes.stratops-entry.js";
 
 const app = express();
 const PORT = Number(process.env.PORT || 8080);
@@ -69,6 +71,8 @@ const corsOptions = {
 };
 
 app.disable("x-powered-by");
+mountStratOpsEntry(app);
+mountAccounts(app);
 app.use("/stratops/newsletter", newsletterRouter());
 app.use(cors(corsOptions));
 app.options('/naval-intel/*', cors({...corsOptions,credentials:true}));

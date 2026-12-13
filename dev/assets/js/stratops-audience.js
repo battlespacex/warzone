@@ -108,7 +108,7 @@ function configureNewsletterAction() {
 export function startStratOpsAudience(site) {
     const origin = site === "marketing" ? domains.publicOrigin : domains.portalOrigin;
     if (location.origin !== origin) return;
-    if (site === "marketing" || ["/", "/warzone/"].includes(location.pathname)) {
+    if (site === "marketing" || ["/", "/warzone/", "/api/stratops/entry/document"].includes(location.pathname)) {
         scheduleWebAnalytics({ origin, token: STRATOPS_AUDIENCE_ANALYTICS_TOKEN });
     }
     if (site === "marketing") configureNewsletterAction();

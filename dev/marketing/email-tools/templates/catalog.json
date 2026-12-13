@@ -1,0 +1,68 @@
+[
+  {
+    "id": "confirm",
+    "subject": "Confirm your StratOps subscription",
+    "heading": "CONFIRM YOUR SUBSCRIPTION",
+    "body": "You requested StratOps intelligence briefings and platform updates. Confirm your email address within 48 hours.",
+    "cta": "Confirm subscription",
+    "url": "{{confirm_url}}",
+    "hero": 0,
+    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "category": "SUBSCRIPTION"
+  },
+  {
+    "id": "subscribed",
+    "subject": "Your StratOps subscription is active",
+    "heading": "SUBSCRIPTION CONFIRMED",
+    "body": "Your subscription is active. You can manage your preferences or unsubscribe at any time.",
+    "cta": "Explore StratOps",
+    "url": "https://stratops.space/intelligence/",
+    "hero": 0,
+    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "category": "SUBSCRIPTION"
+  },
+  {
+    "id": "unsubscribe",
+    "subject": "StratOps subscription cancelled",
+    "heading": "SUBSCRIPTION CANCELLED",
+    "body": "Your email has been removed from the active StratOps newsletter list. You will no longer receive newsletter updates.",
+    "cta": "Visit StratOps",
+    "url": "https://stratops.space/",
+    "hero": 0,
+    "footer": "<p style=\"margin:0;\">Your subscription is cancelled.</p>",
+    "category": "SUBSCRIPTION"
+  },
+  {
+    "id": "briefing",
+    "subject": "StratOps intelligence briefing",
+    "heading": "INTELLIGENCE BRIEFING",
+    "body": "Enter your briefing summary here. Include source attribution and clear coverage limitations.",
+    "cta": "Read briefing",
+    "url": "https://stratops.space/intelligence/",
+    "hero": 3,
+    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "category": "INTELLIGENCE & UPDATES"
+  },
+  {
+    "id": "update",
+    "subject": "StratOps platform update",
+    "heading": "PLATFORM UPDATE",
+    "body": "Enter your release notes, feature announcements or maintenance information here.",
+    "cta": "Explore StratOps",
+    "url": "https://stratops.space/",
+    "hero": 2,
+    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "category": "INTELLIGENCE & UPDATES"
+  },
+  {
+    "id": "editorial",
+    "subject": "StratOps editorial",
+    "heading": "RESEARCH & ANALYSIS",
+    "body": "Enter your editorial or research summary here.",
+    "cta": "Read more",
+    "url": "https://stratops.space/intelligence/",
+    "hero": 1,
+    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "category": "INTELLIGENCE & UPDATES"
+  }
+]

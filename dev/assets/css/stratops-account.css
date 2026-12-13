@@ -1,0 +1,25 @@
+.stratops-account {
+    inline-size: min(28rem, calc(100vw - 2rem));
+    max-block-size: calc(100dvh - 2rem);
+    overflow: auto;
+    box-sizing: border-box;
+    padding: 1rem;
+    color: var(--color-text, #e6edf0);
+    background: var(--color-dark, #101820);
+    border: 1px solid currentColor;
+}
+.stratops-account::backdrop { background: rgb(0 0 0 / .65); }
+.stratops-account header, .stratops-account-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: space-between; }
+.stratops-account [data-account-form] { display: grid; gap: .75rem; margin-block: .75rem; }
+.stratops-account [hidden], [data-open-stratops-account][hidden] { display: none; }
+.stratops-account input:not([type="checkbox"]) {
+    display: block;
+    box-sizing: border-box;
+    inline-size: 100%;
+    padding: .5rem;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    font: inherit;
+}
+.stratops-account :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

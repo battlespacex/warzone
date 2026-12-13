@@ -2623,6 +2623,7 @@ a.dock-chip:focus-visible {
 @media (max-width: 980px) {
   .page-banner {
     min-height: auto;
+    padding-top: 120px;
   }
 
   .banner-inner {

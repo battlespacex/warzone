@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { spawn } from "node:child_process";
 import express from "express";
 import cors from "cors";
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "node:module";
+import { sendStratOpsMail, stratopsSender } from "./stratops-mail.js";
 
 const require = createRequire(import.meta.url);
 const { publicOrigin, portalOrigin } = require("../../shared/stratops-domains.json");
@@ -15,7 +15,6 @@ const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const unsubscribePattern = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/;
 const unavailable = { error: "StratOps newsletter is unavailable." };
 const paths = new Set(["/availability", "/subscribe", "/confirm", "/unsubscribe"]);
-const newsletterSender = "noreply@stratops.space";
 const sesEndpoint = /^smtp:\/\/email-smtp\.[a-z0-9-]+\.amazonaws\.com:587$/i;
 
 function validSenderDetail(value, maxLength) {
@@ -32,15 +31,16 @@ export function newsletterSettings(env = process.env) {
     const username = env.STRATOPS_NEWSLETTER_SMTP_USER;
     const password = env.STRATOPS_NEWSLETTER_SMTP_PASSWORD;
     const databaseConfigured = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
-    return {
-        secret: databaseConfigured ? secret : null,
-        enabled: Boolean(databaseConfigured && secret && env.STRATOPS_NEWSLETTER_ENABLED === "true" &&
-            env.STRATOPS_NEWSLETTER_SES_ENABLED === "true" &&
+    const mailReady = Boolean(env.STRATOPS_NEWSLETTER_SES_ENABLED === "true" &&
             env.STRATOPS_NEWSLETTER_SENDER_VERIFIED === "true" &&
             sesEndpoint.test(smtp) && smtp === smtp.trim() &&
-            from === newsletterSender && validSenderDetail(senderIdentity, 160) &&
+            from === stratopsSender && validSenderDetail(senderIdentity, 160) &&
             validSenderDetail(mailingAddress, 400) &&
-            username && !username.includes(":") && password),
+            username && !username.includes(":") && password);
+    return {
+        secret: databaseConfigured ? secret : null,
+        enabled: Boolean(databaseConfigured && secret && env.STRATOPS_NEWSLETTER_ENABLED === "true" && mailReady),
+        mailReady,
         smtp, senderIdentity, mailingAddress, username, password,
     };
 }
@@ -49,7 +49,7 @@ function unsubscribeSignature(id, secret) {
     return createHmac("sha256", secret).update(`stratops-newsletter:unsubscribe:${id}`).digest("base64url");
 }
 
-export function sendConfirmation(settings, { email, id, confirmation }, startMailer = spawn) {
+export function sendConfirmation(settings, { email, id, confirmation }, startMailer) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
     const unsubscribeUrl = `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, settings.secret)}`;
     const body = [
@@ -59,32 +59,9 @@ export function sendConfirmation(settings, { email, id, confirmation }, startMai
         "StratOps", settings.senderIdentity, settings.mailingAddress,
         `Contact StratOps: ${publicOrigin}/contact/`, "",
     ].join("\r\n");
-    const encodedLines = Buffer.from(body, "utf8").toString("base64").match(/.{1,76}/g);
-    const message = [
-        `Date: ${new Date().toUTCString()}`,
-        `From: StratOps <${newsletterSender}>`, `To: <${email}>`,
-        "Subject: Confirm your StratOps newsletter subscription",
-        "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8",
-        "Content-Transfer-Encoding: base64", "", ...encodedLines, "",
-    ].join("\r\n");
-    return new Promise((resolve, reject) => {
-        const mailer = startMailer(process.platform === "win32" ? "curl.exe" : "curl", [
-            "--disable", "--silent", "--proto", "=smtp", "--ssl-reqd", "--tlsv1.2", "--noproxy", "*",
-            "--connect-timeout", "5", "--max-time", "12",
-            "--url", settings.smtp, "--variable", "%STRATOPS_MAIL_AUTH",
-            "--expand-user", "{{STRATOPS_MAIL_AUTH}}", "--mail-from", newsletterSender,
-            "--variable", "%STRATOPS_MAIL_TO", "--expand-mail-rcpt", "{{STRATOPS_MAIL_TO}}", "--upload-file", "-",
-        ], {
-            windowsHide: true,
-            stdio: ["pipe", "ignore", "ignore"],
-            env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-                STRATOPS_MAIL_AUTH: `${settings.username}:${settings.password}`, STRATOPS_MAIL_TO: email },
-        });
-        mailer.once("error", reject);
-        mailer.once("close", (code) => code === 0 ? resolve() : reject(new Error("SMTP unavailable")));
-        mailer.stdin.on("error", reject);
-        mailer.stdin.end(message);
-    });
+    return sendStratOpsMail(settings, {
+        email, subject: "Confirm your StratOps newsletter subscription", body,
+    }, startMailer);
 }
 
 export function newsletterRouter({

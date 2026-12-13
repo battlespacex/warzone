@@ -4,9 +4,13 @@ import '../css/site.css';
 // import './icon-fallback.js';
 import '../css/pages.css';
 import './contact.js';
+import './newsletter-dialog.js';
 import { startStratOpsAudience } from '../../../assets/js/stratops-audience.js';
 
 startStratOpsAudience("marketing");
+if (STRATOPS_ACCOUNTS_PUBLIC) {
+  void import('../../../assets/js/stratops-account.js').then(({ bindStratOpsAccount }) => bindStratOpsAccount()).catch(() => {});
+}
 
 /* StratOps public marketing interactions.
    No dependencies. This file does not touch the operational globe or its trackers. */
@@ -59,29 +63,31 @@ startStratOpsAudience("marketing");
   window.addEventListener("resize", requestScrollRender, { passive: true });
   requestScrollRender();
 
-  // Mobile portal entry: native confirmation, desktop retains normal new-tab links.
   const mobileEntry = matchMedia('(max-width: 980px)');
-  document.addEventListener('click', event => {
+  function launchPlatform(event) {
     const link = event.target.closest('a[data-portal-launch]');
-    if (!link || !mobileEntry.matches || event.defaultPrevented) return;
-    event.preventDefault();
-    const destination = 'https://app.stratops.space/';
-    if (typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) {
-      if (window.confirm('You are about to open the StratOps platform in a new tab. Continue?')) window.open(destination, '_blank', 'noopener');
+    if (!link || event.defaultPrevented) return;
+    if (mobileEntry.matches) {
+      event.preventDefault();
       return;
     }
-    let dialog = document.getElementById('portal-entry-dialog');
-    if (!dialog) {
-      dialog = document.createElement('dialog');
-      dialog.id = 'portal-entry-dialog';
-      dialog.className = 'portal-dialog';
-      dialog.setAttribute('aria-labelledby', 'portal-entry-title');
-      dialog.innerHTML = '<h2 id="portal-entry-title">Enter StratOps</h2><p>You are about to open the StratOps platform in a new tab.</p><div class="portal-dialog-actions"><a class="btn btn-primary" href="https://app.stratops.space/" target="_blank" rel="noopener">Continue</a><button class="btn btn-hollow" type="button" autofocus>Cancel</button></div>';
-      dialog.querySelector('button').addEventListener('click', () => dialog.close());
-      dialog.querySelector('a').addEventListener('click', () => dialog.close());
-      document.body.append(dialog);
-    }
-    if (!dialog.open) dialog.showModal();
+    const portal = new URL(link.href);
+    if (portal.origin !== 'https://app.stratops.space' || location.origin !== 'https://stratops.space') return;
+
+    event.preventDefault();
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = new URL('/api/stratops/entry/launch', portal).href;
+    form.target = '_blank';
+    form.rel = 'noopener';
+    form.hidden = true;
+    document.body.append(form);
+    form.submit();
+    form.remove();
+  }
+  document.addEventListener('click', launchPlatform);
+  document.addEventListener('auxclick', event => {
+    if (event.button === 1) launchPlatform(event);
   });
   document.querySelectorAll('.technology-source-logo[data-logo-url]').forEach(box => {
     const url = box.dataset.logoUrl.trim();

@@ -25,6 +25,9 @@ import { startStratOpsAudience } from "./stratops-audience.js";
 const isPosterGeneratorPage = document.documentElement.classList.contains("poster-generator-document");
 if (!isPosterGeneratorPage) markStartupPerformance("stratops-main-module-start");
 if (!isPosterGeneratorPage) startStratOpsAudience("app");
+if (!isPosterGeneratorPage && STRATOPS_ACCOUNTS_PUBLIC) {
+    void import("./stratops-account.js").then(({ bindStratOpsAccount }) => bindStratOpsAccount()).catch(() => {});
+}
 
 const isLocalDevHost =
     window.location.hostname === "localhost" ||

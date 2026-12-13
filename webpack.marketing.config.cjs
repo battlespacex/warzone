@@ -28,6 +28,7 @@ module.exports = (_env = {}, argv = {}) => {
     const raw = fs.readFileSync(path.join(siteRoot, 'partials', name + '.html'), 'utf8');
     return raw
       .replace("{{STRATOPS_NEWSLETTER_FORM}}", () => fs.readFileSync(path.join(root, 'dev/partials/stratops-newsletter.html'), 'utf8'))
+      .replace("{{STRATOPS_ACCOUNT_DIALOG}}", () => fs.readFileSync(path.join(root, 'dev/partials/stratops-account.html'), 'utf8'))
       .replace(/{{PORTAL_ORIGIN}}/g, portalDomains.portalOrigin)
       .replace(/{{HOME_PREFIX}}/g, page === 'index' ? '' : '/')
       .replace(/{{DOMAIN_LINK_(\w+)}}/g, (_, domain) => page === 'index' ? '#domains' : '/capabilities/#' + domain)
@@ -53,6 +54,7 @@ module.exports = (_env = {}, argv = {}) => {
         STRATOPS_CONTACT_API_BASE: JSON.stringify(configuredContact),
         STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_MARKETING_ANALYTICS_TOKEN || ""),
         STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
+        STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify(process.env.STRATOPS_ACCOUNTS_PUBLIC === "true"),
       }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),
       ...['index', 'advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(buildPage),

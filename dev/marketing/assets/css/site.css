@@ -3703,7 +3703,22 @@ body.stratops-public {
     display: none;
   }
 
-  /* Animate the capsule independently of the fixed-position launch icon. */
+  /* Temporary mobile access restriction: hide the entry controls and wrappers. */
+  [data-portal-launch],
+  [data-portal-launch-container],
+  .mobile-portal-launch,
+  a[href="https://app.stratops.space"],
+  a[href^="https://app.stratops.space/"],
+  a[href^="https://app.stratops.space?"],
+  a[href^="https://app.stratops.space#"],
+  a[href^="http://app.stratops.space/"],
+  a[href^="//app.stratops.space/"],
+  a[href^="http://localhost:4173/"],
+  a[href^="http://127.0.0.1:4173/"] {
+    display: none !important;
+  }
+
+  /* Keep the hamburger capsule at a fixed width in both scroll states. */
   .mobile-navigation {
     position: relative;
     display: flex;
@@ -3722,63 +3737,13 @@ body.stratops-public {
     box-shadow: 0px 18px 40px rgb(0 0 0 / 60%);
     backdrop-filter: blur(7px);
     -webkit-backdrop-filter: blur(7px);
-    transition: width var(--mobile-launch-speed) var(--mobile-launch-ease) var(--mobile-launch-fade);
-  }
-
-  .site-header.is-scrolled .mobile-navigation {
-    width: calc(var(--mobile-menu-size) + 2 * var(--mobile-nav-padding) + var(--mobile-navigation-gap) + var(--mobile-launch-size));
-    transition-delay: 0s;
+    transition: none;
   }
 
   .site-header .mobile-navigation .mobile-menu-button {
     width: var(--mobile-menu-size);
     flex: 0 0 var(--mobile-menu-size);
     margin-left: 0;
-  }
-
-  .site-header .mobile-portal-launch {
-    position: absolute;
-    right: calc(var(--mobile-nav-padding) + var(--mobile-menu-size) + var(--mobile-navigation-gap));
-    top: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--mobile-launch-size);
-    min-width: var(--mobile-launch-size);
-    max-width: none;
-    height: var(--mobile-launch-size);
-    margin: 0;
-    padding: 0;
-    z-index: 1;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: translateY(-50%);
-    transition: opacity var(--mobile-launch-fade) ease,
-      visibility 0s linear var(--mobile-launch-fade);
-  }
-
-  .mobile-portal-launch .font-icon {
-    position: static;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    transform: none;
-  }
-
-  .site-header.is-scrolled .mobile-portal-launch {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transition-delay: var(--mobile-launch-speed), var(--mobile-launch-speed);
-  }
-
-  .motion-paused .site-header .mobile-portal-launch,
-  .motion-paused .mobile-navigation {
-    transition: none;
   }
 
   .header-brand {
@@ -3792,7 +3757,7 @@ body.stratops-public {
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 15px;
+    gap: 25px;
     top: 90px;
     left: 0;
     right: 0;
@@ -3800,8 +3765,6 @@ body.stratops-public {
     max-height: calc(100vh - var(--header-height));
     max-height: calc(100dvh - var(--header-height));
     overflow-y: auto;
-    background: rgba(0, 0, 0, 0.97);
-    box-shadow: 0px 13px 19px rgb(0 0 0);
     visibility: hidden;
     opacity: 0;
     transform: translateY(-12px);
@@ -3810,7 +3773,19 @@ body.stratops-public {
     z-index: -1;
     width: calc(100% - 30px);
     margin: 0 auto;
-    border-radius: 10px;
+  }
+
+  .site-navigation:before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    content: '';
+    background: var(--panel);
+    backdrop-filter: blur(5px);
+    z-index: -1;
+    clip-path: var(--clippath-1);
   }
 
   .site-header.is-open .site-navigation {
@@ -4009,7 +3984,7 @@ body.stratops-public {
   }
 
   .site-navigation a {
-    min-height: 32px;
+    min-height: 40px;
     display: flex;
     align-items: center;
     font-family: var(--heading-font);
@@ -4017,6 +3992,10 @@ body.stratops-public {
     font-size: var(--fs-l);
     text-align: right;
     align-self: self-end;
+  }
+
+    .site-navigation a.btn-secondary {
+      color: var(--bg);
   }
 }
 
@@ -4509,7 +4488,7 @@ body.stratops-public {
     --mobile-page-gutter: 20px;
     --mobile-card-padding: 20px;
     --mobile-content-gap: 35px;
-    --mobile-section-space: 64px;
+    --mobile-section-space: 45px;
     --mobile-heading-gap: 24px;
     --page-gutter: var(--mobile-page-gutter);
     --marketing-section-space: var(--mobile-section-space);
@@ -4791,3 +4770,11 @@ body.stratops-public {
     display: none;
   }
 }
+/* Newsletter dialogs: scoped to marketing site. */
+.newsletter-dialog{box-sizing:border-box;width:min(92vw,480px);max-height:85vh;overflow:auto;padding:32px;color:#e5eff3;background:#14212a;border:1px solid #78d5df;box-shadow:0 20px 80px #0009;margin:auto;text-align:left;}
+.newsletter-dialog::backdrop{background:rgba(3,10,16,.76);backdrop-filter:blur(3px)}
+.newsletter-dialog h2,.newsletter-dialog h3{margin:0 0 16px;font-size:24px;line-height:1.2;color:inherit}
+.newsletter-dialog p{margin:0 0 20px;line-height:1.55;color:inherit}
+.newsletter-dialog .newsletter-dialog-kicker{font-size:11px;letter-spacing:.12em;color:#78d5df}
+.newsletter-dialog-close{display:flex;justify-content:flex-end;margin:0 0 8px}
+.newsletter-dialog-close button{background:transparent;border:0;color:#e5eff3;font-size:25px;cursor:pointer;line-height:1;padding:5px}
