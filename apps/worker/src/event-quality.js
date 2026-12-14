@@ -24,6 +24,18 @@ function canonicalizeUrl(value = "") {
   }
 }
 
+export function haveMatchingConflictEvidence(previous, incoming) {
+  const evidenceUrls = item => {
+    const provenance = readEventQuality(item).source_provenance;
+    return [item.source_url, ...(Array.isArray(provenance) ? provenance.map(report => report?.url) : [])]
+      .filter(Boolean).map(canonicalizeUrl);
+  };
+  const incomingUrls = new Set(evidenceUrls(incoming));
+  return evidenceUrls(previous).some(url => incomingUrls.has(url)) ||
+    Boolean(previous.title === incoming.title && previous.summary === incoming.summary &&
+      previous.summary && previous.summary !== previous.title);
+}
+
 function makeReportEvidence(item = {}) {
   const profile = resolveSourceProfile(item);
   const raw = asObject(item.raw);

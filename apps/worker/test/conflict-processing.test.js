@@ -7,7 +7,13 @@ import { buildEnrichedItem } from "../src/conflict-media-enricher.js";
 import { normalizeConflictFeedItemForStorage, normalizeConflictItemToEventPayload, resolveEventLocation as resolveLocation } from "../src/intelligence-normalizer.js";
 import { upsertConflictFeedItems } from "../src/conflict-supabase-writer.js";
 import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter.js";
-import { isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
+import { CONFLICT_EVENT_LOOKUP_FILTER, isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
+import { classifyRssBody } from "../src/conflict-rss-fetcher.js";
+import { enrichConflictItem } from "../src/conflict-filter.js";
+import { dedupeConflictItems } from "../src/conflict-feed-runner.js";
+import { conflictDatabase } from "./fixtures/conflict-database.js";
+import { haveMatchingConflictEvidence, readEventQuality } from "../src/event-quality.js";
+import { createConflictBacklogCache } from "../src/conflict-backlog-cache.js";
 
 const publication = "2026-11-25T21:22:00.000Z";
 const resolveEventLocation = (item) => resolveLocation(item, { conflictIntelligence: true });
@@ -114,6 +120,113 @@ test("promotion diagnostics distinguish evidence, location, age and normalizatio
   assert.equal(result.failed_normalization_count, 1);
   assert.equal(result.eligible_event_count, 0);
   assert.equal(result.error_count, 1);
+});
+
+test("a brief South Asia report survives classification and retains the publisher's evidence through promotion", async () => {
+  const now = Date.parse("2026-11-26T00:00:00Z");
+  const brief = enrichConflictItem(item({
+    title: "Militants ambushed troops in Pakistan's Peshawar",
+    summary: "Police said the patrol came under fire near a checkpoint.",
+  }));
+  assert.equal(brief.is_conflict_relevant, true);
+  assert.equal(resolveEventLocation(brief).label, "Peshawar, Pakistan");
+  assert.equal(resolveEventLocation({ title: "An ambush in Peshawar district injured troops" }).mapEligible, false);
+  assert.equal(resolveEventLocation({ title: "Peshawar police gave a briefing on fighting in Afghanistan" }).mapEligible, false);
+  const unlocated = item({ title: "Explosion reported at an undisclosed location", summary: "Location withheld.",
+    raw: { content: "The publisher's newsroom coordinates are 34.00800, 71.57849." } });
+  assert.equal(resolveEventLocation(unlocated).mapEligible, false);
+  assert.equal(resolveEventLocation({ ...unlocated, incident_lat: null, incident_lon: 71.57849 }).mapEligible, false);
+  assert.equal(resolveEventLocation({
+    ...unlocated, raw: { content: "The report lists incident coordinates: 34.00800, 71.57849." },
+  }).method, "text_coordinates");
+  assert.equal(enrichConflictItem({ title: "Police arrested a man in a school shooting" }).is_conflict_relevant, false);
+  for (const [city, country, reference] of [
+    ["Quetta", "Pakistan", "https://www.geonames.org/1167528/"],
+    ["Imphal", "India", "https://www.geonames.org/1269771/"],
+  ]) {
+    const location = resolveEventLocation({ title: `Clashes reported near ${city}` });
+    assert.equal(location.country, country);
+    assert.equal(location.precision, "LOCAL");
+    assert.equal(location.reference, reference);
+    assert.equal(resolveEventLocation({ title: `Clashes reported in ${city} district` }).mapEligible, false);
+  }
+
+  const recovered = classifyRssBody(item({
+    title: "Border security update", summary: "An official statement was released.",
+    raw: { content: "Security forces came under artillery shelling at a checkpoint in the city of Peshawar. Troops reported casualties." },
+  }), 30, now);
+  assert.ok(recovered);
+  const db = conflictDatabase();
+  const stored = await upsertConflictFeedItems([recovered], { db, now });
+  assert.equal(stored.inserted_count, 1);
+  assert.equal(stored.items[0].summary, "An official statement was released.");
+  assert.match(stored.items[0].raw.content, /shelling/);
+  const promotion = await promoteConflictFeedItemsToEvents(stored.items, { db, now });
+  assert.equal(promotion.promoted_count, 1);
+  assert.equal(db.tables.events[0].country_code, "PK");
+  assert.equal(db.tables.events[0].metadata.normalization.location_precision, "LOCAL");
+  assert.equal(db.tables.events[0].occurred_at, publication);
+});
+
+test("deduplication indexes supporting URLs without confusing distinct query parameters", () => {
+  const primary = item({ url: "https://example.test/primary", confidence_score: 90 });
+  const supporting = { ...primary, url: "https://example.test/live?entry=second", confidence_score: 60 };
+  const changedHeadline = { ...supporting, url: "https://example.test/live?entry=second&utm_source=feed",
+    title: "An updated report identifies the affected buildings", confidence_score: 40 };
+  assert.equal(dedupeConflictItems([primary, supporting, changedHeadline]).length, 1);
+  assert.equal(dedupeConflictItems([
+    { ...primary, url: "https://example.test/live?entry=one%26page%3Dtwo" },
+    { ...primary, url: "https://example.test/live?entry=one&page=two", title: "An unrelated report with different wording" },
+  ]).length, 2);
+});
+
+test("distinct incidents in one city and time bucket are promoted while existing evidence remains idempotent", async () => {
+  const now = Date.parse("2026-11-26T00:00:00Z");
+  const first = item({ url: "https://example.test/one", title: "Drone strike reported in Kharkiv",
+    summary: "A drone struck a depot in Kharkiv." });
+  const second = item({ url: "https://example.test/two", title: first.title,
+    summary: "A drone struck a residential building in Kharkiv." });
+  assert.equal(dedupeConflictItems([first, second]).length, 2);
+  const legacy = normalizeConflictItemToEventPayload(first).event;
+  legacy.dedupe_key = "conflict-feed:legacy";
+  const db = conflictDatabase({ events: [{ id: "legacy", ...legacy }] });
+  const outcome = await promoteConflictFeedItemsToEvents([first, second], { db, now });
+  assert.equal(outcome.promoted_count, 1);
+  assert.deepEqual(db.tables.events.map(event => event.source_url), [first.url, second.url]);
+  const repeat = await promoteConflictFeedItemsToEvents([first, second], { db, now });
+  assert.equal(repeat.promoted_count, 0);
+  assert.equal(repeat.updated_count, 0);
+
+  const secondEvent = db.tables.events[1];
+  const lines = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const source = lines.slice(lines.indexOf("async function findSimilarEvent("), lines.indexOf("async function findOrCreateCluster("));
+  const query = { select() { return this; }, gte() { return this; }, lte() { return this; },
+    or() { return this; }, async limit() { return { data: db.tables.events }; } };
+  const generalLookup = new Function("supabase", "isConflictIntelligenceEvent", "CONFLICT_EVENT_LOOKUP_FILTER",
+    "haveMatchingConflictEvidence", "readEventQuality", "makeEventFingerprint",
+    `${source}\nreturn findSimilarEvent;`)({ from: () => query }, isConflictIntelligenceEvent, CONFLICT_EVENT_LOOKUP_FILTER,
+    haveMatchingConflictEvidence, readEventQuality);
+  assert.equal(await generalLookup(secondEvent), secondEvent);
+});
+
+test("legacy rows are recognized in two batch reads without rekeying or rewriting them", async () => {
+  const now = Date.parse("2026-11-26T00:00:00Z");
+  const items = Array.from({ length: 12 }, (_, index) => item({
+    id: `report-${index}`, url: `https://example.test/legacy/${index}`,
+    title: `Drone strike ${index} reported in Kharkiv`,
+  }));
+  const db = conflictDatabase();
+  await promoteConflictFeedItemsToEvents(items, { db, now });
+  assert.equal(db.tables.events.length, items.length);
+  db.tables.events.forEach((event, index) => { event.dedupe_key = `conflict-feed:legacy-${index}`; });
+  db.calls.length = 0;
+  const unbatched = await promoteConflictFeedItemsToEvents(items, { db, now });
+  assert.equal(unbatched.duplicate_count, items.length);
+  assert.equal(db.calls.length, 24);
+  db.calls.length = 0;
+  const repeated = await promoteConflictFeedItemsToEvents(items, { db, now, memoize: createConflictBacklogCache()() });
+  assert.equal(repeated.duplicate_count, items.length);
+  assert.deepEqual(db.calls.map(([operation]) => operation), ["read", "read"]);
 });
 
 test("unrelated news/OSINT and independent systems are outside conflict cleanup ownership", () => {

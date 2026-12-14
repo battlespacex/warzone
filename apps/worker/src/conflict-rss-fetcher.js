@@ -322,10 +322,10 @@ function classifyRssBody(item, minimumScore, now = Date.now()) {
   const classified = enrichConflictItem({ ...item, summary: body }, { minimumScore });
   if (!classified.is_conflict_relevant) return null;
   const { country, region } = resolveEventLocation(classified, { conflictIntelligence: true });
-  // Keep the existing teaser and source attribution. The longer text was used for classification only.
+  // Keep the teaser for display and the bounded publisher text for downstream evidence checks.
   return { ...classified, country, region, summary: item.summary,
     raw: { source_id: item.source_id, source_name: item.source_name, allowPublicUrl: item.allowPublicUrl,
-      event_country: country, event_region: region } };
+      event_country: country, event_region: region, content: body } };
 }
 
 async function fetchAllRssConflictItems(options = {}) {

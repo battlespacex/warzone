@@ -102,7 +102,7 @@ import {
     normalizeSourceName,
     resolveEventLocation
 } from "./intelligence-normalizer.js";
-import { mergeEventQuality, readEventQuality } from "./event-quality.js";
+import { haveMatchingConflictEvidence, mergeEventQuality, readEventQuality } from "./event-quality.js";
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
 const sourceRegistryCache = createSourceRegistryCache({ db: supabase });
 const workerHealth = createWorkerHealth({
@@ -1533,7 +1533,8 @@ async function findSimilarEvent(event) {
         .select("*")
         .gte("occurred_at", fromTime)
         .lte("occurred_at", toTime);
-    if (isConflictIntelligenceEvent(event)) similarityQuery = similarityQuery.or(CONFLICT_EVENT_LOOKUP_FILTER);
+    const conflict = isConflictIntelligenceEvent(event);
+    if (conflict) similarityQuery = similarityQuery.or(CONFLICT_EVENT_LOOKUP_FILTER);
     const { data, error } = await similarityQuery.limit(20);
     if (error) {
         console.error("Find similar error:", error.message);
@@ -1542,7 +1543,8 @@ async function findSimilarEvent(event) {
     const incomingFingerprint = readEventQuality(event).event_fingerprint || makeEventFingerprint(event);
     for (const row of data || []) {
         const existingFingerprint = readEventQuality(row).event_fingerprint || makeEventFingerprint(row);
-        if (incomingFingerprint && existingFingerprint === incomingFingerprint) return row;
+        if (incomingFingerprint && existingFingerprint === incomingFingerprint &&
+            (!conflict || haveMatchingConflictEvidence(row, event))) return row;
     }
     return null;
 }

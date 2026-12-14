@@ -4,7 +4,7 @@ import { fetchAllRssConflictItems } from "./conflict-rss-fetcher.js";
 import { fetchAllLiveHtmlConflictItems } from "./conflict-live-fetcher.js";
 import { fetchAllTelegramConflictItems } from "./conflict-telegram-fetcher.js";
 import { fetchReliefWebConflictItems } from "./conflict-reliefweb-fetcher.js";
-import { resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
+import { canonicalizeConflictReportUrl, resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
 import { aggregateEventQuality } from "./event-quality.js";
 import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
 import { earliestConflictDate } from "../../shared/conflict-retention.js";
@@ -19,7 +19,7 @@ const DEDUPE_STOP_WORDS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "after", "into", "over",
   "under", "amid", "amidst", "near", "new", "says", "say", "report", "reports",
   "reported", "update", "updates", "news", "live", "latest", "analysis", "defense",
-  "defence", "military", "official", "global"
+  "defence", "military", "official", "global", "occurred"
 ]);
 
 const resolvedLocationCache = new WeakMap();
@@ -31,22 +31,6 @@ function safeText(value = "") {
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function canonicalizeUrl(url = "") {
-  try {
-    const parsed = new URL(String(url || "").trim());
-    parsed.hash = "";
-    const blocked = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"];
-    blocked.forEach((key) => parsed.searchParams.delete(key));
-    const query = [...parsed.searchParams.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, value]) => `${key}=${value}`)
-      .join("&");
-    return `${parsed.origin}${parsed.pathname}${query ? `?${query}` : ""}`.replace(/\/+$/, "");
-  } catch {
-    return String(url || "").trim().toLowerCase();
-  }
 }
 
 function tokenize(value = "") {
@@ -75,7 +59,7 @@ function jaccardSimilarity(a, b) {
   for (const token of a) {
     if (b.has(token)) intersection += 1;
   }
-  const union = new Set([...a, ...b]).size;
+  const union = a.size + b.size - intersection;
   return union ? intersection / union : 0;
 }
 
@@ -149,8 +133,8 @@ function comparisonFeature(item, key, build) {
   return features[key];
 }
 function areNearDuplicateItems(a = {}, b = {}) {
-  const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeUrl(a.url || a.guid || ""));
-  const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeUrl(b.url || b.guid || ""));
+  const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeConflictReportUrl(a.url || a.guid || ""));
+  const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeConflictReportUrl(b.url || b.guid || ""));
   if (canonicalUrlA && canonicalUrlA === canonicalUrlB) return true;
 
   const titleTokensA = comparisonFeature(a, 'title', () => makeTokenSet(a.title || ""));
@@ -174,10 +158,19 @@ function areNearDuplicateItems(a = {}, b = {}) {
   const within18Hours = timeDeltaMs <= 18 * 60 * 60 * 1000;
 
   if (!actionCompatible) return false;
-  if (titleSimilarity >= 0.96 && within18Hours && locationCompatible) return true;
+  if (titleSimilarity >= 0.96 && within18Hours && locationCompatible &&
+      (!summaryTokensA.size || !summaryTokensB.size || summarySimilarity >= 0.56)) return true;
   if (titleSimilarity >= 0.84 && summarySimilarity >= 0.56 && within12Hours && locationCompatible) return true;
   if (titleSimilarity >= 0.72 && entitySimilarity >= 0.68 && summarySimilarity >= 0.56 && within6Hours && locationCompatible
       && locationA && locationA === locationB && !locationA.startsWith("country:")) return true;
+  if (within6Hours && locationA === locationB && locationA.startsWith("EXACT:") &&
+      actionA === actionB && titleSimilarity >= 0.72) {
+    const facilityTokens = new Set(tokenize(locationA.split(":").at(-1)));
+    facilityTokens.add(actionA);
+    // A named facility can be abbreviated. Match short dispatches containing
+    // only that facility and the same action without dropping other details.
+    return [...summaryTokensA, ...summaryTokensB].every(token => facilityTokens.has(token));
+  }
   return false;
 }
 
@@ -233,19 +226,27 @@ function dedupeConflictItems(items = [], {metrics = null} = {}) {
     const ordered = [...(Array.isArray(items) ? items : [])].sort(comparePrimaryItem);
     const groups = [], byUrl = new Map(), byToken = new Map();
     for (const item of ordered) {
-      const url = comparisonFeature(item, 'url', () => canonicalizeUrl(item.url || item.guid || ''));
+      const url = comparisonFeature(item, 'url', () => canonicalizeConflictReportUrl(item.url || item.guid || ''));
       const tokens = comparisonFeature(item, 'title', () => makeTokenSet(item.title || ''));
-      const candidates = new Set(byUrl.get(url) || []);
+      // Index every alias, including URLs first seen on a supporting report.
+      if (url && byUrl.has(url)) {
+        groups[byUrl.get(url)].push(item);
+        continue;
+      }
+      const candidates = new Set();
       for (const token of tokens) for (const index of byToken.get(token) || []) candidates.add(index);
       let match = -1;
       for (const index of [...candidates].sort((a,b)=>a-b)) {
         if (metrics) metrics.comparisons = (metrics.comparisons || 0) + 1;
         if (areNearDuplicateItems(groups[index][0], item)) { match = index; break; }
       }
-      if (match >= 0) groups[match].push(item);
+      if (match >= 0) {
+        groups[match].push(item);
+        if (url) byUrl.set(url, match);
+      }
       else {
         const index = groups.length; groups.push([item]);
-        if (url) { if (!byUrl.has(url)) byUrl.set(url, []); byUrl.get(url).push(index); }
+        if (url) byUrl.set(url, index);
         for (const token of tokens) { if (!byToken.has(token)) byToken.set(token, []); byToken.get(token).push(index); }
       }
     }

@@ -4,13 +4,14 @@
 import { supabase } from "./supabase.js";
 import { isDeepStrictEqual } from "node:util";
 import {
+  getEventNarrativeText,
   hasOperationalEventSignal,
   isIntelWireOnlyNewsText,
   normalizeConflictItemToEventPayload,
   safeDate
 } from "./intelligence-normalizer.js";
 import { isActiveConflictItem, earliestConflictDate, originalConflictTimestamp, CONFLICT_EVENT_LOOKUP_FILTER } from "../../shared/conflict-retention.js";
-import { mergeEventQuality, readEventQuality } from "./event-quality.js";
+import { haveMatchingConflictEvidence, mergeEventQuality, readEventQuality } from "./event-quality.js";
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
 
 const DEFAULT_PROMOTION_LIMIT = 40;
@@ -27,18 +28,15 @@ const PROMOTION_LIMIT = readPositiveInteger(
   DEFAULT_PROMOTION_LIMIT
 );
 
-function getItemText(item = {}) {
-  return [item.title, item.summary, item.source_category]
-    .filter(Boolean)
-    .join(" ");
+function getPromotionRejection(item, text) {
+  if (item?.is_conflict_relevant === false) return "not_conflict_relevant";
+  if (!item?.title || !item?.url) return "missing_title_or_url";
+  if (isIntelWireOnlyNewsText(text)) return "intel_wire_only_news";
+  return hasOperationalEventSignal(text) ? null : "not_operational_incident";
 }
 
 function isPromotableOperationalItem(item = {}) {
-  if (!item || item.is_conflict_relevant === false) return false;
-  if (!item.title || !item.url) return false;
-  const text = getItemText(item);
-  if (isIntelWireOnlyNewsText(text)) return false;
-  return hasOperationalEventSignal(text);
+  return !getPromotionRejection(item, item && getEventNarrativeText(item));
 }
 
 function pickCoreEventPayload(payload = {}) {
@@ -90,27 +88,32 @@ async function findExistingEvent(payload = {}, db = supabase) {
   if (fingerprint) {
     const { data, error } = await db
       .from("events")
-      .select(EVENT_SELECTION)
+      .select(`${EVENT_SELECTION}, title, summary`)
       .or(CONFLICT_EVENT_LOOKUP_FILTER)
       .eq("metadata->event_quality->>event_fingerprint", fingerprint)
-      .limit(1);
+      .order("id", { ascending: true })
+      .limit(32);
     if (error) throw error;
-    if (Array.isArray(data) && data.length > 0) return data[0];
+    // A time bucket and locality can contain several incidents. Require report
+    // identity or the same substantive text before merging their evidence.
+    const matches = (data || []).filter(row => haveMatchingConflictEvidence(row, payload));
+    if (matches.length === 1) return matches[0];
   }
 
   return null;
 }
 
-async function readExactPromotionMatches(candidates, db) {
-  const keys = [...new Set(candidates.map((payload) => payload.dedupe_key).filter(Boolean))];
+async function readPromotionMatches(candidates, column, db) {
+  const keys = [...new Set(candidates.map(payload => payload[column]).filter(Boolean))];
   const matches = new Map();
   if (!keys.length) return matches;
   try {
     const { data, error } = await db.from("events").select(EVENT_SELECTION)
-      .or(CONFLICT_EVENT_LOOKUP_FILTER).in("dedupe_key", keys);
+      .or(CONFLICT_EVENT_LOOKUP_FILTER).in(column, keys);
     if (error) return matches;
     for (const row of data || []) {
-      matches.set(row.dedupe_key, matches.has(row.dedupe_key) ? null : row);
+      const key = row[column];
+      matches.set(key, matches.has(key) ? null : row);
     }
   } catch {
     // A failed batch is retried through the existing per-item authoritative lookup.
@@ -154,9 +157,11 @@ function promotionUpdate(existing, incoming) {
 }
 
 async function insertPromotedEvent(payload = {}, db = supabase) {
-  let result = await db.from("events").insert([payload]);
+  const quality = promotionUpdate({}, payload);
+  const initial = { ...payload, ...quality, metadata: { ...payload.metadata, ...quality.metadata } };
+  let result = await db.from("events").insert([initial]);
   if (result.error && isSchemaColumnError(result.error)) {
-    result = await db.from("events").insert([pickCoreEventPayload(payload)]);
+    result = await db.from("events").insert([pickCoreEventPayload(initial)]);
   }
   return result;
 }
@@ -197,12 +202,12 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
   for (const item of sourceItems) {
     result.considered_count += 1;
 
-    if (!isPromotableOperationalItem(item)) {
+    const narrative = item?.title && item.url && item.is_conflict_relevant !== false ? getEventNarrativeText(item) : "";
+    const rejection = getPromotionRejection(item, narrative);
+    if (rejection) {
       result.skipped_non_operational_count += 1;
       result.insufficient_evidence_count += 1;
-      reject(item?.is_conflict_relevant === false ? "not_conflict_relevant"
-        : !item?.title || !item?.url ? "missing_title_or_url"
-        : isIntelWireOnlyNewsText(getItemText(item)) ? "intel_wire_only_news" : "not_operational_incident");
+      reject(rejection);
       continue;
     }
 
@@ -222,8 +227,8 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
     let normalized;
     try {
       normalized = options.memoize
-        ? options.memoize("promotion", item, () => normalizeConflictItemToEventPayload(item))
-        : normalizeConflictItemToEventPayload(item);
+        ? options.memoize("promotion", item, () => normalizeConflictItemToEventPayload(item, narrative))
+        : normalizeConflictItemToEventPayload(item, narrative);
     } catch {
       result.failed_normalization_count += 1;
       result.error_count += 1;
@@ -234,9 +239,6 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
       if (normalized.reason === "unreliable_location") result.skipped_no_location_count += 1;
       else result.insufficient_evidence_count += 1;
       reject(normalized.reason);
-      logger.debug?.(
-        `[conflict] event promotion skipped reason=${normalized.reason} title=${String(item.title || "").slice(0, 80)}`
-      );
       continue;
     }
 
@@ -255,11 +257,14 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
   if (eligible.length) await flushPromotions();
 
   async function flushPromotions() {
-    const exactMatches = options.memoize ? await readExactPromotionMatches(eligible, db) : new Map();
+    const exactMatches = options.memoize ? await readPromotionMatches(eligible, "dedupe_key", db) : new Map();
+    const urlMatches = options.memoize
+      ? await readPromotionMatches(eligible.filter(payload => !exactMatches.get(payload.dedupe_key)), "source_url", db)
+      : new Map();
     for (const payload of eligible) {
       try {
-        const exact = exactMatches.get(payload.dedupe_key);
-        if (exact && !promotionUpdate(exact, payload)) {
+        const cached = exactMatches.get(payload.dedupe_key) || urlMatches.get(payload.source_url);
+        if (cached && !promotionUpdate(cached, payload)) {
           result.duplicate_count += 1;
           continue;
         }
@@ -270,7 +275,8 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
             result.duplicate_count += 1;
             continue;
           }
-          exactMatches.clear();
+          exactMatches.delete(existing.dedupe_key);
+          urlMatches.delete(existing.source_url);
           const { error } = await db.from("events").update(update).eq("id", existing.id);
           if (error) {
             result.error_count += 1;
@@ -289,7 +295,6 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
           result.deferred_count += 1;
           continue;
         }
-        exactMatches.clear();
         const { error } = await insertPromotedEvent(payload, db);
         if (error) {
           result.error_count += 1;

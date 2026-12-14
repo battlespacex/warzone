@@ -806,7 +806,12 @@ function getItemText(item = {}) {
 }
 
 function includesKeyword(text, keyword) {
-  return text.includes(normalizeText(keyword));
+  for (let offset = text.indexOf(keyword); offset !== -1; offset = text.indexOf(keyword, offset + 1)) {
+    const end = offset + keyword.length;
+    if (!/[a-z0-9]/.test(text.charAt(offset - 1)) &&
+        /^(?:s\b|es\b|[^a-z0-9]|$)/.test(text.slice(end, end + 3))) return true;
+  }
+  return false;
 }
 
 function countMatches(text, keywords = []) {
@@ -1349,6 +1354,14 @@ function scoreConflictNews(item = {}) {
 
   if (!negativeMatches && !localCrimeNoise && !militaryAdminNoise &&
       summarizeIntelligenceTopic(item.title, item.summary || item.description)) {
+    score = Math.max(score, 30);
+  }
+
+  // A short dispatch can describe a specific armed incident with few keywords.
+  const headline = normalizeText(item.title);
+  if (!militaryAdminNoise &&
+      /\b(?:militants?|insurgents?|armed group|security forces|troops|soldiers)\b.{0,80}\b(?:ambush(?:ed)?|attacked?|clash(?:ed|es)?|opened fire|came under fire|struck)\b/.test(headline) &&
+      !/\b(?:simulated?|exercise|drill|fictional|anniversary|memorial|history|could|might|may|will)\b/.test(headline)) {
     score = Math.max(score, 30);
   }
 

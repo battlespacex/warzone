@@ -213,7 +213,7 @@ test("unsafe title and source fallbacks are removed before storage", () => {
   assert.equal(normalizeSourceName("Conflict feed"), "OSINT Feed");
 });
 
-test("similar same-hour operational items get stable canonical dedupe keys", () => {
+test("republished URL variants share a key but separate same-hour reports have distinct keys", () => {
   const first = normalizeConflictItemToEventPayload({
     title: "Drone strike hits Chernihiv supermarket",
     summary: "Casualties reported after a drone strike in Chernihiv.",
@@ -234,7 +234,13 @@ test("similar same-hour operational items get stable canonical dedupe keys", () 
 
   assert.equal(first.map_eligible, true);
   assert.equal(second.map_eligible, true);
-  assert.equal(first.event.dedupe_key, second.event.dedupe_key);
+  assert.notEqual(first.event.dedupe_key, second.event.dedupe_key);
+  const repeat = normalizeConflictItemToEventPayload({
+    title: "Updated report on a strike in Chernihiv",
+    url: "https://example.com/a?utm_source=feed#update",
+    published_at: "2026-07-26T10:55:00Z"
+  });
+  assert.equal(first.event.dedupe_key, repeat.event.dedupe_key);
 });
 
 test("generic worker event rows do not persist unsafe display fallbacks", () => {

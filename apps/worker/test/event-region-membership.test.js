@@ -95,9 +95,9 @@ test('Asian fixture reports survive storage, deduplication, promotion, API proje
 test('GDELT indexing time is parsed without substituting current time or accepting invalid dates', () => {
   const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   const context = vm.createContext({});
-  vm.runInContext(source.match(/function parseGdeltIndexTime\([^]*?\n}/)[0], context);
-  assert.equal(context.parseGdeltIndexTime('20261205T123000Z'), '2026-12-05T12:30:00.000Z');
+  vm.runInContext(source.match(/function parseGdeltTimestamp\([^]*?\n}/)[0], context);
+  assert.equal(context.parseGdeltTimestamp('20261205T123000Z'), '2026-12-05T12:30:00.000Z');
   for (const value of [null, 'not a date', '20260230T000000Z', '20991205T123000Z']) {
-    assert.equal(context.parseGdeltIndexTime(value), null);
+    assert.equal(context.parseGdeltTimestamp(value), null);
   }
 });

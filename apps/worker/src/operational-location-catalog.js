@@ -68,8 +68,10 @@ const OPERATIONAL_LOCATION_CATALOG = [
   // GeoNames city references require explicit incident-area wording; they are not impact coordinates.
   ...[
     ["Peshawar", "Pakistan", "South Asia", 34.00800, 71.57849, 1168197],
+    ["Quetta", "Pakistan", "South Asia", 30.18414, 67.00141, 1167528],
     ["Kabul", "Afghanistan", "South Asia", 34.52813, 69.17233, 1138958],
     ["New Delhi", "India", "South Asia", 28.62137, 77.21480, 1261481],
+    ["Imphal", "India", "South Asia", 24.80805, 93.94420, 1269771],
     ["Dhaka", "Bangladesh", "South Asia", 23.71040, 90.40744, 1185241],
     ["Beijing", "China", "East Asia", 39.90750, 116.39723, 1816670],
     ["Taipei", "Taiwan", "Indo-Pacific", 25.05306, 121.52639, 1668341],
