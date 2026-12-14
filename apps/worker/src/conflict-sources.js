@@ -13,6 +13,158 @@
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 
 const RSS_SOURCES = [
+  // Regional publisher expansion (2026-12-13).
+  {
+    "id": "pib-india",
+    "name": "India Press Information Bureau",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "india",
+    "url": "https://www.pib.gov.in/RssMain.aspx?Lang=1&ModId=6&Regid=1",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Official reuse policy; third-party exceptions; feed XML unverified"
+  },
+  {
+    "id": "taiwan-presidential-office",
+    "name": "Taiwan Presidential Office",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "taiwan",
+    "url": "https://english.president.gov.tw/RSSNEWS.aspx",
+    "enabled": true,
+    "note": "Local XML test passed; official open data policy requires attribution and excludes restricted third-party material."
+  },
+  {
+    "id": "dawn-pakistan",
+    "name": "Dawn",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "pakistan",
+    "url": "https://www.dawn.com/feeds/pakistan/",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Reuse restrictions; do not enable without permission or approved processing scope"
+  },
+  {
+    "id": "khaama-afghanistan",
+    "name": "Khaama Press",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "afghanistan",
+    "url": "https://www.khaama.com/feed/",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights and live XML unverified"
+  },
+  {
+    "id": "tolo-afghanistan",
+    "name": "TOLOnews",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "afghanistan",
+    "url": "https://tolonews.com/rss.xml",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights, language and live XML unverified"
+  },
+  {
+    "id": "daily-star-bangladesh",
+    "name": "The Daily Star",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "bangladesh",
+    "url": "https://www.thedailystar.net/frontpage/rss.xml",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights and live XML unverified"
+  },
+  {
+    "id": "myanmar-now-english",
+    "name": "Myanmar Now",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "myanmar",
+    "url": "https://myanmar-now.org/en/feed/",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights and live XML unverified"
+  },
+  {
+    "id": "irrawaddy-myanmar",
+    "name": "The Irrawaddy",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "myanmar",
+    "url": "https://www.irrawaddy.com/feed",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights and live XML unverified"
+  },
+  {
+    "id": "taipei-times-news",
+    "name": "Taipei Times",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "taiwan",
+    "url": "https://www.taipeitimes.com/xml/index.rss",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Rights and live XML unverified"
+  },
+  {
+    "id": "voa-africa",
+    "name": "VOA Africa",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "africa",
+    "url": "https://www.voanews.com/api/z-botl-vomx-tpertmq",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+  {
+    "id": "voa-east-asia",
+    "name": "VOA East Asia",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "east-asia",
+    "url": "https://www.voanews.com/api/zobo_l-vomx-tpepvmv",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+  {
+    "id": "voa-south-central-asia",
+    "name": "VOA South and Central Asia",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "south-central-asia",
+    "url": "https://www.voanews.com/api/z_-mqyl-vomx-tpevyvqv",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+  {
+    "id": "voa-middle-east",
+    "name": "VOA Middle East",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "middle-east",
+    "url": "https://www.voanews.com/api/zrbopl-vomx-tpeovm_",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+  {
+    "id": "un-geneva-press",
+    "name": "UN Geneva Press Items",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "global",
+    "url": "https://www.ungeneva.org/news-media/press-items-list/rss.xml",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+  {
+    "id": "sanews-south-africa",
+    "name": "SAnews",
+    "type": "rss",
+    "category": "defense-news",
+    "region_scope": "africa",
+    "url": "https://www.sanews.gov.za/south-africa-news-stories.xml",
+    "enabled": false,
+    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
+  },
+
   // ---------------------------------------------------------------------------
   // Global conflict / geopolitical analysis
   // ---------------------------------------------------------------------------

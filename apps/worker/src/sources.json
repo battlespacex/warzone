@@ -20,7 +20,6 @@
         "OSINTdefender",
         "OSINT_defender",
         "WarMonitors",
-        "warmonitors",
         "warmaps78",
         "milinfolive",
         "war_translated",
@@ -32,8 +31,6 @@
         "southfronteng",
         "rageintel",
         "LebanonOSINT",
-        "warmonitors",
-        "Global_OSINT44",
         "warpointupdates",
         "AMK_Mapping"
       ],
@@ -166,7 +163,12 @@
       "maxrecords": 75,
       "sort": "DateDesc",
       "timespan": "6h",
-      "tags": [ "gdelt", "signal", "conflict", "doc-api" ]
+      "tags": [
+        "gdelt",
+        "signal",
+        "conflict",
+        "doc-api"
+      ]
     },
     {
       "name": "GDELT Middle East Escalation",
@@ -177,13 +179,18 @@
       "poll_interval_ms": 60000,
       "category": "strike",
       "collection_scope": "Middle East",
-      "query": "(missile OR drone OR rocket OR airstrike OR shelling OR airspace OR NOTAM OR ceasefire) (Israel OR Iran OR Lebanon OR Syria OR Iraq OR Yemen OR Gaza OR Palestine OR \"Red Sea\" OR Turkey OR Türkiye)",
+      "query": "(missile OR drone OR rocket OR airstrike OR shelling OR airspace OR NOTAM OR ceasefire) (Israel OR Iran OR Lebanon OR Syria OR Iraq OR Yemen OR Gaza OR Palestine OR \"Red Sea\" OR Turkey OR T\u00fcrkiye)",
       "mode": "ArtList",
       "format": "json",
       "maxrecords": 75,
       "sort": "DateDesc",
       "timespan": "6h",
-      "tags": [ "gdelt", "middle-east", "gulf", "strike" ]
+      "tags": [
+        "gdelt",
+        "middle-east",
+        "gulf",
+        "strike"
+      ]
     },
     {
       "name": "GDELT Gulf Naval Air",
@@ -200,7 +207,12 @@
       "maxrecords": 60,
       "sort": "DateDesc",
       "timespan": "6h",
-      "tags": [ "gdelt", "naval", "air", "gulf" ]
+      "tags": [
+        "gdelt",
+        "naval",
+        "air",
+        "gulf"
+      ]
     },
     {
       "name": "GDELT Ukraine Battlefield",
@@ -217,7 +229,12 @@
       "maxrecords": 75,
       "sort": "DateDesc",
       "timespan": "6h",
-      "tags": [ "gdelt", "ukraine", "russia", "battlefield" ]
+      "tags": [
+        "gdelt",
+        "ukraine",
+        "russia",
+        "battlefield"
+      ]
     },
     {
       "name": "GDELT South Asia Alerts",
@@ -234,7 +251,12 @@
       "maxrecords": 50,
       "sort": "DateDesc",
       "timespan": "8h",
-      "tags": [ "gdelt", "south-asia", "kashmir", "alert" ]
+      "tags": [
+        "gdelt",
+        "south-asia",
+        "kashmir",
+        "alert"
+      ]
     },
     {
       "name": "GDELT East Asia Air Naval",
@@ -251,7 +273,12 @@
       "maxrecords": 60,
       "sort": "DateDesc",
       "timespan": "8h",
-      "tags": [ "gdelt", "east-asia", "air", "naval" ]
+      "tags": [
+        "gdelt",
+        "east-asia",
+        "air",
+        "naval"
+      ]
     },
     {
       "name": "GDELT Africa Conflict Signals",
@@ -268,7 +295,11 @@
       "maxrecords": 50,
       "sort": "DateDesc",
       "timespan": "8h",
-      "tags": [ "gdelt", "africa", "conflict" ]
+      "tags": [
+        "gdelt",
+        "africa",
+        "conflict"
+      ]
     },
     {
       "name": "GDELT Global Missile Drone",
@@ -285,7 +316,12 @@
       "maxrecords": 75,
       "sort": "DateDesc",
       "timespan": "4h",
-      "tags": [ "gdelt", "missile", "drone", "strike" ]
+      "tags": [
+        "gdelt",
+        "missile",
+        "drone",
+        "strike"
+      ]
     },
     {
       "name": "GDELT Cyber Infrastructure",
@@ -302,7 +338,11 @@
       "maxrecords": 50,
       "sort": "DateDesc",
       "timespan": "8h",
-      "tags": [ "gdelt", "cyber", "infrastructure" ]
+      "tags": [
+        "gdelt",
+        "cyber",
+        "infrastructure"
+      ]
     },
     {
       "name": "UCDP Conflict Events",
@@ -973,7 +1013,12 @@
       "source_name": "Long War Journal",
       "category": "military",
       "region": "Middle East",
-      "tags": [ "rss", "counterterrorism", "middle-east", "military" ]
+      "tags": [
+        "rss",
+        "counterterrorism",
+        "middle-east",
+        "military"
+      ]
     },
     {
       "name": "Military Times",
@@ -983,7 +1028,11 @@
       "source_name": "Military Times",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "military", "us-defense" ]
+      "tags": [
+        "rss",
+        "military",
+        "us-defense"
+      ]
     },
     {
       "name": "Air Force Times",
@@ -993,7 +1042,11 @@
       "source_name": "Air Force Times",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "air-force", "military" ]
+      "tags": [
+        "rss",
+        "air-force",
+        "military"
+      ]
     },
     {
       "name": "Navy Times",
@@ -1003,7 +1056,11 @@
       "source_name": "Navy Times",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "naval", "military" ]
+      "tags": [
+        "rss",
+        "naval",
+        "military"
+      ]
     },
     {
       "name": "C4ISRNET",
@@ -1013,7 +1070,12 @@
       "source_name": "C4ISRNET",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "c4isr", "cyber", "military" ]
+      "tags": [
+        "rss",
+        "c4isr",
+        "cyber",
+        "military"
+      ]
     },
     {
       "name": "Defense One",
@@ -1023,7 +1085,11 @@
       "source_name": "Defense One",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "defense", "military" ]
+      "tags": [
+        "rss",
+        "defense",
+        "military"
+      ]
     },
     {
       "name": "Army Technology",
@@ -1033,7 +1099,11 @@
       "source_name": "Army Technology",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "army", "military" ]
+      "tags": [
+        "rss",
+        "army",
+        "military"
+      ]
     },
     {
       "name": "Naval Technology",
@@ -1043,7 +1113,11 @@
       "source_name": "Naval Technology",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "naval", "military" ]
+      "tags": [
+        "rss",
+        "naval",
+        "military"
+      ]
     },
     {
       "name": "Airforce Technology",
@@ -1053,7 +1127,11 @@
       "source_name": "Airforce Technology",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "air-force", "military" ]
+      "tags": [
+        "rss",
+        "air-force",
+        "military"
+      ]
     },
     {
       "name": "Defence Blog",
@@ -1063,7 +1141,11 @@
       "source_name": "Defence Blog",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "defense", "military" ]
+      "tags": [
+        "rss",
+        "defense",
+        "military"
+      ]
     },
     {
       "name": "Oryx",
@@ -1073,7 +1155,12 @@
       "source_name": "Oryx",
       "category": "military",
       "region": "Ukraine",
-      "tags": [ "rss", "osint", "ukraine", "military" ]
+      "tags": [
+        "rss",
+        "osint",
+        "ukraine",
+        "military"
+      ]
     },
     {
       "name": "Modern War Institute",
@@ -1083,7 +1170,11 @@
       "source_name": "Modern War Institute",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "analysis", "military" ]
+      "tags": [
+        "rss",
+        "analysis",
+        "military"
+      ]
     },
     {
       "name": "FDD",
@@ -1093,7 +1184,11 @@
       "source_name": "FDD",
       "category": "military",
       "region": "Middle East",
-      "tags": [ "rss", "middle-east", "security" ]
+      "tags": [
+        "rss",
+        "middle-east",
+        "security"
+      ]
     },
     {
       "name": "Arab News",
@@ -1105,7 +1200,11 @@
       "source_name": "Arab News",
       "category": "strike",
       "region": "Middle East",
-      "tags": [ "rss", "middle-east", "gulf" ]
+      "tags": [
+        "rss",
+        "middle-east",
+        "gulf"
+      ]
     },
     {
       "name": "Al-Monitor",
@@ -1115,7 +1214,11 @@
       "source_name": "Al-Monitor",
       "category": "strike",
       "region": "Middle East",
-      "tags": [ "rss", "middle-east", "policy" ]
+      "tags": [
+        "rss",
+        "middle-east",
+        "policy"
+      ]
     },
     {
       "name": "Middle East Monitor",
@@ -1125,7 +1228,11 @@
       "source_name": "Middle East Monitor",
       "category": "strike",
       "region": "Middle East",
-      "tags": [ "rss", "middle-east", "conflict" ]
+      "tags": [
+        "rss",
+        "middle-east",
+        "conflict"
+      ]
     },
     {
       "name": "Global Defense Corp",
@@ -1135,7 +1242,12 @@
       "source_name": "Global Defense Corp",
       "category": "military",
       "region": "Asia Pacific",
-      "tags": [ "rss", "defense", "asia", "military" ]
+      "tags": [
+        "rss",
+        "defense",
+        "asia",
+        "military"
+      ]
     },
     {
       "name": "Homeland Security News Wire",
@@ -1145,7 +1257,12 @@
       "source_name": "Homeland Security News Wire",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "security", "cyber", "infrastructure" ]
+      "tags": [
+        "rss",
+        "security",
+        "cyber",
+        "infrastructure"
+      ]
     },
     {
       "name": "Krebs on Security",
@@ -1155,7 +1272,11 @@
       "source_name": "Krebs on Security",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "Dark Reading",
@@ -1165,7 +1286,11 @@
       "source_name": "Dark Reading",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "SecurityWeek",
@@ -1175,7 +1300,11 @@
       "source_name": "SecurityWeek",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "BleepingComputer",
@@ -1185,7 +1314,11 @@
       "source_name": "BleepingComputer",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "CyberScoop",
@@ -1195,7 +1328,11 @@
       "source_name": "CyberScoop",
       "category": "cyber",
       "region": "North America",
-      "tags": [ "rss", "cyber", "government" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "government"
+      ]
     },
     {
       "name": "Infosecurity Magazine",
@@ -1205,7 +1342,11 @@
       "source_name": "Infosecurity Magazine",
       "category": "cyber",
       "region": "Global",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "Security Affairs",
@@ -1215,7 +1356,11 @@
       "source_name": "Security Affairs",
       "category": "cyber",
       "region": "Global",
-      "tags": [ "rss", "cyber", "security" ]
+      "tags": [
+        "rss",
+        "cyber",
+        "security"
+      ]
     },
     {
       "name": "International Crisis Group",
@@ -1225,7 +1370,11 @@
       "source_name": "Crisis Group",
       "category": "military",
       "region": "Global",
-      "tags": [ "rss", "conflict", "crisis" ]
+      "tags": [
+        "rss",
+        "conflict",
+        "crisis"
+      ]
     },
     {
       "name": "ReliefWeb Disasters",
@@ -1235,7 +1384,11 @@
       "source_name": "ReliefWeb",
       "category": "signal",
       "region": "Global",
-      "tags": [ "rss", "hazard", "humanitarian" ]
+      "tags": [
+        "rss",
+        "hazard",
+        "humanitarian"
+      ]
     },
     {
       "name": "US Department of Defense",
@@ -1245,7 +1398,12 @@
       "source_name": "US DoD",
       "category": "military",
       "region": "North America",
-      "tags": [ "rss", "official", "defense", "military" ]
+      "tags": [
+        "rss",
+        "official",
+        "defense",
+        "military"
+      ]
     },
     {
       "name": "EurAsian Times Defense",
@@ -1255,7 +1413,12 @@
       "source_name": "EurAsian Times",
       "category": "military",
       "region": "Asia Pacific",
-      "tags": [ "rss", "defense", "asia", "military" ]
+      "tags": [
+        "rss",
+        "defense",
+        "asia",
+        "military"
+      ]
     },
     {
       "name": "ASPI Strategist",
@@ -1265,7 +1428,11 @@
       "source_name": "ASPI Strategist",
       "category": "military",
       "region": "Asia Pacific",
-      "tags": [ "rss", "asia-pacific", "security" ]
+      "tags": [
+        "rss",
+        "asia-pacific",
+        "security"
+      ]
     },
     {
       "name": "Lowy Interpreter",
@@ -1275,7 +1442,11 @@
       "source_name": "Lowy Interpreter",
       "category": "military",
       "region": "Asia Pacific",
-      "tags": [ "rss", "asia-pacific", "security" ]
+      "tags": [
+        "rss",
+        "asia-pacific",
+        "security"
+      ]
     }
   ]
 }
