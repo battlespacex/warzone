@@ -277,12 +277,13 @@ async function fetchSingleRssSource(source) {
     } catch (error) {
       lastError = error;
       const status = Number(error?.status || 0);
-      const permanentlyBlocked = [401, 403, 404, 410, 429].includes(status)
+      const permanentlyBlocked = [401, 403, 404, 406, 410, 422, 429].includes(status)
         || /certificate|unable to verify/i.test(String(error?.message || ""));
       if (attempt < retryAttempts && !permanentlyBlocked) {
         await sleep(retryBackoffMs * (attempt + 1));
         continue;
       }
+      break;
     }
   }
 

@@ -14,18 +14,21 @@ export function createProviderPacer(minimumGapMs, { clock = Date.now, wait = (ms
 }
 
 export function describeCollectionOperation(source, outcome, { health, error, fetched, evaluated, accepted, stored, withoutIncidentTime, operation } = {}) {
-    const status = Number(error?.status || error?.response?.status || health?.last_status_code || 0);
-    const detail = String(error?.code || "") + " " + String(error?.message || health?.reason || "");
+    const status = Number(error?.status || error?.statusCode || error?.response?.status || health?.last_status_code || 0);
+    const detail = [error?.name, error?.code, error?.cause?.code, health?.failure_code, error?.message || health?.reason].filter(Boolean).join(" ");
     let failure = null;
     if (outcome === "failed" || outcome === "cooldown") {
-        if (status === 429 || health?.status === "rate_limited") failure = "rate_limit";
+        if (error?.code === "QUOTA_HELD" || health?.failure_code === "QUOTA_HELD") failure = "quota_hold";
+        else if (status === 429 || health?.status === "rate_limited") failure = "rate_limit";
         else if (status === 401 || status === 403) failure = "access_denied";
         else if (status === 404 || status === 410) failure = "endpoint_unavailable";
+        else if (operation === "storage" || /database|supabase|postgres/i.test(detail)) failure = "storage";
+        else if (status === 406) failure = "not_acceptable";
+        else if (status === 422) failure = "unprocessable_request";
         else if (/timeout|ETIMEDOUT|ECONNABORTED|timed out/i.test(detail)) failure = "timeout";
         else if (/certificate|untrusted|CERT_|self.signed/i.test(detail)) failure = "tls";
-        else if (/^storage$/.test(operation || "") || /database|supabase|postgres/i.test(detail)) failure = "storage";
         else if (status >= 400) failure = "http";
-        else if (health?.status === "parser_error" || /parse|schema|invalid .*list|unexpected token/i.test(detail)) failure = "parse";
+        else if (health?.status === "parser_error" || /parse|schema|invalid .*list|unexpected token|expected JSON/i.test(detail)) failure = "parse";
         else if (/fetch failed|network|ENOTFOUND|ECONNRESET|EAI_AGAIN|ECONNREFUSED/i.test(detail)) failure = "network";
         else failure = "unclassified";
     }

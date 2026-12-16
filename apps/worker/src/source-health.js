@@ -19,7 +19,7 @@ function classifyFailure(error) {
   if (status === 429) return SOURCE_HEALTH_STATES.RATE_LIMITED;
   if (status === 404 || status === 410) return SOURCE_HEALTH_STATES.DISABLED;
   if (/\b429\b|rate limit|too many requests/.test(message)) return SOURCE_HEALTH_STATES.RATE_LIMITED;
-  if (/parse|xml|html instead|returned .*text\/html|unexpected token|invalid (?:rss|json)|expected json|feed not recognized/.test(message)) return SOURCE_HEALTH_STATES.PARSER_ERROR;
+  if (/parse|xml|html instead|returned .*text\/html|unexpected token|invalid (?:rss|json)|invalid .*json .*list|expected json|feed not recognized/.test(message)) return SOURCE_HEALTH_STATES.PARSER_ERROR;
   return SOURCE_HEALTH_STATES.FAILING;
 }
 
@@ -113,6 +113,8 @@ function recordSourceFailure(source = {}, error, now = Date.now()) {
     last_failure: new Date(now).toISOString(),
     retry_after: retryAfter,
     last_status_code: statusCode,
+    failure_code: [error?.cause?.code, error?.code, error?.name]
+      .find((code) => typeof code === "string" && /^[A-Za-z_]{1,60}$/.test(code)) || null,
   };
   healthBySource.set(sourceKey(source), next);
   return next;

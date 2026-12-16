@@ -5,6 +5,8 @@ import {
   recordSourceFailure,
   recordSourceSuccess,
   shouldAttemptSource,
+  shouldLogSourceFailure,
+  formatSourceFailure,
 } from "./source-health.js";
 
 const TELEGRAM_FETCH_TIMEOUT_MS = Number.parseInt(process.env.CONFLICT_TELEGRAM_FETCH_TIMEOUT_MS || "", 10) || 15000;
@@ -47,7 +49,10 @@ async function fetchHtml(url = "") {
   });
 
   if (!response.ok) {
-    throw new Error(`Status code ${response.status}`);
+    throw Object.assign(new Error(`HTTP ${response.status}`), {
+      status: response.status,
+      headers: response.headers,
+    });
   }
 
   return response.text();
@@ -167,17 +172,16 @@ async function fetchSingleTelegramSource(source = {}) {
       };
     } catch (error) {
       lastError = error;
-      if (attempt < retryAttempts) {
+      if (attempt < retryAttempts && ![401, 403, 404, 406, 410, 422, 429].includes(error?.status)) {
         await new Promise((resolve) => setTimeout(resolve, retryBackoffMs * (attempt + 1)));
         continue;
       }
+      break;
     }
   }
 
-  console.warn(`Telegram preview failed: ${source.name}`);
-  console.warn(lastError?.message || "Unknown Telegram error");
-
   const health = recordSourceFailure(source, lastError);
+  if (shouldLogSourceFailure(source, health)) console.warn(formatSourceFailure(source, health));
   return {
     source,
     ok: false,

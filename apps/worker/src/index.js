@@ -271,6 +271,9 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         return { skipped: true };
     }
     if (!shouldAttemptSource(healthSource)) return { skipped: true, cooldown: true, health: getSourceHealth(healthSource) };
+    if (healthSource !== feed && !shouldAttemptSource(feed)) {
+        return { skipped: true, cooldown: true, health: getSourceHealth(feed) };
+    }
     if (activeWorkerFeeds.has(key)) {
         logWorkerOnce(`feed-overlap:${key}`, `[source:${feed.name || key}] previous request still active; skipping`);
         return { skipped: true };
@@ -291,13 +294,19 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
         if (result?.ok === false || result?.skipped) return result;
         const health = recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
+        if (healthSource !== feed && getSourceHealth(feed).consecutive_failures) {
+            recordSourceSuccess(feed, result?.fetchedCount ?? 1);
+        }
         return { ...result, ok: true, empty: result?.fetchedCount === 0, health };
     } catch (error) {
-        const health = recordSourceFailure(healthSource, error);
-        if (shouldLogSourceFailure(healthSource, health)) {
-            console.warn(formatSourceFailure(healthSource, health));
+        const status = Number(error?.status || error?.statusCode || error?.response?.status || 0);
+        // Rejected query parameters must not cool down other queries on the same provider.
+        const failedSource = [406, 422].includes(status) ? feed : healthSource;
+        const health = recordSourceFailure(failedSource, error);
+        if (shouldLogSourceFailure(failedSource, health)) {
+            console.warn(formatSourceFailure(failedSource, health));
         }
-        return { ok: false, timedOut: error?.code === "ETIMEDOUT", health };
+        return { ok: false, timedOut: error?.code === "ETIMEDOUT", health, error };
     }
 }
 
@@ -314,24 +323,33 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
             async () => {
                 while (nextIndex < feeds.length) {
                     const feed = feeds[nextIndex++];
-                    const result = await processFeedSafely(feed, timeoutMs);
+                    const result = await processFeedSafely(feed, timeoutMs).catch((error) => ({ ok: false, error }));
                     const outcome = result?.cooldown ? "cooldown" : result?.skipped ? "skipped"
                         : result?.empty ? "empty" : result?.ok === false ? "failed" : "fetched";
                     operations.push(describeCollectionOperation(feed, outcome, {
-                        health: result?.health, error: result?.timedOut ? { code: "ETIMEDOUT" } : null,
+                        health: result?.health, error: result?.error,
                         fetched: result?.fetchedCount, evaluated: result?.evaluatedCount,
                         accepted: result?.acceptedCount, stored: result?.storedCount, withoutIncidentTime: result?.withoutIncidentTime,
                     }));
-                    if (result?.ok === true) successfulOperations += 1;
-                    if (result?.ok === false) failedOperations += 1;
-                    if (result?.empty) emptyOperations += 1;
-                    if (result?.cooldown) cooldownOperations += 1;
-                    if (name === "telegram" && result?.timedOut) break;
+                    if (outcome === "fetched" || outcome === "empty") successfulOperations += 1;
+                    if (outcome === "failed") failedOperations += 1;
+                    if (outcome === "empty") emptyOperations += 1;
+                    if (outcome === "cooldown") cooldownOperations += 1;
+                    if (name === "telegram" && result?.timedOut) {
+                        // The general Telegram group shares one client and runs serially.
+                        while (nextIndex < feeds.length) {
+                            operations.push(describeCollectionOperation(feeds[nextIndex++], "skipped", { operation: "shared-client-timeout" }));
+                        }
+                    }
                 }
             }
         );
         const completions = await Promise.allSettled(workers);
-        failedOperations += completions.filter((result) => result.status === "rejected").length;
+        for (const completion of completions) {
+            if (completion.status !== "rejected") continue;
+            failedOperations += 1;
+            operations.push(describeCollectionOperation({ id: name }, "failed", { error: completion.reason, operation: "group" }));
+        }
         return { successfulOperations, failedOperations, emptyOperations, cooldownOperations, operations };
     });
 }
@@ -1860,7 +1878,8 @@ async function processUcdpFeed(feed) {
                     "Accept": "application/json"
                 }
             });
-            const items = Array.isArray(response.data?.Result) ? response.data.Result : [];
+            if (!Array.isArray(response.data?.Result)) throw new Error("Invalid UCDP JSON event list");
+            const items = response.data.Result;
             if (!items.length) break; // no more pages
             allItems = allItems.concat(items);
             console.log(`[UCDP] Page ${page}: ${items.length} events (total so far: ${allItems.length})`);
@@ -1882,7 +1901,7 @@ async function processUcdpFeed(feed) {
         } else {
             console.error("[UCDP] Feed error:", status || error.message);
         }
-        return { ok: false };
+        throw error;
     }
 }
 /* ----------------------------------------
@@ -2097,6 +2116,7 @@ async function processRssFeed(feed) {
         throw error;
     }
     const xml = typeof response.data === "string" ? response.data : String(response.data);
+    if (!/<(?:rss|feed|rdf:RDF)(?=[\s>])/i.test(xml)) throw new Error("RSS feed not recognized");
     const items = rssItems(xml);
     console.log(`[RSS] ${feed.name}: ${items.length} items fetched`);
     let saved = 0;
@@ -4479,7 +4499,8 @@ async function processFeed(feed) {
                 },
                 timeout: 20000
             });
-            const items = Array.isArray(response.data?.events) ? response.data.events : [];
+            if (!Array.isArray(response.data?.events)) throw new Error("Invalid EONET JSON event list");
+            const items = response.data.events;
             for (const item of items) {
                 const event = normalizeEonetEvent(item, feed);
                 await insertEventIfValid(event);
@@ -4487,7 +4508,7 @@ async function processFeed(feed) {
             return { fetchedCount: items.length };
         } catch (error) {
             console.error("EONET skipped this cycle:", error.response?.status || error.message);
-            return { ok: false };
+            throw error;
         }
     }
     if (feed.parser === "events-array") {
@@ -4496,7 +4517,7 @@ async function processFeed(feed) {
             seedEndpoint = new URL(feed.url);
             if (!/^https?:$/.test(seedEndpoint.protocol)) throw new Error("unsupported protocol");
         } catch {
-            throw new Error(`Seed endpoint ${feed.url || "[empty]"} is not an absolute HTTP(S) JSON/API URL`);
+            throw new Error("Seed endpoint is not an absolute HTTP(S) JSON/API URL");
         }
         const response = await axios.get(seedEndpoint.toString(), {
             timeout: 15000,
@@ -4510,14 +4531,14 @@ async function processFeed(feed) {
         });
         const contentType = String(response.headers?.["content-type"] || "").toLowerCase();
         if (response.status < 200 || response.status >= 300) {
-            const error = new Error(`Seed endpoint ${seedEndpoint} returned HTTP ${response.status} (${contentType || "unknown content-type"})`);
+            const error = new Error(`Seed endpoint returned HTTP ${response.status} (${contentType || "unknown content-type"})`);
             error.status = response.status;
             error.headers = response.headers;
             throw error;
         }
         const rawPayload = typeof response.data === "string" ? response.data.trim() : "";
         if (contentType.includes("text/html") || (!contentType.includes("json") && !/^[\[{]/.test(rawPayload))) {
-            const error = new Error(`Seed endpoint ${seedEndpoint} returned ${contentType || "unknown content-type"}, expected JSON`);
+            const error = new Error(`Seed endpoint returned ${contentType || "unknown content-type"}, expected JSON`);
             error.status = response.status;
             throw error;
         }
@@ -4525,16 +4546,17 @@ async function processFeed(feed) {
         try {
             payload = JSON.parse(rawPayload);
         } catch (cause) {
-            const error = new Error(`Seed endpoint ${seedEndpoint} returned invalid JSON (${contentType || "unknown content-type"})`);
+            const error = new Error(`Seed endpoint returned invalid JSON (${contentType || "unknown content-type"})`);
             error.cause = cause;
             throw error;
         }
-        const items = Array.isArray(payload?.events) ? payload.events : [];
+        if (!Array.isArray(payload?.events)) throw new Error("Invalid seed JSON event list");
+        const items = payload.events;
         for (const item of items) {
             const event = buildSeedEvent(item, feed);
             await insertEventIfValid(event);
         }
-        return;
+        return { fetchedCount: items.length };
     }
     if (feed.parser === "notam-api") {
         await processNotamFeed(feed);
@@ -4700,6 +4722,7 @@ async function runConflictFeedCycle() {
         workerHealth.complete("conflict", {
             ok: result.ok && !(result.collection === "unavailable" && result.failed_source_count > 0),
             partial: result.failed_source_count > 0 || result.cooldown_source_count > 0,
+            successfulOperations: result.successful_source_count,
             failedOperations: result.failed_source_count,
             emptyOperations: result.empty_source_count,
             cooldownOperations: result.cooldown_source_count,

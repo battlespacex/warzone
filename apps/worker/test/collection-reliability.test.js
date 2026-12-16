@@ -6,7 +6,11 @@ import { createProviderPacer, describeCollectionOperation } from "../src/collect
 import { enrichConflictItem } from "../src/conflict-filter.js";
 import { areNearDuplicateItems, runConflictFeedFetch } from "../src/conflict-feed-runner.js";
 import { normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
-import { classifyRssBody } from "../src/conflict-rss-fetcher.js";
+import { classifyRssBody, fetchSingleRssSource } from "../src/conflict-rss-fetcher.js";
+import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
+import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
+import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
+import { createWorkerHealth } from "../src/worker-health.js";
 
 test("classification accepts a specific military exercise but preserves map eligibility rules", () => {
     const item = enrichConflictItem({ title: "India and Nepal conduct a joint military exercise near Kathmandu",
@@ -67,6 +71,9 @@ test("pacing spaces existing queries and distinguishes rate limiting from empty 
     assert.equal(diagnostic.failure, "rate_limit");
     assert.equal(diagnostic.httpStatus, 429);
     assert.doesNotMatch(JSON.stringify(diagnostic), /secret|private/);
+    assert.equal(describeCollectionOperation({ id: "fixture-quota" }, "failed", {
+        error: { status: 429, code: "QUOTA_HELD" },
+    }).failure, "quota_hold");
     const feeds = JSON.parse(readFileSync(new URL("../src/sources.json", import.meta.url))).feeds;
     const gdelt = feeds.filter((feed) => feed.parser === "gdelt");
     assert.equal(gdelt.length, 9);
@@ -111,4 +118,143 @@ test("GDELT indexing time alone never enters incident promotion", async () => {
     assert.equal(result.storedCount, 1);
     assert.equal(inserted.length, 1);
     assert.equal(inserted[0].occurred_at, actual);
+});
+
+test("Telegram rate limits and access restrictions take effect before another request", async (t) => {
+    let requests = 0;
+    let status = 429;
+    t.mock.method(globalThis, "fetch", async () => {
+        requests++;
+        return new Response(null, { status, headers: { "Retry-After": "180" } });
+    });
+    t.mock.method(console, "warn", () => {});
+    const source = { id: "telegram-test-429", url: "https://example.test", retry_attempts: 2 };
+    const before = Date.now();
+    const limited = await fetchSingleTelegramSource(source);
+    assert.equal(limited.health.last_status_code, 429);
+    assert.ok(Date.parse(limited.health.retry_after) >= before + 180_000);
+    assert.equal((await fetchSingleTelegramSource(source)).skipped, true);
+    status = 403;
+    const forbidden = await fetchSingleTelegramSource({ ...source, id: "telegram-test-403" });
+    assert.equal(forbidden.health.last_status_code, 403);
+    assert.ok(Date.parse(forbidden.health.retry_after) >= before + 6 * 3600_000);
+    assert.equal(requests, 2);
+});
+
+test("RSS and live HTML do not retry rejected requests; transient failures retain delayed retries", async (t) => {
+    const statuses = [406, 422, 503, 503];
+    const signals = [];
+    t.mock.method(globalThis, "fetch", async (_url, options) => {
+        signals.push(options.signal);
+        return new Response(null, { status: statuses.shift() });
+    });
+    t.mock.method(console, "warn", () => {});
+    const source = { url: "https://example.test/feed", retry_attempts: 1, retry_backoff_ms: 20 };
+    assert.equal((await fetchSingleRssSource({ ...source, id: "fixture-rss-406" })).health.last_status_code, 406);
+    assert.equal((await fetchSingleLiveHtmlSource({ ...source, id: "fixture-html-422" })).health.last_status_code, 422);
+    assert.equal(signals.length, 2);
+    const start = performance.now();
+    const transient = await fetchSingleLiveHtmlSource({ ...source, id: "fixture-html-503" });
+    assert.equal(transient.health.last_status_code, 503);
+    assert.ok(performance.now() - start >= 15);
+    assert.equal(signals.length, 4);
+    assert.ok(signals.every(signal => signal instanceof AbortSignal));
+});
+
+test("GDELT request rejection stays query-local; provider rate limiting stays shared", async () => {
+    resetSourceHealth();
+    const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+    const start = source.indexOf("function feedHealthSource(");
+    const run = runInNewContext(source.slice(start, source.indexOf("async function runFeedGroup", start)) + "\nprocessFeedSafely", {
+        WORKER_FEED_TIMEOUT_MS: 60_000, activeWorkerFeeds: new Map(), GDELT_HEALTH_SOURCE: { id: "gdelt-shared-fixture" },
+        workerFeedKey: feed => feed.id, shouldAttemptSource, getSourceHealth, recordSourceFailure, recordSourceSuccess,
+        shouldLogSourceFailure: () => false, withWorkerTimeout: task => task,
+        processFeed: async feed => {
+            if (feed.status) throw Object.assign(new Error("fixture rejection"), { status: feed.status });
+            return { fetchedCount: 0 };
+        },
+    });
+    const feed = id => ({ id, parser: "gdelt", url: "https://example.test" });
+    assert.equal((await run({ ...feed("gdelt-a"), status: 422 })).ok, false);
+    assert.equal((await run(feed("gdelt-a"))).cooldown, true);
+    assert.equal((await run(feed("gdelt-b"))).empty, true);
+    assert.equal((await run({ ...feed("gdelt-b"), status: 429 })).ok, false);
+    assert.equal((await run(feed("gdelt-c"))).cooldown, true);
+});
+
+test("conflict counters match operation outcomes when optional ReliefWeb fails", async () => {
+    const empty = { source_count: 1, success_count: 1, failed_count: 0, items: [],
+        results: [{ source: { id: "fixture-rss" }, ok: true, fetched_count: 0, items: [] }] };
+    const none = { source_count: 0, success_count: 0, failed_count: 0, items: [], results: [] };
+    const result = await runConflictFeedFetch({
+        includeReliefWeb: true, fetchReliefWeb: async () => { throw Object.assign(new Error("rejected"), { status: 406 }); },
+        fetchRss: async () => empty, fetchLiveHtml: async () => none, fetchTelegram: async () => none,
+    });
+    assert.equal(result.successful_source_count, 1);
+    assert.equal(result.failed_source_count, 1);
+    assert.equal(result.collection, "degraded");
+    assert.equal(result.source_health.entries.find(entry => entry.outcome === "failed").failure, "not_acceptable");
+});
+
+test("omitted diagnostic rows reconcile the detail cap without hiding failures", () => {
+    const health = createWorkerHealth({ logger: { log() {}, warn() {} } });
+    const details = Array.from({ length: 122 }, (_, i) => ({ outcome: i < 120 ? "empty" : "failed" }));
+    health.complete("general", { partial: true, failedOperations: 2, operations: details });
+    const result = health.snapshot().jobs.general;
+    assert.equal(result.operationDetails.length, 120);
+    assert.equal(result.operationDetailsTruncated, true);
+    assert.deepEqual(result.operationDetailsOmitted, { failed: 2 });
+});
+
+test("a rejected general operation is counted and the next feed still executes", async () => {
+    const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+    const start = source.indexOf("async function runFeedGroup(");
+    const run = runInNewContext(source.slice(start, source.indexOf("const CONFLICT_FEED_ENABLED", start)) + "\nrunFeedGroup", {
+        WORKER_FEED_TIMEOUT_MS: 60_000, describeCollectionOperation,
+        runLockedWorkerJob: (_name, work) => work(),
+        processFeedSafely: async ({ id }) => {
+            if (id === "broken") throw Object.assign(new Error("Timed out"), { code: "ETIMEDOUT" });
+            return { ok: true, empty: true, fetchedCount: 0 };
+        },
+    });
+    const result = await run("rss", [{ id: "broken" }, { id: "available" }]);
+    assert.equal(result.failedOperations, 1);
+    assert.equal(result.successfulOperations, 1);
+    assert.equal(result.operations[0].failure, "timeout");
+    assert.equal(result.operations[1].outcome, "empty");
+});
+
+test("a worker timeout reports failure while retaining the in-flight lock", async () => {
+    const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+    const start = source.indexOf("function withWorkerTimeout(");
+    const activeWorkerFeeds = new Map();
+    let expire;
+    let release;
+    let calls = 0;
+    const run = runInNewContext(source.slice(start, source.indexOf("async function runFeedGroup(", start)) + "\nprocessFeedSafely", {
+        WORKER_FEED_TIMEOUT_MS: 60_000, activeWorkerFeeds,
+        workerFeedKey: feed => feed.id, shouldAttemptSource: () => true, recordSourceFailure,
+        shouldLogSourceFailure: () => false, logWorkerOnce() {},
+        setTimeout(callback) { expire = callback; return 1; }, clearTimeout() {},
+        processFeed: () => { calls++; return new Promise(resolve => { release = resolve; }); },
+    });
+    const feed = { id: "fixture-timeout-lock", parser: "rss", url: "https://example.test" };
+    const pending = run(feed);
+    const underlying = activeWorkerFeeds.get(feed.id);
+    await Promise.resolve();
+    expire();
+    assert.equal((await pending).timedOut, true);
+    assert.strictEqual(activeWorkerFeeds.get(feed.id), underlying);
+    assert.equal((await run(feed)).skipped, true);
+    assert.equal(calls, 1);
+    release();
+    await underlying;
+    assert.equal(activeWorkerFeeds.has(feed.id), false);
+});
+
+test("nested transport timeouts and seed parse failures retain their classification", () => {
+    const source = { id: "fixture-nested-timeout" };
+    const health = recordSourceFailure(source, Object.assign(new Error("fetch failed"), { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } }));
+    assert.equal(describeCollectionOperation(source, "failed", { health }).failure, "timeout");
+    assert.equal(describeCollectionOperation(source, "failed", { error: { status: 200, message: "expected JSON" } }).failure, "parse");
 });

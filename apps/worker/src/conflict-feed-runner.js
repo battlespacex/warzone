@@ -304,27 +304,25 @@ async function runConflictFeedFetch(options = {}) {
   };
 
   if (includeReliefWeb) {
-    reliefWebResult = await fetchReliefWebConflictItems({
-      limit: 50,
-      minimumScore: 10
-    });
+    const relief = await collectConflictGroup("reliefweb-reports", async () => ({
+      results: [await (options.fetchReliefWeb || fetchReliefWebConflictItems)({ limit: 50, minimumScore: 10 })],
+    }));
+    reliefWebResult = relief.results[0];
   }
 
   const items = dedupeConflictItems([
     ...rssResult.items,
     ...liveHtmlResult.items,
     ...telegramResult.items,
-    ...reliefWebResult.items
+    ...(reliefWebResult.items || [])
   ]);
   const reliefSummary = includeReliefWeb
     ? { results: [{ ...reliefWebResult, source: reliefWebResult.source || { id: "reliefweb", type: "api" } }] } : null;
   const sourceHealth = summarizeSourceHealth([rssResult, liveHtmlResult, telegramResult, reliefSummary]);
 
-  const reliefWebFailedCount =
-    reliefWebResult.skipped || reliefWebResult.ok ? 0 : 1;
   const cooldownSourceCount = sourceHealth.entries.filter((entry) => entry.outcome === "cooldown").length;
-  const failedSourceCount = rssResult.failed_count + liveHtmlResult.failed_count + telegramResult.failed_count + reliefWebFailedCount;
-  const sourceCount = rssResult.source_count + liveHtmlResult.source_count + telegramResult.source_count + (includeReliefWeb ? 1 : 0);
+  const failedSourceCount = sourceHealth.entries.filter((entry) => entry.outcome === "failed").length;
+  const sourceCount = sourceHealth.entries.length;
   const unavailableCount = failedSourceCount + cooldownSourceCount;
 
   return {
@@ -366,6 +364,7 @@ async function runConflictFeedFetch(options = {}) {
     },
 
     source_count: sourceCount,
+    successful_source_count: sourceCount - unavailableCount,
     failed_source_count: failedSourceCount,
     cooldown_source_count: cooldownSourceCount,
     collection: unavailableCount === 0 ? "available" : unavailableCount >= sourceCount ? "unavailable" : "degraded",
@@ -386,11 +385,12 @@ async function runConflictFeedSync(options = {}) {
   const logger = options.logger || console;
   const startedAt = Date.now();
   let failureStage = "collection";
+  let fetchResult;
 
   try {
     logger.log("[conflict] conflict feed sync started");
 
-    const fetchResult = await (options.fetchFeed || runConflictFeedFetch)(options);
+    fetchResult = await (options.fetchFeed || runConflictFeedFetch)(options);
     failureStage = "storage";
 
     logger.log(`[conflict] RSS source count: ${fetchResult.rss.source_count}`);
@@ -483,6 +483,7 @@ async function runConflictFeedSync(options = {}) {
       fetched_at: fetchResult.fetched_at,
       fetched_item_count: fetchResult.fetched_item_count,
       filtered_item_count: fetchResult.filtered_item_count,
+      successful_source_count: fetchResult.successful_source_count,
       failed_source_count: fetchResult.failed_source_count,
       cooldown_source_count: fetchResult.cooldown_source_count || 0,
       empty_source_count: fetchResult.empty_source_count || 0,
@@ -502,6 +503,11 @@ async function runConflictFeedSync(options = {}) {
     return {
       ok: false,
       failedStages: [failureStage],
+      fetch: fetchResult,
+      successful_source_count: fetchResult?.successful_source_count,
+      failed_source_count: fetchResult?.failed_source_count,
+      empty_source_count: fetchResult?.empty_source_count,
+      cooldown_source_count: fetchResult?.cooldown_source_count,
       error: error?.message || String(error)
     };
   }

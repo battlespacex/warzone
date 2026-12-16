@@ -53,7 +53,15 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         const details = (job === "general" || job === "conflict") && Array.isArray(result.operations)
             ? result.operations.slice(0, 120) : null;
         const coverage = job === "conflict" && result.coverage ? { coverage: result.coverage } : {};
-        const diagnostics = details ? { operationDetails: details, operationDetailsTruncated: result.operations.length > details.length } : {};
+        const diagnostics = details ? {
+            operationDetails: details,
+            operationDetailsTruncated: result.operations.length > details.length,
+            operationDetailsOmitted: result.operations.slice(details.length).reduce((counts, entry) => {
+                const key = ["fetched", "empty", "failed", "cooldown", "skipped"].includes(entry.outcome) ? entry.outcome : "unknown";
+                counts[key] = (counts[key] || 0) + 1;
+                return counts;
+            }, {}),
+        } : {};
         jobs.set(job, { ...record, ...diagnostics, ...coverage });
         setDatabaseState(result.database);
         const lastLog = lastLogs.get(job);
