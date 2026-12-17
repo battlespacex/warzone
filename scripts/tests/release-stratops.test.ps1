@@ -36,10 +36,40 @@ Assert-ReleaseAccount $config;$pass++
 $script:owner='222222222222';$failed=$false;try{Assert-ReleaseAccount $config}catch{$failed=$true};Assert-True $failed 'Wrong account accepted';$pass++;$script:owner=$config.ExpectedAccountId
 foreach($path in @('../escape','apps/api/.env.production','a//b','a.key')){$failed=$false;try{Assert-ReleasePath $path}catch{$failed=$true};Assert-True $failed 'Unsafe path accepted';$pass++}
 Reset-Distribution;Assert-SiteTarget $config $config.App @('assets/js/chunk.js','pages/index.html');$pass++
+function Add-ProtectedRoot {
+ $d=$script:distribution.Distribution.DistributionConfig
+ $d.DefaultRootObject=''
+ $d.Origins.Items+=@{Id='stratops-api';DomainName='api.battlespacex.com';OriginPath='';CustomOriginConfig=@{}}
+ $d.CacheBehaviors=@{Items=@(@{
+  PathPattern='/';TargetOriginId='stratops-api';CachePolicyId='4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
+  OriginRequestPolicyId='b689b0a8-53d0-40ab-baf2-68738e2966ac'
+  FunctionAssociations=@{Items=@(@{EventType='viewer-request';FunctionARN='arn:aws:cloudfront::111111111111:function/stratops-app-root'})}
+ },@{PathPattern='/api/*';TargetOriginId='stratops-api'})}
+}
+Reset-Distribution;Add-ProtectedRoot
+Assert-SiteTarget $config $config.App @('assets/js/chunk.js','pages/poster.html') -CheckEntryGateway;$pass++
+foreach($key in @('','api/asset.js')){
+ $message='';try{Assert-SiteTarget $config $config.App @($key) -CheckEntryGateway}catch{$message=$_.Exception.Message}
+ Assert-True ($message.Contains("domain=app.stratops.space key='$key' behavior=") -and $message.Contains("originId='stratops-api' originPath='<empty>'")) 'Incorrectly routed upload key accepted or diagnostic fields missing';$pass++
+}
+foreach($mode in @('cache','origin','function','precedence')){
+ Reset-Distribution;Add-ProtectedRoot
+ $d=$script:distribution.Distribution.DistributionConfig
+ switch($mode){
+  'cache'{$d.CacheBehaviors.Items[0].CachePolicyId='different'}
+  'origin'{$d.Origins.Items[1].DomainName='other.test'}
+  'function'{$d.CacheBehaviors.Items[0].FunctionAssociations=@{Quantity=0}}
+  'precedence'{$d.CacheBehaviors.Items=@(@{PathPattern='*';TargetOriginId='app'})+$d.CacheBehaviors.Items}
+ }
+ $message='';try{Assert-SiteTarget $config $config.App @('assets/js/chunk.js') -CheckEntryGateway}catch{$message=$_.Exception.Message}
+ Assert-True ($message.Contains('Protected app root') -and $message.Contains("key='/'")) "Invalid gateway accepted: $mode";$pass++
+}
 foreach($mode in @('alias','bucket','origin-path','behavior')){
  Reset-Distribution
  switch($mode){'alias'{$script:distribution.Distribution.DistributionConfig.Aliases.Items=@('other.test')};'bucket'{$script:distribution.Distribution.DistributionConfig.Origins.Items[0].DomainName='other.s3.amazonaws.com'};'origin-path'{$script:distribution.Distribution.DistributionConfig.Origins.Items[0].OriginPath='/other'};'behavior'{$script:distribution.Distribution.DistributionConfig.CacheBehaviors=@{Items=@(@{PathPattern='assets/*';TargetOriginId='other'})}}}
- $failed=$false;try{Assert-SiteTarget $config $config.App @('assets/js/chunk.js')}catch{$failed=$true};Assert-True $failed "Unsafe distribution accepted: $mode";$pass++
+ $message='';try{Assert-SiteTarget $config $config.App @('assets/js/chunk.js')}catch{$message=$_.Exception.Message};Assert-True ([bool]$message) "Unsafe distribution accepted: $mode"
+ if($mode -ne 'alias'){Assert-True ($message.Contains("key='assets/js/chunk.js'") -and $message.Contains('behavior=') -and $message.Contains('originId=') -and $message.Contains('originPath=')) "Incomplete upload diagnostic: $mode"}
+ $pass++
 }
 Reset-Distribution
 $build=Join-Path $fixture 'build';New-Item -ItemType Directory -Path (Join-Path $build 'assets') -Force|Out-Null
@@ -90,10 +120,64 @@ $repo=$savedRepo
 $global:releaseUnexpected=0
 function global:aws {$global:releaseUnexpected++;throw 'AWS must not execute in this preview test'}
 function global:npm {$global:releaseUnexpected++;throw 'npm must not execute in this preview test'}
+function global:node {
+    if ($args[0] -ne 'scripts/release/source-tools.cjs' -or $args[1] -ne 'inspect') { throw 'Unexpected Node call' }
+    $global:LASTEXITCODE=0
+    '{"head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","branch":"main","changed":[],"staged":[]}'
+}
 $previewConfig=Join-Path $fixture 'targets.json';$config.ExpectedAccountId='REQUIRED';Write-ReleaseJson $config $previewConfig
-& (Join-Path $repo 'scripts/release-stratops.ps1') -All -DryRun -ConfigFile $previewConfig *> $null
+& (Join-Path $repo 'scripts/release-stratops.ps1') -Backend -DryRun -ConfigFile $previewConfig *> $null
 Assert-True ($global:releaseUnexpected -eq 0) 'Preview ran a cloud/build mutation';$pass++
 $failed=$false;try{& (Join-Path $repo 'scripts/release-stratops.ps1') -All -Execute -ConfigFile $previewConfig *> $null}catch{$failed=$true}
 Assert-True ($failed -and $global:releaseUnexpected -eq 0) 'Unconfigured execution reached AWS';$pass++
-Remove-Item Function:\global:aws,Function:\global:npm
+
+$config.ExpectedAccountId='111111111111'
+foreach($name in @('App','Marketing')){
+    $config.$name.BuildDirectory=($fixture.Substring($repo.Length+1).Replace('\','/')+'/'+$name)
+    $directory=Join-Path $repo $config.$name.BuildDirectory
+    New-Item -ItemType Directory -Path (Join-Path $directory 'assets'),(Join-Path $directory 'pages') -Force|Out-Null
+    [IO.File]::WriteAllText((Join-Path $directory 'assets/site.12345678.js'),'fixture')
+    [IO.File]::WriteAllText((Join-Path $directory 'pages/index.html'),'fixture')
+}
+Reset-Distribution;Add-ProtectedRoot
+$global:releaseAppFixture=$script:distribution | ConvertTo-Json -Depth 20
+Reset-Distribution
+$script:distribution.Distribution.DistributionConfig.Aliases.Items=@($config.Marketing.Domain)
+$script:distribution.Distribution.DistributionConfig.Origins.Items[0].DomainName=$config.Marketing.Bucket+'.s3.amazonaws.com'
+$global:releaseMarketingFixture=$script:distribution | ConvertTo-Json -Depth 20
+$global:releaseFixtureAppId=$config.App.Distribution
+$global:releaseCloudCalls=New-Object 'System.Collections.Generic.List[string]'
+$global:releaseRouteHtmlToApi=$false
+function global:aws {
+    $global:LASTEXITCODE=0
+    $verb=$args[9]+' '+$args[10]
+    $global:releaseCloudCalls.Add($verb)
+    switch ($verb) {
+        'sts get-caller-identity' {'{"Account":"111111111111"}'}
+        'cloudfront get-distribution' {
+            if($args[12] -ceq $global:releaseFixtureAppId){
+                $data=$global:releaseAppFixture | ConvertFrom-Json
+                if($global:releaseRouteHtmlToApi){
+                    $data.Distribution.DistributionConfig.CacheBehaviors.Items+=@([pscustomobject]@{PathPattern='pages/*';TargetOriginId='stratops-api'})
+                }
+                $data | ConvertTo-Json -Depth 20
+            }else{$global:releaseMarketingFixture}
+        }
+        's3api head-bucket' { Assert-True ($args -contains '--expected-bucket-owner') 'Bucket ownership check omitted' }
+        'ssm describe-instance-information' {'{"InstanceInformationList":[{"PingStatus":"Online"}]}'}
+        default {throw "Unexpected AWS operation: $verb"}
+    }
+}
+Write-ReleaseJson $config $previewConfig
+$launcher=Join-Path $repo 'scripts/release-stratops.ps1'
+& $launcher -Status -ConfigFile $previewConfig *> $null
+Assert-True ($global:releaseCloudCalls -contains 'ssm describe-instance-information') 'Status stopped before completing the read-only checks';$pass++
+$global:releaseCloudCalls.Clear()
+& $launcher -App -Marketing -DryRun -ConfigFile $previewConfig *> $null
+Assert-True (@($global:releaseCloudCalls | Where-Object {$_ -eq 's3api head-bucket'}).Count -eq 2) 'Website preview skipped destination validation';$pass++
+$global:releaseRouteHtmlToApi=$true
+& $launcher -Status -ConfigFile $previewConfig *> $null
+$message='';try { & $launcher -App -DryRun -ConfigFile $previewConfig *> $null } catch {$message=$_.Exception.Message}
+Assert-True ($message.Contains("key='pages/index.html'") -and $message.Contains("behavior='pages/*'")) 'Preview ignored a misrouted publication key';$pass++
+Remove-Item Function:\global:aws,Function:\global:npm,Function:\global:node
 Write-Host "PASS: $pass local release safety scenarios. No AWS calls, Git writes or PM2 operations."

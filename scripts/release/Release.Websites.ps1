@@ -91,7 +91,7 @@ function Invoke-IndependentWebsiteRelease([string]$Root,$Config,[string[]]$Names
             Assert-RoutineSourceUnchanged $source.files $after
             $manifest=@(Get-WebsiteSnapshotManifest $Root $Names $Config)
             if(!$manifest.Count){throw 'Empty website build.'}
-            foreach($name in $Names){$prefix=$Config.$name.BuildDirectory+'/';$keys=@($manifest|Where-Object Path -like ($prefix+'*')|ForEach-Object{$_.Path.Substring($prefix.Length)});if(!$keys.Count){throw 'Empty selected website build.'};Assert-SiteTarget $Config $Config.$name $keys}
+            foreach($name in $Names){$prefix=$Config.$name.BuildDirectory+'/';$keys=@($manifest|Where-Object Path -like ($prefix+'*')|ForEach-Object{$_.Path.Substring($prefix.Length)});if(!$keys.Count){throw 'Empty selected website build.'};Assert-SiteTarget $Config $Config.$name $keys -CheckEntryGateway}
             # App compatibility cannot be inferred from Git HEAD or PM2 online status.
             if('App' -in $Names){Set-ReleaseValidationStage 'website.public-api';if(!(Invoke-RestMethod -Uri 'https://api.battlespacex.com/health' -TimeoutSec 30).ok){throw 'Public API health failed.'};$null=Get-OptionalNotamHealth -Uri 'https://api.battlespacex.com/notices?limit=1' -IntegrationRequired}
             $id=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)

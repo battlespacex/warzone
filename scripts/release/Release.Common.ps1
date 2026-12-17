@@ -256,22 +256,92 @@ function Assert-PrivateArtifacts {
     if($versions.PSObject.Properties['Status']){throw 'Artifact transfer requires an existing never-versioned location; retained versions need separate lifecycle review.'}
     # Also require an administrator review of cross-account access, CloudFront origins and lifecycle.
 }
+function Get-SiteBuildKeys {
+    param([string]$Root, $Site, [switch]$AssetsOnly)
+    $path = Join-Path $Root $Site.BuildDirectory
+    if (!(Test-Path -LiteralPath $path -PathType Container)) {
+        throw "Build output is missing for domain=$($Site.Domain) directory=$($Site.BuildDirectory). Build the reviewed frontend before validating destinations."
+    }
+    $directory = (Resolve-Path -LiteralPath $path).Path
+    $files = Get-ChildItem -LiteralPath $directory -File -Recurse
+    $keys = @($files | ForEach-Object { $_.FullName.Substring($directory.Length + 1).Replace('\','/') } |
+        Where-Object { !$AssetsOnly -or $_ -cmatch '^assets/' })
+    if (!$keys.Count) {
+        throw "No build keys found for domain=$($Site.Domain) directory=$($Site.BuildDirectory) assetsOnly=$AssetsOnly."
+    }
+    return $keys
+}
+
+function Get-SiteRoute {
+    param($DistributionConfig, [string]$Key)
+    $behavior = $DistributionConfig.DefaultCacheBehavior
+    $patternName = 'Default (*)'
+    if ($DistributionConfig.CacheBehaviors.PSObject.Properties['Items']) {
+        foreach ($candidate in $DistributionConfig.CacheBehaviors.Items) {
+            if (!$candidate) { continue }
+            $pattern = '^' + [regex]::Escape($candidate.PathPattern.TrimStart('/')).Replace('\*','.*').Replace('\?','.') + '$'
+            if ($Key -cmatch $pattern) {
+                $behavior = $candidate
+                $patternName = $candidate.PathPattern
+                break
+            }
+        }
+    }
+    $origins = @($DistributionConfig.Origins.Items | Where-Object Id -ceq $behavior.TargetOriginId)
+    [pscustomobject]@{ Behavior = $behavior; Pattern = $patternName; Origins = $origins }
+}
+
+function Get-SiteRouteDiagnostic {
+    param($Site, [string]$Key, $Route)
+    $originPath = if ($Route.Origins.Count -ne 1) { '<unresolved>' }
+        elseif (!$Route.Origins[0].PSObject.Properties['OriginPath'] -or !$Route.Origins[0].OriginPath) { '<empty>' } else { $Route.Origins[0].OriginPath }
+    return "domain=$($Site.Domain) key='$Key' behavior='$($Route.Pattern)' originId='$($Route.Behavior.TargetOriginId)' originPath='$originPath'"
+}
+
+function Assert-ProtectedAppRoot {
+    param($Config, $Site, $DistributionConfig)
+    $route = Get-SiteRoute $DistributionConfig ''
+    $diagnostic = Get-SiteRouteDiagnostic $Site '/' $route
+    if (($DistributionConfig.PSObject.Properties['DefaultRootObject'] -and $DistributionConfig.DefaultRootObject) -or $route.Pattern -cne '/' -or
+        $route.Behavior.TargetOriginId -cne 'stratops-api' -or $route.Origins.Count -ne 1 -or
+        !$route.Origins[0].PSObject.Properties['CustomOriginConfig'] -or
+        $route.Origins[0].DomainName -cne 'api.battlespacex.com' -or
+        ($route.Origins[0].PSObject.Properties['OriginPath'] -and $route.Origins[0].OriginPath)) {
+        throw "Protected app root origin mismatch. $diagnostic"
+    }
+    if (!$route.Behavior.PSObject.Properties['CachePolicyId'] -or !$route.Behavior.PSObject.Properties['OriginRequestPolicyId'] -or
+        $route.Behavior.CachePolicyId -ne '4135ea2d-6df8-44a3-9df3-4b5a84be39ad' -or
+        $route.Behavior.OriginRequestPolicyId -ne 'b689b0a8-53d0-40ab-baf2-68738e2966ac') {
+        throw "Protected app root requires CachingDisabled and AllViewerExceptHostHeader. $diagnostic"
+    }
+    $viewerFunctions = @(if ($route.Behavior.PSObject.Properties['FunctionAssociations'] -and
+        $route.Behavior.FunctionAssociations.PSObject.Properties['Items']) {
+        $route.Behavior.FunctionAssociations.Items | Where-Object EventType -ceq 'viewer-request'
+    })
+    $functionArn = "arn:aws:cloudfront::$($Config.ExpectedAccountId):function/stratops-app-root"
+    if ($viewerFunctions.Count -ne 1 -or $viewerFunctions[0].FunctionARN -cne $functionArn) {
+        throw "Protected app root requires the stratops-app-root viewer-request function. $diagnostic"
+    }
+}
+
 function Assert-SiteTarget {
-    param($Config, $Site, [string[]]$Keys)
+    param($Config, $Site, [string[]]$Keys, [switch]$CheckEntryGateway)
     $d = (Invoke-ReleaseAws $Config @('cloudfront','get-distribution','--id',$Site.Distribution,'--output','json') | ConvertFrom-Json).Distribution
     if ($d.ARN -notlike "arn:aws:cloudfront::$($Config.ExpectedAccountId):distribution/*" -or !$d.DistributionConfig.Enabled -or $Site.Domain -notin @($d.DistributionConfig.Aliases.Items)) { throw 'CloudFront account/alias/enabled check failed.' }
     $null = Invoke-ReleaseAws $Config @('s3api','head-bucket','--bucket',$Site.Bucket,'--expected-bucket-owner',$Config.ExpectedAccountId)
+    if ($CheckEntryGateway -and $Site.Domain -ceq 'app.stratops.space') {
+        Assert-ProtectedAppRoot $Config $Site $d.DistributionConfig
+    }
+    $pattern = '^' + [regex]::Escape($Site.Bucket) + '\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$'
     foreach ($key in $Keys) {
-        $behavior = $d.DistributionConfig.DefaultCacheBehavior
-        $behaviors=@();if($d.DistributionConfig.CacheBehaviors.PSObject.Properties['Items']){$behaviors=@($d.DistributionConfig.CacheBehaviors.Items)}
-        foreach ($candidate in $behaviors) {
-            if (!$candidate) { continue }
-            $pattern = '^' + [regex]::Escape($candidate.PathPattern.TrimStart('/')).Replace('\*','.*').Replace('\?','.') + '$'
-            if ($key -cmatch $pattern) { $behavior = $candidate; break }
+        $route = Get-SiteRoute $d.DistributionConfig $key
+        $origin = $route.Origins
+        if ([string]::IsNullOrWhiteSpace($key) -or $key.StartsWith('/') -or $origin.Count -ne 1 -or
+            !$origin[0].PSObject.Properties['S3OriginConfig'] -or $origin[0].DomainName -notmatch $pattern -or
+            ($origin[0].PSObject.Properties['OriginPath'] -and $origin[0].OriginPath)) {
+            $diagnostic = Get-SiteRouteDiagnostic $Site $key $route
+            throw "Upload path does not route directly to the verified S3 origin. $diagnostic expectedBucket='$($Site.Bucket)'"
         }
-        $origin = @($d.DistributionConfig.Origins.Items | Where-Object Id -eq $behavior.TargetOriginId)
-        $pattern = '^' + [regex]::Escape($Site.Bucket) + '\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$'
-        if ($origin.Count -ne 1 -or !$origin[0].PSObject.Properties['S3OriginConfig'] -or $origin[0].DomainName -notmatch $pattern -or $origin[0].OriginPath) { throw 'Upload path does not route directly to the verified S3 origin.' }
     }
 }
 function Get-ReleaseContentType {

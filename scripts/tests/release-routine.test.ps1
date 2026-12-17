@@ -55,7 +55,17 @@ function Invoke-ReleaseAws {
  switch($op){
  'cloudfront get-distribution'{
     $id=$Arguments[[Array]::IndexOf($Arguments,'--id')+1];$site=if($id -eq $config.App.Distribution){$config.App}else{$config.Marketing}
-    return (@{Distribution=@{ARN=('arn:aws:cloudfront::'+$config.ExpectedAccountId+':distribution/'+$id);DistributionConfig=@{Enabled=$true;Aliases=@{Items=@($site.Domain)};DefaultCacheBehavior=@{TargetOriginId='site'};CacheBehaviors=@{Quantity=0};Origins=@{Items=@(@{Id='site';DomainName=($site.Bucket+'.s3.us-east-1.amazonaws.com');OriginPath='';S3OriginConfig=@{}})}}}}|ConvertTo-Json -Depth 15)
+    $distribution=@{Enabled=$true;Aliases=@{Items=@($site.Domain)};DefaultCacheBehavior=@{TargetOriginId='site'};CacheBehaviors=@{Quantity=0};Origins=@{Items=@(@{Id='site';DomainName=($site.Bucket+'.s3.us-east-1.amazonaws.com');OriginPath='';S3OriginConfig=@{}})}}
+    if($id -eq $config.App.Distribution){
+        $distribution.DefaultRootObject=''
+        $distribution.Origins.Items+=@{Id='stratops-api';DomainName='api.battlespacex.com';OriginPath='';CustomOriginConfig=@{}}
+        $distribution.CacheBehaviors=@{Items=@(@{
+            PathPattern='/';TargetOriginId='stratops-api';CachePolicyId='4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
+            OriginRequestPolicyId='b689b0a8-53d0-40ab-baf2-68738e2966ac'
+            FunctionAssociations=@{Items=@(@{EventType='viewer-request';FunctionARN="arn:aws:cloudfront::$($config.ExpectedAccountId):function/stratops-app-root"})}
+        })}
+    }
+    return (@{Distribution=@{ARN=('arn:aws:cloudfront::'+$config.ExpectedAccountId+':distribution/'+$id);DistributionConfig=$distribution}}|ConvertTo-Json -Depth 15)
  }
  's3api head-bucket'{return ''}
  's3api list-objects-v2'{return (@{Contents=@($script:objects.Keys|Where-Object{$_.StartsWith($bucket+'/')}|ForEach-Object{@{Key=$_.Substring($bucket.Length+1);Size=999;ETag='multipart'}})}|ConvertTo-Json -Depth 8)}

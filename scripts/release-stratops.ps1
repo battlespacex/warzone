@@ -53,6 +53,26 @@ if ($EnvPatchFile) {
         }
     }
 }
+if ($Status) {
+    if ($Execute -or $publishing -or $EnvPatchFile -or $Rollback -or $RestartAPI -or $RestartWorker) {
+        throw 'Status is a standalone read-only operation.'
+    }
+    Set-ReleaseValidationStage 'aws.account'
+    Assert-ReleaseAccount $config
+    foreach ($name in @('App','Marketing')) {
+        $site = $config.$name
+        Set-ReleaseValidationStage ('target.' + $name.ToLowerInvariant())
+        Assert-SiteTarget $config $site @(Get-SiteBuildKeys $root $site -AssetsOnly) -CheckEntryGateway
+        Write-Host "$($site.Domain): account/alias/public asset origins verified"
+    }
+    Set-ReleaseValidationStage 'ssm.status'
+    $instances=Invoke-ReleaseAws $config @('ssm','describe-instance-information','--filters',"Key=InstanceIds,Values=$($config.InstanceId)",'--output','json') | ConvertFrom-Json
+    if (@($instances.InstanceInformationList).Count -ne 1 -or $instances.InstanceInformationList[0].PingStatus -ne 'Online') {
+        throw 'Expected SSM managed instance is not online.'
+    }
+    Write-Host 'Expected instance SSM agent is online.'
+    return
+}
 Push-Location $root
 $lock=$null; $inspectionFile=$null; $preparedPaths=$null
 try {
@@ -83,6 +103,17 @@ try {
     if (!$All -and !$App -and !$Marketing -and !$Backend -and !$RestartAPI -and !$RestartWorker -and !$EnvPatchFile -and !$Status -and !$Rollback) { throw 'Select All, App, Marketing, Backend, restart, environment, Status or Rollback.' }
     if (!$Execute -and !$Status) {
         Write-Host "PREVIEW ONLY: app=$App marketing=$Marketing backend=$Backend localPackage=$LocalPackage rollback=$Rollback"
+        if ($App -or $Marketing) {
+            Set-ReleaseValidationStage 'aws.account'
+            Assert-ReleaseAccount $config
+            foreach ($name in @('App','Marketing')) {
+                if (!(Get-Variable -Name $name -ValueOnly)) { continue }
+                $site = $config.$name
+                Set-ReleaseValidationStage ('target.' + $name.ToLowerInvariant())
+                Assert-SiteTarget $config $site @(Get-SiteBuildKeys $root $site) -CheckEntryGateway
+                Write-Host "$($site.Domain): destinations verified for existing build output. Execute revalidates the new build."
+            }
+        }
         if($pinnedBackendOnly){
             $stateRoot=Join-Path $root '.generated/stratops-releases'
             if(Test-Path -LiteralPath (Join-Path $stateRoot '.lock')){
@@ -99,13 +130,6 @@ try {
     }
     Set-ReleaseValidationStage 'aws.account'
     Assert-ReleaseAccount $config
-    if ($Status) {
-        if ($Execute -or $App -or $Marketing -or $Backend -or $EnvPatchFile -or $Rollback -or $RestartAPI -or $RestartWorker) { throw 'Status is a standalone read-only operation.' }
-        foreach ($site in @($config.App,$config.Marketing)) { Assert-SiteTarget $config $site @(''); Write-Host "$($site.Domain): account/alias/origin verified" }
-        $instances=Invoke-ReleaseAws $config @('ssm','describe-instance-information','--filters',"Key=InstanceIds,Values=$($config.InstanceId)",'--output','json') | ConvertFrom-Json
-        if (@($instances.InstanceInformationList).Count -ne 1 -or $instances.InstanceInformationList[0].PingStatus -ne 'Online') { throw 'Expected SSM managed instance is not online.' }
-        Write-Host 'Expected instance SSM agent is online.'; return
-    }
     $stateRoot=Join-Path $root '.generated/stratops-releases'
     New-Item -ItemType Directory -Path $stateRoot -Force | Out-Null
     $lock=[IO.File]::Open((Join-Path $stateRoot '.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
@@ -176,7 +200,12 @@ try {
         if ($Marketing) { $null=Invoke-ReleaseNative node @('scripts/verify-marketing-build.cjs','--marketing-only') }
     }
     # Verify every website destination before Git push or any server-side mutation.
-    foreach($name in @('App','Marketing')){if(Get-Variable -Name $name -ValueOnly){$site=$config.$name;$directory=(Resolve-Path -LiteralPath (Join-Path $root $site.BuildDirectory)).Path;$keys=@(Get-ChildItem -LiteralPath $directory -File -Recurse|ForEach-Object{$_.FullName.Substring($directory.Length+1).Replace('\','/')});Assert-SiteTarget $config $site $keys}}
+    foreach ($name in @('App','Marketing')) {
+        if (!(Get-Variable -Name $name -ValueOnly)) { continue }
+        $site = $config.$name
+        Set-ReleaseValidationStage ('target.' + $name.ToLowerInvariant())
+        Assert-SiteTarget $config $site @(Get-SiteBuildKeys $root $site) -CheckEntryGateway
+    }
     # Production preflight must pass before committing or publishing the reviewed release.
     $preflight=$null
     if($Backend -or $RestartAPI -or $RestartWorker){
@@ -239,8 +268,7 @@ try {
     foreach ($name in @('App','Marketing')) {
         if (!(Get-Variable -Name $name -ValueOnly)) { continue }
         $site=$config.$name; $directory=(Resolve-Path -LiteralPath (Join-Path $root $site.BuildDirectory)).Path
-        $keys=@(Get-ChildItem -LiteralPath $directory -File -Recurse | ForEach-Object {$_.FullName.Substring($directory.Length+1).Replace('\','/')})
-        Assert-SiteTarget $config $site $keys
+        Assert-SiteTarget $config $site @(Get-SiteBuildKeys $root $site) -CheckEntryGateway
         $plan=@(Get-SitePlan $config $site $directory (Join-Path $releaseDir "$name-backup"))
         $journal.Sites+=@([pscustomobject]@{Name=$name;Plan=$plan}); Write-ReleaseJson $journal $journalPath
         Write-Host "$name : $($plan.Count) changed/new files; old hashes/releases retained."

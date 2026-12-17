@@ -64,7 +64,7 @@ function Confirm-RoutineSite($Site,[string]$Directory){
 }
 function Resume-RoutineSite($Config,$Entry,[string]$Directory,[string]$JournalPath,$Journal){
     $site=$Config.($Entry.Name)
-    Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.target');Assert-SiteTarget $Config $site @($Entry.Plan|ForEach-Object Key)
+    Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.target');Assert-SiteTarget $Config $site @($Entry.Plan|ForEach-Object Key) -CheckEntryGateway
     $pending=@()
     # Uploaded is an INTENT flag in old journals, never assume it proves success.
     $remote=@{}
@@ -199,7 +199,7 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
             Set-ReleaseValidationStage 'build.marketing-assets';$null=Invoke-ReleaseNative node @('scripts/verify-marketing-build.cjs','--marketing-only')
             Set-RoutineField $journal 'OutputFiles' @(Get-RoutineOutput $Root);Set-RoutineField $journal 'BuildComplete' $true;Write-ReleaseJson $journal $journalPath
         }else{Set-ReleaseValidationStage 'build.resume-integrity';Assert-RoutineOutput $Root $journal.OutputFiles}
-        foreach($name in @('App','Marketing')){$keys=@($journal.OutputFiles|Where-Object Path -like ($Config.$name.BuildDirectory+'/*')|ForEach-Object{$_.Path.Substring($Config.$name.BuildDirectory.Length+1)});Set-ReleaseValidationStage ('target.'+$name.ToLowerInvariant());Assert-SiteTarget $Config $Config.$name $keys}
+        foreach($name in @('App','Marketing')){$keys=@($journal.OutputFiles|Where-Object Path -like ($Config.$name.BuildDirectory+'/*')|ForEach-Object{$_.Path.Substring($Config.$name.BuildDirectory.Length+1)});Set-ReleaseValidationStage ('target.'+$name.ToLowerInvariant());Assert-SiteTarget $Config $Config.$name $keys -CheckEntryGateway}
         Set-ReleaseValidationStage 'backend.preflight'
         $preflight=Invoke-ControlledBackend $Config 'Preflight' $journal.Id $journal.Commit 'none'
         if(!$journal.PSObject.Properties['PushVerified'] -or !$journal.PushVerified){
