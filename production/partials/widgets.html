@@ -41,7 +41,22 @@
                         <div class="mini-stat"><span>Mapped</span> <strong id="stat-mapped"
                                 class="font-counter">—</strong></div>
                     </section>
-                    <div id="wz-theater-panel" class="wz-theater-panel" aria-live="polite"></div>
+                    <section class="wz-theater-history" for="wz-theater-history-period">
+                        <div class="wz-form-field sr-only">
+                            <label class="sr-only" for="wz-theater-history-period">
+                                Reported activity
+                            </label>
+
+                            <span class="wz-selector">
+                                <select class="wz--dropdown" id="wz-theater-history-period"
+                                    name="theater-history-period">
+                                    <option value="24">Last 24 hours</option>
+                                    <option value="72" selected>Last 72 hours</option>
+                                    <option value="168">Last 7 days</option>
+                                </select>
+                            </span>
+                        </div>
+                        <div id="wz-theater-panel" class="wz-theater-panel" aria-live="polite"></div>
                 </div>
             </div>
         </aside>
@@ -462,10 +477,12 @@
                                 <span>Observation Period</span>
                                 <strong id="wz-gnss-observation-period">Unknown</strong>
                             </div>
+
                             <div class="wz-gnss-legend__row">
                                 <span>Source Health</span>
                                 <strong id="wz-gnss-source-health">Unavailable</strong>
                             </div>
+
                         </section>
 
                         <!-- Source Attribution and Detection Limitations -->
