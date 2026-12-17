@@ -1,6 +1,7 @@
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'scripts/release/Release.Common.ps1')
+function Replace-ReleaseJournalFile($Source,$Destination){Copy-Item -LiteralPath $Source -Destination $Destination -Force}
 $config=Get-Content (Join-Path $root 'scripts/release/targets.json') -Raw|ConvertFrom-Json
 $config.DocumentHash='a'*64
 $fixture=Join-Path $root ('.generated/routine-primitives/'+[guid]::NewGuid().ToString('N'));New-Item -ItemType Directory -Path $fixture|Out-Null

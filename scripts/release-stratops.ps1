@@ -4,13 +4,30 @@ param(
     [switch]$RestartAPI,[switch]$RestartWorker,[string]$EnvPatchFile,
     [switch]$DryRun,[switch]$Execute,[switch]$Status,[switch]$Rollback,
     [string]$CommitMessage,[string]$ApprovedPathsFile,[switch]$LocalPackage,[switch]$Routine,
-    [string]$ReleaseId,[string]$ConfigFile=(Join-Path $PSScriptRoot 'release/targets.json')
+    [string]$ReleaseId,[switch]$Reconcile,[ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit,
+    [string]$ConfigFile=(Join-Path $PSScriptRoot 'release/targets.json')
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'release/Release.Common.ps1')
 . (Join-Path $PSScriptRoot 'release/Release.Websites.ps1')
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $config=Get-Content -LiteralPath $ConfigFile -Raw | ConvertFrom-Json
+if($Reconcile){
+    if($ReleaseId -cnotmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$' -or !$ExpectedCommit -or
+        [bool]$DryRun -eq [bool]$Execute -or $All -or $App -or $Marketing -or $Backend -or $Routine -or
+        $Status -or $Rollback -or $RestartAPI -or $RestartWorker -or $EnvPatchFile -or $CommitMessage -or $ApprovedPathsFile -or $LocalPackage){
+        throw 'Reconcile requires ReleaseId, ExpectedCommit and one of DryRun or Execute.'
+    }
+    . (Join-Path $PSScriptRoot 'release/Release.Recovery.ps1')
+    Push-Location $root
+    try { Invoke-LocalReleaseReconciliation $config (Join-Path $root '.generated/stratops-releases') $ReleaseId $ExpectedCommit -Apply:$Execute }
+    finally { Pop-Location }
+    return
+}
+if($ExpectedCommit -and ($Routine -or $Status -or $Rollback -or $RestartAPI -or $RestartWorker -or
+    $EnvPatchFile -or $CommitMessage -or $ApprovedPathsFile -or $LocalPackage -or !($All -or $App -or $Marketing -or $Backend))){
+    throw 'ExpectedCommit for publication requires a committed-source release without source overrides.'
+}
 if($Routine){
     . (Join-Path $PSScriptRoot 'release/Release.Workflow.ps1')
     Invoke-RoutineRelease -Root $root -Config $config -CommitMessage $CommitMessage
@@ -19,6 +36,7 @@ if($Routine){
 if ($DryRun -and $Execute) { throw 'DryRun and Execute cannot be combined.' }
 if ($All) { $App=$true; $Marketing=$true; $Backend=$true }
 $publishing=($App -or $Marketing -or $Backend)
+$pinnedBackendOnly=[bool]($ExpectedCommit -and $Backend -and !$App -and !$Marketing)
 if (!$publishing -and ($CommitMessage -or $ApprovedPathsFile)) { throw 'Git approval/commit parameters require a source release.' }
 if ($Rollback -and (!$ReleaseId -or $All -or $App -or $Marketing -or $Backend -or $EnvPatchFile -or $CommitMessage)) { throw 'Rollback takes only an explicit ReleaseId, config and Execute/DryRun.' }
 if ($LocalPackage -and (!$Backend -or $All -or $CommitMessage)) { throw 'LocalPackage is an explicit backend-only alternative to Git publication.' }
@@ -39,7 +57,13 @@ Push-Location $root
 $lock=$null; $inspectionFile=$null; $preparedPaths=$null
 try {
     Set-ReleaseValidationStage 'git.source.inspect'
-    $source=Invoke-ReleaseNative node @('scripts/release/source-tools.cjs','inspect',$root)|ConvertFrom-Json
+    $source=if($pinnedBackendOnly){
+        # Only the remote Git commit can supply application bytes to this lane.
+        [pscustomobject]@{head=(Invoke-ReleaseNative git @('rev-parse','HEAD'));branch=(Invoke-ReleaseNative git @('branch','--show-current'));changed=@();staged=@()}
+    }else{Invoke-ReleaseNative node @('scripts/release/source-tools.cjs','inspect',$root)|ConvertFrom-Json}
+    if($ExpectedCommit -and ($source.head -cne $ExpectedCommit -or @($source.changed).Count -or @($source.staged).Count)){
+        throw 'Pinned publication requires the exact approved HEAD and a clean source worktree and index.'
+    }
     $inspectionFile=[IO.Path]::GetTempFileName();Write-ReleaseJson $source $inspectionFile
     if($All -and $Execute -and $source.changed.Count -and !$ApprovedPathsFile -and !$CommitMessage){
         $candidate=Join-Path $root '.generated/stratops-release-review/candidate.json'
@@ -50,16 +74,30 @@ try {
     Write-Host "Branch: $($source.branch); local HEAD: $($source.head)"
     Write-Host 'Recent committed revisions (hashes only):'
     ((Invoke-ReleaseNative git @('log','-5','--format=%H')) -split '\r?\n')|ForEach-Object{Write-Host "  $_"}
-    Write-Host 'Modified/uncommitted source (values are never printed):'
-    $source.changed | ForEach-Object { Write-Host "  $_" }
+    if($pinnedBackendOnly){Write-Host 'Pinned backend release uses only the approved remote Git commit.'}
+    else{
+        Write-Host 'Modified/uncommitted source (values are never printed):'
+        $source.changed | ForEach-Object { Write-Host "  $_" }
+    }
     Write-Host 'Cost notice: S3 LIST/GET/PUT and temporary private storage, EC2 CPU/disk/egress, and CloudFront invalidations can be billable. No new infrastructure is created. One invalidation path per changed website distribution; existing account-wide allowance is not assumed.'
     if (!$All -and !$App -and !$Marketing -and !$Backend -and !$RestartAPI -and !$RestartWorker -and !$EnvPatchFile -and !$Status -and !$Rollback) { throw 'Select All, App, Marketing, Backend, restart, environment, Status or Rollback.' }
     if (!$Execute -and !$Status) {
         Write-Host "PREVIEW ONLY: app=$App marketing=$Marketing backend=$Backend localPackage=$LocalPackage rollback=$Rollback"
-        Write-Host 'Execute will validate targets, build, back up, publish reviewed changes and verify health. Preview does not build, stage, commit, push, pull, send SSM commands, upload, invalidate or restart.'
+        if($pinnedBackendOnly){
+            $stateRoot=Join-Path $root '.generated/stratops-releases'
+            if(Test-Path -LiteralPath (Join-Path $stateRoot '.lock')){
+                $lock=[IO.File]::Open((Join-Path $stateRoot '.lock'),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
+            }
+            Assert-IndependentWebsiteLane -StateRoot $stateRoot -ForRoutine
+            Assert-WorkstationReleaseReady $stateRoot
+            Write-Host 'Local commit and workstation release gate verified. Execute also checks the remote revision and EC2 health.'
+        }else{
+            Write-Host 'Execute will validate targets, build, back up, publish reviewed changes and verify health. Preview does not build, stage, commit, push, pull, send SSM commands, upload, invalidate or restart.'
+        }
         if ($ApprovedPathsFile) { $null=Invoke-ReleaseNative node @('scripts/release/source-tools.cjs','approve',$root,(Resolve-Path -LiteralPath $ApprovedPathsFile).Path,$inspectionFile); Write-Host 'Explicit path approval passed.' }
         return
     }
+    Set-ReleaseValidationStage 'aws.account'
     Assert-ReleaseAccount $config
     if ($Status) {
         if ($Execute -or $App -or $Marketing -or $Backend -or $EnvPatchFile -or $Rollback -or $RestartAPI -or $RestartWorker) { throw 'Status is a standalone read-only operation.' }
@@ -77,6 +115,7 @@ try {
         if ($ReleaseId -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$') { throw 'Invalid ReleaseId.' }
         $journalPath=Join-Path $stateRoot "$ReleaseId/release.json"
         $journal=Get-Content -LiteralPath $journalPath -Raw | ConvertFrom-Json
+        if(Read-ReleaseReconciliation $journalPath $journal){throw 'A reconciled release cannot be rolled back through this journal.'}
         if ($journal.Account -ne $config.ExpectedAccountId -or $journal.Instance -ne $config.InstanceId) { throw 'Rollback target differs from saved release.' }
         if ((Get-Content (Join-Path $stateRoot 'latest.txt') -Raw).Trim() -ne $ReleaseId) { throw 'Only the latest attempted release can be rolled back; prevent clobbering a newer release.' }
         # Validate all website restore candidates before writing any of them.
@@ -101,11 +140,15 @@ try {
             }
             if (@($entry.Plan | Where-Object Uploaded).Count) { $id=Invoke-ReleaseAws $config @('cloudfront','create-invalidation','--distribution-id',$site.Distribution,'--paths','/*','--query','Invalidation.Id','--output','text'); $null=Invoke-ReleaseAws $config @('cloudfront','wait','invalidation-completed','--distribution-id',$site.Distribution,'--id',$id) }
         }
-        if ($journal.BackendAttempted) { $backendId=if($journal.PSObject.Properties['BackendReleaseId']){$journal.BackendReleaseId}else{$ReleaseId};$null=Invoke-ControlledBackend $config 'Rollback' $backendId $journal.Commit 'none' }
+        if ($journal.BackendAttempted) { $null=Invoke-ControlledBackend $config 'Rollback' (Get-JournalBackendId $journal) $journal.Commit 'none' }
         $journal.Complete=$true;Write-ReleaseJson $journal $journalPath
         Write-Host 'Rollback restored retained prior objects/files. New asset keys and Git history are retained; run health checks before resuming releases.'; return
     }
     if ($publishing -and ($source.branch -ne $config.Branch -or $config.GitUrl -eq 'REQUIRED' -or (Invoke-ReleaseNative git @('remote','get-url',$config.GitRemote)) -cne $config.GitUrl -or $config.GitUrl -notmatch '^(https://github\.com/[^/@]+/[^/@]+(?:\.git)?|git@github\.com:[^/]+/[^/]+(?:\.git)?)$')) { throw 'Configure/pin the existing GitHub URL and intended branch before execution.' }
+    if($ExpectedCommit){
+        $remote=Invoke-ReleaseNative git @('ls-remote',$config.GitRemote,"refs/heads/$($config.Branch)")
+        if(($remote -split '\s+')[0] -cne $ExpectedCommit){throw 'Remote tip differs from the approved commit.'}
+    }
     if ($publishing -and $source.staged.Count) { throw 'Existing staged changes must be reviewed separately.' }
     if ($CommitMessage -and (!$ApprovedPathsFile -or !$source.changed.Count)) { throw 'CommitMessage requires a reviewed nonempty local change set.' }
     if ($publishing -and $source.changed.Count -and (!$ApprovedPathsFile -or (!$LocalPackage -and !$CommitMessage))) { throw 'Uncommitted source requires ApprovedPathsFile and CommitMessage (or backend-only LocalPackage).' }
@@ -118,13 +161,15 @@ try {
         if ($EnvPatchFile -and (!$config.RecipientCertificate -or !(Test-Path -LiteralPath $config.RecipientCertificate))) { throw 'Install the server CMS certificate and configure its public certificate before environment updates.' }
     }
     $latest=Join-Path $stateRoot 'latest.txt'
-    if(Test-Path -LiteralPath $latest){$previous=(Get-Content -LiteralPath $latest -Raw).Trim();if($previous -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid existing release pointer.'};$previousState=Get-Content -LiteralPath (Join-Path $stateRoot "$previous/release.json") -Raw|ConvertFrom-Json;if(!$previousState.Complete){throw 'Resolve/roll back the unfinished release before another execution; prevent unbounded failed backups.'}}
+    Assert-WorkstationReleaseReady $stateRoot
     $ReleaseId=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
     $releaseDir=Join-Path $stateRoot $ReleaseId; New-Item -ItemType Directory -Path $releaseDir | Out-Null
     $journalPath=Join-Path $releaseDir 'release.json'
-    $journal=[pscustomobject]@{Id=$ReleaseId;Account=$config.ExpectedAccountId;Instance=$config.InstanceId;Commit=$source.head;Sites=@();BackendAttempted=$false;Complete=$false}
-    Write-ReleaseJson $journal $journalPath
-    [IO.File]::WriteAllText((Join-Path $stateRoot 'latest.txt'),$ReleaseId)
+    $requestedSites=@(foreach($name in @('App','Marketing')){if(Get-Variable -Name $name -ValueOnly){$name}})
+    $journal=[pscustomobject]@{Id=$ReleaseId;Account=$config.ExpectedAccountId;Instance=$config.InstanceId;Commit=$source.head;SourceHead=$source.head
+        Sites=@();RequestedSites=$requestedSites;BackendAttempted=$false;BackendReleaseId=$null;BackendAction=$null;BackendVerified=$false;Complete=$false}
+    Save-ReleaseJournal $journal $journalPath
+    if(!$pinnedBackendOnly){[IO.File]::WriteAllText($latest,$ReleaseId)}
     if ($App -or $Marketing -or $All) {
         $null=Invoke-ReleaseNative npm @('run','build')
         if ($App) { & (Join-Path $root 'scripts/deploy-production.ps1') -SkipBuild -ValidateOnly; if (!$?) { throw 'App integrity validation failed.' } }
@@ -136,10 +181,23 @@ try {
     $preflight=$null
     if($Backend -or $RestartAPI -or $RestartWorker){
         $preflight=Invoke-ControlledBackend $config 'Preflight' $ReleaseId $source.head 'none'
+        if($pinnedBackendOnly -and (!$preflight -or $preflight.ok -ne $true -or
+            $preflight.commit -cnotmatch '^[0-9a-f]{40}$' -or $preflight.processes -cne 'verified')){
+            throw 'Pinned backend preflight did not confirm a healthy EC2 revision.'
+        }
         if($preflight.PSObject.Properties['notam'] -and $preflight.notam.level -eq 'warning'){Write-Host ('Optional NOTAM preflight warning: '+$preflight.notam.code)}
     }
     foreach ($file in $approved) { if ((Get-FileHash -LiteralPath (Join-Path $root $file.path)).Hash.ToLowerInvariant() -ne $file.sha256) { throw 'Approved source changed during validation.' } }
-    if (!$LocalPackage -and $publishing) {
+    if($ExpectedCommit){
+        $verifiedSource=if($pinnedBackendOnly){
+            [pscustomobject]@{head=(Invoke-ReleaseNative git @('rev-parse','HEAD'));changed=@();staged=@()}
+        }else{Invoke-ReleaseNative node @('scripts/release/source-tools.cjs','inspect',$root)|ConvertFrom-Json}
+        $remote=Invoke-ReleaseNative git @('ls-remote',$config.GitRemote,"refs/heads/$($config.Branch)")
+        if($verifiedSource.head -cne $ExpectedCommit -or @($verifiedSource.changed).Count -or @($verifiedSource.staged).Count -or
+            ($remote -split '\s+')[0] -cne $ExpectedCommit){throw 'Pinned source or remote tip differs from the approved commit.'}
+        # A failed read-only preflight remains in history without replacing the release gate.
+        if($pinnedBackendOnly){[IO.File]::WriteAllText($latest,$ReleaseId)}
+    } elseif (!$LocalPackage -and $publishing) {
         if ($approved.Count) {
             $null=Invoke-ReleaseNative git (@('add','--')+@($approved.path))
             $staged=@((Invoke-ReleaseNative git @('diff','--cached','--name-only')) -split '\r?\n'|Where-Object{$_})
@@ -174,10 +232,9 @@ try {
     # Check remote process/working-tree baseline before any pull/apply. A failed preflight changes no code.
     if ($Backend -or $services.Count -or $EnvPatchFile) {
         if(!$preflight){$preflight=Invoke-ControlledBackend $config 'Preflight' $ReleaseId $journal.Commit $serviceText}
-        $journal.BackendAttempted=$true; Write-ReleaseJson $journal $journalPath
         $action=if($LocalPackage){'Package'}elseif($Backend){'Deploy'}elseif($EnvPatchFile){'Environment'}else{'Restart'}
-        $result=Invoke-ControlledBackend $config $action $ReleaseId $journal.Commit $serviceText $artifactHash
-        if (!$LocalPackage -and $Backend -and $result.commit -ne $journal.Commit) { throw 'EC2 commit mismatch.' }
+        $expectedBackendCommit=if($action -eq 'Deploy'){$journal.Commit}else{$preflight.commit}
+        Invoke-RecordedBackendRelease $config $journal $journalPath $action $serviceText $artifactHash $expectedBackendCommit
     }
     foreach ($name in @('App','Marketing')) {
         if (!(Get-Variable -Name $name -ValueOnly)) { continue }
@@ -193,15 +250,16 @@ try {
         if($response.Content -cne [IO.File]::ReadAllText((Join-Path $directory 'pages/index.html'))){throw 'Live homepage does not match the intended release HTML.'}
         if($name -eq 'Marketing'){foreach($page in @('capabilities','intelligence','contact')){$live=Invoke-WebRequest -UseBasicParsing -Uri "https://$($site.Domain)/$page/" -TimeoutSec 30;if($live.StatusCode -ne 200 -or $live.Content -cne [IO.File]::ReadAllText((Join-Path $directory "pages/$page.html"))){throw 'Marketing clean URL does not match release.'}}}
     }
-    $health=Invoke-RestMethod -Uri 'https://api.battlespacex.com/health' -TimeoutSec 30
-    if (!$health.ok) { throw 'Public API health failed.' }
+    Assert-PublicReleaseApi
     $notam=Get-OptionalNotamHealth -Uri 'https://api.battlespacex.com/notices?minLat=11&maxLat=43&minLon=23&maxLon=65&limit=1&military=all&status=live' -IntegrationRequired:($App -or $Backend)
     $journal|Add-Member -NotePropertyName Notam -NotePropertyValue $notam -Force
     if($notam.level -eq 'warning'){Write-Host ('Optional NOTAM warning: '+$notam.code+'; HTTP '+$notam.http)}
     if ($artifactKey) { $null=Invoke-ReleaseAws $config @('s3api','delete-object','--bucket',$config.PrivateArtifactBucket,'--key',$artifactKey,'--expected-bucket-owner',$config.ExpectedAccountId) }
-    $journal.Complete=$true;Write-ReleaseJson $journal $journalPath
+    $journal.Complete=$true;Save-ReleaseJournal $journal $journalPath
     # Keep only bounded, completed local rollback snapshots. Never delete build outputs or arbitrary paths.
-    $old=@(Get-ChildItem -LiteralPath $stateRoot -Directory | Where-Object Name -match '^\d{8}T\d{6}Z-[a-f0-9]{8}$' | Sort-Object Name -Descending | Select-Object -Skip ([Math]::Max(2,[int]$config.KeepReleases)))
-    foreach($dir in $old){$saved=Join-Path $dir.FullName 'release.json';if((Test-Path -LiteralPath $saved) -and (Get-Content -LiteralPath $saved -Raw|ConvertFrom-Json).Complete){$absolute=[IO.Path]::GetFullPath($dir.FullName);if(!$absolute.StartsWith($stateRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe backup prune path.'};Remove-Item -LiteralPath $absolute -Recurse -Force}}
+    try {
+        $old=@(Get-ChildItem -LiteralPath $stateRoot -Directory | Where-Object Name -match '^\d{8}T\d{6}Z-[a-f0-9]{8}$' | Sort-Object Name -Descending | Select-Object -Skip ([Math]::Max(2,[int]$config.KeepReleases)))
+        foreach($dir in $old){$saved=Join-Path $dir.FullName 'release.json';if((Test-Path -LiteralPath $saved) -and (Get-Content -LiteralPath $saved -Raw|ConvertFrom-Json).Complete){$absolute=[IO.Path]::GetFullPath($dir.FullName);if(!$absolute.StartsWith($stateRoot+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe backup prune path.'};Remove-Item -LiteralPath $absolute -Recurse -Force}}
+    }catch{Write-Warning 'Completed workstation release retained. Backup pruning did not finish.'}
     Write-Host "Release $ReleaseId completed. Commit $($journal.Commit). Functional browser checks still required."
 } finally { if($preparedPaths -and (Test-Path -LiteralPath $preparedPaths)){Remove-Item -LiteralPath $preparedPaths -Force};if($inspectionFile -and (Test-Path -LiteralPath $inspectionFile)){Remove-Item -LiteralPath $inspectionFile -Force};if($lock){$lock.Dispose()};Pop-Location }

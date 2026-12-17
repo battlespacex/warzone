@@ -15,6 +15,7 @@ const tokenPattern = /^([0-9]{1,12})\.([A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/
 const mobileAgent = /android|iphone|ipod|ipad|mobile|tablet|blackberry|opera mini|windows phone|kindle|silk/i;
 const exchangePath = "/api/stratops/entry/exchange";
 const documentPath = "/api/stratops/entry/document";
+const rootPath = "/stratops-entry-root";
 
 function getSettings(env) {
     return {
@@ -79,7 +80,7 @@ export function mountStratOpsEntry(app, {
         (req.get("sec-ch-ua-mobile") === "?1" || mobileAgent.test(req.get("user-agent") || ""));
     const backToMarketing = res => res.redirect(303, publicOrigin + "/");
 
-    router.use((req, res, next) => {
+    function requireEntryOrigin(req, res, next) {
         res.set({
             "Cache-Control": "private, no-store, max-age=0",
             "X-Content-Type-Options": "nosniff",
@@ -88,39 +89,72 @@ export function mountStratOpsEntry(app, {
         if (!ready) return res.sendStatus(503);
         if (!keyPattern.test(key) || !secureEqual(key, settings.originKey)) return res.sendStatus(403);
         next();
-    });
+    }
 
-    router.post("/launch", (req, res) => {
-        if (req.get("origin") !== publicOrigin ||
-            (req.get("sec-fetch-site") && req.get("sec-fetch-site") !== "same-site") ||
-            (req.get("sec-fetch-mode") && req.get("sec-fetch-mode") !== "navigate")) return res.sendStatus(403);
-        if (isRestrictedMobile(req)) return backToMarketing(res);
+    function isMarketingLaunch(req) {
+        const site = req.get("sec-fetch-site");
+        const mode = req.get("sec-fetch-mode");
+        return req.get("origin") === publicOrigin && (!site || site === "same-site") && (!mode || mode === "navigate");
+    }
+    function issueLaunch(res) {
         res.cookie(launchCookie, issue("launch", launchSeconds), { ...cookieOptions, maxAge: launchSeconds * 1000 });
-        return res.redirect(303, exchangePath);
-    });
-
-    router.get("/exchange", async (req, res) => {
-        if (req.method !== "GET") return res.set("Allow", "GET").sendStatus(405);
+    }
+    async function exchangeLaunch(req, res, admitted, denied) {
         const token = validate("launch", getCookie(req, launchCookie));
         res.clearCookie(launchCookie, cookieOptions);
-        if (!token || isRestrictedMobile(req)) return backToMarketing(res);
+        if (!token || isRestrictedMobile(req)) return denied(res);
         try {
-            if (!await consumeLaunch(token.nonce, token.expiration)) return backToMarketing(res);
+            if (!await consumeLaunch(token.nonce, token.expiration)) return denied(res);
         } catch {
             return res.sendStatus(503);
         }
         res.cookie(entryCookie, issue("session", settings.sessionSeconds),
             { ...cookieOptions, maxAge: settings.sessionSeconds * 1000 });
-        return res.redirect(303, documentPath);
-    });
+        return admitted(res);
+    }
 
-    router.get("/document", (req, res) => {
-        if (isRestrictedMobile(req) || !validate("session", getCookie(req, entryCookie))) return backToMarketing(res);
+    function sendDocument(res) {
         return res.sendFile(settings.documentPath, {
             acceptRanges: false, cacheControl: false, etag: false, lastModified: false,
         }, error => {
             if (error && !res.headersSent) res.sendStatus(503);
         });
+    }
+    // IIS writes the fixed Location after proxying. Giving ARR no upstream Location
+    // keeps its host rewriting away from the public gateway redirect.
+    const rootRedirect = (res, destination) => res.set("X-StratOps-Entry-Redirect", destination).status(303).end();
+    const rootDenied = res => rootRedirect(res, "marketing");
+    app.all(rootPath, requireEntryOrigin);
+    app.post(rootPath, (req, res) => {
+        if (!isMarketingLaunch(req)) return res.sendStatus(403);
+        if (isRestrictedMobile(req)) return rootDenied(res);
+        issueLaunch(res);
+        return rootRedirect(res, "app");
+    });
+    app.get(rootPath, (req, res) => {
+        if (isRestrictedMobile(req)) return rootDenied(res);
+        if (req.method === "GET" && cookieParts(req).some(part => part.startsWith(launchCookie + "="))) {
+            return exchangeLaunch(req, res, sendDocument, rootDenied);
+        }
+        return validate("session", getCookie(req, entryCookie)) ? sendDocument(res) : rootDenied(res);
+    });
+    app.all(rootPath, (_req, res) => res.set("Allow", "GET, HEAD, POST").sendStatus(405));
+
+    // Retain the old endpoints for the staged marketing cutover and rollback.
+    router.use(requireEntryOrigin);
+    router.post("/launch", (req, res) => {
+        if (!isMarketingLaunch(req)) return res.sendStatus(403);
+        if (isRestrictedMobile(req)) return backToMarketing(res);
+        issueLaunch(res);
+        return res.redirect(303, exchangePath);
+    });
+    router.get("/exchange", (req, res) => {
+        if (req.method !== "GET") return res.set("Allow", "GET").sendStatus(405);
+        return exchangeLaunch(req, res, response => response.redirect(303, documentPath), backToMarketing);
+    });
+    router.get("/document", (req, res) => {
+        if (isRestrictedMobile(req) || !validate("session", getCookie(req, entryCookie))) return backToMarketing(res);
+        return sendDocument(res);
     });
     router.use((_req, res) => res.sendStatus(404));
 

@@ -28,13 +28,14 @@ function request(path, body) {
     });
 }
 
-function configureNewsletter(details) {
-    const form = details.querySelector("form");
+function configureNewsletter(container) {
+    const form = container.querySelector("form");
     const fields = form.querySelector("fieldset");
-    const status = details.querySelector("[data-newsletter-status]");
+    const status = container.querySelector("[data-newsletter-status]");
+    const isDisclosure = container.matches("details");
     let checked = false;
     const check = async () => {
-        if (!details.open || checked) return;
+        if ((isDisclosure && !container.open) || checked) return;
         checked = true;
         status.textContent = "Checking newsletter availability…";
         try {
@@ -72,7 +73,7 @@ function configureNewsletter(details) {
             fields.disabled = false;
         }
     });
-    details.addEventListener("toggle", check);
+    if (isDisclosure) container.addEventListener("toggle", check);
     void check();
 }
 

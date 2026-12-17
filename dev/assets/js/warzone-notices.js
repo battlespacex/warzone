@@ -300,7 +300,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11 };
         if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) { dismissDetails(); return; }
         panel.style.minWidth = '0'; panel.style.maxWidth = Math.max(0, bounds.right - bounds.left) + 'px';
-        panel.style.maxHeight = Math.max(0, bounds.bottom - bounds.top) + 'px'; panel.style.overflowY = 'auto';
+        panel.style.maxHeight = `min(55vh, ${Math.max(0, bounds.bottom - bounds.top)}px)`;
         const width = panel.offsetWidth || (previewMode ? 280 : 320), height = panel.offsetHeight || 220;
         const obstacles = [...(document.querySelectorAll?.('#wz-map-layers-pane, .wz-dock, .wz-header') || [])].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden').map(el => el.getBoundingClientRect());
         const placed = placeNoticePreview(x, y, width, height, bounds, style.popupGap, obstacles, popupSide, popupTopOffset === null ? null : y + popupTopOffset);
@@ -339,7 +339,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     }
     function showState(title, message) { if (!widgetRequested || detailOpen) return; const key = title + '|' + message; if (panel && panelKey === key) return; mountPanel(title); panelKey = key; panel.querySelector('ul').hidden = true; const p = cloneNoticeTemplate('state'); p.textContent = message; panel.querySelector('.wz-widget-body').append(p); }
     function details(n, entity, position) {
-        if (panel) { panel.style.minWidth = ''; panel.style.maxWidth = ''; panel.style.maxHeight = ''; panel.style.overflowY = ''; }
+        if (panel) { panel.style.minWidth = ''; panel.style.maxWidth = ''; panel.style.maxHeight = ''; }
         if (!n?.id) return; widgetRequested = true; mountPanel(n.title || n.sourceId, true); detailOpen = true; previewMode = false; panel.className = 'wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
 
         const body = panel.querySelector('.wz-widget-body'), view = cloneNoticeTemplate('popup');

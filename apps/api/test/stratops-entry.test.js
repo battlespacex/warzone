@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
@@ -11,6 +12,9 @@ const key = "a".repeat(64);
 const marketing = "https://stratops.space";
 const prefix = "/api/stratops/entry";
 const entryPath = prefix + "/document";
+const rootPath = "/stratops-entry-root";
+const load = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const { prepareEntryEdge } = createRequire(import.meta.url)("../../../scripts/prepare-stratops-entry-edge.cjs");
 const fixtureHtml = fileURLToPath(new URL("../../../dev/pages/index.html", import.meta.url));
 const launch = { method: "POST", headers: { Origin: marketing, "Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate" } };
 const readCookie = (response, name) => response.headers.getSetCookie()
@@ -166,23 +170,143 @@ test("fails closed for a disabled gateway or unavailable nonce store", async t =
     assert.doesNotMatch(await response.text(), /private failure/);
 });
 
-test("edge redirects operational aliases through the uncached API and leaves static content on the existing origin", () => {
+test("default edge redirects operational aliases to the root and leaves static content on the existing origin", () => {
     const source = readFileSync(new URL("../../../docs/04-development/stratops-entry-cloudfront.js", import.meta.url), "utf8");
     const handler = runInNewContext(source + "\nhandler");
     const make = (uri, { host = "app.stratops.space", cookies = {}, querystring = {} } = {}) =>
         ({ request: { uri, headers: { host: { value: host } }, cookies, querystring } });
     const cookies = { "__Host-stratops-entry": { value: "opaque" } };
-    for (const path of ["/", "/index.html", "/PAGES/INDEX.HTML", "/pages/%69ndex.html", "/warzone/", "/warzone//pages/index.html", "/assets/../pages/intro.html"]) {
+    for (const path of ["/index.html", "/PAGES/INDEX.HTML", "/pages/%69ndex.html", "/warzone/", "/warzone//pages/index.html", "/assets/../pages/intro.html", rootPath]) {
         assert.equal(handler(make(path)).headers.location.value, marketing + "/");
         const res = handler(make(path, { cookies, querystring: { support: { value: "success" }, next: { value: "//example.org" } } }));
-        assert.equal(res.headers.location.value, entryPath + "?support=success&next=%2F%2Fexample.org");
+        assert.equal(res.headers.location.value, "/?support=success&next=%2F%2Fexample.org");
         assert.equal(res.headers["cache-control"].value, "no-store");
     }
     assert.equal(handler(make("/", { host: "example.cloudfront.net", cookies })).headers.location.value, marketing + "/");
+    assert.equal(handler(make("/", { cookies })).headers.location.value, marketing + "/");
     for (const uri of ["/assets/main.js", "/pages/report.html", "/poster/", "/robots.txt", "/api/events"]) {
         const event = make(uri, { cookies: { ...cookies, existing: { value: "kept" } } });
         assert.equal(handler(event), event.request);
         assert.equal(event.request.uri, uri);
         assert.deepEqual(event.request.cookies, { existing: { value: "kept" } });
     }
+});
+
+test("root POST and GET exchange a launch once and serve the document at the same viewer URL", async t => {
+    const { request, advance } = await fixture(t);
+    const landing = await request(rootPath);
+    assert.equal(landing.status, 303);
+    assert.equal(landing.headers.get("x-stratops-entry-redirect"), "marketing");
+    assert.equal(landing.headers.get("location"), null);
+    const issued = await request(rootPath, launch);
+    assert.equal(issued.status, 303);
+    assert.equal(issued.headers.get("x-stratops-entry-redirect"), "app");
+    assert.equal(issued.headers.get("location"), null);
+    assert.match(issued.headers.get("cache-control"), /no-store/);
+    const launchHeader = { Cookie: readCookie(issued, "launch").split(";")[0] };
+    const head = await request(rootPath, { method: "HEAD", headers: launchHeader });
+    assert.equal(head.status, 303);
+    assert.equal(readCookie(head, "entry"), undefined);
+    const responses = await Promise.all([request(rootPath, { headers: launchHeader }), request(rootPath, { headers: launchHeader })]);
+    assert.deepEqual(responses.map(item => item.status).sort(), [200, 303]);
+    const [appDocument] = responses.filter(item => item.status === 200);
+    assert.equal(await appDocument.text(), readFileSync(fixtureHtml, "utf8"));
+    assert.match(readCookie(appDocument, "launch"), /Expires=Thu, 01 Jan 1970/);
+    const session = readCookie(appDocument, "entry");
+    assert.match(session, /Max-Age=300; Path=\/;.*HttpOnly; Secure; SameSite=Strict/);
+    const headers = { Cookie: session.split(";")[0] };
+    assert.equal((await request(rootPath, { headers })).status, 200);
+    advance(300);
+    assert.equal((await request(rootPath, { headers })).headers.get("x-stratops-entry-redirect"), "marketing");
+});
+
+test("root denies direct origins, mobile sessions, duplicate tokens and unavailable nonce storage", async t => {
+    const { request, advance } = await fixture(t);
+    const noOriginKey = await request(rootPath, { headers: { "X-StratOps-Entry-Origin": "" } });
+    assert.equal(noOriginKey.status, 403);
+    const wrongOrigin = await request(rootPath, { ...launch, headers: { ...launch.headers, Origin: "https://example.org" } });
+    assert.equal(wrongOrigin.status, 403);
+    const mobile = { "Sec-CH-UA-Mobile": "?1" };
+    assert.equal((await request(rootPath, { ...launch, headers: { ...launch.headers, ...mobile } })).headers.get("x-stratops-entry-redirect"), "marketing");
+    const cookie = readCookie(await request(rootPath, launch), "launch").split(";")[0];
+    for (const headers of [{ Cookie: cookie, ...mobile }, { Cookie: cookie + "; " + cookie }]) {
+        const denied = await request(rootPath, { headers });
+        assert.equal(denied.headers.get("x-stratops-entry-redirect"), "marketing");
+        assert.equal(readCookie(denied, "entry"), undefined);
+    }
+    advance(60);
+    assert.equal((await request(rootPath, { headers: { Cookie: cookie } })).status, 303);
+    const broken = await fixture(t, { consume: async () => { throw Error("private error"); } });
+    const token = readCookie(await broken.request(rootPath, launch), "launch").split(";")[0];
+    const unavailable = await broken.request(rootPath, { headers: { Cookie: token } });
+    assert.equal(unavailable.status, 503);
+    assert.equal(readCookie(unavailable, "entry"), undefined);
+    assert.doesNotMatch(await unavailable.text(), /private error/);
+});
+
+test("edge rewrites the existing root behavior internally and preserves existing poster and static behaviors", () => {
+    const edge = runInNewContext(load("../../../deploy/stratops-app-root.js") + "\nhandler");
+    const event = { request: { uri: "/", method: "POST", cookies: { existing: {} },
+        querystring: { support: { value: "success" } }, headers: { host: { value: "app.stratops.space" } } } };
+    assert.equal(edge(event), event.request);
+    assert.equal(event.request.uri, rootPath);
+    assert.equal(event.request.method, "POST");
+    assert.equal(event.request.querystring.support.value, "success");
+    assert.ok(event.request.cookies.existing);
+    assert.equal(edge({ request: { ...event.request, uri: "/", method: "PATCH" } }).statusCode, 405);
+    assert.equal(edge({ request: { ...event.request, uri: "/", headers: { host: { value: "example.cloudfront.net" } } } })
+        .headers.location.value, marketing + "/");
+
+    const live = "function handler(event) {\n  const r = event.request;\n  if (r.uri === '/poster') r.uri = '/poster/index.html';\n  return r;\n}";
+    const defaults = runInNewContext(prepareEntryEdge("app-default", live) + "\nhandler");
+    const make = (uri, host) => ({ request: { uri, headers: { host: { value: host } }, cookies: {}, querystring: {} } });
+    assert.equal(defaults(make("/poster", "app.stratops.space")).uri, "/poster/index.html");
+    assert.equal(defaults(make("/assets/cesium/releases/current/a.js", "app.stratops.space")).uri, "/assets/cesium/releases/current/a.js");
+    assert.equal(defaults(make("/index.html", "app.stratops.space")).headers.location.value, marketing + "/");
+    const marketEdge = runInNewContext(prepareEntryEdge("marketing", live) + "\nhandler");
+    for (const path of ["/poster", "/poster/"]) {
+        const poster = marketEdge(make(path, "stratops.space"));
+        assert.equal(poster.statusCode, 308);
+        assert.equal(poster.headers.location.value, "https://app.stratops.space/poster");
+    }
+    assert.equal(marketEdge(make("/contact/", "stratops.space")).uri, "/contact/");
+    assert.throws(() => prepareEntryEdge("app-default", prepareEntryEdge("app-default", live)), /manual review/);
+});
+
+test("IIS writes only the two fixed root destinations after proxying and retains both API inbound rewrites", () => {
+    const config = load("../../../apps/api/web.config");
+    assert.match(config, /name="BlockPublicEntryRootAlias"[\s\S]*?statusCode="404"/);
+    for (const [marker, destination] of [["app", "https://app.stratops.space/"], ["marketing", marketing + "/"]]) {
+        const rules = config.match(/<rule name="StratOpsEntryRoot[^"]*"[\s\S]*?<\/rule>/g);
+        assert.ok(rules.some(rule => rule.includes('serverVariable="RESPONSE_Location" pattern="^$"') &&
+            rule.includes('input="{UNENCODED_URL}" pattern="^/stratops-entry-root') &&
+            rule.includes('input="{RESPONSE_X_StratOps_Entry_Redirect}" pattern="^' + marker + '$"') &&
+            rule.includes('value="' + destination + '"')));
+    }
+    assert.match(config, /name="ReverseProxyApi"[\s\S]*?url="http:\/\/localhost:8080\/\{R:1\}"/);
+    assert.match(config, /name="ReverseProxy"[\s\S]*?url="http:\/\/localhost:8080\/\{R:1\}"/);
+});
+
+test("the marketing launch posts directly to the app apex in a new tab at the existing desktop breakpoint", () => {
+    const marketingSource = load("../../../dev/marketing/assets/js/site.js");
+    const start = marketingSource.indexOf("  const mobileEntry =");
+    const finish = marketingSource.indexOf("  document.addEventListener('click', launchPlatform);", start);
+    let submitted;
+    let narrow = false;
+    const launchPlatform = runInNewContext(marketingSource.slice(start, finish) + "\nlaunchPlatform", {
+        matchMedia: query => { assert.equal(query, "(max-width: 980px)"); return { get matches() { return narrow; } }; },
+        URL,
+        location: { origin: marketing },
+        document: { createElement: () => ({ remove() {}, submit() { submitted = this; } }), body: { append() {} } },
+    });
+    const click = { target: { closest: () => ({ href: "https://app.stratops.space/" }) }, preventDefault() {} };
+    launchPlatform(click);
+    assert.equal(submitted.method, "POST");
+    assert.equal(submitted.action, "https://app.stratops.space/");
+    assert.equal(submitted.target, "_blank");
+    assert.equal(submitted.rel, "noopener");
+    submitted = undefined;
+    narrow = true;
+    launchPlatform(click);
+    assert.equal(submitted, undefined);
 });

@@ -124,8 +124,7 @@
                 <div class="wz-feed-footer">
                     <small id="live-feed-count" class="wz-feed-count"></small>
                     <button id="live-feed-load-more" class="wz-feed-load-more btn-secondary white" type="button" hidden>
-                        <span></span>
-                        <span>Load more</span>
+                        Load more
                     </button>
                 </div>
             </div>
@@ -215,8 +214,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access real-time military aircraft data</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
-                                aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Aircraft layer is
                         off</div>
@@ -270,8 +268,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access live naval tracking</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
-                                aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Naval layer is off
                     </div>
@@ -325,8 +322,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <p>Sign in to access orbital satellite intelligence</p>
-                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()"><span
-                                aria-hidden="true"></span>Sign In</button>
+                        <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div id="wz-orbital-panel" aria-live="polite"></div>
                 </div>
@@ -456,24 +452,20 @@
                         <!-- Refresh selected GNSS period -->
                         <button id="wz-gnss-latest" type="button" class="btn-secondary white"
                             aria-label="Refresh selected GNSS observation period">
-                            <span aria-hidden="true"></span>
                             Refresh Period
                         </button>
 
                         <!-- Data Freshness and Source Health -->
                         <section class="wz-gnss-legend-box"
                             aria-label="GNSS observation period and source availability">
-
                             <div class="wz-gnss-legend__row">
                                 <span>Observation Period</span>
                                 <strong id="wz-gnss-observation-period">Unknown</strong>
                             </div>
-
                             <div class="wz-gnss-legend__row">
                                 <span>Source Health</span>
                                 <strong id="wz-gnss-source-health">Unavailable</strong>
                             </div>
-
                         </section>
 
                         <!-- Source Attribution and Detection Limitations -->

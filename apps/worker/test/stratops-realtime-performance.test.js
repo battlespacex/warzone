@@ -323,18 +323,20 @@ test("a focused aircraft survives temporary gaps, resumes on the same entity, an
     const registry = new Map([["A", entry]]);
     const context = {
         Date: { now: () => now }, window: { location: { hostname: "localhost" } }, console: { info: (...args) => logs.push(args) },
+        __STRATOPS_DEV_TOOLS__: true,
         __liveTrackRegistry: registry, LIVE_TRACK_STALE_TIMEOUT_MS: 90_000,
         __liveTrackIdentityIndex: { deactivate: () => {} },
         LIVE_TRACK_FOCUSED_STALE_GRACE_START_MS: 120_000, LIVE_TRACK_FOCUSED_STALE_TIMEOUT_MS: 180_000,
         removeLiveTrackRenderState: () => { removals++; }, isFocusedTrackKey: () => true,
         clearLiveTrackSelection: () => { unlocks++; },
     };
-    const logLiveness = vm.runInNewContext(`${fn(aircraft, "logAirFocusLiveness")}; logAirFocusLiveness`, context);
+    const logSource = `${fn(aircraft, "isLiveTrackDiagnosticsEnabled")}; ${fn(aircraft, "logAirFocusLiveness")}`;
+    const logLiveness = vm.runInNewContext(`${logSource}; logAirFocusLiveness`, context);
     const markStale = vm.runInNewContext(`${fn(aircraft, "markStaleTracksAsEnded")}; markStaleTracksAsEnded`, {
         ...context, logAirFocusLiveness: logLiveness,
     });
     const refreshLiveness = vm.runInNewContext(
-        `${fn(aircraft, "logAirFocusLiveness")}; ${fn(aircraft, "restoreLiveTrackLiveness")}; ${fn(aircraft, "refreshLiveTrackLiveness")}; refreshLiveTrackLiveness`,
+        `${logSource}; ${fn(aircraft, "restoreLiveTrackLiveness")}; ${fn(aircraft, "refreshLiveTrackLiveness")}; refreshLiveTrackLiveness`,
         context
     );
 
@@ -381,21 +383,35 @@ test("a non-focused aircraft keeps the existing 90 second stale timeout", async 
     markStale();
     assert.equal(entry.active, false); assert.equal(entry.liveness_state, "ended"); assert.equal(removals, 1);
 });
-test("a missing naval snapshot gets a grace period before removal", async () => {
+test("partial and empty naval snapshots preserve previously received contacts", async () => {
     const essential = await read("../../../dev/assets/js/essential.js");
-    let now = 1_000_000, removals = 0;
-    const vessels = [{ track_key: "NAVAL-A", received_at: now }];
+    let now = 1_000_000;
+    const vessels = new Map();
     const sync = vm.runInNewContext(`let __lastNavalSignalsSyncKey = "__empty__"; ${fn(essential, "syncNavalSignals")}; syncNavalSignals`, {
-        Date: { now: () => now }, isNavalTrackingFeatureEnabled: () => true,
+        Date: { now: () => now, parse: Date.parse }, isNavalTrackingFeatureEnabled: () => true,
         isLayerEnabled: () => true, setNavalLayerVisible: () => {},
         isNavalSignalEvent: () => true, isEventVisible: () => true,
         getNavalTrackKey: (event) => event.track_key,
-        getAllNavalSnapshots: () => vessels, clearNavalVessel: () => { removals++; vessels.length = 0; },
-        requestNavalWidgetRender: () => {}, markTrackerPerf: () => {}, upsertNavalVessel: () => {},
+        getAllNavalSnapshots: () => [...vessels.values()],
+        clearNavalVessel: (key) => vessels.delete(key),
+        requestNavalWidgetRender: () => {}, markTrackerPerf: () => {},
+        upsertNavalVessel: (event) => vessels.set(event.track_key, { ...event, received_at: now }),
     });
-    sync([]); assert.equal(removals, 0);
+    const omitted = { track_key: "NAVAL-A", lat: 32, lon: -75 };
+    const observed = { track_key: "NAVAL-B", lat: 33, lon: -76 };
+    sync([omitted, observed]);
+    const retained = vessels.get(omitted.track_key);
+    assert.ok(retained);
+
+    // Cross the former omission timeout before receiving a partial snapshot.
     now += 90_001;
-    sync([]); assert.equal(removals, 1);
+    sync([observed]);
+    assert.equal(vessels.get(observed.track_key).received_at, now);
+    assert.strictEqual(vessels.get(omitted.track_key), retained);
+    sync([]);
+    sync([]);
+    assert.equal(vessels.size, 2);
+    assert.strictEqual(vessels.get(omitted.track_key), retained);
 });
 test("aircraft history seeds first entities before yielding the remaining rows", async () => {
     const essential = await read("../../../dev/assets/js/essential.js");
@@ -427,6 +443,7 @@ test("aircraft motion frames do not bypass the 20 Hz camera cap", async () => {
     const syncCamera = vm.runInNewContext(`${fn(aircraft, "syncFocusedTrackCamera")}; syncFocusedTrackCamera`, {
         window: { __warzoneViewer: viewer }, Cesium: { SceneMode: { SCENE3D: 3 } },
         __liveTrackReplayState: { selectedTrackKey: "A", mode: "focus" },
+        __liveTrackAoiFreeze: null,
         __liveTrackIsCameraFlying: false, __liveTrackHardLockEnabled: true,
         __liveTrackUserCameraInteracting: false, __liveTrackLastFocusCameraSyncAt: 100,
         LIVE_TRACK_FOCUS_CAMERA_SYNC_HZ: 20,

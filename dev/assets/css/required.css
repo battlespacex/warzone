@@ -321,8 +321,11 @@ button label {
     cursor: pointer;
 }
 
-.btn-primary, .btn-add, .btn-icon-primary {
+.btn-add, .btn-icon-primary {
     background: var(--color-teal);
+}
+
+.btn-primary, .btn-add, .btn-icon-primary {
     border: 0;
     color: var(--color-text-heading);
     -webkit-appearance: none;
@@ -358,7 +361,7 @@ font-size: var(--icon-md);
     text-align: center;
     min-width: 8rem !important;
     max-width: fit-content;
-    height: 3.2rem;
+    height: 2.8rem;
     transition: .2s ease, opacity 220ms ease;
     position: relative;
     padding: 0.2rem 1.5rem 0;
@@ -369,6 +372,9 @@ font-size: var(--icon-md);
     justify-content: center;
     display: inline-flex;
     -webkit-appearance: none;
+}
+
+.btn-icon-primary {
     clip-path: var(--clippath-shape-4);
 }
 
@@ -381,18 +387,10 @@ font-size: var(--icon-md);
 }
 
 
-.btn-primary:before,
-.btn-primary:after,
-.btn-primary span:before,
-.btn-primary span:after,
 .btn-icon-primary:before,
 .btn-icon-primary:after,
 .btn-icon-primary span:before,
 .btn-icon-primary span:after,
-.btn-secondary:before,
-.btn-secondary:after,
-.btn-secondary span:before,
-.btn-secondary span:after,
 .btn-icon:before,
 .btn-icon:after,
 .btn-icon span:before,
@@ -405,9 +403,7 @@ font-size: var(--icon-md);
     transition: 0.3s ease;
 }
 
-.btn-primary:before,
 .btn-icon-primary:before,
-.btn-secondary:before,
 .btn-icon:before {
     top: -0.1rem;
     left: -0.1rem;
@@ -415,9 +411,7 @@ font-size: var(--icon-md);
     border-left: 0;
 }
 
-.btn-primary:after,
 .btn-icon-primary:after,
-.btn-secondary:after,
 .btn-icon:after {
     top: -0.1rem;
     right: -0.1rem;
@@ -425,9 +419,7 @@ font-size: var(--icon-md);
     border-right: 0;
 }
 
-.btn-primary span:before,
 .btn-icon-primary span:before,
-.btn-secondary span:before,
 .btn-icon span:before {
     bottom: -0.1rem;
     left: -0.1rem;
@@ -435,9 +427,7 @@ font-size: var(--icon-md);
     border-left: 0;
 }
 
-.btn-primary span:after,
 .btn-icon-primary span:after,
-.btn-secondary span:after,
 .btn-icon span:after {
     bottom: -0.1rem;
     right: -0.1rem;
@@ -445,46 +435,34 @@ font-size: var(--icon-md);
     border-right: 0;
 }
 
-.btn-primary:hover:before,
 .btn-icon-primary:hover:before,
-.btn-secondary:hover:before,
 .btn-icon:hover:before {
     border-top: 0.2rem solid;
     border-left: 0.2rem solid;
     clip-path: unset
 }
 
-.btn-primary:hover:after,
 .btn-icon-primary:hover:after,
-.btn-secondary:hover:after,
 .btn-icon:hover:after {
     border-top: 0.2rem solid;
     border-right: 0.2rem solid;
     clip-path: unset
 }
 
-.btn-primary:hover span:before,
 .btn-icon-primary:hover span:before,
-.btn-secondary:hover span:before,
 .btn-icon:hover span:before {
     border-bottom: 0.2rem solid;
     border-left: 0.2rem solid;
     clip-path: unset
 }
 
-.btn-primary:hover span:after,
 .btn-icon-primary:hover span:after,
-.btn-secondary:hover span:after,
 .btn-icon:hover span:after {
     border-bottom: 0.2rem solid;
     border-right: 0.2rem solid;
     clip-path: unset
 }
 
-.btn-primary:before,
-.btn-primary:after,
-.btn-primary span:before,
-.btn-primary span:after,
 .btn-icon-primary:before,
 .btn-icon-primary:after,
 .btn-icon-primary span:before,
@@ -499,29 +477,10 @@ font-size: var(--icon-md);
     transition: 0.3s ease;
 }
 
-.btn-secondary:before,
-.btn-secondary:after,
-.btn-secondary span:before,
-.btn-secondary span:after {
-    width: calc(100% / 2);
-    height: calc(100% / 2);
-    border-color: var(--color-white);
-    transition: 0.3s ease;
-}
-
-
-.btn-primary:hover:before,
-.btn-primary:hover:after,
-.btn-primary:hover span:before,
-.btn-primary:hover span:after,
 .btn-icon-primary:hover:before,
 .btn-icon-primary:hover:after,
 .btn-icon-primary:hover span:before,
 .btn-icon-primary:hover span:after,
-.btn-secondary:hover:before,
-.btn-secondary:hover:after,
-.btn-secondary:hover span:before,
-.btn-secondary:hover span:after,
 .btn-icon:hover:before,
 .btn-icon:hover:after,
 .btn-icon:hover span:before,
@@ -534,30 +493,51 @@ font-size: var(--icon-md);
     clip-path: unset
 }
 
-.btn-primary:hover,
 .btn-icon-primary:hover,
-.btn-secondary:hover,
 .btn-icon:hover,
 .btn-add:hover,
-button.pressed {
+button.pressed:not(.btn-primary, .btn-secondary) {
     transition: .1s all;
     clip-path: unset !important;
     z-index: 3;
 }
 
-.btn-primary:hover,
 .btn-icon-primary:hover,
 .btn-icon.colTeal:hover,
 .btn-add:hover,
-button.pressed {
+button.pressed:not(.btn-primary, .btn-secondary) {
     box-shadow: 0 0 2rem 0 var(--color-teal-glow);
     background: var(--color-teal-glow);
 }
 
-/* Entry button: target corners always visible */
+/* Keep the shape on the fill so the hover brackets can extend beyond it. */
+:is(.btn-primary, .btn-secondary) {
+    background: transparent;
+    isolation: isolate;
+    overflow: visible;
+    transition: translate .25s ease, opacity 220ms ease;
+}
+
+.btn-primary {
+    --btn-fill: var(--color-teal);
+    --btn-hover-fill: var(--color-teal-glow);
+    --btn-hover-glow: var(--color-teal-glow);
+    --btn-corner-color: var(--btn-primary-corner-color);
+}
+
+.btn-secondary {
+    --btn-fill: ButtonFace;
+    --btn-corner-color: var(--btn-secondary-corner-color);
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+    .btn-secondary {
+        --btn-hover-fill: color-mix(in srgb, var(--btn-fill), currentColor 8%);
+    }
+}
+
 .btn-secondary.entry-button {
-    clip-path: unset !important;
-    box-shadow: none;
+    --btn-hover-glow: var(--color-white);
     font-family: var(--heading-font);
     text-transform: uppercase;
     letter-spacing: .2rem;
@@ -565,77 +545,23 @@ button.pressed {
     padding: 0 1.5rem;
 }
 
-.btn-secondary.entry-button::before,
-.btn-secondary.entry-button::after,
-.btn-secondary.entry-button span::before,
-.btn-secondary.entry-button span::after {
-    width: 1rem;
-    height: 1rem;
-    margin: -0.75rem;
-    opacity: 1;
-    border-color: var(--color-white);
-    clip-path: unset;
-}
-
-/* Top-left corner */
-.btn-secondary.entry-button::before {
-    border-top: 0.2rem solid var(--color-white);
-    border-left: 0.2rem solid var(--color-white);
-}
-
-/* Top-right corner */
-.btn-secondary.entry-button::after {
-    border-top: 0.2rem solid var(--color-white);
-    border-right: 0.2rem solid var(--color-white);
-}
-
-/* Bottom-left corner */
-.btn-secondary.entry-button span::before {
-    border-bottom: 0.2rem solid var(--color-white);
-    border-left: 0.2rem solid var(--color-white);
-}
-
-/* Bottom-right corner */
-.btn-secondary.entry-button span::after {
-    border-bottom: 0.2rem solid var(--color-white);
-    border-right: 0.2rem solid var(--color-white);
-}
-
-/* White glow only when hovered */
-.btn-secondary.entry-button:hover {
-    box-shadow: 0 0 2rem 0 var(--color-white);
-}
-
 .btn-secondary.white {
-    background: var(--color-white);
-    color: var(--color-black);
-}
-
-.btn-secondary.white:hover {
-    box-shadow: 0 0 2rem 0 var(--color-white);
-    background: var(--color-white);
+    --btn-fill: var(--color-white);
+    --btn-hover-glow: var(--color-white);
+    --decode-block-color: currentColor;
+    --decode-block-shadow: 0 0 4px currentColor;
     color: var(--color-black);
 }
 
 .btn-secondary.orange {
-    background: var(--color-orange);
-    color: var(--color-white);
-}
-
-.btn-secondary.orange:hover {
-    box-shadow: 0 0 2rem 0 var(--color-orange);
-    background: var(--color-orange);
+    --btn-fill: var(--color-orange);
+    --btn-hover-glow: var(--color-orange);
     color: var(--color-white);
 }
 
 .btn-secondary.purple {
-    background: var(--color-purple);
-    color: var(--color-white);
-}
-
-.btn-secondary.purple:hover {
-    box-shadow: 0 0 2rem 0 var(--color-purple);
-    background: var(--color-purple);
+    --btn-fill: var(--color-purple);
+    --btn-hover-glow: var(--color-purple);
     color: var(--color-white);
 }
 
@@ -643,23 +569,171 @@ button.pressed {
     color: var(--color-white);
 }
 
-
 .btn-secondary.white span {
     color: var(--color-black);
 }
-
 
 .btn-primary span,
 .btn-secondary span {
     padding: 0 !important;
 }
 
-.btn-primary:disabled,
-.btn-secondary:disabled {
+:is(.btn-primary, .btn-secondary)::after {
+    /* Make the corner transparent before filtering so the glow follows the fill. */
+    --btn-cut-diagonal: calc(var(--clippath-shape-4-cut) * .70710678);
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    color: var(--btn-current-fill, var(--btn-fill));
+    background: linear-gradient(-45deg,
+        transparent calc(var(--btn-cut-diagonal) - .5px),
+        currentColor calc(var(--btn-cut-diagonal) + .5px));
+    filter: drop-shadow(0 0 1rem var(--btn-current-glow, transparent));
+    transition: color .25s ease, filter .25s ease;
+}
+
+@media (forced-colors: active) {
+    :is(.btn-primary, .btn-secondary)::after {
+        clip-path: var(--clippath-shape-4);
+        background: ButtonFace;
+        filter: none;
+    }
+}
+
+:is(.btn-primary, .btn-secondary)::before {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    pointer-events: none;
+    inset: var(--btn-corner-rest-inset);
+    opacity: 0;
+    background:
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) top left / var(--btn-corner-size) var(--btn-corner-width),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) top left / var(--btn-corner-width) var(--btn-corner-size),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) top right / var(--btn-corner-size) var(--btn-corner-width),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) top right / var(--btn-corner-width) var(--btn-corner-size),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) bottom left / var(--btn-corner-size) var(--btn-corner-width),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) bottom left / var(--btn-corner-width) var(--btn-corner-size),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) bottom right / var(--btn-corner-size) var(--btn-corner-width),
+        linear-gradient(var(--btn-corner-color), var(--btn-corner-color)) bottom right / var(--btn-corner-width) var(--btn-corner-size);
+    background-repeat: no-repeat;
+    transition: inset var(--btn-corner-speed) var(--btn-corner-ease),
+        opacity var(--btn-corner-speed) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    :is(.btn-primary, .btn-secondary):not(:disabled, [aria-disabled="true"]):hover {
+        --btn-current-fill: var(--btn-hover-fill, var(--btn-fill));
+        --btn-current-glow: var(--btn-hover-glow, transparent);
+        translate: 0 calc(-1 * var(--btn-hover-lift));
+        z-index: 3;
+    }
+
+    :is(.btn-primary, .btn-secondary):not(:disabled, [aria-disabled="true"]):hover::before {
+        inset: calc(-1 * var(--btn-corner-offset));
+        opacity: 1;
+    }
+}
+
+button:is(.btn-primary, .btn-secondary).pressed:not(:disabled, [aria-disabled="true"]) {
+    --btn-current-fill: var(--color-teal-glow);
+    --btn-current-glow: var(--color-teal-glow);
+    z-index: 3;
+}
+
+:is(.btn-primary, .btn-secondary):disabled {
+    --btn-current-fill: var(--color-bg-header);
     cursor: not-allowed;
     pointer-events: none;
-    background: var(--color-bg-header);
     opacity: 0.5;
+}
+
+.motion-paused :is(.btn-primary, .btn-secondary),
+.motion-paused :is(.btn-primary, .btn-secondary):hover {
+    translate: none;
+    animation: none;
+    transition: none;
+}
+
+.motion-paused :is(.btn-primary, .btn-secondary)::before,
+.motion-paused :is(.btn-primary, .btn-secondary)::after {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn-primary, .btn-secondary) {
+        translate: none !important;
+        animation: none;
+        transition: none;
+    }
+
+    :is(.btn-primary, .btn-secondary)::before,
+    :is(.btn-primary, .btn-secondary)::after {
+        transition: none;
+    }
+}
+
+/* Text keeps its original layout and accessible name under this visual layer. */
+::highlight(stratops-app-decode-hidden) {
+    color: transparent;
+    text-shadow: none;
+    background-color: transparent;
+}
+
+[data-app-decode-anchor] {
+    position: relative;
+}
+
+.app-decode-layer {
+    position: absolute;
+    display: block;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    color: inherit;
+    text-shadow: none;
+    user-select: none;
+    overflow: visible;
+}
+
+.app-decode-layer > .app-decode-char {
+    position: absolute;
+    width: 0;
+    height: 0;
+    line-height: 1;
+    letter-spacing: normal;
+}
+
+.app-decode-char::before,
+.app-decode-char::after {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition: opacity var(--decode-fade) var(--decode-ease);
+}
+
+.app-decode-char::before {
+    content: attr(data-glyph);
+    white-space: nowrap;
+    color: var(--decode-glyph-color);
+}
+
+.app-decode-char::after {
+    content: "";
+    width: var(--decode-block-width);
+    height: var(--decode-block-height);
+    border-radius: var(--decode-block-radius);
+    background: var(--decode-block-color);
+    box-shadow: var(--decode-block-shadow);
+}
+
+.app-decode-char[data-state="glyph"]::before,
+.app-decode-char[data-state="block"]::after {
+    opacity: var(--decode-current-opacity, 1);
 }
 
 /* #endregion =========== */
@@ -813,9 +887,9 @@ background-color: var(--color-bg) !important;
     position: absolute;
     top: 0;
     right: 0;
-    width: 3.2rem;
-    height: 3.2rem;
-    line-height: 3.2rem;
+    width: 2.8rem;
+    height: 2.8rem;
+    line-height: 2.8rem;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -833,7 +907,7 @@ background-color: var(--color-bg) !important;
 
 .wz--dropdown {
     color-scheme: dark;
-    height: 3.2rem;
+    height: 2.8rem;
     line-height: 2.4rem;
     width: 100%;
     max-width: 100%;
@@ -843,7 +917,7 @@ background-color: var(--color-bg) !important;
 }
 
 .wz--input {
-    height: 3.2rem;
+    height: 2.8rem;
     line-height: 24rem;
     width: 100%;
     max-width: 24rem;
@@ -1329,8 +1403,8 @@ body.show-loader .site-loader {
     z-index: 200;
     top: 2rem;
     right: 2rem;
-    width: 3.2rem;
-    height: 3.2rem;
+    width: 2.8rem;
+    height: 2.8rem;
     cursor: pointer;
     border: 0;
     background: transparent;

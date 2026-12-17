@@ -100,8 +100,9 @@ export function bindStratOpsAccount() {
     form.addEventListener("submit", (event) => {
         event.preventDefault();
         if (busy) return;
-        if (!password.disabled && new TextEncoder().encode(password.value).length > 72) {
-            status.textContent = "Use a password of up to 72 UTF-8 bytes.";
+        if (!password.disabled && (Array.from(password.value).length < 12 ||
+            new TextEncoder().encode(password.value).length > 72 || password.value.includes("\u0000"))) {
+            status.textContent = "Use at least 12 characters and no more than 72 UTF-8 bytes.";
             return;
         }
         void run(async () => {

@@ -90,6 +90,41 @@ test("delayed source coordinates cannot replace a newer authoritative target", (
   assert.equal(context.classifyLiveTrackTelemetryUpdate({ __lastSourceTimestamp: 10000 }, { track_key: "A" }, 5000), "stale");
 });
 
+test("focus model refresh leaves the applied telemetry clock behind any queued observation", () => {
+  const entity = {
+    __lastSourceTimestamp: 1000, __lastReportedHeadingDeg: 90, __lastReportedSpeedKts: 220,
+    __liveTrackMotionState: { sourceTimestamp: 1000 },
+  };
+  const registry = { A: { source_timestamp: 2000, __realtimeRenderPending: true } };
+  const track = { track_key: "A", heading_deg: 92, speed_kts: 225 };
+  const noOp = () => {};
+  let motionTargets = 0;
+  const context = vm.createContext({
+    __liveTrackRegistry: new Map(Object.entries(registry)), entity, track,
+    forceVisualRefresh: true, sourceTimestamp: 3000, renderMode: "glb", point: null, billboard: null,
+    modelResource: null, modelUri: "", subtypeScale: 1, subtypeMinPixelSize: 1, subtypeMaxScale: 1,
+    lon: 0, lat: 0, alt: 1000, attitude: { headingDeg: 90 },
+    animateTrackTo: () => { motionTargets++; }, applyLiveTrackModel: noOp, syncTrackLabel: noOp,
+    measureRealtimeStage: (_stage, work) => work(),
+  });
+  const apply = air.indexOf("function applyLiveTrackUpdate(");
+  const branch = air.indexOf("    } else {\n        entity.__trackKey", apply);
+  const body = air.slice(air.indexOf("\n", branch), air.indexOf("\n    }\n\n    if (!entity.point", branch));
+  vm.runInContext(section(air, "classifyLiveTrackTelemetryUpdate", "refreshLiveTrackLiveness"), context);
+  vm.runInContext(body, context);
+  assert.equal(entity.__lastSourceTimestamp, 1000);
+  assert.equal(entity.__lastReportedHeadingDeg, 90);
+  assert.equal(entity.__liveTrackMotionState.sourceTimestamp, 1000);
+  assert.equal(motionTargets, 0);
+  assert.equal(context.classifyLiveTrackTelemetryUpdate(entity, track, 2000), "accept");
+  assert.equal(context.classifyLiveTrackTelemetryUpdate(entity, track, 999), "stale");
+  context.forceVisualRefresh = false;
+  context.sourceTimestamp = 2000;
+  vm.runInContext(body, context);
+  assert.equal(motionTargets, 1);
+  assert.equal(entity.__lastSourceTimestamp, 2000);
+});
+
 test("altitude policy keeps barometric priority, geometric fallback and explicit ground", () => {
   const context = vm.createContext({
     __liveTrackRegistry: new Map([["A", { altitude_ft: 25000 }]]),

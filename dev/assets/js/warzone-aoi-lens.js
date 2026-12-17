@@ -251,7 +251,7 @@ function clearAoi({ keepPanel = true } = {}) {
         setPanelBody(`
             <div class="wz-aoi-empty">AOI cleared. Draw a new area when ready.</div>
             <button type="button" class="btn-primary wz-aoi-redraw-btn" data-aoi-redraw>
-                <span aria-hidden="true"></span>Draw AOI
+                Draw AOI
             </button>
         `);
     }

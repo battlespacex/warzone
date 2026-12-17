@@ -33,11 +33,17 @@ function accountSettings(env) {
     };
 }
 
-function sessionToken(req) {
+export function sessionToken(req) {
     const cookies = (req.get("Cookie") || "").split(/;\s*/);
     const matching = cookies.filter((cookie) => cookie.startsWith(cookieName + "="));
     const token = matching.length === 1 ? matching[0].slice(cookieName.length + 1) : "";
     return validToken(token) ? token : null;
+}
+
+export function hasAccountsOriginKey(req, expected = "") {
+    const key = req.get(originHeader) || "";
+    return typeof expected === "string" && expected.length === 64 && key.length === 64 && keyPattern.test(expected) && keyPattern.test(key) &&
+        timingSafeEqual(Buffer.from(key, "hex"), Buffer.from(expected, "hex"));
 }
 
 export function mountAccounts(app, options) {
@@ -106,11 +112,9 @@ export function accountsRouter({
 
     router.use((req, res, next) => {
         res.set("Cache-Control", "no-store");
-        const key = req.get(originHeader) || "";
         if (!settings.enabled || settings.originKey.length !== 64 || !keyPattern.test(settings.originKey))
             return res.sendStatus(503);
-        if (key.length !== 64 || !keyPattern.test(key) ||
-            !timingSafeEqual(Buffer.from(key, "hex"), Buffer.from(settings.originKey, "hex"))) return res.sendStatus(403);
+        if (!hasAccountsOriginKey(req, settings.originKey)) return res.sendStatus(403);
         if (!origins.includes(req.get("Origin"))) return res.sendStatus(403);
         if (req.method !== "POST" && req.method !== "OPTIONS")
             return res.set("Allow", "POST, OPTIONS").sendStatus(405);

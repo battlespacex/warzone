@@ -2015,7 +2015,7 @@ const DEV_LIVE_AIRCRAFT_SIZE_FIELDS = [
 ];
 const DEV_LIVE_AIRCRAFT_FOCUS_FIELDS = [
     { key: "focus-camera-range", label: "Focus camera distance", cssVar: "--warzone-live-aircraft-focus-camera-range", min: 6000, max: 320000, step: 500, fallback: 18000, focusCamera: "range" },
-    { key: "focus-camera-pitch", label: "Default focus tilt", cssVar: "--warzone-live-aircraft-focus-camera-pitch", min: -89, max: -20, step: 1, fallback: -58, focusCamera: "pitch" },
+    { key: "focus-camera-pitch", label: "Initial focus pitch (aircraft / naval)", cssVar: "--warzone-live-focus-entry-pitch", min: -89, max: -8, step: 1, fallback: -60 },
     { key: "focus-zoom-range", label: "Focus zoom range", cssVar: "--warzone-live-aircraft-focus-zoom-range", min: 0, max: 300000, step: 1000, fallback: 22000, focusCamera: "bounds" },
     { key: "focus-wheel-step", label: "Wheel zoom step", cssVar: "--warzone-live-aircraft-focus-wheel-zoom-step", min: 500, max: 50000, step: 500, fallback: 2500 },
     { key: "focus-anim-min", label: "Min animation ms", cssVar: "--warzone-live-aircraft-focus-anim-min-ms", min: 0, max: 10000, step: 100, fallback: 900 },
@@ -2528,7 +2528,6 @@ function initLiveAssetTunerControls() {
         if (def.focusCamera) {
             refreshLiveTrackFocusCamera?.({
                 resetRange: def.focusCamera === "range",
-                resetPitch: def.focusCamera === "pitch",
             });
         }
         updateOutput();
@@ -3015,6 +3014,9 @@ function initDevUiVisibilityControls() {
     all.addEventListener("change", () => {
         controls.forEach(({ input }) => { input.checked = all.checked; });
         apply();
+    });
+    document.getElementById("wz-dev-keep-focus-mouse-hint")?.addEventListener("change", (event) => {
+        document.documentElement.classList.toggle("wz-dev-keep-focus-mouse-hint", event.currentTarget.checked);
     });
 }
 function initDevPanelSectionFilter() {

@@ -1113,6 +1113,7 @@ a.dock-chip:focus-visible {
   margin-left: 10px
 }
 
+.wz-form-fieldbox input,
 .contact-field input,
 .contact-field textarea,
 .contact-field select,
@@ -1134,12 +1135,14 @@ a.dock-chip:focus-visible {
   padding: 15px;
 }
 
+.wz-form-fieldbox input,
 .contact-field input,
 .contact-field select,
 .contact-captcha input {
   padding: 0 15px;
 }
 
+.wz-form-fieldbox input,
 .contact-field input,
 .contact-field textarea,
 .contact-field select,
@@ -1150,7 +1153,6 @@ a.dock-chip:focus-visible {
 .contact-captcha input:before {
   border: 2px solid var(--border-color);
 }
-
 
 
 .contact-field textarea {

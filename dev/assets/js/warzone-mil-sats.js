@@ -740,7 +740,7 @@ function renderSatelliteRegionList() {
             action.className = isSelected
                 ? "btn-secondary white wz-orbital-satellite-row__action is-selected"
                 : "btn-primary wz-orbital-satellite-row__action";
-            action.innerHTML = `<span aria-hidden="true"></span>${isSelected ? "Focused" : "Focus"}`;
+            action.innerHTML = `${isSelected ? "Focused" : "Focus"}`;
             action.setAttribute("aria-label", isSelected
                 ? `${record.name || record.noradId} is focused`
                 : `Focus ${record.name || record.noradId}`);
@@ -1560,7 +1560,7 @@ function ensureControls() {
                 <h3 class="wz-orbital-widget__details-title">UNSPECIFIED ASSET</h3>
             </div>
             <button type="button" class="btn-secondary white wz-orbital-widget__details-close"
-                aria-label="Unfocus satellite"><span aria-hidden="true"></span>Unfocus</button>
+                aria-label="Unfocus satellite">Unfocus</button>
         </div>
         <div class="wz-orbital-widget__details-grid"></div>
         <p class="wz-orbital-widget__details-note"></p>
@@ -2071,6 +2071,7 @@ function commitSatelliteSelection(id = "", options = {}) {
         }
     }
 
+    const mouseHint = focusController.startMouseHint(viewer, () => state.focusCard);
     // Smoothly approach the satellite in a slightly angled 3D view.
     viewer.flyTo(selectedEntity, {
         duration: 1.2,
@@ -2089,6 +2090,7 @@ function commitSatelliteSelection(id = "", options = {}) {
             activateSatelliteFocusCamera(selectedEntity);
         }
 
+        mouseHint?.ready();
         viewer.scene.requestRender?.();
     }).catch(() => {
         if (
@@ -2099,6 +2101,7 @@ function commitSatelliteSelection(id = "", options = {}) {
             activateSatelliteFocusCamera(selectedEntity);
         }
 
+        mouseHint?.ready();
         viewer.scene.requestRender?.();
     });
     return true;

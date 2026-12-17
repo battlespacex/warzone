@@ -30,6 +30,7 @@ import { satellitesRouter } from "./routes.satellites.js";
 import { navalIntelRouter } from './routes.naval-intel.js';
 import { newsletterRouter } from "./routes.newsletter.js";
 import { mountAccounts } from "./routes.accounts.js";
+import { mountAudienceAdmin } from "./routes.audience-admin.js";
 import { mountStratOpsEntry } from "./routes.stratops-entry.js";
 
 const app = express();
@@ -71,6 +72,7 @@ const corsOptions = {
 
 app.disable("x-powered-by");
 mountStratOpsEntry(app);
+mountAudienceAdmin(app);
 mountAccounts(app);
 app.use("/stratops/newsletter", newsletterRouter());
 app.use(cors(corsOptions));

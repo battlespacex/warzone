@@ -68,12 +68,13 @@ test('contact page hides direct mailbox and local preview cannot send',()=>{
  assert.match(client,/requestJson\('\/challenge'\)/);
 });
 
-test('new partnership routes are generated and have nav state',()=>{
+test('Partners is current in the header and the standalone Advantage page remains buildable',()=>{
  const cfg=make({}, {mode:'production'});
  const plugins=cfg.plugins.map(p=>p.options);
- for(const name of ['advantage','partners']){
-   const page=plugins.find(p=>p && p.filename===`pages/${name}.html`);
-   assert.ok(page,`Missing ${name} template`);
-   assert.match(page.templateParameters().partials('header'),new RegExp(`href="/${name}/" aria-current="page"`));
- }
+ const partners=plugins.find(page=>page?.filename==='pages/partners.html');
+ const advantage=plugins.find(page=>page?.filename==='pages/advantage.html');
+ assert.ok(partners);
+ assert.ok(advantage);
+ assert.match(partners.templateParameters().partials('header'),/href="\/partners\/" aria-current="page"/);
+ assert.doesNotMatch(advantage.templateParameters().partials('header'),/href="\/advantage\/"/);
 });

@@ -10,7 +10,7 @@ import * as Cesium from "cesium";
 import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
 import { getNavalContactStatus } from "../../../apps/shared/naval-contact-lifecycle.js";
 import { resolveNavalIdentity, selectVerifiedNavalModel } from "../../../apps/shared/naval-identity.js";
-import { getAssetFocusController } from "./warzone-asset-focus-controller.js";
+import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asset-focus-controller.js";
 import { getActiveRegion, flyToRegion } from "./warzone-region-selector.js";
 import { showFocusDriftWarningModal, closeFocusDriftWarningModal } from "./warzone-live-airforce.js";
 import { startLiveAssetHoverPulse, stopLiveAssetHoverPulse } from "./warzone-live-asset-hover-pulse.js";
@@ -2606,6 +2606,7 @@ function bindNavalFocusInteraction(viewer) {
         drag.lastX = nextX;
         drag.lastY = nextY;
         if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return;
+        getAssetFocusController().noteMouseHintInteraction("drag");
         __navalState.focusHeadingDeg = normalizeHeadingDegrees(
             __navalState.focusHeadingDeg - dx * NAVAL_FOCUS_CAMERA_HEADING_SENSITIVITY_DEG_PER_PX
         );
@@ -2623,6 +2624,7 @@ function bindNavalFocusInteraction(viewer) {
             if (event?.pointerId !== undefined) canvas.releasePointerCapture?.(event.pointerId);
         } catch { }
         __navalState.focusDragState = null;
+        getAssetFocusController().noteMouseHintInteraction("release");
     };
     const handleWheel = (event) => {
         if (window.__warzoneAoiLens?.isInputActive?.() || !__navalState.selectedKey) return;
@@ -2633,6 +2635,7 @@ function bindNavalFocusInteraction(viewer) {
         if (wheelDeltaFactor === 0) return;
         const zoomDelta = getNavalFocusWheelZoomStepMeters() * wheelDeltaFactor;
         if (!setNavalFocusRangeMeters(Number(__navalState.focusTargetRangeMeters || __navalState.focusRangeMeters || NAVAL_FOCUS_CAMERA_RANGE_METERS) + zoomDelta)) return;
+        getAssetFocusController().noteMouseHintInteraction("zoom");
         __navalState.lastFocusCameraSyncAt = 0;
         getAssetFocusController().requestFrame();
         requestNavalRenderBatched();
@@ -2723,12 +2726,10 @@ export function focusNavalVessel(trackKey, options = {}) {
     __navalState.focusHeadingDeg = Number.isFinite(Number(options.headingDegrees))
         ? ((Number(options.headingDegrees) % 360) + 360) % 360
         : 0;
-    __navalState.focusPitchDeg = clamp(
-        Number.isFinite(Number(options.pitchDegrees))
-            ? Number(options.pitchDegrees)
-            : getCssNumber("--warzone-live-naval-focus-camera-pitch", NAVAL_FOCUS_CAMERA_PITCH_DEG),
+    __navalState.focusPitchDeg = getAssetFocusEntryPitch(
         NAVAL_FOCUS_CAMERA_PITCH_MIN_DEG,
-        NAVAL_FOCUS_CAMERA_PITCH_MAX_DEG
+        NAVAL_FOCUS_CAMERA_PITCH_MAX_DEG,
+        options.pitchDegrees
     );
     const requestedRange = Number(options.rangeMeters);
     const defaultRange = viewer.__warzone?.isContourLayerVisible?.() === true
@@ -2742,29 +2743,35 @@ export function focusNavalVessel(trackKey, options = {}) {
         assetId: trackKey,
         mode: "track",
     })) return false;
+    const mouseHint = focusController.startMouseHint(viewer,
+        () => __navalState.overlayRoot?.querySelector(".wz-aircraft-focus-panel"), { floating: true });
     const focusGeneration = focusController.getGeneration();
     const isCurrentFocus = () => __navalState.renderEnabled !== false
         && focusController.isCurrent(focusGeneration) && focusController.isActiveAsset(trackKey, "naval");
     setNavalFocusedZoomLock(true);
     __navalState.isCameraFlying = true;
     viewer.camera.cancelFlight?.();
+    focusController.recordEntryCameraPitch(viewer.camera, "beforeFlight", __navalState.focusPitchDeg);
     const offset = new Cesium.HeadingPitchRange(
         Cesium.Math.toRadians(__navalState.focusHeadingDeg),
         Cesium.Math.toRadians(__navalState.focusPitchDeg),
         __navalState.focusRangeMeters
     );
-    const finishFocusFlight = () => {
+    const finishFocusFlight = (completed) => {
         if (!isCurrentFocus()) return;
+        focusController.recordEntryCameraPitch(viewer.camera, completed ? "afterFlight" : "cancelledFlight");
         __navalState.isCameraFlying = false;
         __navalState.overlayLastVisible = false;
         syncFocusedNavalCamera({ force: true });
+        focusController.recordEntryCameraPitch(viewer.camera, "afterLock");
         syncNavalOverlay();
+        mouseHint?.ready();
     };
     viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(targetPosition, 1), {
         duration: Number(options.duration ?? 1.0),
         offset,
-        complete: finishFocusFlight,
-        cancel: finishFocusFlight,
+        complete: () => finishFocusFlight(true),
+        cancel: () => finishFocusFlight(false),
     });
     requestAnimationFrame(() => {
         if (!isCurrentFocus()) return;

@@ -1,0 +1,31 @@
+:root { color-scheme: dark; font-family: Arial, Helvetica, sans-serif; color: #dbe5eb; background: #101a22; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header, nav, main { padding: 1rem clamp(1rem, 4vw, 3rem); }
+header { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; border-top: 4px solid #78d5df; background: #192e3b; }
+h1 { margin: 0; flex: 1; font-size: 1.3rem; color: #fff; }
+nav, .controls { display: flex; gap: .55rem; flex-wrap: wrap; align-items: end; }
+button, input, select, textarea { font: inherit; color: inherit; background: #162631; border: 1px solid #45616e; border-radius: 3px; padding: .5rem .65rem; }
+button { cursor: pointer; }
+button[aria-pressed="true"], button:hover:not(:disabled) { color: #10202a; background: #78d5df; border-color: #78d5df; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #a3e5eb; outline-offset: 2px; }
+label { display: grid; gap: .3rem; }
+#status { min-height: 1.3rem; color: #a3e5eb; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(15rem,1fr)); gap: 1rem; }
+.metrics article, .composer form, .preview-wrap { padding: 1rem; border: 1px solid #345361; background: #192e3b; }
+.metrics h2 { margin-top: 0; font-size: 1rem; color: #fff; }
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: .5rem; }
+dd { margin: 0; color: #a3e5eb; }
+.table-wrap { overflow-x: auto; margin-block: 1rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .6rem; text-align: left; border-bottom: 1px solid #345361; white-space: nowrap; }
+th { background: #192e3b; }
+td button { margin-right: .4rem; }
+.composer { display: grid; grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr); gap: 1rem; }
+.composer form { display: grid; gap: .75rem; }
+.composer textarea { resize: vertical; }
+iframe { display: block; width: 100%; max-width: 100%; min-height: 44rem; margin: .8rem auto 0; background: #e9edf0; border: 0; }
+iframe.mobile { width: 375px; }
+[hidden] { display: none !important; }
+@media (max-width: 800px) { .composer { grid-template-columns: minmax(0, 1fr); } }

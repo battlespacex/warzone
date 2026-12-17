@@ -5,7 +5,7 @@ function initNewsletterDialogs() {
   const receipt = document.querySelector('#newsletter-receipt-dialog');
   if (action && actionDialog && typeof actionDialog.showModal === 'function') {
     const sync = () => {
-      if (!action.hidden && /^#newsletter-(confirm|unsubscribe)=/.test(location.hash) && !actionDialog.open) actionDialog.showModal();
+      if (!action.hidden && !actionDialog.open) actionDialog.showModal();
       if (action.hidden && actionDialog.open) actionDialog.close();
     };
     new MutationObserver(sync).observe(action, {attributes:true, attributeFilter:['hidden']});

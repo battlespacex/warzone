@@ -1,10 +1,10 @@
 @font-face {
   font-family: 'stratops-icon-font';
-  src:  url('/assets/fonts/stratops/stratops-icon-font.eot?6hul9k');
-  src:  url('/assets/fonts/stratops/stratops-icon-font.eot?6hul9k#iefix') format('embedded-opentype'),
-    url('/assets/fonts/stratops/stratops-icon-font.ttf?6hul9k') format('truetype'),
-    url('/assets/fonts/stratops/stratops-icon-font.woff?6hul9k') format('woff'),
-    url('/assets/fonts/stratops/stratops-icon-font.svg?6hul9k#stratops-icon-font') format('svg');
+  src:  url('/assets/fonts/stratops/stratops-icon-font.eot?v=1e3df26f');
+  src:  url('/assets/fonts/stratops/stratops-icon-font.eot?v=1e3df26f#iefix') format('embedded-opentype'),
+    url('/assets/fonts/stratops/stratops-icon-font.ttf?v=1e3df26f') format('truetype'),
+    url('/assets/fonts/stratops/stratops-icon-font.woff?v=1e3df26f') format('woff'),
+    url('/assets/fonts/stratops/stratops-icon-font.svg?v=1e3df26f#stratops-icon-font') format('svg');
   font-weight: normal;
   font-style: normal;
   font-display: block;
@@ -22,6 +22,9 @@
   /* Better Font Rendering =========== */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+.stratops-ico-mouse-guide-1:before {
+  content: "\e969";
 }
 .stratops-ico-geospatial-1:before {
   content: "\e964";

@@ -49,9 +49,13 @@ function unsubscribeSignature(id, secret) {
     return createHmac("sha256", secret).update(`stratops-newsletter:unsubscribe:${id}`).digest("base64url");
 }
 
+export function newsletterUnsubscribeUrl(id, secret) {
+    return `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, secret)}`;
+}
+
 export function sendConfirmation(settings, { email, id, confirmation }, startMailer) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
-    const unsubscribeUrl = `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, settings.secret)}`;
+    const unsubscribeUrl = newsletterUnsubscribeUrl(id, settings.secret);
     const body = [
         "You requested StratOps platform updates and selected public briefings.",
         "Confirm your subscription within 48 hours:", confirmUrl, "",

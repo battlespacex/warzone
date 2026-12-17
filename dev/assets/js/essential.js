@@ -333,6 +333,7 @@ let __navalInitialRequestPending = false;
 let __navalRegionReadError = "";
 const __trackerPerfState = { aircraft: null, naval: null };
 function markTrackerPerf(kind, stage, details = null) {
+    if (kind === "aircraft" && !isDevInspectionEnvironment()) return;
     if (!["localhost", "127.0.0.1", "::1"].includes(String(window.location?.hostname || "").toLowerCase())) return;
     const now = performance.now();
     if (stage === "toggle clicked" || !__trackerPerfState[kind] ||
@@ -5982,7 +5983,6 @@ function createIntelWireFeedCard(event = {}, eventId = "", renderSignature = "")
                     data-intel-wire-read-full
                     hidden
                     aria-label="Read the complete Intel Wire report">
-                    <span aria-hidden="true"></span>
                     <span>Read full</span>
                 </button>
             ` : ""}
@@ -8255,6 +8255,7 @@ function sampleStratOpsFrameTimes(durationMs = 2000) {
 if (typeof window !== "undefined") {
     window.__getWarzoneAircraftPipelineDiagnostics = getAircraftLivePipelineDiagnostics;
     if (isDevInspectionEnvironment()) {
+        window.__sampleStratOpsFrameTimes = sampleStratOpsFrameTimes;
         window.__getStratOpsApplicationHealth = () => ({
             regionalEvents: {
                 ...__regionalEventFeed,
@@ -8275,7 +8276,6 @@ if (typeof window !== "undefined") {
     }
     if (isDevInspectionEnvironment() || window.__WZ_PERF_DIAGNOSTICS === true) {
         window.__getStratOpsPerformanceDiagnostics = getStratOpsPerformanceDiagnostics;
-        window.__sampleStratOpsFrameTimes = sampleStratOpsFrameTimes;
     }
 }
 function suspendBackgroundLivePipelines() {
@@ -8956,7 +8956,7 @@ function normalizeManualAircraftIdentifier(value = "") {
     return normalizeAircraftIdentifier(value);
 }
 function logManualAircraftSearch(message = "", details = {}) {
-    if (!isLocalHostName(window.location.hostname)) return;
+    if (!isDevInspectionEnvironment()) return;
     console.info(`[AIR SEARCH] ${message}`, details);
 }
 function setManualAircraftSearchStatus(message = "", isError = false) {
@@ -9128,7 +9128,7 @@ function bindManualAircraftSearch() {
     });
 }
 function logFocusedAircraftTrail(message = "", details = {}) {
-    if (!isLocalHostName(window.location.hostname)) return;
+    if (!isDevInspectionEnvironment()) return;
     console.info(`[AIR TRAIL] ${message}`, details);
 }
 function cancelFocusedAircraftTrailHistory() {
@@ -12298,6 +12298,12 @@ export function initGlobeRotation(viewer) {
         viewer.scene.postRender.addEventListener(() => {
             const cfg = window.__globeRotation;
             if (!cfg?.enabled || cfg.paused || interacting) { lastTime = null; return; }
+            const focus = window.__warzoneFocusDiagnostics;
+            if (focus?.state !== "inactive" && (focus?.assetType === "aircraft" || focus?.assetType === "naval")) {
+                // The focus flight and lock own the camera until unlock.
+                lastTime = null;
+                return;
+            }
             const now = Date.now();
             if (lastTime === null) { lastTime = now; return; }
             const dt = Math.min((now - lastTime) / 1000, 0.1);

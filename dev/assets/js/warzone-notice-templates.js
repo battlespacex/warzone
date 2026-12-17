@@ -7,13 +7,21 @@ export const NOTICE_TEMPLATES = Object.freeze({
             <header class="wz-widget-header">
                 <div class="wz-widget-kicker"><h2 class="wz-widget-title">Published Notice</h2></div>
                 <div class="wz-widget-header-actions">
-                    <button type="button" class="static-icon" aria-label="Close" data-action="close"><span class="stratops-ico-close-1"></span></button>
+                    <button type="button" class="static-icon" aria-label="Close" data-action="close">
+                        <span class="stratops-ico-close-1"></span>
+                    </button>
                 </div>
             </header>
-            <section class="wz-widget-body"><h3 data-field="title"></h3><ul class="wz-widget-data-list"></ul></section>
+            <section class="wz-widget-body">
+                <h3 data-field="title"></h3>
+                <ul class="wz-widget-data-list"></ul>
+            </section>
         </div>
     </aside>`,
-    body: `<section class="wz-widget-body"><h3 data-field="title"></h3><ul class="wz-widget-data-list"></ul></section>`,
+    body: `<section class="wz-widget-body">
+            <h3 data-field="title"></h3>
+            <ul class="wz-widget-data-list"></ul>
+        </section>`,
     collapse: `
     <button type="button" class="static-icon" aria-label="Collapse notice widget" aria-expanded="true" data-action="collapse" data-expand-label="Expand notice widget" data-collapse-label="Collapse notice widget">
         <span class="stratops-ico-top-1" aria-hidden="true"></span>
@@ -28,8 +36,8 @@ export const NOTICE_TEMPLATES = Object.freeze({
             <li><strong>Valid Until</strong><span data-field="validity"></span></li>
         </ul>
         <div class="wz-notice-actions">
-            <button type="button" class="btn-primary" data-action="more"><span aria-hidden='true'></span>More</button>
-            <button type="button" class="btn-secondary white" data-action="shot" title="Take NOTAM screenshot"><span class="stratops-ico-dock-screenshot-1" aria-hidden='true'></span>Take Shot</button>
+            <button type="button" class="btn-primary" data-action="more">More</button>
+            <button type="button" class="btn-secondary white" data-action="shot" title="Take NOTAM screenshot">Take Shot</button>
         </div>
     </section>`,
     popup: `
@@ -73,16 +81,16 @@ export const NOTICE_TEMPLATES = Object.freeze({
         </div>
 
         <div class="wz-notice-actions">
-            <button type="button" class="btn-secondary white" data-action="shot" title="Take NOTAM screenshot"><span class="stratops-ico-dock-screenshot-1" aria-hidden="true"></span>TAKE SHOT</button>
-            <button type="button" class="btn-primary" data-action="focus" data-focus-label="Focus area" data-unfocus-label="Unfocus"><span aria-hidden="true"></span>Focus area</button>
-            <button type="button" class="btn-secondary white" data-action="copy"><span aria-hidden="true"></span>COPY COORDS</button>
-            <button type="button" class="btn-secondary white" data-action="back"><span aria-hidden="true"></span>NOTICE LIST</button>
+            <button type="button" class="btn-secondary white" data-action="shot" title="Take NOTAM screenshot"></span>Take Shot</button>
+            <button type="button" class="btn-primary" data-action="focus" data-focus-label="Focus area" data-unfocus-label="Unfocus">Focus</button>
+            <button type="button" class="btn-secondary white sr-only" data-action="copy">Copy Coordinates</button>
+            <button type="button" class="btn-secondary white" data-action="back">List</button>
         </div>
     </section>`,
     row: `<li><strong data-field="label"></strong><span data-field="value"></span></li>`,
     list: `
     <section>
-        <div class="wz-notice-feed-status" data-field="feed-status" hidden>
+        <div class="wz-notice-feed-status sr-only" data-field="feed-status" hidden>
             <span class="wz-notice-feed-badge" data-field="feed-badge"></span>
             <span data-field="feed-message"></span>
         </div>
@@ -101,16 +109,16 @@ export const NOTICE_TEMPLATES = Object.freeze({
                 </select>
             </span>
             <button type="button" class="btn-secondary white" data-action="coverage" data-all-label="All notices" data-military-label="Military-related">
-                <span aria-hidden="true"></span>All Notices
+                All Notices
             </button>
         </div>
         <div class="wz-notice-cards" data-slot="cards"></div>
         <div class="wz-notice-controls wz-notice-pagination">
             <button type="button" class="btn-secondary white" data-action="previous">
-                <span aria-hidden="true"></span>Previous
+                Previous
             </button>
             <button type="button" class="btn-secondary white" data-action="next">
-                <span aria-hidden="true"></span>Next
+                Next
             </button>
         </div>
     </section>`,
@@ -121,7 +129,7 @@ export const NOTICE_TEMPLATES = Object.freeze({
             <span class="status-pill" data-field="status"></span>
         </div>
         <p data-field="summary"></p>
-        <button type="button" class="btn-secondary white" data-action="view"><span aria-hidden='true'></span>View notice</button>
+        <button type="button" class="btn-secondary white" data-action="view">View notice</button>
     </article>`,
     unfocus: `<button type="button" class="btn-primary" data-action="unfocus">Unfocus</button>`,
     capture: `
@@ -137,10 +145,10 @@ export const NOTICE_TEMPLATES = Object.freeze({
                 <option value="custom">Custom Draw</option>
                 </select>
             </div>
-            <button type="button" class="btn-secondary white" data-action="draw" data-draw-label="DRAW" data-resize-label="RESIZE" aria-label="Draw or resize capture area" title="Draw or resize capture area"><span class="stratops-ico-screenshot-3" aria-hidden="true"></span>Draw</button>
-            <button type="button" class="btn-secondary white" data-action="reset" aria-label="Reset capture area" title="Reset capture area"><span class="stratops-ico-reset-globe-1" aria-hidden="true"></span>Reset</button>
-            <button type="button" class="btn-secondary white" data-action="cancel" aria-label="Cancel capture" title="Cancel capture"><span class="stratops-ico-cancel-1" aria-hidden="true"></span>Cancel</button>
-            <button type="button" class="btn-secondary white" data-action="save" aria-label="Save screenshot" title="Save screenshot"><span class="stratops-ico-submit-1" aria-hidden="true"></span>Save</button>
+            <button type="button" class="btn-secondary white" data-action="draw" data-draw-label="DRAW" data-resize-label="RESIZE" aria-label="Draw or resize capture area" title="Draw or resize capture area">Draw</button>
+            <button type="button" class="btn-secondary white" data-action="reset" aria-label="Reset capture area" title="Reset capture area">Reset</button>
+            <button type="button" class="btn-secondary white" data-action="cancel" aria-label="Cancel capture" title="Cancel capture">Cancel</button>
+            <button type="button" class="btn-secondary white" data-action="save" aria-label="Save screenshot" title="Save screenshot">Save</button>
         </div>
     </div>`,
     export: `

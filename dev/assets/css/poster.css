@@ -395,7 +395,7 @@ body.poster-generator-page {
 }
 
 .poster-generator-page #creditPanel input[type="text"] {
-    min-height: 3.2rem;
+    min-height: 2.8rem;
 }
 
 .poster-generator-page .font-library-status {

@@ -77,7 +77,7 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
     event.preventDefault();
     const form = document.createElement('form');
     form.method = 'POST';
-    form.action = new URL('/api/stratops/entry/launch', portal).href;
+    form.action = new URL('/', portal).href;
     form.target = '_blank';
     form.rel = 'noopener';
     form.hidden = true;

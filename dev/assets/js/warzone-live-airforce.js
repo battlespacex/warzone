@@ -5,7 +5,7 @@ import { curveObservedAircraftTrail } from "./warzone-aircraft-trail-geometry.js
 import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
 import { getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
 import { recordRealtimeWork, measureRealtimeStage } from "./warzone-realtime-performance.js";
-import { getAssetFocusController } from "./warzone-asset-focus-controller.js";
+import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asset-focus-controller.js";
 import { isLayerEnabled } from "./warzone-layers.js";
 import { createAircraftIdentityIndex } from "./warzone-aircraft-identity-index.js";
 import { startLiveAssetHoverPulse, stopLiveAssetHoverPulse } from "./warzone-live-asset-hover-pulse.js";
@@ -3825,8 +3825,8 @@ export function showFocusDriftWarningModal({
             ? (modal.dataset.navalMessage || summaryEl.textContent)
             : (modal.dataset.aircraftMessage || summaryEl.textContent);
     }
-    if (stayBtn) stayBtn.innerHTML = `<span aria-hidden="true"></span>${modal.dataset.stayLabel || "Stay Locked"}`;
-    if (unfocusBtn) unfocusBtn.innerHTML = `<span aria-hidden="true"></span>${modal.dataset.unfocusLabel || "Unlock Asset"}`;
+    if (stayBtn) stayBtn.innerHTML = `${modal.dataset.stayLabel || "Stay Locked"}`;
+    if (unfocusBtn) unfocusBtn.innerHTML = `${modal.dataset.unfocusLabel || "Unlock Asset"}`;
     const replaceButton = (button, handler) => {
         if (!button) return;
         const next = button.cloneNode(true);
@@ -4169,6 +4169,7 @@ function bindFocusInteractionTracking(viewer) {
         __liveTrackCtrlTiltDragState.lastX = nextX;
         __liveTrackCtrlTiltDragState.lastY = nextY;
         if (Number.isFinite(dx) && Number.isFinite(dy) && (Math.abs(dx) > 0 || Math.abs(dy) > 0)) {
+            getAssetFocusController().noteMouseHintInteraction("drag");
             __liveTrackFollowAircraftHeading = false;
             __liveTrackFocusHeadingDeg = normalizeDegrees(
                 __liveTrackFocusHeadingDeg - dx * LIVE_TRACK_FOCUS_CAMERA_HEADING_SENSITIVITY_DEG_PER_PX
@@ -4192,6 +4193,7 @@ function bindFocusInteractionTracking(viewer) {
             }
         } catch { }
         __liveTrackCtrlTiltDragState = null;
+        getAssetFocusController().noteMouseHintInteraction("release");
     };
     const handleFocusWheel = (event) => {
         if (window.__warzoneAoiLens?.isInputActive?.() || !isFocusSelectionActive() || !__liveTrackHardLockEnabled) return;
@@ -4206,6 +4208,7 @@ function bindFocusInteractionTracking(viewer) {
         const currentRange = Number(__liveTrackFocusTargetRangeMeters || __liveTrackFocusRangeMeters || __liveTrackFocusBaseRangeMeters);
         const nextRange = currentRange * Math.exp(wheelDeltaFactor * zoomRate);
         if (!handleAircraftFocusRangeChange(nextRange)) return;
+        getAssetFocusController().noteMouseHintInteraction("zoom");
         __liveTrackUserCameraInteracting = false;
         __liveTrackLastFocusCameraSyncAt = 0;
         getAssetFocusController().requestFrame();
@@ -4284,8 +4287,7 @@ function buildLiveTrackRegistryEntry(track = {}, entity = null) {
     };
 }
 function logAirFocusLiveness(message, trackKey = "", details = {}) {
-    const hostname = String(window.location?.hostname || "").toLowerCase();
-    if (!["localhost", "127.0.0.1", "::1"].includes(hostname)) return;
+    if (!isLiveTrackDiagnosticsEnabled()) return;
     console.info(`[AIR FOCUS] ${message}`, { trackKey, ...details });
 }
 function restoreLiveTrackLiveness(entry, trackKey = "") {
@@ -8653,7 +8655,9 @@ function applyLiveTrackUpdate(track, options = {}) {
     const lat = Number(track.lat);
     const lon = Number(track.lon);
     const alt = getTrackRenderAltitudeMeters(track);
-    const sourceTimestamp = getTrackSourceTimestamp(track);
+    const sourceTimestamp = forceVisualRefresh
+        ? (__liveTrackRegistry.get(String(track.track_key))?.source_timestamp ?? getTrackSourceTimestamp(track))
+        : getTrackSourceTimestamp(track);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
     let entity = viewer?.entities?.getById?.(id);
@@ -8690,8 +8694,10 @@ function applyLiveTrackUpdate(track, options = {}) {
     options.onTelemetryResult?.({ status: "accepted", candidate: track, sourceTimestamp });
     if (track?.__realtimeDataOnly === true) return entity;
     if (entity && __liveTrackAoiFreeze?.entity === entity) {
-        __liveTrackAoiFreeze.latest = { track, sourceTimestamp };
-        entity.__lastSourceTimestamp = sourceTimestamp;
+        if (!forceVisualRefresh) {
+            __liveTrackAoiFreeze.latest = { track, sourceTimestamp };
+            entity.__lastSourceTimestamp = sourceTimestamp;
+        }
         return entity;
     }
     const reportSnapshot = track?.__reportSnapshotAsset === true;
@@ -8794,10 +8800,11 @@ function applyLiveTrackUpdate(track, options = {}) {
         entity.__renderMode = renderMode;
         if (!forceVisualRefresh) {
             animateTrackTo(entity, track, lon, lat, alt, sourceTimestamp, attitude);
+            // A focus style change must not consume a queued telemetry observation.
+            entity.__lastSourceTimestamp = sourceTimestamp;
+            entity.__lastReportedHeadingDeg = Number(track.heading_deg || attitude.headingDeg || 0);
+            entity.__lastReportedSpeedKts = Number(track.speed_kts ?? track.ground_speed_kts ?? 0);
         }
-        entity.__lastSourceTimestamp = sourceTimestamp;
-        entity.__lastReportedHeadingDeg = Number(track.heading_deg || attitude.headingDeg || 0);
-        entity.__lastReportedSpeedKts = Number(track.speed_kts ?? track.ground_speed_kts ?? 0);
         if (point) {
             applyLiveTrackPoint(entity, point);
         } else if (billboard) {
@@ -9056,14 +9063,9 @@ export function removeManualLiveTrack(trackKey) {
     return true;
 }
 function isLiveTrackDiagnosticsEnabled() {
+    if (typeof __STRATOPS_DEV_TOOLS__ === "undefined" || __STRATOPS_DEV_TOOLS__ !== true) return false;
     const hostname = String(window.location?.hostname || "").toLowerCase();
-    return Boolean(
-        window.__WZ_AIRCRAFT_DIAGNOSTICS === true ||
-        hostname === "localhost" ||
-        hostname === "127.0.0.1" ||
-        hostname === "::1" ||
-        hostname.includes("staging")
-    );
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(hostname);
 }
 export function getLiveTrackDiagnostics() {
     const focusedTrackKey = getFocusedTrackKey();
@@ -9291,6 +9293,7 @@ export function focusLiveTrack(trackKey, options = {}) {
         __liveTrackFocusEntityRetryTimer = 0;
     }
     const focusTrack = __liveTrackRegistry.get(String(trackKey || "")) || {};
+    // Preserve the configured height-to-range calculation independently of the entry angle.
     const requestedPitchDegrees = Number(options.pitchDegrees);
     const initialPitchDegrees = Number.isFinite(requestedPitchDegrees)
         ? requestedPitchDegrees
@@ -9330,18 +9333,18 @@ export function focusLiveTrack(trackKey, options = {}) {
             Number(entity.__currentHeadingDeg || focusTrack.heading_deg || 0) + getLiveTrackFocusCameraHeadingOffsetDeg()
         );
     }
-    if (Number.isFinite(Number(options.pitchDegrees))) {
-        __liveTrackFocusPitchDeg = clamp(
-            Number(options.pitchDegrees),
-            LIVE_TRACK_FOCUS_CAMERA_PITCH_MIN_DEG,
-            LIVE_TRACK_FOCUS_CAMERA_PITCH_MAX_DEG
-        );
-    }
+    __liveTrackFocusPitchDeg = getAssetFocusEntryPitch(
+        LIVE_TRACK_FOCUS_CAMERA_PITCH_MIN_DEG,
+        LIVE_TRACK_FOCUS_CAMERA_PITCH_MAX_DEG,
+        options.pitchDegrees
+    );
     if (!focusController.enterFocus({
         assetType: "aircraft",
         assetId: trackKey,
         mode: "track",
     })) return false;
+    const mouseHint = focusController.startMouseHint(viewer,
+        () => __liveTrackOverlayRoot?.querySelector(".wz-aircraft-focus-panel"), { floating: true });
     const focusGeneration = focusController.getGeneration();
     const isCurrentFocus = () => focusController.isCurrent(focusGeneration)
         && focusController.isActiveAsset(trackKey, "aircraft") && isFocusedTrackKey(trackKey);
@@ -9352,11 +9355,14 @@ export function focusLiveTrack(trackKey, options = {}) {
     );
     const startFocusFlight = () => {
         viewer.camera.cancelFlight?.();
-        __liveTrackIsCameraFlying = true;
+        focusController.recordEntryCameraPitch(viewer.camera, "beforeFlight", __liveTrackFocusPitchDeg);
         const finishFocusFlight = (prepareFocusedModel = false) => {
             if (!isCurrentFocus()) return;
+            focusController.recordEntryCameraPitch(viewer.camera, prepareFocusedModel ? "afterFlight" : "cancelledFlight");
             __liveTrackIsCameraFlying = false;
             syncFocusedTrackCamera({ visualRefresh: true });
+            focusController.recordEntryCameraPitch(viewer.camera, "afterLock");
+            mouseHint?.ready();
             if (!prepareFocusedModel || !isFocusedTrackKey(trackKey)) return;
             requestAnimationFrame(() => {
                 if (!isCurrentFocus() || __liveTrackUserCameraInteracting) return;
@@ -9370,7 +9376,9 @@ export function focusLiveTrack(trackKey, options = {}) {
             cancel: () => finishFocusFlight(false),
         });
     };
-    startFocusFlight();
+    // Cesium can call complete synchronously. Publish the selection and enable
+    // its existing lock first, keeping lock updates paused until flight completion.
+    __liveTrackIsCameraFlying = true;
     setSelectedTrack(trackKey, "focus");
     ensureTrackTrailVisible(
         trackKey,
@@ -9381,6 +9389,7 @@ export function focusLiveTrack(trackKey, options = {}) {
         Number(focusTrack.heading_deg || 0)
     );
     setLiveTrackHardLockInternal(true);
+    startFocusFlight();
     requestAnimationFrame(() => {
         if (!isCurrentFocus()) return;
         syncFocusedRouteEntity(trackKey);

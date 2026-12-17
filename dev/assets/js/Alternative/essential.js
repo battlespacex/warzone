@@ -5798,7 +5798,6 @@ function createIntelWireFeedCard(event = {}, eventId = "", renderSignature = "")
                     data-intel-wire-read-full
                     hidden
                     aria-label="Read the complete Intel Wire report">
-                    <span aria-hidden="true"></span>
                     <span>Read full</span>
                 </button>
             ` : ""}

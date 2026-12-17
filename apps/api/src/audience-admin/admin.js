@@ -1,0 +1,285 @@
+const $ = (id) => document.getElementById(id);
+const message = $("message");
+const status = $("status");
+const labels = {
+    quota: "The current email allowance has been used.", busy: "A send is in progress. Check Campaigns before continuing.",
+    delivery_disabled: "Delivery is disabled. Check the approved sender and delivery settings.",
+    duplicate_campaign: "This content already has an approved campaign. Continue it from Campaigns.",
+    duplicate_test: "This exact test was already attempted today. Review its receipt in Campaigns.",
+    audience_changed: "The eligible audience changed. Preview the recipients again before approving.",
+    review_required: "A current campaign review and approval are required.",
+    active_campaign_limit: "Two campaigns already have pending deliveries.",
+    campaign_limit: "The campaign draft and history limit has been reached.",
+    audience_limit: "The audience exceeds the 5,000-recipient campaign review limit.",
+    protected_or_missing: "This account is protected or no longer available.",
+};
+let view = "overview";
+let offset = 0;
+let templates;
+let review;
+let previewHtml = "";
+let previewTimer;
+let previewVersion = 0;
+let viewVersion = 0;
+let deliveryRunning = false;
+
+async function request(action, data = {}) {
+    const response = await fetch("action", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...data }),
+    });
+    const type = response.headers.get("Content-Type") || "";
+    const result = type.includes("application/json") ? await response.json() : null;
+    if (response.ok) return result;
+    const reason = labels[result?.error] || (response.status === 401 ? "Session expired. Sign in again through StratOps."
+        : response.status === 403 ? "Administrator authorization is required."
+            : response.status === 400 ? "Check the form fields and try again." : "The request could not be confirmed. Check the current status before retrying.");
+    throw new Error(reason);
+}
+
+function add(parent, tag, text) {
+    const element = document.createElement(tag);
+    if (text != null) element.textContent = String(text);
+    parent.append(element);
+    return element;
+}
+function cell(row, text) { return add(row, "td", text ?? "—"); }
+function timestamp(value) { return value ? new Date(value).toLocaleString() : "—"; }
+function run(task) { status.textContent = ""; return Promise.resolve().then(task).catch(error => { status.textContent = error.message; }); }
+
+function renderOverview(data) {
+    $("overview").replaceChildren();
+    for (const [heading, fields] of [
+        ["Members", { Total: data.members.total, Verified: data.members.verified, Unverified: data.members.unverified,
+            Active: data.members.active, Disabled: data.members.disabled, "Registered in the last seven days": data.members.recent }],
+        ["Subscribers", { Total: data.subscribers.total, Confirmed: data.subscribers.active, Pending: data.subscribers.pending,
+            Unsubscribed: data.subscribers.unsubscribed, Suppressed: data.subscribers.suppressed, "Consent recorded in the last seven days": data.subscribers.recent }],
+        ["Email reservations", { "Campaign and test today": `${data.budget.campaignToday} / 50`,
+            "Campaign and test this month": `${data.budget.campaignMonth} / 1,000`, "Campaign and test remaining today": data.budget.campaignRemaining,
+            "Newsletter confirmations today / month": `${data.budget.newsletterToday} / ${data.budget.newsletterMonth}`,
+            "Newsletter remaining today": Math.min(10 - data.budget.newsletterToday, 100 - data.budget.newsletterMonth),
+            "Newsletter remaining this month": 100 - data.budget.newsletterMonth,
+            "Membership emails today / month": `${data.budget.accountToday} / ${data.budget.accountMonth}`,
+            "Membership remaining today": Math.min(10 - data.budget.accountToday, 100 - data.budget.accountMonth),
+            "Membership remaining this month": 100 - data.budget.accountMonth }],
+    ]) {
+        const section = add($("overview"), "article");
+        add(section, "h2", heading);
+        const list = add(section, "dl");
+        for (const [key, value] of Object.entries(fields)) { add(list, "dt", key); add(list, "dd", value); }
+    }
+}
+
+const headings = {
+    members: ["Name", "Email", "Registered", "Verified", "Status", "Last sign-in", "Session expires", "Actions"],
+    subscribers: ["Email", "Status", "Source", "Subscribed", "Confirmed", "Unsubscribed", "Consent", "Updated", "Actions"],
+    campaign: ["Subject", "Type", "Created", "Approved", "Status", "Recipients", "Delivery results", "Actions"],
+    audit: ["Time", "Administrator ID", "Action", "Target ID"],
+};
+function actionButton(parent, label, operation) {
+    const button = add(parent, "button", label);
+    button.type = "button";
+    button.addEventListener("click", () => run(async () => {
+        button.disabled = true;
+        try { await operation(); } finally { button.disabled = false; }
+    }));
+}
+function memberAction(parent, member, label, action) {
+    actionButton(parent, label, async () => {
+        if (!window.confirm(`${label} ${member.email}?`)) return;
+        await request(action, { id: member.id, confirm: true });
+        await loadView();
+        status.textContent = "Change saved.";
+    });
+}
+function renderDirectory(rows) {
+    $("columns").replaceChildren();
+    $("rows").replaceChildren();
+    const header = add($("columns"), "tr");
+    for (const label of headings[view]) add(header, "th", label).scope = "col";
+    for (const item of rows) {
+        const row = add($("rows"), "tr");
+        if (view === "members") {
+            for (const text of [item.display_name, item.email, timestamp(item.created_at), timestamp(item.verified_at),
+                item.administrator ? "Administrator" : item.suspended_at ? "Disabled" : item.verified_at ? "Active" : "Unverified",
+                timestamp(item.last_sign_in_at), timestamp(item.session_expires_at)]) cell(row, text);
+            const actions = cell(row, "");
+            if (!item.administrator) {
+                memberAction(actions, item, item.suspended_at ? "Reactivate" : "Disable", item.suspended_at ? "reactivate" : "disable");
+                if (item.session_expires_at) memberAction(actions, item, "Revoke session", "revoke_session");
+            }
+        } else if (view === "subscribers") {
+            for (const text of [item.email, item.status, item.signup_source, timestamp(item.created_at), timestamp(item.confirmed_at),
+                timestamp(item.unsubscribed_at), `${item.consent_version} · ${timestamp(item.consent_at)}`, timestamp(item.updated_at)]) cell(row, text);
+            const actions = cell(row, "");
+            if (item.status !== "suppressed") memberAction(actions, item, "Suppress", "suppress");
+        } else if (view === "campaign") {
+            const outcomes = item.outcomes || {};
+            for (const text of [item.subject, item.kind, timestamp(item.created_at), timestamp(item.approved_at), item.state, item.recipient_count,
+                Object.entries(outcomes).map(([key, count]) => `${key}: ${count}`).join(" · ") || "Awaiting approval"]) cell(row, text);
+            const actions = cell(row, "");
+            if (item.state === "review") actionButton(actions, "Open draft", async () => {
+                const draft = await request("draft", { id: item.id });
+                view = "composer";
+                document.querySelectorAll("[data-view]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+                await loadView();
+                for (const [name, value] of Object.entries(draft.content)) message.elements[name].value = value;
+                invalidateReview();
+                $("review").disabled = false;
+                queuePreview();
+            });
+            if (item.state === "pending" && outcomes.pending) {
+                actionButton(actions, "Deliver up to 10", () => deliverBatch(item.id));
+            }
+        } else {
+            for (const text of [timestamp(item.created_at), item.actor_id, item.action, item.target_id]) cell(row, text);
+        }
+    }
+    if (!rows.length) {
+        const empty = cell(add($("rows"), "tr"), "No matching records.");
+        empty.colSpan = headings[view].length;
+    }
+    $("previous").disabled = offset === 0;
+    $("next").disabled = rows.length < 25;
+}
+
+async function deliverBatch(id) {
+    if (deliveryRunning || !window.confirm("Deliver up to ten messages to the approved audience now?")) return;
+    deliveryRunning = true;
+    let attempted = 0;
+    let unconfirmed = false;
+    try {
+        for (let index = 0; index < 10; index++) {
+            const result = await request("reserve", { id, confirm: true });
+            if (result.complete) break;
+            attempted++;
+            if (result.outcome === "unconfirmed") {
+                unconfirmed = true;
+                break;
+            }
+            status.textContent = `${attempted} receipts recorded…`;
+        }
+        await loadView();
+        status.textContent = unconfirmed
+            ? `${attempted} receipts recorded. Batch paused after an unconfirmed delivery.`
+            : `${attempted} receipts recorded.`;
+    } catch (error) {
+        await loadView();
+        throw error;
+    } finally { deliveryRunning = false; }
+}
+
+function fields() {
+    const data = Object.fromEntries(new FormData(message));
+    return { ...data, hero: Number(data.hero) };
+}
+function invalidateReview() {
+    review = null;
+    $("review-count").textContent = "";
+    $("approve").hidden = true;
+}
+function queuePreview() {
+    clearTimeout(previewTimer);
+    const version = ++previewVersion;
+    previewHtml = "";
+    $("export-html").disabled = true;
+    previewTimer = setTimeout(async () => {
+        if (!message.checkValidity()) return;
+        try {
+            const result = await request("preview", { content: fields() });
+            if (version !== previewVersion) return;
+            previewHtml = result.html;
+            $("export-html").disabled = false;
+            $("preview").srcdoc = previewHtml;
+        } catch (error) { if (version === previewVersion) status.textContent = error.message; }
+    }, 450);
+}
+function selectTemplate() {
+    const selected = templates.templates.find(item => item.id === message.elements.template.value);
+    for (const [field, value] of Object.entries({ ...selected, intro: "" })) {
+        if (field !== "template" && message.elements[field]) message.elements[field].value = value;
+    }
+    $("review").disabled = !selected.campaign;
+    invalidateReview();
+    queuePreview();
+}
+async function loadView() {
+    const selected = view;
+    const version = ++viewVersion;
+    $("overview").hidden = selected !== "overview";
+    $("composer").hidden = selected !== "composer";
+    $("directory").hidden = !headings[selected];
+    $("search").hidden = !["members", "subscribers"].includes(selected);
+    if (selected === "composer") {
+        if (!templates) {
+            templates = await request("templates");
+            for (const template of templates.templates) add(message.elements.template, "option", template.subject).value = template.id;
+            $("test-send").disabled = !templates.testDelivery;
+            selectTemplate();
+        }
+        return;
+    }
+    const data = await request(selected, { offset, search: $("query").value, filter: $("filter").value });
+    if (version !== viewVersion) return;
+    if (selected === "overview") renderOverview(data);
+    else renderDirectory(data);
+}
+
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => run(async () => {
+    view = button.dataset.view;
+    offset = 0;
+    $("query").value = "";
+    $("filter").replaceChildren();
+    const filters = view === "members" ? ["active", "disabled", "verified", "pending"] : ["active", "pending", "unsubscribed", "suppressed"];
+    for (const option of ["all", ...filters]) add($("filter"), "option", option[0].toUpperCase() + option.slice(1)).value = option;
+    document.querySelectorAll("[data-view]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+    await loadView();
+})));
+$("search").addEventListener("submit", event => { event.preventDefault(); offset = 0; run(loadView); });
+$("previous").addEventListener("click", () => { offset = Math.max(0, offset - 25); run(loadView); });
+$("next").addEventListener("click", () => { offset += 25; run(loadView); });
+message.addEventListener("submit", event => event.preventDefault());
+message.addEventListener("input", () => { invalidateReview(); queuePreview(); });
+message.elements.template.addEventListener("change", selectTemplate);
+document.querySelectorAll("[data-size]").forEach(button => button.addEventListener("click", () => {
+    $("preview").classList.toggle("mobile", button.dataset.size === "mobile");
+    document.querySelectorAll("[data-size]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+}));
+$("export-html").addEventListener("click", () => {
+    if (!previewHtml) return;
+    const url = URL.createObjectURL(new Blob([previewHtml], { type: "text/html" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "stratops-email-preview.html";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+$("test-send").addEventListener("click", () => run(async () => {
+    if (!message.reportValidity() || !window.confirm("Send this test to the configured test mailbox?")) return;
+    const result = await request("test_send", { confirm: true, content: fields() });
+    status.textContent = result.outcome === "accepted" ? "SES accepted the test email." : "Test delivery could not be confirmed.";
+}));
+$("review").addEventListener("click", () => run(async () => {
+    if (!message.reportValidity()) return;
+    const content = fields();
+    const result = await request("review", { content });
+    if (JSON.stringify(content) !== JSON.stringify(fields())) return;
+    review = result;
+    $("review-count").textContent = `${review.recipientCount} confirmed subscribers with current consent.`;
+    $("approve").hidden = !templates.campaigns || review.recipientCount === 0;
+    if (!templates.campaigns) status.textContent = "Campaign delivery is disabled.";
+}));
+$("approve").addEventListener("click", () => run(async () => {
+    if (!review || !window.confirm(`Approve this campaign for ${review.recipientCount} subscribers? Delivery is started separately from Campaigns.`)) return;
+    await request("approve", { id: review.id, count: review.recipientCount, reviewVersion: review.reviewVersion, confirm: true });
+    invalidateReview();
+    status.textContent = "Campaign approved. Open Campaigns to start delivery.";
+}));
+$("sign-out").addEventListener("click", () => run(async () => {
+    const response = await fetch("/api/stratops/accounts/logout", {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}",
+    });
+    if (!response.ok) throw new Error("Sign-out could not be confirmed.");
+    window.location.replace("https://stratops.space/");
+}));
+run(loadView);

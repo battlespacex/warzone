@@ -9,13 +9,21 @@ function Read-WebsiteReleasePointer([string]$Directory){
     if($entry.Id -cne $id){throw 'Release pointer/journal mismatch.'}
     return $entry
 }
+function Assert-WorkstationReleaseReady([string]$StateRoot){
+    $previous=Read-WebsiteReleasePointer $StateRoot
+    if($previous -and !$previous.Complete -and
+        !(Read-ReleaseReconciliation (Join-Path $StateRoot ($previous.Id+'/release.json')) $previous)){
+        throw 'Reconcile or roll back the unfinished release before another execution.'
+    }
+}
 function Assert-IndependentWebsiteLane([string]$StateRoot,[switch]$ForRoutine,[switch]$ForRollback){
     if(!$ForRoutine){return}
     $web=Read-WebsiteReleasePointer (Join-Path $StateRoot 'website-only')
     if(!$web){return}
     if(!$web.Complete){throw 'Independent website release unfinished. Repeat its original website command before another release.'}
     $primary=Read-WebsiteReleasePointer $StateRoot
-    if($primary -and !$primary.Complete -and $web.BlockedRoutineReleaseId -eq $primary.Id){
+    if($primary -and !$primary.Complete -and $web.BlockedRoutineReleaseId -eq $primary.Id -and
+        !(Read-ReleaseReconciliation (Join-Path $StateRoot ($primary.Id+'/release.json')) $primary)){
         if($ForRollback -and !@($primary.Sites).Count){return} # explicit backend-only recovery, never replay an older website
         throw 'Backend recovery is still required. An independent website release superseded the old site build; do not replay that older build.'
     }

@@ -1439,7 +1439,6 @@ function showRegionModal(viewer, instant = false, options = {}) {
                     type="button"
                     data-region="${r.id}"
                     aria-pressed="false">
-                <span aria-hidden="true"></span>
                 <div class="hot-dot"></div>
                 ${getRegionLabelForLens(r, __activeLens)}
             </button>`;
@@ -1475,8 +1474,8 @@ function showRegionModal(viewer, instant = false, options = {}) {
 
     if (confirmBtn) {
         confirmBtn.innerHTML = mode === "manual"
-            ? '<span aria-hidden="true"></span>Switch Region'
-            : '<span aria-hidden="true"></span>Enter Stratops';
+            ? 'Switch Region'
+            : 'Enter Stratops';
         const disabled = !chosen;
         confirmBtn.disabled = disabled;
         confirmBtn.classList.toggle("is-disabled", disabled);
@@ -1484,7 +1483,7 @@ function showRegionModal(viewer, instant = false, options = {}) {
     }
     if (backBtn) {
         const isManualMode = mode === "manual";
-        backBtn.innerHTML = '<span aria-hidden="true"></span>Back';
+        backBtn.innerHTML = 'Back';
         backBtn.hidden = isManualMode;
         backBtn.style.display = isManualMode ? "none" : "";
         backBtn.disabled = isManualMode;

@@ -70,6 +70,133 @@ function Write-ReleaseJson {
     param($Value, [string]$Path)
     [IO.File]::WriteAllText($Path, (ConvertTo-Json -InputObject $Value -Depth 30), (New-Object Text.UTF8Encoding $false))
 }
+function Replace-ReleaseJournalFile([string]$Source,[string]$Destination) {
+    [IO.File]::Replace($Source,$Destination,[NullString]::Value)
+}
+function Save-ReleaseJournal($Value,[string]$Path) {
+    $temporary=Join-Path (Split-Path -Parent $Path) ('journal-'+[guid]::NewGuid().ToString('N')+'.tmp')
+    try {
+        Write-ReleaseJson $Value $temporary
+        if(Test-Path -LiteralPath $Path){Replace-ReleaseJournalFile $temporary $Path}
+        else{[IO.File]::Move($temporary,$Path)}
+    } finally {
+        if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary -Force}
+    }
+}
+function Get-JournalBackendId($Journal) {
+    $id=if($Journal.PSObject.Properties['BackendReleaseId'] -and ![string]::IsNullOrWhiteSpace($Journal.BackendReleaseId)){
+        $Journal.BackendReleaseId
+    }else{$Journal.Id}
+    if($id -cnotmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid backend release ID in the local journal.'}
+    return $id
+}
+function Assert-BackendReleaseResult($Result,[string]$ReleaseId,[string]$ExpectedCommit) {
+    if(!$Result -or $Result.ok -ne $true -or $Result.release -cne $ReleaseId -or
+        $Result.commit -cne $ExpectedCommit -or $Result.processes -cne 'verified'){
+        throw 'Backend release identity, revision or process verification did not match the requested operation.'
+    }
+}
+function Assert-CompletedBackendEvidence($Result,[string]$ReleaseId,[string]$ExpectedCommit) {
+    Assert-BackendReleaseResult $Result $ReleaseId $ExpectedCommit
+    if($Result.completed -ne $true -or $Result.originalCommit -cne $ExpectedCommit -or
+        $Result.journalHash -cnotmatch '^[0-9a-f]{64}$'){throw 'EC2 did not attest to a completed release journal.'}
+}
+function Set-VerifiedBackendResult($Journal,[string]$JournalPath,$Result,[string]$BackendId,[string]$ExpectedCommit) {
+    Assert-BackendReleaseResult $Result $BackendId $ExpectedCommit
+    $Journal | Add-Member -NotePropertyName 'BackendReleaseId' -NotePropertyValue $BackendId -Force
+    $Journal | Add-Member -NotePropertyName 'BackendVerified' -NotePropertyValue $true -Force
+    $Journal | Add-Member -NotePropertyName 'BackendVerifiedAtUtc' -NotePropertyValue ([DateTime]::UtcNow.ToString('o')) -Force
+    Save-ReleaseJournal $Journal $JournalPath
+}
+function Invoke-RecordedBackendRelease($Config,$Journal,[string]$JournalPath,[string]$Action,
+    [string]$Services,[string]$ArtifactHash,[string]$ExpectedCommit) {
+    $backendId=Get-JournalBackendId $Journal
+    $Journal.BackendAttempted=$true
+    $Journal.BackendReleaseId=$backendId
+    $Journal.BackendAction=$Action
+    Save-ReleaseJournal $Journal $JournalPath
+    $recordPath=Join-Path (Split-Path -Parent $JournalPath) 'backend-command.json'
+    $result=Invoke-ControlledBackend $Config $Action $backendId $Journal.Commit $Services $ArtifactHash -CommandRecordPath $recordPath
+    Set-VerifiedBackendResult $Journal $JournalPath $result $backendId $ExpectedCommit
+}
+function Assert-PublicReleaseApi {
+    Set-ReleaseValidationStage 'public.api-health'
+    $health=Invoke-RestMethod -Uri 'https://api.battlespacex.com/health' -TimeoutSec 30
+    if($health.ok -ne $true){throw 'Public API health failed.'}
+}
+function Test-UnrecordedBackendPreflight([string]$JournalPath,$Journal) {
+    $sourceHead=$Journal.PSObject.Properties['SourceHead']
+    return (
+        $Journal.PSObject.Properties['RequestedSites'] -and
+        $Journal.PSObject.Properties['Sites'] -and
+        !$Journal.PSObject.Properties['CommitAfter'] -and
+        $Journal.Complete -is [bool] -and !$Journal.Complete -and
+        $Journal.BackendAttempted -is [bool] -and !$Journal.BackendAttempted -and
+        $Journal.BackendVerified -is [bool] -and !$Journal.BackendVerified -and
+        $Journal.Commit -cmatch '^[0-9a-f]{40}$' -and
+        (!$sourceHead -or [string]::IsNullOrWhiteSpace($sourceHead.Value)) -and
+        !@($Journal.Sites).Count -and !@($Journal.RequestedSites).Count -and
+        !@($Journal.PSObject.Properties | Where-Object {
+            $_.Name -in @('BackendReleaseId','BackendAction','BackendVerifiedAtUtc','PushVerified','StageOwned','CommitMessage','BuildComplete','SourceFiles','OutputFiles') -and $_.Value
+        }).Count -and
+        !(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $JournalPath) 'backend-command.json'))
+    )
+}
+function Read-ReleaseReconciliation([string]$JournalPath, $Journal) {
+    $path=Join-Path (Split-Path -Parent $JournalPath) 'reconciliation.json'
+    if(!(Test-Path -LiteralPath $path)){return $null}
+    $proof=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+    $original=if($Journal.PSObject.Properties['CommitAfter']){$Journal.CommitAfter}else{$Journal.Commit}
+    if($Journal.Complete -ne $false -or $proof.Version -ne 1 -or $proof.ReleaseId -cne $Journal.Id -or
+        $proof.Disposition -cnotin @('superseded-backend','superseded-unpublished','completed-backend','unpublished-same-commit','verified-external-revision') -or
+        $proof.OriginalCommit -cne $original -or $proof.VerifiedCommit -cnotmatch '^[0-9a-f]{40}$' -or
+        ($proof.Disposition -cne 'verified-external-revision' -and
+            (($proof.Disposition -cin @('completed-backend','unpublished-same-commit')) -ne ($proof.VerifiedCommit -ceq $original))) -or
+        $proof.JournalHash -cne (Get-FileHash -LiteralPath $JournalPath).Hash.ToLowerInvariant()){
+        throw 'Reconciliation evidence does not match the retained release journal.'
+    }
+    if($proof.Disposition -ceq 'completed-backend' -and ($Journal.PSObject.Properties['CommitAfter'] -or
+        $Journal.BackendAttempted -ne $true -or @($Journal.Sites).Count -or
+        ($Journal.PSObject.Properties['RequestedSites'] -and @($Journal.RequestedSites).Count) -or
+        $proof.BackendReleaseId -cne (Get-JournalBackendId $Journal) -or $proof.BackendJournalHash -cnotmatch '^[0-9a-f]{64}$' -or
+        $proof.PublicApiVerified -ne $true)){
+        throw 'Completed backend receipt does not match a workstation release.'
+    }
+    if($proof.Disposition -ceq 'verified-external-revision' -and ($Journal.PSObject.Properties['CommitAfter'] -or
+        !(Test-UnrecordedBackendPreflight $JournalPath $Journal) -or
+        $proof.BackendReleaseId -or $proof.BackendJournalHash -or
+        $proof.PublishedBranchCommit -cnotmatch '^[0-9a-f]{40}$' -or $proof.PublicApiVerified -isnot [bool] -or
+        !$proof.PublicApiVerified)){
+        throw 'External revision receipt does not match an interrupted preflight.'
+    }
+    if($proof.Disposition -cin @('superseded-unpublished','unpublished-same-commit') -and
+        (!$Journal.PSObject.Properties['SourceHead'] -or $Journal.SourceHead -cne $original -or $Journal.BackendAttempted -isnot [bool] -or
+        $Journal.BackendAttempted -or
+        (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $JournalPath) 'backend-command.json')))){
+        throw 'Unpublished receipt does not match the retained source and backend state.'
+    }
+    return $proof
+}
+function Write-ReleaseReconciliation([string]$JournalPath,$Proof) {
+    $directory=Split-Path -Parent $JournalPath
+    $path=Join-Path $directory 'reconciliation.json'
+    $temporary=Join-Path $directory ('reconciliation-'+[guid]::NewGuid().ToString('N')+'.tmp')
+    if($Proof.JournalHash -cne (Get-FileHash -LiteralPath $JournalPath).Hash.ToLowerInvariant()){
+        throw 'Release journal changed after verification.'
+    }
+    try {
+        Write-ReleaseJson $Proof $temporary
+        [IO.File]::Move($temporary,$path)
+    } finally {
+        if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary -Force}
+    }
+}
+function Assert-ReleaseSupersession([string]$Original,[string]$Verified) {
+    if($Original -cnotmatch '^[0-9a-f]{40}$' -or $Verified -cnotmatch '^[0-9a-f]{40}$' -or $Original -ceq $Verified){
+        throw 'Recovery requires a strictly newer Git commit.'
+    }
+    $null=Invoke-ReleaseNative git @('--no-replace-objects','merge-base','--is-ancestor',$Original,$Verified)
+}
 function Assert-ReleasePath {
     param([string]$Path)
     if ($Path -notmatch '^[A-Za-z0-9_./ -]+$' -or $Path -match '(^|/)\.\.?(/|$)|//|^/' -or
@@ -207,11 +334,11 @@ function Invoke-ControlledBackend {
         if($record.Instance -ne $Config.InstanceId -or $record.Account -ne $Config.ExpectedAccountId -or $record.DocumentHash -ne $Config.DocumentHash -or !$record.CommandId){throw 'Uncertain SSM submission; stop instead of submitting a duplicate.'}
         $command=$record.CommandId
     }else{
-        if($CommandRecordPath){$record=[pscustomobject]@{Action=$Action;ReleaseId=$ReleaseId;Commit=$Commit;Services=$Services;ArtifactHash=$ArtifactHash;Instance=$Config.InstanceId;Account=$Config.ExpectedAccountId;DocumentHash=$Config.DocumentHash;CommandId=$null};Write-ReleaseJson $record $CommandRecordPath}
+        if($CommandRecordPath){$record=[pscustomobject]@{Action=$Action;ReleaseId=$ReleaseId;Commit=$Commit;Services=$Services;ArtifactHash=$ArtifactHash;Instance=$Config.InstanceId;Account=$Config.ExpectedAccountId;DocumentHash=$Config.DocumentHash;CommandId=$null};Save-ReleaseJournal $record $CommandRecordPath}
         Set-ReleaseValidationStage 'ssm.submit'
         $sent = Invoke-ReleaseAws $Config @('ssm','send-command','--document-name',$Config.Document,'--document-version',$Config.DocumentVersion,'--document-hash',$Config.DocumentHash,'--document-hash-type','Sha256','--instance-ids',$Config.InstanceId,'--parameters',('file://'+$parameterFile),'--timeout-seconds','600','--output','json') | ConvertFrom-Json
         $command = $sent.Command.CommandId
-        if($CommandRecordPath){$record.CommandId=$command;Write-ReleaseJson $record $CommandRecordPath}
+        if($CommandRecordPath){$record.CommandId=$command;Save-ReleaseJournal $record $CommandRecordPath}
     }
     for ($attempt=0; $attempt -lt 240; $attempt++) {
         Set-ReleaseValidationStage 'ssm.poll'

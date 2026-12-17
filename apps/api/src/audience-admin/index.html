@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StratOps Audience Administration</title>
+  <link rel="stylesheet" href="admin.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body>
+  <header>
+    <img src="https://stratops.space/assets/images/email/stratops-full-logo.png" alt="StratOps" width="145">
+    <h1>Audience Administration</h1>
+    <button id="sign-out" type="button">Sign out</button>
+  </header>
+  <nav aria-label="Audience administration">
+    <button type="button" data-view="overview" aria-pressed="true">Overview</button>
+    <button type="button" data-view="members" aria-pressed="false">Members</button>
+    <button type="button" data-view="subscribers" aria-pressed="false">Subscribers</button>
+    <button type="button" data-view="composer" aria-pressed="false">Composer</button>
+    <button type="button" data-view="campaign" aria-pressed="false">Campaigns</button>
+    <button type="button" data-view="audit" aria-pressed="false">Audit</button>
+  </nav>
+  <main>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="overview" class="metrics" aria-label="Audience and email budget"></section>
+    <section id="directory" hidden>
+      <form id="search" class="controls" hidden>
+        <label>Search <input id="query" type="search" maxlength="100"></label>
+        <label>Status <select id="filter"></select></label>
+        <button>Search</button>
+      </form>
+      <div class="table-wrap"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
+      <div class="controls paging"><button id="previous" type="button">Previous</button><button id="next" type="button">Next</button></div>
+    </section>
+    <section id="composer" class="composer" hidden>
+      <form id="message">
+        <label>Template <select name="template"></select></label>
+        <label>Subject <input name="subject" maxlength="150" required></label>
+        <label>Heading <input name="heading" maxlength="160" required></label>
+        <label>Introduction <textarea name="intro" rows="3" maxlength="1500"></textarea></label>
+        <label>Content sections <textarea name="body" rows="9" maxlength="6000" required></textarea></label>
+        <label>Link text <input name="cta" maxlength="70" required></label>
+        <label>HTTPS link <input name="url" type="url" maxlength="500" required></label>
+        <label>Header image <select name="hero"><option value="0">None</option><option value="1">Header 1</option><option value="2">Header 2</option><option value="3">Header 3</option></select></label>
+        <div class="controls">
+          <button type="button" id="export-html">Export preview HTML</button>
+          <button type="button" id="test-send" disabled>Send test email</button>
+          <button type="button" id="review" disabled>Preview recipients</button>
+        </div>
+        <p id="review-count"></p>
+        <button type="button" id="approve" hidden>Approve campaign</button>
+      </form>
+      <div class="preview-wrap">
+        <div class="controls" aria-label="Email preview size"><button type="button" data-size="desktop" aria-pressed="true">Desktop</button><button type="button" data-size="mobile" aria-pressed="false">Mobile</button></div>
+        <iframe id="preview" sandbox title="Email preview"></iframe>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

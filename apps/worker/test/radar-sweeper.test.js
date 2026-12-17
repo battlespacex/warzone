@@ -81,18 +81,21 @@ test("active sweeper uses a tunable translucent shader fill rather than a polygo
   assert.doesNotMatch(source, /requestAnimationFrame\(runSweeperTick\)/);
 });
 
-test("radar labels remain below the hotspot activity stack", async () => {
+test("radar labels remain below hotspot activity and floating widgets", async () => {
   const components = await readFile(new URL("../../../dev/assets/css/warzone-components.css", import.meta.url), "utf8");
   const map = await readFile(new URL("../../../dev/assets/css/warzone-map.css", import.meta.url), "utf8");
   const radarLayer = Array.from(components.matchAll(/\.wz-radar-label-layer\s*\{([^}]*)\}/g))
     .map((match) => match[1])
     .find((rule) => /z-index:/.test(rule)) || "";
   const hotspotLayer = map.match(/\.warzone-hotspot-layer\s*\{([^}]*)\}/)?.[1] || "";
+  const widgetLayer = components.match(/\.warzone-ui-layer\s*\{([^}]*)\}/)?.[1] || "";
   const radarZ = Number(radarLayer.match(/z-index:\s*(\d+)/)?.[1]);
   const hotspotZ = Number(hotspotLayer.match(/z-index:\s*(\d+)/)?.[1]);
+  const widgetZ = Number(widgetLayer.match(/z-index:\s*(\d+)/)?.[1]);
   assert.ok(Number.isFinite(radarZ));
   assert.ok(Number.isFinite(hotspotZ));
   assert.ok(hotspotZ > radarZ);
+  assert.ok(widgetZ > radarZ);
 });
 
 test("radar visual controls are centralized in root CSS", async () => {

@@ -53,3 +53,56 @@ test("disabled, foreign, query, fragment and sensitive-referrer visits schedule 
         assert.equal(browser.scripts.length, 0);
     }
 });
+
+test("newsletter availability supports the new section and the legacy disclosure", async () => {
+    const configure = source.match(/(function configureNewsletter\([^]*?\n})/)[1];
+    const markup = readFileSync(new URL("../dev/partials/stratops-newsletter.html", import.meta.url), "utf8");
+    assert.match(markup, /<div class="stratops-newsletter" data-stratops-newsletter>/);
+    assert.match(markup, /<fieldset disabled>/);
+    for (const disclosure of [false, true]) {
+        let resolve;
+        const calls = [];
+        const handlers = {};
+        const fields = { disabled: true };
+        const status = { textContent: "" };
+        const form = { querySelector: () => fields, addEventListener() {}, reportValidity() {} };
+        const container = {
+            open: false, matches: selector => disclosure && selector === "details",
+            querySelector: selector => selector === "form" ? form : status,
+            addEventListener: (name, callback) => { handlers[name] = callback; },
+        };
+        const bind = vm.runInNewContext(`${configure}; configureNewsletter`, {
+            request: path => { calls.push(path); return new Promise(done => { resolve = done; }); },
+        });
+        bind(container);
+        if (disclosure) {
+            assert.deepEqual(calls, []);
+            container.open = true;
+        }
+        const checked = handlers.toggle?.();
+        assert.deepEqual(calls, ["availability"]);
+        assert.equal(fields.disabled, true);
+        resolve({ ok: true, json: async () => ({ available: true }) });
+        await checked;
+        await new Promise(setImmediate);
+        assert.equal(fields.disabled, false);
+        assert.equal(status.textContent, "");
+    }
+});
+
+test("marketing newsletter action dialog opens after the shared handler scrubs the token", () => {
+    const adapter = readFileSync(new URL("../dev/marketing/assets/js/newsletter-dialog.js", import.meta.url), "utf8");
+    const action = { hidden: false };
+    const modal = { open: false, showModal() { this.open = true; } };
+    vm.runInNewContext(adapter, {
+        location: { hash: "#audience-privacy" },
+        document: {
+            readyState: "complete",
+            querySelector: selector => selector === "[data-newsletter-action]" ? action :
+                selector === "#newsletter-action-dialog" ? modal : null,
+        },
+        MutationObserver: class { observe() {} },
+        window: { addEventListener() {} },
+    });
+    assert.equal(modal.open, true);
+});

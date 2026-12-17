@@ -86,6 +86,7 @@ test("per-frame camera translation respects unlock, manual input, flight and sce
     const viewer = { scene: { mode: Cesium.SceneMode.SCENE3D }, entities: { getById: () => ({}) } };
     const context = vm.createContext({ Cesium, window: { __warzoneViewer: viewer },
         __liveTrackReplayState: { selectedTrackKey: "A", mode: "focus" },
+        __liveTrackAoiFreeze: null,
         __liveTrackIsCameraFlying: false, __liveTrackHardLockEnabled: true,
         __liveTrackUserCameraInteracting: false, __liveTrackCtrlTiltDragState: null,
         __liveTrackLastFocusCameraSyncAt: 100, LIVE_TRACK_FOCUS_CAMERA_SYNC_HZ: 20,
@@ -111,4 +112,32 @@ test("per-frame camera translation respects unlock, manual input, flight and sce
     context.__liveTrackReplayState.mode = "focus";
     context.syncFocusedTrackCamera({ motionFrame: true });
     assert.equal(translations, 1);
+});
+
+test("temporary aircraft traces are available only in a local development build", () => {
+    const messages = [];
+    const context = vm.createContext({
+        window: { location: { hostname: "app.stratops.space" }, __WZ_AIRCRAFT_DIAGNOSTICS: true },
+        __STRATOPS_DEV_TOOLS__: false,
+        __liveTrackReplayState: { selectedTrackKey: "A" },
+        console: { info: message => messages.push(message) },
+    });
+    vm.runInContext([
+        "isLiveTrackDiagnosticsEnabled", "logAirFocusLiveness",
+        "shouldLogLiveTrackPrediction", "logLiveTrackPrediction",
+    ].map(fn).join("\n"), context);
+    const log = () => {
+        context.logAirFocusLiveness("trace", "A");
+        context.logLiveTrackPrediction("trace", "A");
+    };
+    log();
+    context.window.location.hostname = "localhost";
+    log();
+    context.__STRATOPS_DEV_TOOLS__ = true;
+    context.window.location.hostname = "staging.stratops.space";
+    log();
+    assert.deepEqual(messages, []);
+    context.window.location.hostname = "localhost";
+    log();
+    assert.deepEqual(messages, ["[AIR FOCUS] trace", "[AIR PREDICT] trace"]);
 });

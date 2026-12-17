@@ -2,6 +2,7 @@ $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $repo 'scripts/release/Release.Common.ps1')
 . (Join-Path $repo 'scripts/release/Release.Workflow.ps1')
+function Replace-ReleaseJournalFile($Source,$Destination){Copy-Item -LiteralPath $Source -Destination $Destination -Force}
 $config=Get-Content (Join-Path $repo 'scripts/release/targets.json') -Raw|ConvertFrom-Json
 $config.ExpectedAccountId='111111111111';$config.DocumentHash='a'*64
 $pass=0
@@ -39,9 +40,10 @@ function Invoke-ReleaseNative {
 function Get-RoutineSource {param($Root) return [pscustomobject]@{head=$script:head;branch='main';staged=$script:staged;files=@(if($script:pending){[pscustomobject]@{path='source.js';sha256=(Get-FileHash (Join-Path $Root 'source.js')).Hash.ToLowerInvariant()}})}}
 function Invoke-ControlledBackend {
  param($Config,$Action,$ReleaseId,$Commit,$Services,$ArtifactHash,$CommandRecordPath)
- if($Services -ne 'none' -or $Action -notin @('Deploy','Preflight')){throw 'Unexpected service mutation'}
+ if($Services -ne 'none' -or $Action -notin @('Deploy','Preflight','ReconcilePreview')){throw 'Unexpected service mutation'}
  if($Action -eq 'Deploy'){$script:backendDeploys++;$script:backendHead=$Commit}
- return [pscustomobject]@{ok=$true;commit=$script:backendHead;processes='verified';pendingNotacRestarts=@()}
+ return [pscustomobject]@{ok=$true;commit=$script:backendHead;release=$ReleaseId;processes='verified';pendingNotacRestarts=@()
+    completed=($Action -eq 'ReconcilePreview');originalCommit=$Commit;journalHash='a'*64}
 }
 function Start-Sleep {param($Seconds)}
 function Invoke-ReleaseAws {
@@ -127,7 +129,7 @@ $id='20261129T142053Z-48c78b18';$state=Join-Path $scenario '.generated/stratops-
 Write-ReleaseJson @{Id=$id;Account=$config.ExpectedAccountId;Instance=$config.InstanceId;Commit=$script:head;Sites=@();BackendAttempted=$true;Complete=$false} (Join-Path $state ($id+'/release.json'))
 Invoke-RoutineRelease $scenario $config 'Test release'
 $saved=Get-Content (Join-Path $state ($id+'/release.json')) -Raw|ConvertFrom-Json
-Assert-True ($saved.Complete -and $saved.BackendRecovery -eq 'live-preflight-matching-commit' -and $script:backendDeploys -eq 0) 'Healthy legacy backend was rolled back/restarted or journal discarded'
+Assert-True ($saved.Complete -and $saved.BackendRecovery -eq 'completed-remote-journal' -and $script:backendDeploys -eq 0) 'Healthy legacy backend was rolled back/restarted or journal discarded'
 [IO.File]::WriteAllText((Join-Path $scenario 'production/Thumbs.db'),'thumbnail');[IO.File]::WriteAllText((Join-Path $scenario 'Thumbs.db'),'KEEP_SOURCE')
 Remove-OutputThumbs $scenario
 Assert-True (!(Test-Path (Join-Path $scenario 'production/Thumbs.db')) -and (Test-Path (Join-Path $scenario 'Thumbs.db'))) 'Thumbnail removal escaped build outputs'

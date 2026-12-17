@@ -1,4 +1,14 @@
 import * as Cesium from "cesium";
+import { createFocusMouseHint } from "./warzone-focus-mouse-hint.js";
+import { isLocalDeveloperFeatureEnabled } from "./stratops-feature-config.js";
+
+export function getAssetFocusEntryPitch(min, max, override) {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue("--warzone-live-focus-entry-pitch").trim();
+    const configured = raw ? Number(raw) : NaN;
+    const requested = override == null || override === "" ? NaN : Number(override);
+    const pitch = Number.isFinite(requested) ? requested : Number.isFinite(configured) ? configured : -60;
+    return Cesium.Math.clamp(pitch, min, max);
+}
 
 // Shared focus lifecycle and lightweight frame scheduler for focusable map assets.
 
@@ -112,6 +122,7 @@ function createAssetFocusController() {
         lastActiveState: FOCUS_STATES.INACTIVE,
     };
     const tasks = new Map();
+    let mouseHint;
     const publish = (notify = true) => {
         window.__warzoneFocusDiagnostics = createDiagnostics(state, tasks);
         if (notify) safeDispatch(window.__warzoneFocusDiagnostics);
@@ -244,6 +255,33 @@ function createAssetFocusController() {
             resetWarzoneCameraReference();
             publish();
             return true;
+        },
+        startMouseHint(viewer, getPanel, options) {
+            const canvas = viewer?.scene?.canvas;
+            if (state.state !== FOCUS_STATES.ACTIVE || !canvas) return null;
+            if (!mouseHint) {
+                mouseHint = createFocusMouseHint(canvas, getPanel, { ...options, nativeInput: state.assetType === "satellite" });
+                controller.registerCleanup(() => {
+                    mouseHint.dispose();
+                    mouseHint = null;
+                });
+            }
+            return mouseHint;
+        },
+        noteMouseHintInteraction(action) {
+            mouseHint?.[action]?.();
+        },
+        recordEntryCameraPitch(camera, phase, configuredPitch) {
+            if (!isLocalDeveloperFeatureEnabled() || !Number.isFinite(camera?.pitch)) return;
+            if (phase === "beforeFlight") {
+                window.__warzoneFocusEntryCamera = {
+                    assetType: state.assetType, assetId: state.assetId, generation: state.generation, configuredPitch,
+                };
+            }
+            const report = window.__warzoneFocusEntryCamera;
+            if (report?.generation === state.generation) {
+                report[phase] = Cesium.Math.toDegrees(camera.pitch);
+            }
         },
         registerCleanup(callback) {
             if (typeof callback !== "function") return false;

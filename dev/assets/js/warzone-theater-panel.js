@@ -66,7 +66,7 @@ export function selectTheaterHistory(events, hours, now = Date.now()) {
     });
 }
 function renderEmpty(message) {
-    containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
+    containerEl.innerHTML = '<div class="wz-theater-empty sr-only"></div>';
     containerEl.firstElementChild.textContent = message;
 }
 function render(stats, availabilityMessage, region, historicalCount, hours) {
@@ -108,7 +108,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     }).join("");
     if (scope || availabilityMessage || historicalStatus) {
         const status = document.createElement("div");
-        status.className = "wz-theater-empty";
+        status.className = "wz-theater-empty sr-only";
         status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }

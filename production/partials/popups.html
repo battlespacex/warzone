@@ -57,7 +57,7 @@
                     <span id="wz-event-popup-confidence"></span>
                 </div>
                 <div id="wz-event-popup-actions" class="wz-event-popup__actions" hidden>
-                    <a id="wz-event-popup-source" class="wz-event-popup__source" href="#" target="_blank"
+                    <a id="wz-event-popup-source" class="wz-event-popup__source sr-only" href="#" target="_blank"
                         rel="noopener noreferrer" hidden>View source</a>
                     <button type="button" id="wz-event-popup-satellite-toggle" class="wz-event-popup__action" hidden>
                         Satellite
@@ -131,7 +131,6 @@
                                 <button class="btn-secondary purple" type="button"
                                     onclick="window.location.href='https://www.battlespacex.com/register?returnUrl=https://app.stratops.space'"
                                     aria-label="Create a BattlespaceX account to access StratOps">
-                                    <span aria-hidden="true"></span>
                                     <i class="static-icon stratops-ico-assets-recon-intel-1" aria-hidden="true"></i>
                                     Create Account
                                 </button>
@@ -525,6 +524,7 @@
                                 aria-hidden="true"></span><span>Enter as a guest
                                 or <button type="button" id="wz-intro-open-login">Sign In</button> to unlock full
                                 capabilities.</span>
+                            <button type="button" class="btn-secondary white" data-open-stratops-account hidden>StratOps account</button>
                         </div>
                         <div class="wz-action">
                             <div class="wz-checks">
@@ -541,12 +541,10 @@
                             <div class="wz-btns">
                                 <button id="wz-intro-back" class="btn-secondary white" type="button" hidden
                                     style="display:none">
-                                    <span aria-hidden="true"></span>
                                     Back
                                 </button>
                                 <button id="wz-intro-accept" class="btn-primary is-locked" type="button" disabled
                                     aria-disabled="true" style="pointer-events:none">
-                                    <span aria-hidden="true"></span>
                                     <span id="wz-intro-accept-label">Enter</span>
                                 </button>
                             </div>
@@ -582,11 +580,9 @@
                         <div class="wz-action wz-support-return__actions">
                             <div class="wz-btns">
                                 <button id="wz-support-return-secondary" class="btn-secondary white" type="button">
-                                    <span aria-hidden="true"></span>
                                     Back
                                 </button>
                                 <button id="wz-support-return-primary" class="btn-primary" type="button">
-                                    <span aria-hidden="true"></span>
                                     Continue
                                 </button>
                             </div>
@@ -621,7 +617,6 @@
                         <div class="wz-action wz-support-return__actions">
                             <div class="wz-btns">
                                 <button id="wz-mobile-warning-continue" class="btn-primary" type="button">
-                                    <span aria-hidden="true"></span>
                                     Continue
                                 </button>
                             </div>
@@ -1150,6 +1145,7 @@ vv        </div>
                                 source and system internals.
                             </small>
                             {{STRATOPS_NEWSLETTER_FORM}}
+                            <button type="button" class="btn-secondary white" data-open-stratops-account hidden>StratOps account</button>
                         </div>
                     </section>
                 </div>

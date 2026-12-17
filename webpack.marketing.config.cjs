@@ -82,6 +82,9 @@ module.exports = (_env = {}, argv = {}) => {
           })),
           // Real, user-supplied StratOps screenshots optimized for the marketing website.
           { from: marketingWebAssets, to: 'assets/images/web', noErrorOnMissing: false },
+          ...['stratops-full-logo.png', 'header-1.jpg', 'header-2.jpg', 'header-3.jpg'].map(name => ({
+            from: path.join(siteRoot, 'assets/images/email', name), to: 'assets/images/email/' + name
+          })),
           { from: 'dev/assets/images/web/mkt-footer-bg-1.jpg', to: 'assets/images/web/mkt-footer-bg-1.jpg'
           },
         ].map(pattern => ({

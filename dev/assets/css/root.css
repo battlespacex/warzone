@@ -1,4 +1,39 @@
 :root {
+    /* StratOps decode and shared button hover */
+    --btn-corner-size: 9px;
+    --btn-corner-width: 2px;
+    --btn-corner-offset: 7px;
+    --btn-corner-rest-inset: 0;
+    --btn-corner-speed: 280ms;
+    --btn-corner-ease: cubic-bezier(.2, .7, .2, 1);
+    --btn-primary-corner-color: #fff;
+    --btn-secondary-corner-color: #fff;
+    --btn-decode-delay: 0ms;
+    --btn-hover-lift: 3px;
+    --decode-duration: 700ms;
+    --decode-delay: 200ms;
+    --decode-speed: 35ms;
+    --decode-random-start: 120ms;
+    --decode-random-interval: 45ms;
+    --decode-fade: 55ms;
+    --decode-ease: ease-out;
+    --decode-settle-min: .45;
+    --decode-block-chance: .30;
+    --decode-blank-chance: .12;
+    --decode-blink-min: .25;
+    --decode-characters: "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    --decode-glyph-color: currentColor;
+    --decode-block-width: .65em;
+    --decode-block-height: .8em;
+    --decode-block-radius: 2px;
+    --decode-block-color: #fff;
+    --decode-block-shadow: 0 0 6px rgba(255, 255, 255, .4);
+    --decode-block-dark: .2;
+    --decode-block-medium: .5;
+    --decode-block-light: 1;
+    --decode-replay: 1;
+    --decode-threshold: .15;
+
     --warzone-replay-label-show: 0;
     --warzone-replay-line-fade-duration: 600;
     --warzone-replay-camera-clearance-ft: 3000;
@@ -16,7 +51,7 @@
     --warzone-replay-model-roll: 0;
     --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
     --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-    --warzone-replay-drone-model-scale-max:  120;
+    --warzone-replay-drone-model-scale-max: 120;
     --warzone-replay-drone-model-min-pixel-size: 120;
     --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
     --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
@@ -179,7 +214,8 @@
     --clippath-shape-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 0);
     --clippath-shape-2: polygon(60% 1.5rem, calc(60% + 1.5rem) 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 1.5rem);
     --clippath-shape-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 0);
-    --clippath-shape-4: polygon(100% 0rem, 100% 0rem, calc(100% - 0rem) 0rem, calc(100% - 0rem) calc(100% - 1rem), calc(100% - 1rem) calc(100% - 0rem), 0rem calc(100% - 0rem), 0rem calc(0% + 0rem));
+    --clippath-shape-4-cut: 1rem;
+    --clippath-shape-4: polygon(100% 0rem, 100% 0rem, calc(100% - 0rem) 0rem, calc(100% - 0rem) calc(100% - var(--clippath-shape-4-cut)), calc(100% - var(--clippath-shape-4-cut)) calc(100% - 0rem), 0rem calc(100% - 0rem), 0rem calc(0% + 0rem));
 }
 
 /* #endregion =========== */
@@ -1131,6 +1167,18 @@
     --warzone-live-aircraft-focus-camera-range: 24000;
     /* Initial camera height above aircraft, feet. Larger = farther away. */
     --warzone-live-aircraft-focus-camera-pitch: -58;
+    --warzone-live-focus-entry-pitch: -60;
+
+    --focus-hint-idle-delay: 10000ms;
+    --focus-hint-initial-delay: 800ms;
+    --focus-hint-fade-duration: 400ms;
+    --focus-hint-pulse-duration: 1800ms;
+    --focus-hint-opacity-min: .25;
+    --focus-hint-opacity-max: .85;
+    --focus-hint-icon-size: var(--icon-xxl);
+    --focus-hint-arrow-size: var(--icon-md);
+    --focus-hint-gap: .5rem;
+    --focus-hint-color: var(--accent, var(--color-teal-glow));
     --warzone-live-aircraft-focus-camera-heading-offset: 180;
     --warzone-live-aircraft-focus-camera-max-heading-rate: 32;
     --warzone-live-aircraft-focus-camera-sync-hz: 20;
@@ -1568,7 +1616,7 @@
         --warzone-replay-model-roll: 0;
         --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
         --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-scale-max: 120;
         --warzone-replay-drone-model-min-pixel-size: 120;
         --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
         --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
@@ -1581,7 +1629,7 @@
         --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
         --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
         --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-missile-model-scale-min:  34;
+        --warzone-replay-missile-model-scale-min: 34;
         --warzone-replay-missile-model-scale-max: 44;
         --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
         --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
@@ -2086,7 +2134,7 @@
         --warzone-replay-model-roll: 0;
         --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
         --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-scale-max: 120;
         --warzone-replay-drone-model-min-pixel-size: 120;
         --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
         --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
@@ -2239,7 +2287,7 @@
         --warzone-replay-model-roll: 0;
         --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
         --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max:  120;
+        --warzone-replay-drone-model-scale-max: 120;
         --warzone-replay-drone-model-min-pixel-size: 120;
         --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
         --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
@@ -2856,7 +2904,7 @@
     /* Screen pixels, including on Windows. */
     --wz-notice-fill-color: var(--color-orange-glow);
     --wz-notice-fill-opacity: 0.07;
-    --wz-notice-hatch-color:var(--color-orange-glow);
+    --wz-notice-hatch-color: var(--color-orange-glow);
     --wz-notice-hatch-opacity: 0.22;
     --wz-notice-hatch-repeat: 32;
     --wz-notice-height: 60;

@@ -1,7 +1,7 @@
 # Install under C:\ProgramData\StratOpsDeploy, not in the deployable Git worktree.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('Preflight','Deploy','Package','Environment','Restart','Rollback')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('Preflight','Deploy','Package','Environment','Restart','Rollback','ReconcileStatus','ReconcilePreview','Reconcile')][string]$Action,
     [Parameter(Mandatory=$true)][ValidatePattern('^\d{8}T\d{6}Z-[a-f0-9]{8}$')][string]$ReleaseId,
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{40}$')][string]$Commit,
     [ValidatePattern('^(none|warzone-api|warzone-worker|warzone-frontend)(,(warzone-api|warzone-worker|warzone-frontend))*$')][string]$Services='none',
@@ -20,6 +20,12 @@ $repo=$config.Repository
 Set-ReleaseValidationStage 'config.paths'
 if ($repo -cne 'C:\websites\warzone-worker\warzone' -or $config.BackupRoot -cne 'C:\ProgramData\StratOpsDeploy\releases') { throw 'Protected destination mismatch.' }
 if($Action -eq 'Environment'){throw 'Automated environment updates remain disabled pending full PM2 snapshot compatibility.'}
+$reconciling=$Action -in @('ReconcileStatus','ReconcilePreview','Reconcile')
+if($reconciling){
+    if($Services -ne 'none' -or ($Action -ne 'Reconcile' -and $ArtifactHash -ne 'none') -or
+        ($Action -eq 'Reconcile' -and $ArtifactHash -eq 'none')){throw 'Invalid recovery arguments.'}
+    $env:GIT_OPTIONAL_LOCKS='0'
+}
 $env:PM2_HOME='C:\pm2'
 $pm2='C:\Users\Administrator\AppData\Roaming\npm\pm2.cmd'
 $selected=@($Services -split ',' | Where-Object {$_ -ne 'none'} | Sort-Object -Unique)
@@ -62,7 +68,7 @@ function Get-VerifiedProcesses {
         $expected=if($name -eq 'warzone-frontend'){$repo}elseif($name -eq 'warzone-api'){Join-Path $repo 'apps/api'}else{Join-Path $repo 'apps/worker'}
         if([IO.Path]::GetFullPath($p[0].pm2_env.pm_cwd).TrimEnd('\') -ine $expected) { throw 'Existing process cwd differs from the protected target.' }
     }
-    return $rows
+    return @($rows | Where-Object { $_.name -in @("warzone-api","warzone-worker","warzone-frontend") })
 }
 function Assert-ServerHealth {
     Set-ReleaseValidationStage 'api.endpoint.hosts'
@@ -99,19 +105,126 @@ function Get-PendingNotacServices {
     }
     return @($services|Sort-Object -Unique)
 }
+function Assert-RecoveryLiveState($Processes,[string]$Head) {
+    $null=Assert-ServerHealth
+    $after=Get-VerifiedProcesses
+    Set-ReleaseValidationStage 'reconcile.backend.stability'
+    if(@($Processes).Count -ne @($after).Count){throw 'PM2 process set changed during verification.'}
+    foreach($p in $Processes){
+        $match=@($after|Where-Object {$_.name -eq $p.name -and $_.pid -eq $p.pid})
+        if($p.pid -le 0 -or $p.pm2_env.status -ne 'online' -or $match.Count -ne 1 -or
+            $match[0].pm2_env.status -ne 'online'){throw 'PM2 health or PID changed during recovery.'}
+        $null=Get-Process -Id $p.pid -ErrorAction Stop
+    }
+    if((Invoke-ReleaseNative git @('rev-parse','HEAD')) -cne $Head){throw 'Backend revision changed during verification.'}
+    $null=Get-ServerSourceState
+}
+function Invoke-BackendReconciliation($Processes,[string]$Head) {
+    Set-ReleaseValidationStage 'reconcile.backend.journal'
+    $directory=Join-Path $config.BackupRoot $ReleaseId
+    $path=Join-Path $directory 'release.json'
+    $journal=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
+    $hash=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()
+    if($journal.Id -cne $ReleaseId -or $journal.Complete -isnot [bool] -or
+        ($journal.PSObject.Properties['Action'] -and $journal.Action -notin @('Deploy','Restart')) -or
+        (Test-Path -LiteralPath (Join-Path $directory 'artifact.zip')) -or
+        (Test-Path -LiteralPath (Join-Path $directory 'artifact'))){throw 'Recovery requires a matching Git backend release journal.'}
+    $completed=$journal.Complete -eq $true
+    if($completed -and ($Action -ne 'ReconcilePreview' -or
+        ($journal.PSObject.Properties['Action'] -and $journal.Action -cne 'Deploy') -or
+        ($journal.PSObject.Properties['Completion'] -and $journal.Completion -cne 'applied'))){
+        throw 'Recovery can only inspect a successfully applied Git deployment.'
+    }
+    $savedProof=Read-ReleaseReconciliation $path $journal
+    $latest=(Get-Content -LiteralPath (Join-Path $config.BackupRoot 'latest.txt') -Raw).Trim()
+    if($latest -cne $ReleaseId -and (!$savedProof -or $latest -cnotmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$' -or
+        [string]::CompareOrdinal($latest,$ReleaseId) -le 0)){throw 'The backend release is no longer the pending journal.'}
+    # Reconcile uses the fixed SHA-256 parameter for the previewed journal, without an artifact transfer.
+    if($Action -eq 'Reconcile' -and $ArtifactHash -cne $hash){throw 'The reviewed backend journal has changed.'}
+    Set-ReleaseValidationStage 'reconcile.backend.ancestry'
+    if($Commit -cne $Head){throw 'The current EC2 commit differs from the reviewed commit.'}
+    if($journal.CommitBefore -cne $journal.CommitAfter){Assert-ReleaseSupersession $journal.CommitBefore $journal.CommitAfter}
+    if($completed){
+        if($latest -cne $ReleaseId -or $journal.CommitAfter -cne $Head){
+            throw 'The completed journal is not the active deployment at the reviewed commit.'
+        }
+    }else{
+        Assert-ReleaseSupersession $journal.CommitAfter $Head
+    }
+    if($savedProof -and ($savedProof.Disposition -cne 'superseded-backend' -or $savedProof.VerifiedCommit -cne $Head)){
+        throw 'The existing reconciliation uses different evidence.'
+    }
+    Set-ReleaseValidationStage 'reconcile.backend.backups'
+    $legacyChangedExistingFile=$false
+    foreach($file in $journal.Files){
+        Assert-ReleasePath $file.Path
+        $backup=Join-Path $directory ('backup/'+$file.Path)
+        if([IO.Path]::GetFullPath($file.Backup) -ine [IO.Path]::GetFullPath($backup)){
+            throw 'Backup path differs from the retained release.'
+        }
+        if($file.Existed -and ((Get-Item -LiteralPath $backup).Attributes -band [IO.FileAttributes]::ReparsePoint -or
+            (Get-FileHash -LiteralPath $backup).Hash -ine $file.Before)){throw 'A retained backup failed validation.'}
+        if($completed){
+            $target=Get-Item -LiteralPath (Join-Path $repo $file.Path)
+            if($file.After -notmatch '^[a-f0-9]{64}$' -or $target.PSIsContainer -or
+                $target.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+                (Get-FileHash -LiteralPath $target.FullName).Hash -ine $file.After){
+                throw 'Runtime file differs from the completed backend journal.'
+            }
+            if($file.Existed -and $file.After -ine $file.Before){$legacyChangedExistingFile=$true}
+        }
+    }
+    if($completed -and !$journal.PSObject.Properties['Completion'] -and !$legacyChangedExistingFile){
+        throw 'Legacy journal does not establish whether a deployment or rollback completed.'
+    }
+    Set-ReleaseValidationStage 'reconcile.backend.files'
+    $lanes=@('apps/api','apps/worker','apps/shared','server','server.js','package.json','package-lock.json')
+    $entries=Invoke-ReleaseNative git (@('ls-files','-v','--')+$lanes)
+    if($entries -cmatch '(?m)^(?:[a-z]|S) '){throw 'Runtime paths use assume-unchanged or skip-worktree.'}
+    $paths=Invoke-ReleaseNative git (@('--no-replace-objects','diff','--name-only','--no-renames','--diff-filter=ACMT',$journal.CommitBefore,$Head,'--')+$lanes)
+    foreach($relative in ($paths -split '\r?\n'|Where-Object {$_})){
+        Assert-ReleasePath $relative
+        $file=Get-Item -LiteralPath (Join-Path $repo $relative)
+        $object=Invoke-ReleaseNative git @('--no-replace-objects','rev-parse',($Head+':'+$relative))
+        if($file.PSIsContainer -or $file.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+            (Invoke-ReleaseNative git @('hash-object','--',$relative)) -cne $object){throw 'Current runtime file differs from its Git object.'}
+    }
+    $removed=Invoke-ReleaseNative git (@('--no-replace-objects','diff','--name-only','--no-renames','--diff-filter=D',$journal.CommitBefore,$Head,'--')+$lanes)
+    foreach($relative in ($removed -split '\r?\n'|Where-Object {$_})){
+        Assert-ReleasePath $relative
+        if(Test-Path -LiteralPath (Join-Path $repo $relative)){throw 'A removed runtime file still exists in the worktree.'}
+    }
+    Assert-RecoveryLiveState $Processes $Head
+    if((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -cne $hash){throw 'Backend journal changed during verification.'}
+    if($Action -eq 'Reconcile' -and !$savedProof){
+        Write-ReleaseReconciliation $path @{
+            Version=1;Disposition='superseded-backend';ReleaseId=$ReleaseId;OriginalCommit=$journal.CommitAfter
+            VerifiedCommit=$Head;JournalHash=$hash;VerifiedAtUtc=[DateTime]::UtcNow.ToString('o')
+        }
+    }
+    Write-Output (@{ok=$true;commit=$Head;originalCommit=$journal.CommitAfter;release=$ReleaseId
+        journalHash=$hash;processes='verified';completed=$completed
+        reconciled=($Action -eq 'Reconcile' -or [bool]$savedProof)}|ConvertTo-Json -Compress)
+}
 Set-ReleaseValidationStage 'repository.directory'
 Push-Location $repo
 $locationPushed=$true
     Set-ReleaseValidationStage 'state.directory'
-    New-Item -ItemType Directory -Path $config.BackupRoot -Force|Out-Null
+    if(!$reconciling){New-Item -ItemType Directory -Path $config.BackupRoot -Force|Out-Null}
     Set-ReleaseValidationStage 'state.lock'
-    $lock=[IO.File]::Open((Join-Path $config.BackupRoot '.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+    $lockMode=if($reconciling){[IO.FileMode]::Open}else{[IO.FileMode]::OpenOrCreate}
+    $lockAccess=if($Action -in @('ReconcileStatus','ReconcilePreview')){[IO.FileAccess]::Read}else{[IO.FileAccess]::ReadWrite}
+    $lock=[IO.File]::Open((Join-Path $config.BackupRoot '.lock'),$lockMode,$lockAccess,[IO.FileShare]::None)
     $before=Get-VerifiedProcesses -AllowUnhealthy:($Action -eq 'Rollback')
     Set-ReleaseValidationStage 'git.head'
     $head=Invoke-ReleaseNative git @('rev-parse','HEAD')
     if($Action -eq 'Rollback') {
         if((Get-Content -LiteralPath (Join-Path $config.BackupRoot 'latest.txt') -Raw).Trim() -ne $ReleaseId){throw 'Rollback only the latest attempted backend release.'}
         $saved=Join-Path $config.BackupRoot "$ReleaseId/release.json"; $journal=Get-Content -LiteralPath $saved -Raw|ConvertFrom-Json
+        if(Read-ReleaseReconciliation $saved $journal){throw 'A superseded backend release cannot be rolled back.'}
+        if($journal.Id -cne $ReleaseId -or $head -cnotin @($journal.CommitBefore,$journal.CommitAfter)){
+            throw 'Backend HEAD no longer belongs to the rollback journal. Reconcile the superseded release.'
+        }
         # Preserve post-deployment edits: validate the complete restore set before modifying anything.
         foreach($f in $journal.Files){$target=Join-Path $repo $f.Path;if(!(Test-Path -LiteralPath $target) -or $f.After -eq 'pending' -or (Get-FileHash -LiteralPath $target).Hash -ne $f.After){throw 'Rollback cannot overwrite newer/uncertain edits; inspect interrupted state manually.'}}
         foreach($f in $journal.Files){if($f.Existed){Copy-Item -LiteralPath $f.Backup -Destination (Join-Path $repo $f.Path) -Force}}
@@ -120,7 +233,8 @@ $locationPushed=$true
         $after=Get-VerifiedProcesses
         foreach($p in $before|Where-Object{$_.name -notin $journal.Services}){$a=@($after|Where-Object name -eq $p.name);if($a.Count -ne 1 -or $a[0].pid -ne $p.pid){throw 'Rollback changed an unselected process.'}}
         $noticeHealth=Assert-ServerHealth
-        $journal.Complete=$true;Write-ReleaseJson $journal $saved
+        $journal | Add-Member -NotePropertyName Completion -NotePropertyValue 'rolled-back' -Force
+        $journal.Complete=$true;Save-ReleaseJournal $journal $saved
         Write-Output (@{ok=$true;commit=$head;rollback=$true;gitHistoryRetained=$true;notam=$noticeHealth}|ConvertTo-Json -Depth 6 -Compress);return
     }
     Set-ReleaseValidationStage 'git.origin'
@@ -128,14 +242,31 @@ $locationPushed=$true
     Set-ReleaseValidationStage 'git.branch'
     if((Invoke-ReleaseNative git @('branch','--show-current')) -ne $config.Branch){throw 'Protected Git branch mismatch.'}
     $sourceState=Get-ServerSourceState
+    if($Action -eq 'ReconcileStatus'){
+        if($Commit -cne $head){throw 'The current EC2 commit differs from the reviewed commit.'}
+        Assert-RecoveryLiveState $before $head
+        Write-Output (@{ok=$true;commit=$head;processes='verified'}|ConvertTo-Json -Compress)
+        return
+    }
+    if($reconciling){Invoke-BackendReconciliation $before $head;return}
     if($Action -eq 'Preflight') { $pendingServices=@(Get-PendingNotacServices);$noticeHealth=Assert-ServerHealth;Write-Output (@{ok=$true;commit=$head;processes='verified';runtimeEntriesPreserved=$sourceState.RuntimeEntries;notam=$noticeHealth;pendingNotacRestarts=$pendingServices}|ConvertTo-Json -Depth 6 -Compress);return }
     Set-ReleaseValidationStage ('backend.'+$Action.ToLowerInvariant())
     $latest=Join-Path $config.BackupRoot 'latest.txt'
-    if(Test-Path -LiteralPath $latest){$previous=(Get-Content -LiteralPath $latest -Raw).Trim();if($previous -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid previous backend release pointer.'};$prior=Get-Content -LiteralPath (Join-Path $config.BackupRoot "$previous/release.json") -Raw|ConvertFrom-Json;if(!$prior.Complete){throw 'Unfinished backend release requires recovery before another execution.'}}
+    if(Test-Path -LiteralPath $latest){
+        $previous=(Get-Content -LiteralPath $latest -Raw).Trim()
+        if($previous -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid previous backend release pointer.'}
+        $priorPath=Join-Path $config.BackupRoot "$previous/release.json"
+        $prior=Get-Content -LiteralPath $priorPath -Raw|ConvertFrom-Json
+        if(!$prior.Complete){
+            $evidence=Read-ReleaseReconciliation $priorPath $prior
+            if(!$evidence){throw 'Unfinished backend release requires recovery before another execution.'}
+            if($evidence.VerifiedCommit -cne $head){Assert-ReleaseSupersession $evidence.VerifiedCommit $head}
+        }
+    }
     $dir=Join-Path $config.BackupRoot $ReleaseId
     if(Test-Path -LiteralPath $dir){throw 'Release ID already exists; do not retry an uncertain partial release.'}
     New-Item -ItemType Directory -Path $dir|Out-Null
-    $journal=[pscustomobject]@{Id=$ReleaseId;CommitBefore=$head;CommitAfter=$Commit;Files=@();Services=$selected;DependencyPackages=@();Complete=$false}
+    $journal=[pscustomobject]@{Id=$ReleaseId;Action=$Action;CommitBefore=$head;CommitAfter=$Commit;Files=@();Services=$selected;DependencyPackages=@();Complete=$false}
     $journalPath=Join-Path $dir 'release.json';Write-ReleaseJson $journal $journalPath
     [IO.File]::WriteAllText((Join-Path $config.BackupRoot 'latest.txt'),$ReleaseId)
     $artifact=$null; $envPlan=@();$packageFiles=@()
@@ -214,10 +345,16 @@ $locationPushed=$true
     foreach($p in $before|Where-Object{$_.name -notin $selected}){$a=@($after|Where-Object name -eq $p.name);if($a.Count -ne 1 -or $a[0].pid -ne $p.pid){throw 'Unselected PM2 process changed.'}}
     $noticeHealth=Assert-ServerHealth
     if($activationHash){if((Get-FileHash -LiteralPath $activation).Hash -ne $activationHash){throw 'NOTAC activation marker changed during deployment.'};Remove-Item -LiteralPath $activation -Force}
-    $journal.Complete=$true;Write-ReleaseJson $journal $journalPath
-    $old=@(Get-ChildItem -LiteralPath $config.BackupRoot -Directory|Where-Object Name -match '^\d{8}T\d{6}Z-[a-f0-9]{8}$'|Sort-Object Name -Descending|Select-Object -Skip ([Math]::Max(2,[int]$config.KeepReleases)))
-    foreach($d in $old){$p=Join-Path $d.FullName 'release.json';if((Test-Path -LiteralPath $p) -and (Get-Content -LiteralPath $p -Raw|ConvertFrom-Json).Complete){$absolute=[IO.Path]::GetFullPath($d.FullName);if(!$absolute.StartsWith($config.BackupRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe server backup prune path.'};Remove-Item -LiteralPath $absolute -Recurse -Force}}
-    Write-Output (@{ok=$true;commit=(Invoke-ReleaseNative git @('rev-parse','HEAD'));release=$ReleaseId;processes='verified';notam=$noticeHealth}|ConvertTo-Json -Depth 6 -Compress)
+    Set-ReleaseValidationStage 'backend.complete'
+    $verifiedHead=Invoke-ReleaseNative git @('rev-parse','HEAD')
+    if($Action -eq 'Deploy' -and $verifiedHead -cne $Commit){throw 'EC2 HEAD changed before backend completion.'}
+    $journal | Add-Member -NotePropertyName Completion -NotePropertyValue 'applied'
+    $journal.Complete=$true;Save-ReleaseJournal $journal $journalPath
+    try {
+        $old=@(Get-ChildItem -LiteralPath $config.BackupRoot -Directory|Where-Object Name -match '^\d{8}T\d{6}Z-[a-f0-9]{8}$'|Sort-Object Name -Descending|Select-Object -Skip ([Math]::Max(2,[int]$config.KeepReleases)))
+        foreach($d in $old){$p=Join-Path $d.FullName 'release.json';if((Test-Path -LiteralPath $p) -and (Get-Content -LiteralPath $p -Raw|ConvertFrom-Json).Complete){$absolute=[IO.Path]::GetFullPath($d.FullName);if(!$absolute.StartsWith($config.BackupRoot+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Unsafe server backup prune path.'};Remove-Item -LiteralPath $absolute -Recurse -Force}}
+    }catch{[Console]::Error.WriteLine('Completed backend release retained; backup pruning did not finish.')}
+    Write-Output (@{ok=$true;commit=$verifiedHead;release=$ReleaseId;processes='verified';notam=$noticeHealth}|ConvertTo-Json -Depth 6 -Compress)
 }catch{
     $safe=if($commonLoaded){Get-ReleaseFailureSummary $_}else{'STRATOPS_VALIDATION_FAILED stage=bootstrap.common'}
     [Console]::Error.WriteLine($safe)

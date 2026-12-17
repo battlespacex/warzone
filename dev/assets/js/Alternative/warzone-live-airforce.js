@@ -3758,8 +3758,8 @@ export function showFocusDriftWarningModal({
             ? (modal.dataset.navalMessage || summaryEl.textContent)
             : (modal.dataset.aircraftMessage || summaryEl.textContent);
     }
-    if (stayBtn) stayBtn.innerHTML = `<span aria-hidden="true"></span>${modal.dataset.stayLabel || "Stay Locked"}`;
-    if (unfocusBtn) unfocusBtn.innerHTML = `<span aria-hidden="true"></span>${modal.dataset.unfocusLabel || "Unlock Asset"}`;
+    if (stayBtn) stayBtn.innerHTML = `${modal.dataset.stayLabel || "Stay Locked"}`;
+    if (unfocusBtn) unfocusBtn.innerHTML = `${modal.dataset.unfocusLabel || "Unlock Asset"}`;
     const replaceButton = (button, handler) => {
         if (!button) return;
         const next = button.cloneNode(true);

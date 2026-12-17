@@ -122,12 +122,13 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         $latest=Join-Path $stateRoot 'latest.txt';$journal=$null;$prior=$null
         if(Test-Path -LiteralPath $latest){
             $id=(Get-Content -LiteralPath $latest -Raw).Trim();if($id -notmatch '^\d{8}T\d{6}Z-[a-f0-9]{8}$'){throw 'Invalid release pointer.'}
-            $prior=Get-Content -LiteralPath (Join-Path $stateRoot ($id+'/release.json')) -Raw|ConvertFrom-Json
-            if(!$prior.Complete){$journal=$prior}
+            $priorPath=Join-Path $stateRoot ($id+'/release.json')
+            $prior=Get-Content -LiteralPath $priorPath -Raw|ConvertFrom-Json
+            if(!$prior.Complete -and !(Read-ReleaseReconciliation $priorPath $prior)){$journal=$prior}
         }
         if(!$journal){
             $id=(Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8)
-            $journal=[pscustomobject]@{Id=$id;Account=$Config.ExpectedAccountId;Instance=$Config.InstanceId;Commit=$source.head;Sites=@();BackendAttempted=$false;Complete=$false}
+            $journal=[pscustomobject]@{Id=$id;Account=$Config.ExpectedAccountId;Instance=$Config.InstanceId;Commit=$source.head;Sites=@();RequestedSites=@('App','Marketing');BackendAttempted=$false;Complete=$false}
             if($prior -and $prior.Complete -and $prior.Commit -eq $source.head -and !@($source.files).Count -and $prior.PSObject.Properties['OutputFiles']){
                 Remove-OutputThumbs $Root
                 try{Assert-RoutineOutput $Root $prior.OutputFiles;Set-RoutineField $journal 'OutputFiles' $prior.OutputFiles;Set-RoutineField $journal 'BuildComplete' $true}catch{Set-RoutineField $journal 'BuildComplete' $false}
@@ -140,12 +141,12 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         $legacy=!$journal.PSObject.Properties['RoutineVersion']
         if($legacy -and $journal.BackendAttempted){
             if(@($journal.Sites).Count -or $source.head -ne $journal.Commit){throw 'Legacy partial publication requires unchanged source/output evidence.'}
-            # Reconcile the known backend-completed/site-not-started release via live checks.
-            $verified=Invoke-ControlledBackend $Config 'Preflight' $journal.Id $journal.Commit 'none'
-            if($verified.commit -ne $journal.Commit -or $verified.processes -ne 'verified'){throw 'Legacy backend is not at the saved healthy revision.'}
-            Set-RoutineField $journal 'BackendVerified' $true
-            Set-RoutineField $journal 'BackendRecovery' 'live-preflight-matching-commit'
+            $backendId=Get-JournalBackendId $journal
+            $verified=Invoke-ControlledBackend $Config 'ReconcilePreview' $backendId $journal.Commit 'none'
+            Assert-CompletedBackendEvidence $verified $backendId $journal.Commit
+            Set-RoutineField $journal 'BackendRecovery' 'completed-remote-journal'
             Set-RoutineField $journal 'RecoveredBackendCommit' $verified.commit
+            Set-VerifiedBackendResult $journal $journalPath $verified $backendId $journal.Commit
         }
         # A failed local build/validation with no publication intent is safe to rebuild.
         # Preserve the old journal in place; never supersede a commit, backend or site attempt.
@@ -230,11 +231,20 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         $pending=($preflight.PSObject.Properties['pendingNotacRestarts'] -and @($preflight.pendingNotacRestarts).Count)
         if(!$journal.BackendAttempted -and $preflight.commit -eq $journal.Commit -and !$pending){Set-RoutineField $journal 'BackendVerified' $true}
         if(!$journal.PSObject.Properties['BackendVerified'] -or !$journal.BackendVerified -or $preflight.commit -ne $journal.Commit -or $pending){
-            if(!$journal.PSObject.Properties['BackendReleaseId']){Set-RoutineField $journal 'BackendReleaseId' ((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8))}
-            $journal.BackendAttempted=$true;Write-ReleaseJson $journal $journalPath
-            $result=Invoke-ControlledBackend $Config 'Deploy' $journal.BackendReleaseId $journal.Commit 'none' 'none' -CommandRecordPath (Join-Path $releaseDir 'backend-command.json')
-            if($result.commit -ne $journal.Commit){throw 'EC2 release hash mismatch.'}
-            Set-RoutineField $journal 'BackendVerified' $true;Write-ReleaseJson $journal $journalPath
+            if($journal.BackendAttempted -and $preflight.commit -ceq $journal.Commit -and !$pending){
+                $backendId=Get-JournalBackendId $journal
+                $result=Invoke-ControlledBackend $Config 'ReconcilePreview' $backendId $journal.Commit 'none'
+                Assert-CompletedBackendEvidence $result $backendId $journal.Commit
+            }else{
+                if(!$journal.PSObject.Properties['BackendReleaseId']){
+                    Set-RoutineField $journal 'BackendReleaseId' ((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+                }
+                $backendId=Get-JournalBackendId $journal
+                $journal.BackendAttempted=$true
+                Save-ReleaseJournal $journal $journalPath
+                $result=Invoke-ControlledBackend $Config 'Deploy' $backendId $journal.Commit 'none' 'none' -CommandRecordPath (Join-Path $releaseDir 'backend-command.json')
+            }
+            Set-VerifiedBackendResult $journal $journalPath $result $backendId $journal.Commit
         }
         foreach($name in @('App','Marketing')){
             $directory=Join-Path $Root $Config.$name.BuildDirectory;$entry=@($journal.Sites|Where-Object Name -eq $name)
@@ -250,7 +260,7 @@ function Invoke-RoutineRelease([string]$Root,$Config,[string]$CommitMessage){
         if(!(Invoke-RestMethod -Uri 'https://api.battlespacex.com/health' -TimeoutSec 30).ok){throw 'Public API health failed.'}
         $notam=Get-OptionalNotamHealth -Uri 'https://api.battlespacex.com/notices?limit=1' -IntegrationRequired
         Set-RoutineField $journal 'Notam' $notam
-        $journal.Complete=$true;Write-ReleaseJson $journal $journalPath
+        $journal.Complete=$true;Save-ReleaseJournal $journal $journalPath
         Write-Host ('DEPLOYMENT COMPLETE: '+$journal.Commit+'; app.stratops.space and stratops.space verified; backend healthy; NOTAM='+$notam.code)
     }catch{
         $category=if($_.Exception.Data['StratOpsCategory']){$_.Exception.Data['StratOpsCategory']}else{'validation'}

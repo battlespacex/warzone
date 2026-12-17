@@ -1,0 +1,162 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
+import express from "express";
+import { mountAudienceAdmin } from "../src/routes.audience-admin.js";
+import { sendStratOpsMail } from "../src/stratops-mail.js";
+
+const origin = "https://app.stratops.space";
+const originKey = "a".repeat(64);
+const token = "b".repeat(43);
+const cookie = `__Host-stratops-member=${token}`;
+const session = createHash("sha256").update(token).digest("hex");
+const id = "10000000-0000-0000-0000-000000000001";
+const content = { template: "briefing", subject: "Briefing", heading: "Research",
+    intro: "Overview", body: "<script>alert(1)</script>", cta: "Read", url: "https://stratops.space/about/", hero: 1 };
+
+async function fixture(t, respond = () => ({ authorized: true }), options = {}) {
+    const app = express();
+    const calls = [];
+    const mail = [];
+    mountAudienceAdmin(app, {
+        settings: { enabled: true, originKey, campaignsEnabled: true, testRecipient: "test@example.test",
+            mail: { mailReady: true, secret: Buffer.alloc(32), senderIdentity: "Fixture", mailingAddress: "Authorized test address" } },
+        getDb: () => ({ rpc: (name, { p_session, p_action, p_data }) => ({
+            abortSignal: async () => {
+                calls.push(p_action);
+                assert.equal(name, "stratops_audience_admin");
+                assert.equal(p_session, session);
+                return { data: await respond(p_action, p_data) };
+            },
+        }) }),
+        send: async (message) => { mail.push(message); },
+        ...options,
+    });
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+    const base = `http://127.0.0.1:${server.address().port}/api/stratops/audience-admin`;
+    return {
+        calls, mail,
+        request: (body, headers = {}, path = body ? "/action" : "/") => fetch(base + path, {
+            headers: { Cookie: cookie, Origin: origin, "X-StratOps-Account-Origin": originKey,
+                ...(body && { "Content-Type": "application/json" }), ...headers },
+            ...(body && { method: "POST", body: JSON.stringify(body) }),
+        }),
+    };
+}
+
+test("guest, direct origin, cross-origin POST and ordinary member cannot read admin data or assets", async (t) => {
+    const { request, calls, mail } = await fixture(t, () => null);
+    assert.equal((await request(null, { Cookie: "" })).status, 401);
+    assert.equal((await request(null, { "X-StratOps-Account-Origin": "" })).status, 403);
+    const crossOrigin = await request({ action: "members" }, { Origin: "https://stratops.space" });
+    assert.equal(crossOrigin.status, 403);
+    assert.equal(crossOrigin.headers.get("access-control-allow-origin"), null);
+    assert.deepEqual(calls, []);
+    assert.equal((await request(null)).status, 403);
+    assert.equal((await request(null, {}, "/admin.js")).status, 403);
+    for (const action of ["overview", "members", "subscribers", "audit", "campaign", "preview", "review", "disable", "suppress", "reserve", "test_send"]) {
+        assert.equal((await request({ action, content, id, confirm: true })).status, 403, action);
+    }
+    assert.deepEqual(mail, []);
+});
+
+test("authorized dashboard, scoped member/subscriber queries and sanitized previews stay uncached", async (t) => {
+    const { request } = await fixture(t, (action, data) => {
+        if (["members", "subscribers"].includes(action)) {
+            assert.deepEqual(data, { search: "fixture", filter: "active", offset: 25 });
+            return [{ id }];
+        }
+        return { authorized: true };
+    });
+    const dashboard = await request(null);
+    assert.equal(dashboard.status, 200);
+    assert.match(dashboard.headers.get("cache-control"), /no-store/);
+    assert.match(dashboard.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    for (const action of ["members", "subscribers"]) {
+        assert.deepEqual(await (await request({ action, search: " fixture ", filter: "active", offset: 25 })).json(), [{ id }]);
+    }
+    const templates = await (await request({ action: "templates" })).json();
+    assert.equal(templates.templates.length, 6);
+    assert.equal(templates.templates.filter((entry) => entry.campaign).length, 3);
+    const preview = await (await request({ action: "preview", content })).json();
+    assert.match(preview.html, /&lt;script&gt;/);
+    assert.match(preview.html, /header-1.jpg/);
+    assert.doesNotMatch(preview.html, /<script|example\.test/);
+    assert.equal((await request({ action: "preview", content: { ...content, url: "javascript:alert(1)" } })).status, 400);
+    assert.equal((await request({ action: "approve", id, count: 1, confirm: true })).status, 400);
+    assert.equal((await request({ action: "disable", id })).status, 400);
+});
+
+test("configured test mailbox only, idempotent reservation, and suppressed recipient skipped", async (t) => {
+    const digests = new Set();
+    const settled = [];
+    const { request, mail } = await fixture(t, (action, data) => {
+        if (action === "test_send") {
+            if (digests.has(data.digest)) return { error: "duplicate_test" };
+            digests.add(data.digest);
+            assert.equal(data.email, undefined);
+            return { deliveryId: id, content: data.content };
+        }
+        if (action === "reserve") return { deliveryId: id, content };
+        if (action === "recipient") return {};
+        if (action === "settle") settled.push(data.outcome);
+        return { ok: true };
+    });
+    const input = { action: "test_send", content, email: "arbitrary@example.test", confirm: true };
+    const responses = await Promise.all([request(input), request(input)]);
+    assert.deepEqual(responses.map((result) => result.status).sort(), [200, 409]);
+    assert.equal(mail.length, 1);
+    assert.equal(mail[0].email, "test@example.test");
+    assert.match(mail[0].subject, /^\[TEST\]/);
+    assert.equal((await (await request({ action: "reserve", id, confirm: true })).json()).outcome, "skipped");
+    assert.deepEqual(settled, ["accepted", "skipped"]);
+    assert.equal(mail.length, 1);
+});
+
+test("uncertain SMTP handoff is recorded with no second send and disabled campaigns never reserve", async (t) => {
+    let sends = 0;
+    const { request } = await fixture(t, (action, data) => {
+        if (action === "reserve") return { deliveryId: id, content };
+        if (action === "recipient") return { id, email: "subscriber@example.test" };
+        if (action === "settle") assert.equal(data.outcome, "unconfirmed");
+        return { ok: true };
+    }, { send: async (message) => {
+        sends++;
+        assert.match(message.html, /unsubscribe/i);
+        throw new Error("SMTP response lost");
+    } });
+    assert.equal((await (await request({ action: "reserve", id, confirm: true })).json()).outcome, "unconfirmed");
+    assert.equal(sends, 1);
+    const disabled = await fixture(t, () => ({ ok: true }), { settings: { enabled: true, originKey, campaignsEnabled: false } });
+    assert.equal((await disabled.request({ action: "reserve", id, confirm: true })).status, 503);
+    assert.deepEqual(disabled.calls, ["authorize"]);
+});
+
+test("campaign SMTP builds multipart email with intact text, HTML and Unicode subject", async () => {
+    const subject = "StratOps — ".repeat(10) + "café";
+    const body = "Plain-text copy.";
+    const html = "<p>HTML copy.</p>";
+    let wire;
+    await sendStratOpsMail({ smtp: "smtp://fixture.example.test:587" }, {
+        email: "test@example.test", subject, body, html,
+    }, (_command, args) => {
+        assert.ok(args.includes("--ssl-reqd"));
+        const process = new EventEmitter();
+        process.stdin = new EventEmitter();
+        process.stdin.end = (message) => {
+            wire = message;
+            process.emit("close", 0);
+        };
+        return process;
+    });
+    const boundary = wire.match(/multipart\/alternative; boundary="([^"]+)"/)[1];
+    const parts = wire.split(`--${boundary}`);
+    assert.equal(Buffer.from(parts[1].split("\r\n\r\n")[1].trim(), "base64").toString(), body);
+    assert.equal(Buffer.from(parts[2].split("\r\n\r\n")[1].trim(), "base64").toString(), html);
+    const decodedSubject = [...parts[0].matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)]
+        .map(([, encoded]) => Buffer.from(encoded, "base64").toString("utf8")).join("");
+    assert.equal(decodedSubject, subject);
+});
