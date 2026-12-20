@@ -7,6 +7,7 @@ let owner=null;
 export function initNavalIntelligence(viewer,{bindFloatingPanel,request=options=>api.getNavalIntelligence(options)}={}){
     if(owner?.viewer===viewer)return owner;owner?.dispose();
     let generation=0,controller=null,source=null,panel=null,drag=null,handler=null,timer=0,settleTimer=0,cache=null,cachedAt=0,history=false,areas=true,detail=null,disposed=false,mapKey='',viewportOff=null,clusterOff=null;
+    let availability='loading';
     const enabled=()=>!disposed&&isLayerEnabled('naval');
     const close=()=>{drag?.();drag=null;panel?.remove();panel=null;detail=null;};
     const clearMap=()=>{mapKey='';handler?.destroy();handler=null;clusterOff?.();clusterOff=null;if(source)viewer.dataSources.remove(source,true);source=null;viewer.scene.requestRender();};
@@ -22,9 +23,14 @@ export function initNavalIntelligence(viewer,{bindFloatingPanel,request=options=
         const controls=element('div',undefined,'wz-notice-controls',body);
         for(const [label,value,set]of [['Historical sightings',history,v=>{history=v;cachedAt=0;load();}],['Operating areas',areas,v=>{areas=v;draw();render();}]]){const wrapper=element('label',undefined,'',controls),input=element('input',undefined,'',wrapper);input.type='checkbox';input.checked=value;input.onchange=()=>set(input.checked);element('span',label,'',wrapper);}
         const rows=visible();if(message)element('p',message,'wz-notice-summary',body);
+        if(!cache){
+            const status=availability==='restricted'?'Naval intelligence access restricted.':availability==='unavailable'?'Naval intelligence unavailable.':'Loading naval intelligence.';
+            element('p',status,'wz-notice-summary',body);
+            return;
+        }
         if(!rows.length)element('p','No eligible reports available. Live AIS remains independent.','wz-notice-summary',body);
         if(cache?.truncated)element('p','Showing a bounded recent report window.','wz-notice-summary',body);
-        const ready=(cache?.sources||[]).filter(s=>s.access_status==='ready').length;element('p',`${ready} configured sources · ${(cache?.sources||[]).length} directory references`,'wz-notice-summary',body);
+        const ready=cache.sources.filter(s=>s.access_status==='ready').length;element('p',`${ready} ready sources · ${cache.sources.length} directory references`,'wz-notice-summary',body);
         for(const row of detail?[detail]:rows){const card=element('article',undefined,'wz-notice-card',body);element('h3',row.vessel_name||row.group_name||row.title,'',card);
             element('p',[row.confidence,row.navy_country_iso2||'Nationality not established',row.event_type.replaceAll('_',' '),row.region||'Location not published',row.status==='historical'?'HISTORICAL':'REPORTED — NOT LIVE'].join(' · '),'wz-notice-summary',card);
             element('p','Reported: '+(row.publication_precision==='day'?row.published_at.slice(0,10)+' (date only; source timezone not stated)':row.published_at)+(row.observation_at?' · Observed: '+row.observation_at:''),'',card);
@@ -54,9 +60,10 @@ export function initNavalIntelligence(viewer,{bindFloatingPanel,request=options=
     async function load(){
         if(!enabled()||isRegionTransitionInFlight())return;
         if(controller)return;if(cache&&Date.now()-cachedAt<60000&&cache.history===history){draw();render();return;}
-        const token=++generation;controller=new AbortController();try{const data=await request({signal:controller.signal,history});if(token!==generation||!enabled())return;cache={...data,history};cachedAt=Date.now();draw();render();
+        if(!cache){availability='loading';render();}
+        const token=++generation;controller=new AbortController();try{const data=await request({signal:controller.signal,history});if(token!==generation||!enabled())return;cache={...data,history};cachedAt=Date.now();availability='ready';draw();render();
             armExpiry();
-        }catch(error){if(token===generation&&error.name!=='AbortError')render('Intelligence unavailable or access restricted.');}finally{if(token===generation)controller=null;}
+        }catch(error){if(token===generation&&error.name!=='AbortError'){availability=[401,403].includes(error.status)?'restricted':'unavailable';cache=null;cachedAt=0;detail=null;draw();render();}}finally{if(token===generation)controller=null;}
     }
     function armExpiry(){clearTimeout(timer);const next=Math.min(...(cache?.events||[]).map(r=>Date.parse(r.valid_until)).filter(t=>t>Date.now()));if(Number.isFinite(next))timer=setTimeout(()=>{detail=null;draw();render();armExpiry();},Math.min(2147483647,next-Date.now()+1));}
     const off=onLayerChange(id=>{if(id!=='naval'&&id!=='*')return;if(enabled())load();else clear();});

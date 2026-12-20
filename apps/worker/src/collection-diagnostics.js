@@ -3,6 +3,19 @@ function identifier(value, fallback) {
     return /^[\p{L}\p{N} ._&()/-]{1,100}$/u.test(text) && !text.includes("//") ? text : fallback;
 }
 
+export function readGdeltArticles(response) {
+    const body = response?.data;
+    if (Array.isArray(body?.articles)) return body.articles;
+    const message = typeof body === "string" ? body.slice(0, 500) : "";
+    if (/limit requests|too many requests|rate limit/i.test(message)) {
+        throw Object.assign(new Error("GDELT request rate limited"), { status: 429, headers: response.headers });
+    }
+    if (/query (?:was |is )?too long|too many (?:query )?terms|parentheses may only/i.test(message)) {
+        throw Object.assign(new Error("GDELT rejected query syntax"), { status: 422 });
+    }
+    throw new Error("Invalid GDELT JSON article list");
+}
+
 // Serial callers reserve request starts, without sleeping when a provider is in cooldown.
 export function createProviderPacer(minimumGapMs, { clock = Date.now, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
     let nextStart = 0;

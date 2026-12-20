@@ -64,6 +64,15 @@ test('Asian fixture reports survive storage, deduplication, promotion, API proje
   for (const name of ['getRegionRequestBounds', 'filterEventsByRegion']) {
     vm.runInContext(files.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0], context);
   }
+  const south = {id:'south_asia'};
+  context.__regionCountryBoundsById.set(south.id, {minLat:4.7,maxLat:39.7,minLon:59.1,maxLon:98.8});
+  context.regionCountryMembership.set(south.id, new Set(['MV','IN','PK']));
+  const maldives = {country_code:'MV',lat:-0.6,lon:73.1};
+  const myanmar = {country_code:'MM',lat:18,lon:94};
+  assert.deepEqual(context.filterEventsByRegion([maldives,myanmar],south),[maldives]);
+  assert.equal(context.getRegionRequestBounds(south).maxLon,98.8);
+  context.__regionCountryBoundsById.clear();
+  context.regionCountryMembership.clear();
   const now = Date.parse('2026-12-05T13:00:00Z');
   const entries = [
     ['Peshawar', 'PK', 'south_asia'], ['Kabul', 'AF', 'south_asia'], ['New Delhi', 'IN', 'south_asia'], ['Dhaka', 'BD', 'south_asia'],

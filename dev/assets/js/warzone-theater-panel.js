@@ -5,6 +5,7 @@ let containerEl = null;
 let periodEl = null;
 let lastUpdate = [];
 let reportSummary;
+let reportSummaryFailed = false;
 let refreshAfter = 0;
 let pendingSummary = false;
 
@@ -12,9 +13,11 @@ export function refreshTheaterReportSummary(loadSummary) {
     if (!containerEl || pendingSummary || Date.now() < refreshAfter) return;
     pendingSummary = true;
     Promise.resolve().then(loadSummary).then((result) => {
-        reportSummary = result?.periods ? result : null;
+        if (!result?.periods) throw new Error("Regional report totals unavailable");
+        reportSummary = result;
+        reportSummaryFailed = false;
     }).catch(() => {
-        reportSummary = null;
+        reportSummaryFailed = true;
     }).finally(() => {
         refreshAfter = Date.now() + 5 * 60_000;
         pendingSummary = false;
@@ -66,7 +69,7 @@ export function selectTheaterHistory(events, hours, now = Date.now()) {
     });
 }
 function renderEmpty(message) {
-    containerEl.innerHTML = '<div class="wz-theater-empty sr-only"></div>';
+    containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
     containerEl.firstElementChild.textContent = message;
 }
 function render(stats, availabilityMessage, region, historicalCount, hours) {
@@ -74,16 +77,19 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const historicalStatus = historicalCount
         ? `${historicalCount} mapped ${historicalCount === 1 ? "report" : "reports"} in the selected period`
         : "No reported mapped activity in the selected data. Regional coverage is limited or unverified.";
-    const totals = reportSummary?.periods?.[hours === 24 ? 24 : 72]?.[region?.id || "global"];
-    const reportStatus = reportSummary
-        ? (reportSummary.limited ? "Latest report sample: " : "")
-            + (totals?.reports || 0) + " regional reports"
+    const age = Date.now() - Date.parse(reportSummary?.asOf || "");
+    const usableSummary = reportSummary && (!reportSummaryFailed || (age >= 0 && age < 15 * 60_000));
+    const totals = usableSummary ? reportSummary.periods[hours === 24 ? 24 : 72]?.[region?.id || "global"] : null;
+    const reportStatus = totals
+        ? (reportSummaryFailed ? "Stale report summary: " : "") + (reportSummary.limited ? "Latest report sample: " : "")
+            + totals.reports + " regional reports"
             + (totals?.strategic ? " · " + totals.strategic + " strategic" : "")
             + (totals?.countryLevel ? " · " + totals.countryLevel + " country-level" : "")
             + (totals?.regionLevel ? " · " + totals.regionLevel + " region-level" : "")
             + (totals?.subjectContext ? " · " + totals.subjectContext + " strategic context without an incident location" : "")
             + (totals?.unresolved ? " · " + totals.unresolved + " with unresolved incident location" : "")
-        : reportSummary === null ? "Regional report totals unavailable." : "";
+        : reportSummaryFailed ? "Regional report totals unavailable."
+            : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
@@ -108,7 +114,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     }).join("");
     if (scope || availabilityMessage || historicalStatus) {
         const status = document.createElement("div");
-        status.className = "wz-theater-empty sr-only";
+        status.className = "wz-theater-empty";
         status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }

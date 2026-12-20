@@ -4947,44 +4947,46 @@ margin-top: 7px
   }
 }
 
-/* Newsletter dialogs: scoped to marketing site. */
 .newsletter-dialog {
   box-sizing: border-box;
   width: min(92vw, 480px);
   max-height: 85vh;
   overflow: auto;
   padding: 32px;
-  color: #e5eff3;
-  background: #14212a;
-  border: 2px solid #78d5df;
+  color: var(--color-white);
   box-shadow: 0 20px 80px #0009;
   margin: auto;
   text-align: left;
 }
 
 .newsletter-dialog::backdrop {
-  background: rgba(3, 10, 16, .76);
-  backdrop-filter: blur(3px)
+
+  background: var(--panel);
+  backdrop-filter: blur(5px);
 }
 
 .newsletter-dialog h2,
 .newsletter-dialog h3 {
-  margin: 0 0 16px;
-  font-size: 24px;
-  line-height: 1.2;
-  color: inherit
+    color: inherit;
+    font-size: var(--fs-h3);
+    line-height: var(--line-height-1);
+    font-family: var(--heading-font);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin: 0;
 }
 
 .newsletter-dialog p {
-  margin: 0 0 20px;
-  line-height: 1.55;
-  color: inherit
+color: var(--color-text-dim);
+    line-height: var(--line-height-2);
+    margin: 0;
 }
 
 .newsletter-dialog .newsletter-dialog-kicker {
-  font-size: 11px;
-  letter-spacing: .12em;
-  color: #78d5df
+    color: var(--accent);
+    font-size: var(--fs-small);
+    letter-spacing: 2px;
+    font-weight: 600;
 }
 
 .newsletter-dialog-close {
@@ -4996,14 +4998,11 @@ margin-top: 7px
 .newsletter-dialog-close button {
   background: transparent;
   border: 0;
-  color: #e5eff3;
-  font-size: 25px;
+  font-size: var(--fs-p);
   cursor: pointer;
   line-height: 1;
-  padding: 5px
 }
 
-/* Multi-domain marketing illustration: preserve the transparent artwork and its full aspect ratio. */
 .multi-domain-illustration {
   width: 100%;
   max-width: 1760px;

@@ -13,6 +13,21 @@ function harness(){
  return {c,viewer,request,nodes,dataSources,layers,regions,documents,clusterCallbacks,get requests(){return requests;},get adds(){return adds;},toggle(value,id='naval'){enabled=value;for(const fn of layers)fn(id);}};
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test('restricted and failed naval requests never display a zero source count',async()=>{
+ const labels=[[401,/access restricted/],[403,/access restricted/],[503,/intelligence unavailable/],[200,/0 ready sources/]];
+ const text=node=>[node.textContent,...node.children.map(text)].join(' ');
+ for(const [status,label] of labels){
+  const h=harness();const owner=h.c.initNavalIntelligence(h.viewer,{request:async()=>{
+   if(status!==200)throw Object.assign(new Error('fixture failure'),{status});
+   return {events:[],sources:[]};
+  }});
+  h.toggle(true);await flush();
+  assert.match(text(h.nodes[0]),label);
+  if(status!==200)assert.doesNotMatch(text(h.nodes[0]),/0 ready sources|No eligible reports/);
+  assert.deepEqual([...h.dataSources],['aircraft','satellites']);
+  owner.dispose();
+ }
+});
 test('naval owns only its resources; repeated OFF/ON reuses cache, preserves AIS/Air/satellites, and disposes listeners',async()=>{
  const h=harness();const owner=h.c.initNavalIntelligence(h.viewer,{request:h.request});assert.equal(h.requests,0);assert.equal(h.c.initNavalIntelligence(h.viewer),owner);
  for(let i=0;i<20;i++){h.toggle(true);await flush();assert.equal(h.nodes.length,1);assert.equal(h.dataSources.size,3);const adds=h.adds;h.toggle(true,'*');await flush();assert.equal(h.adds,adds);h.toggle(false);assert.equal(h.nodes.length,0);assert.deepEqual([...h.dataSources],['aircraft','satellites']);}

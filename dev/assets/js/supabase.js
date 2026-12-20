@@ -247,8 +247,10 @@ export const api = {
     },
     async getNavalIntelligence({signal,history=false}={}) {
         const response=await fetch(`${API_BASE}/naval-intel/events?limit=100&history=${history}`,{credentials:'include',signal,headers:{Accept:'application/json'}});
-        if(!response.ok)throw new Error(`Naval intelligence unavailable (${response.status})`);
-        return response.json();
+        if(!response.ok)throw Object.assign(new Error("Naval intelligence request failed"),{status:response.status});
+        const data=await response.json();
+        if(!Array.isArray(data?.events)||!Array.isArray(data?.sources))throw new Error("Invalid naval intelligence response");
+        return data;
     },
     abortPendingRequests(prefix = "") {
         abortPendingApiRequests(prefix);

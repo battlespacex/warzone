@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { initTheaterPanel, selectTheaterHistory, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
+import { initTheaterPanel, refreshTheaterReportSummary, selectTheaterHistory, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
 
 const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
 
@@ -143,4 +143,33 @@ test("history windows use the original report time and seven days never extends 
   assert.deepEqual(selectTheaterHistory(rows, 24, now).map(row => row.id), ["new"]);
   assert.deepEqual(selectTheaterHistory(rows, 72, now).map(row => row.id), ["new", "retained"]);
   assert.deepEqual(selectTheaterHistory(rows, 168, now).map(row => row.id), ["new", "retained", "other"]);
+});
+
+test("strategic reports remain visible separately from mapped totals and failed refreshes are stale", async t => {
+  const previous = globalThis.document;
+  const panel = { innerHTML: "", firstElementChild: {} };
+  globalThis.document = { getElementById: id => id === "wz-theater-panel" ? panel : null };
+  t.after(() => { globalThis.document = previous; });
+  let now = Date.parse("2026-12-20T10:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  initTheaterPanel();
+  updateTheaterPanel([], "", { id: "south_asia", label: "South Asia" });
+  refreshTheaterReportSummary(async () => ({
+    asOf: new Date(now).toISOString(),
+    periods: { 72: { south_asia: { reports: 5, strategic: 5, subjectContext: 5 } } },
+  }));
+  await flush();
+  assert.doesNotMatch(panel.innerHTML, /sr-only/);
+  assert.match(panel.firstElementChild.textContent, /5 regional reports.*No reported mapped activity/);
+  now += 5 * 60_000;
+  const fail = async () => { throw new Error("fixture"); };
+  refreshTheaterReportSummary(fail);
+  await flush();
+  assert.match(panel.firstElementChild.textContent, /Stale report summary: 5 regional reports/);
+  now += 10 * 60_000;
+  refreshTheaterReportSummary(fail);
+  await flush();
+  assert.match(panel.firstElementChild.textContent, /Regional report totals unavailable/);
+  assert.doesNotMatch(panel.firstElementChild.textContent, /0 regional reports/);
 });

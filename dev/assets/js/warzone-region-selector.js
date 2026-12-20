@@ -236,10 +236,13 @@ function primeRegionCountryBounds() {
             for (const region of REGIONS) {
                 if (!region || region.id === "global") continue;
                 const regionFeatures = features.filter((feature) => isFeatureInRegion(feature, region.id));
-                regionCountryMembership.set(region.id, new Set(regionFeatures.map(feature => {
+                const members = new Set(regionFeatures.map(feature => {
                     const p = feature.properties || {};
                     return (lookupLocalCountry(p.ISO_A2_EH) || lookupLocalCountry(p.ISO_A2) || lookupLocalCountry(p.ADM0_A3))?.alpha2;
-                }).filter(Boolean)));
+                }).filter(Boolean));
+                // The low-resolution country asset omits some islands, including Maldives.
+                for (const code of ASIA_FALLBACK_COUNTRIES[region.id] || []) members.add(code);
+                regionCountryMembership.set(region.id, members);
                 const regionBounds = computeRegionBoundsFromFeatures(regionFeatures);
                 if (regionBounds) {
                     __regionCountryBoundsById.set(region.id, regionBounds);
@@ -917,7 +920,12 @@ export function getActiveRegion() { return __activeRegion; }
 export function isRegionTransitionInFlight() { return __regionTransitionInFlight; }
 export function getActiveLens() { return __activeLens; }
 export function getRegionRequestBounds(region = __activeRegion) {
-    const bounds = __regionCountryBoundsById.get(region?.id) || ASIA_EVENT_FALLBACK_BOUNDS[region?.id] || region?.bounds;
+    const derived = __regionCountryBoundsById.get(region?.id);
+    const fallback = ASIA_EVENT_FALLBACK_BOUNDS[region?.id];
+    // Preserve island coverage after country-derived bounds load, without expanding camera framing.
+    const bounds = region?.id === "south_asia" && derived
+        ? { ...derived, minLat: Math.min(derived.minLat, fallback.minLat) }
+        : derived || fallback || region?.bounds;
     if (!bounds) return null;
     return {
         minLat: Number(bounds.minLat),

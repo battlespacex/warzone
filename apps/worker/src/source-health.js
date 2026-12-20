@@ -29,7 +29,7 @@ function getFailureStatusCode(error) {
 
 function getRetryAfterMs(error, now = Date.now()) {
   const direct = Number(error?.retryAfterMs);
-  if (Number.isFinite(direct)) return Math.max(0, direct);
+  if (error?.retryAfterMs != null && Number.isFinite(direct)) return Math.max(0, direct);
   const headers = error?.response?.headers || error?.headers;
   const raw = headers?.get?.("retry-after")
     || headers?.["retry-after"]
@@ -98,7 +98,11 @@ function recordSourceFailure(source = {}, error, now = Date.now()) {
   const retryAfterMs = getRetryAfterMs(error, now);
   let delayMs = transientDelay(consecutiveFailures);
   if (statusCode === 401 || statusCode === 403) delayMs = FORBIDDEN_COOLDOWN_MS;
-  if (statusCode === 429) delayMs = Math.max(delayMs, retryAfterMs || 0);
+  if (status === SOURCE_HEALTH_STATES.RATE_LIMITED) {
+    const steps = source.rateLimitBackoffMs;
+    if (steps?.length) delayMs = steps[Math.min(consecutiveFailures - 1, steps.length - 1)];
+    delayMs = Math.max(delayMs, retryAfterMs || 0);
+  }
   if (isTlsFailure(error)) delayMs = TLS_COOLDOWN_MS;
   if (consecutiveFailures >= FAILURE_THRESHOLD && ![401, 403, 429].includes(statusCode)) {
     delayMs = Math.max(delayMs, FAILURE_COOLDOWN_MS);

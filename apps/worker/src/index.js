@@ -19,7 +19,7 @@ import { createSourceRegistryCache } from "./source-registry-cache.js";
 import { conflictEscalationLifetime } from "../../shared/conflict-alert-lifecycle.js";
 import { linkEventSources } from "./event-source-links.js";
 import { saveRawEvidence } from "./raw-evidence-writer.js";
-import { createProviderPacer, describeCollectionOperation } from "./collection-diagnostics.js";
+import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "./collection-diagnostics.js";
 import crypto from "crypto";
 async function saveRawItem({
     source_name,
@@ -195,6 +195,7 @@ const GDELT_HEALTH_SOURCE = Object.freeze({
     id: "gdelt-doc-api-shared",
     name: "GDELT Doc API",
     url: "https://api.gdeltproject.org/api/v2/doc/doc",
+    rateLimitBackoffMs: [120_000, 300_000, 900_000, 1_800_000],
 });
 let nextGdeltFeed = 0;
 const DEFAULT_CONFLICT_FEED_INTERVAL_MS = 15 * 60 * 1000;
@@ -270,7 +271,11 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         );
         return { skipped: true };
     }
-    if (!shouldAttemptSource(healthSource)) return { skipped: true, cooldown: true, health: getSourceHealth(healthSource) };
+    if (!shouldAttemptSource(healthSource)) {
+        const health = getSourceHealth(healthSource);
+        return { skipped: true, cooldown: true, health: healthSource === feed ? health :
+            { ...health, last_success: getSourceHealth(feed).last_success } };
+    }
     if (healthSource !== feed && !shouldAttemptSource(feed)) {
         return { skipped: true, cooldown: true, health: getSourceHealth(feed) };
     }
@@ -293,10 +298,8 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
     try {
         const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
         if (result?.ok === false || result?.skipped) return result;
-        const health = recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
-        if (healthSource !== feed && getSourceHealth(feed).consecutive_failures) {
-            recordSourceSuccess(feed, result?.fetchedCount ?? 1);
-        }
+        recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
+        const health = healthSource === feed ? getSourceHealth(feed) : recordSourceSuccess(feed, result?.fetchedCount ?? 1);
         return { ...result, ok: true, empty: result?.fetchedCount === 0, health };
     } catch (error) {
         const status = Number(error?.status || error?.statusCode || error?.response?.status || 0);
@@ -306,7 +309,8 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         if (shouldLogSourceFailure(failedSource, health)) {
             console.warn(formatSourceFailure(failedSource, health));
         }
-        return { ok: false, timedOut: error?.code === "ETIMEDOUT", health, error };
+        return { ok: false, timedOut: error?.code === "ETIMEDOUT",
+            health: failedSource === feed ? health : { ...health, last_success: getSourceHealth(feed).last_success }, error };
     }
 }
 
@@ -2440,7 +2444,7 @@ function normalizeEonetEvent(item, feed) {
 /* ----------------------------------------
  * GDELT
  * -------------------------------------- */
-const paceGdeltRequests = createProviderPacer(5_000);
+const paceGdeltRequests = createProviderPacer(5_500);
 function parseGdeltTimestamp(value) {
     const text = String(value || "");
     if (!/^\d{8}T\d{6}Z$|^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(text)) return null;
@@ -4465,8 +4469,7 @@ async function processFeed(feed) {
             }
         });
 
-        if (!Array.isArray(response.data?.articles)) throw new Error("Invalid GDELT JSON article list");
-        const items = response.data.articles;
+        const items = readGdeltArticles(response);
 
         console.log(`[GDELT] fetched ${items.length} article candidates`);
 

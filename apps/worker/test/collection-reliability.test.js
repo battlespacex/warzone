@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { createProviderPacer, describeCollectionOperation } from "../src/collection-diagnostics.js";
+import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "../src/collection-diagnostics.js";
 import { enrichConflictItem } from "../src/conflict-filter.js";
 import { areNearDuplicateItems, runConflictFeedFetch } from "../src/conflict-feed-runner.js";
 import { normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
@@ -101,6 +101,7 @@ test("GDELT indexing time alone never enters incident promotion", async () => {
     const inserted = [];
     const run = runInNewContext("(async (feed) => {" + branch + "})", {
         paceGdeltRequests: async () => {},
+        readGdeltArticles,
         axios: { get: async () => ({ data: { articles: [
             { seendate: actual },
             { seendate: actual, occurred_at: "2020-01-01T00:00:00.000Z" },
@@ -177,9 +178,35 @@ test("GDELT request rejection stays query-local; provider rate limiting stays sh
     const feed = id => ({ id, parser: "gdelt", url: "https://example.test" });
     assert.equal((await run({ ...feed("gdelt-a"), status: 422 })).ok, false);
     assert.equal((await run(feed("gdelt-a"))).cooldown, true);
-    assert.equal((await run(feed("gdelt-b"))).empty, true);
+    const empty = await run(feed("gdelt-b"));
+    assert.equal(empty.empty, true);
+    assert.ok(empty.health.last_success);
     assert.equal((await run({ ...feed("gdelt-b"), status: 429 })).ok, false);
-    assert.equal((await run(feed("gdelt-c"))).cooldown, true);
+    const skipped = await run(feed("gdelt-c"));
+    assert.equal(skipped.cooldown, true);
+    assert.equal(skipped.health.last_success, null);
+});
+
+test("GDELT throttle responses back off, honor Retry-After and resume without a retry burst", () => {
+    const provider = { id: "gdelt-backoff-fixture", rateLimitBackoffMs: [120_000, 300_000, 900_000, 1_800_000] };
+    const now = Date.parse("2026-12-20T10:00:00Z");
+    let error;
+    assert.throws(() => readGdeltArticles({
+        data: "Please limit requests to one every 5 seconds",
+        headers: { "retry-after": "180" },
+    }), value => { error = value; return value.status === 429; });
+    assert.equal(Date.parse(recordSourceFailure(provider, error, now).retry_after), now + 180_000);
+    assert.equal(shouldAttemptSource(provider, now + 179_999), false);
+    assert.equal(shouldAttemptSource(provider, now + 180_000), true);
+    const retry = now + 180_000;
+    const dateError = { status: 429, response: { headers: { "retry-after": new Date(retry + 400_000).toUTCString() } } };
+    assert.equal(Date.parse(recordSourceFailure(provider, dateError, retry).retry_after), retry + 400_000);
+    assert.deepEqual(readGdeltArticles({ data: { articles: [] } }), []);
+    recordSourceSuccess(provider, 0, retry + 400_000);
+    assert.equal(getSourceHealth(provider).consecutive_failures, 0);
+    assert.equal(Date.parse(recordSourceFailure(provider, { status: 429 }, retry + 400_000).retry_after), retry + 520_000);
+    assert.throws(() => readGdeltArticles({ data: "Your query was too long" }), { status: 422 });
+    assert.throws(() => readGdeltArticles({ data: "<html>gateway error</html>" }), /Invalid GDELT/);
 });
 
 test("conflict counters match operation outcomes when optional ReliefWeb fails", async () => {
