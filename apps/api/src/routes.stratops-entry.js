@@ -14,8 +14,6 @@ const launchSeconds = 60;
 const keyPattern = /^[0-9a-f]{64}$/;
 const tokenPattern = /^([0-9]{1,12})\.([A-Za-z0-9_-]{32})\.([A-Za-z0-9_-]{43})$/;
 const mobileAgent = /android|iphone|ipod|ipad|mobile|tablet|blackberry|opera mini|windows phone|kindle|silk/i;
-const exchangePath = "/api/stratops/entry/exchange";
-const documentPath = "/api/stratops/entry/document";
 const rootPath = "/stratops-entry-root";
 
 function getSettings(env) {
@@ -161,21 +159,21 @@ export function mountStratOpsEntry(app, {
     });
     app.all(rootPath, (_req, res) => res.set("Allow", "GET, HEAD, POST").sendStatus(405));
 
-    // Retain the old endpoints for the staged marketing cutover and rollback.
+    // Accept requests from cached launchers, but keep the protected document at the apex.
     router.use(requireEntryOrigin);
     router.post("/launch", (req, res) => {
         if (!isMarketingLaunch(req)) return res.sendStatus(403);
         if (isRestrictedMobile(req)) return backToMarketing(res);
         issueLaunch(res);
-        return res.redirect(303, exchangePath);
+        return res.redirect(303, "/");
     });
     router.get("/exchange", (req, res) => {
         if (req.method !== "GET") return res.set("Allow", "GET").sendStatus(405);
-        return exchangeLaunch(req, res, response => response.redirect(303, documentPath), backToMarketing);
+        return exchangeLaunch(req, res, response => response.redirect(303, "/"), backToMarketing);
     });
     router.get("/document", (req, res) => {
         if (isRestrictedMobile(req) || !validate("session", getCookie(req, entryCookie))) return backToMarketing(res);
-        return sendDocument(res);
+        return res.redirect(303, "/");
     });
     router.use((_req, res) => res.sendStatus(404));
 

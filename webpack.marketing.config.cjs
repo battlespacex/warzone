@@ -53,7 +53,7 @@ module.exports = (_env = {}, argv = {}) => {
       new webpack.DefinePlugin({
         STRATOPS_CONTACT_API_BASE: JSON.stringify(configuredContact),
         STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_MARKETING_ANALYTICS_TOKEN || ""),
-        STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
+        STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(!isDev || process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
         STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify(process.env.STRATOPS_ACCOUNTS_PUBLIC === "true"),
       }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),

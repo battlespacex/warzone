@@ -33,7 +33,7 @@ Remove the obsolete `STRATOPS_NEWSLETTER_SMTP_NO_OVERAGE` setting when convenien
 
 Before setting `STRATOPS_NEWSLETTER_SENDER_VERIFIED=true`, confirm the identity identifies the sender and any party on whose behalf the message is sent. Use a valid, current mailing address where the sender can be contacted. Confirm that the [public StratOps contact form](https://stratops.space/contact/) works and keep the published contact details valid for at least 60 days after sending. The message includes this contact URL and an unsubscribe link. [CRTC sender and unsubscribe requirements](https://crtc.gc.ca/eng/com500/faq500.htm)
 
-Set `STRATOPS_NEWSLETTER_PUBLIC=true` in the webpack build shell for both sites only after verifying the API and relay. With the flag unset, both forms show the unavailable state and make zero newsletter availability or signup requests. The confirmation and unsubscribe screens stay accessible for existing links when the API signer remains configured.
+Production Webpack builds include the newsletter feature on both sites. The forms remain disabled until the API reports that signup is available. Development builds still require `STRATOPS_NEWSLETTER_PUBLIC=true` to enable the client feature. Confirmation and unsubscribe remain accessible for existing links when the API signer remains configured.
 
 The database reserves at most **10 confirmation attempts per UTC day**, **100 per UTC month**, and **5,000 subscriber rows**. Signup also uses per-peer and process request limits, two in-flight signup or SMTP operations, a 24-hour retry interval for pending addresses, and separate per-action daily database-call limits per API process. No email campaigns, recurring tasks, or automatic plan changes are included. These application limits still use some existing EC2, CloudFront, and Supabase capacity when enabled. Confirm capacity before activation and keep the existing Supabase spend cap enabled.
 
@@ -56,7 +56,6 @@ curl.exe -fsS -H 'Origin: https://app.stratops.space' 'https://api.battlespacex.
 Use a controlled mailbox before publishing the signup forms. Enabling the API makes its signup route reachable even with the forms disabled. To publish previously disabled forms, retain both working public analytics tokens in the build shell. Use your existing verified bucket names, distribution IDs, and AWS CLI profile. These commands assume the build outputs are served from the existing bucket roots.
 
 ```powershell
-$env:STRATOPS_NEWSLETTER_PUBLIC = 'true'
 npm run build
 # Set $StratOpsMarketingBucket, $StratOpsAppBucket, $StratOpsMarketingDistribution,
 # and $StratOpsAppDistribution to the existing verified targets.
@@ -100,4 +99,4 @@ foreach ($newsletterTestOrigin in @('https://stratops.space', 'https://app.strat
 
 ## Rollback
 
-Set `STRATOPS_NEWSLETTER_ENABLED=false` and restart the API to close signup. Keep the newsletter routes, database records and the same signer available so issued unsubscribe links continue to work. To return both forms to their static unavailable state, unset the public newsletter build flag and rebuild with the existing analytics tokens. Keep the marketing confirmation and unsubscribe page available for issued links.
+Set `STRATOPS_NEWSLETTER_ENABLED=false` and restart the API to close signup. The production forms will show the unavailable state without a frontend rebuild. Keep the newsletter routes, database records, the same signer, and the marketing confirmation and unsubscribe page available for issued links.

@@ -82,7 +82,11 @@ test("S3 document is read only after admission and remains private on refresh", 
     assert.match(exchanged.headers.get("cache-control"), /no-store/);
     assert.equal(exchanged.headers.get("etag"), null);
     const Cookie = readCookie(exchanged, "entry").split(";")[0];
-    const refresh = await request(entryPath, { headers: { Cookie, "If-None-Match": "*" } });
+    const legacyDocument = await request(entryPath, { headers: { Cookie } });
+    assert.equal(legacyDocument.status, 303);
+    assert.equal(legacyDocument.headers.get("location"), "/");
+    assert.equal(reads, 1);
+    const refresh = await request(rootPath, { headers: { Cookie, "If-None-Match": "*" } });
     assert.equal(refresh.status, 200);
     assert.equal(await refresh.text(), bytes.toString());
     const head = await request(rootPath, { method: "HEAD", headers: { Cookie } });
@@ -106,7 +110,7 @@ test("S3 mode fails closed without an owner or when its document store fails", a
     assert.doesNotMatch(await response.text(), /private storage details|wz-intro-accept/);
 });
 
-test("desktop launch exchanges once, serves the entry document on refresh, and expires", async t => {
+test("legacy launch routes to the apex, exchanges once, and expires", async t => {
     const { request, advance } = await fixture(t);
     const direct = await request(entryPath);
     assert.equal(direct.status, 303);
@@ -115,7 +119,7 @@ test("desktop launch exchanges once, serves the entry document on refresh, and e
 
     const issued = await request(prefix + "/launch?return=https://example.org", launch);
     assert.equal(issued.status, 303);
-    assert.equal(issued.headers.get("location"), prefix + "/exchange");
+    assert.equal(issued.headers.get("location"), "/");
     const issuedCookie = readCookie(issued, "launch");
     assert.match(issuedCookie, /Max-Age=60; Path=\/;.*HttpOnly; Secure; SameSite=Strict/);
     assert.doesNotMatch(issuedCookie, /Domain=/i);
@@ -124,21 +128,32 @@ test("desktop launch exchanges once, serves the entry document on refresh, and e
         request(prefix + "/exchange", exchange),
         request("/stratops/entry/exchange", exchange),
     ]);
-    assert.deepEqual(responses.map(r => r.headers.get("location")).sort(), [entryPath, marketing + "/"]);
-    const accepted = responses.find(r => r.headers.get("location") === entryPath);
+    assert.deepEqual(responses.map(r => r.headers.get("location")).sort(), ["/", marketing + "/"]);
+    const accepted = responses.find(r => r.headers.get("location") === "/");
     assert.match(readCookie(accepted, "launch"), /Expires=Thu, 01 Jan 1970/);
     const acceptedCookie = readCookie(accepted, "entry");
     assert.match(acceptedCookie, /Max-Age=300; Path=\/;.*HttpOnly; Secure; SameSite=Strict/);
     assert.doesNotMatch(acceptedCookie, /Domain=/i);
     const session = { headers: { Cookie: acceptedCookie.split(";")[0] } };
     for (let i = 0; i < 2; i++) {
-        const document = await request(entryPath, session);
+        const document = await request(rootPath, session);
         assert.equal(document.status, 200);
         assert.match(document.headers.get("cache-control"), /no-store/);
         assert.equal(await document.text(), readFileSync(fixtureHtml, "utf8"));
     }
     advance(300);
     assert.equal((await request(entryPath, session)).headers.get("location"), marketing + "/");
+});
+
+test("a cached marketing launcher enters through the apex without visiting the old document URL", async t => {
+    const { request } = await fixture(t);
+    const issued = await request(prefix + "/launch", launch);
+    assert.equal(issued.status, 303);
+    assert.equal(issued.headers.get("location"), "/");
+    const document = await request(rootPath, { headers: { Cookie: readCookie(issued, "launch").split(";")[0] } });
+    assert.equal(document.status, 200);
+    assert.ok(readCookie(document, "entry"));
+    assert.equal(await document.text(), readFileSync(fixtureHtml, "utf8"));
 });
 
 test("rejects tampering, duplicate cookies, expired launches and purpose substitution", async t => {
