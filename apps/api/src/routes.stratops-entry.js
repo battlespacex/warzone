@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { isAbsolute } from "node:path";
 import express from "express";
 import { createClient } from "@supabase/supabase-js";
+import { createS3EntryDocumentReader } from "./stratops-entry-document.js";
 
 const { publicOrigin } = createRequire(import.meta.url)("../../shared/stratops-domains.json");
 const originHeader = "x-stratops-entry-origin";
@@ -23,6 +24,8 @@ function getSettings(env) {
         originKey: env.STRATOPS_ENTRY_ORIGIN_KEY || "",
         signingKey: env.STRATOPS_ENTRY_SIGNING_KEY || "",
         documentPath: env.STRATOPS_ENTRY_DOCUMENT || "",
+        documentSource: env.STRATOPS_ENTRY_DOCUMENT_SOURCE ?? "file",
+        documentBucketOwner: env.STRATOPS_ENTRY_S3_OWNER || "",
         sessionSeconds: Number(env.STRATOPS_ENTRY_SESSION_SECONDS ?? 28_800),
         mobileAllowed: env.STRATOPS_ENTRY_MOBILE_ALLOWED === "true",
     };
@@ -46,10 +49,17 @@ export function mountStratOpsEntry(app, {
     settings = getSettings(process.env),
     clock = Date.now,
     consume,
+    readS3Document,
 } = {}) {
     const router = express.Router({ caseSensitive: true, strict: true });
+    const documentSource = settings.documentSource ?? "file";
+    const s3Configured = documentSource === "s3" && /^\d{12}$/.test(settings.documentBucketOwner || "");
+    const localConfigured = documentSource === "file" && isAbsolute(settings.documentPath || "");
+    const loadS3Document = s3Configured
+        ? readS3Document ?? createS3EntryDocumentReader({ owner: settings.documentBucketOwner })
+        : null;
     const ready = settings.enabled && keyPattern.test(settings.originKey) && keyPattern.test(settings.signingKey) &&
-        settings.originKey !== settings.signingKey && isAbsolute(settings.documentPath) &&
+        settings.originKey !== settings.signingKey && (localConfigured || s3Configured) &&
         Number.isInteger(settings.sessionSeconds) && settings.sessionSeconds >= 300 && settings.sessionSeconds <= 86_400;
     let db;
     const consumeLaunch = consume ?? (async (nonce, expiration) => {
@@ -113,7 +123,18 @@ export function mountStratOpsEntry(app, {
         return admitted(res);
     }
 
-    function sendDocument(res) {
+    async function sendDocument(res) {
+        if (loadS3Document) {
+            let bytes;
+            try {
+                bytes = await loadS3Document();
+            } catch {
+                return res.sendStatus(503);
+            }
+            // Write the buffer directly so Express cannot add its default ETag or turn a request into a 304.
+            res.type("html").set("Content-Length", String(bytes.length));
+            return res.end(res.req.method === "HEAD" ? undefined : bytes);
+        }
         return res.sendFile(settings.documentPath, {
             acceptRanges: false, cacheControl: false, etag: false, lastModified: false,
         }, error => {

@@ -62,6 +62,7 @@ function Invoke-ReleaseAws {
         $distribution.CacheBehaviors=@{Items=@(@{
             PathPattern='/';TargetOriginId='stratops-api';CachePolicyId='4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
             OriginRequestPolicyId='b689b0a8-53d0-40ab-baf2-68738e2966ac'
+            AllowedMethods=@{Items=@('GET','HEAD','POST','OPTIONS','PUT','PATCH','DELETE')}
             FunctionAssociations=@{Items=@(@{EventType='viewer-request';FunctionARN="arn:aws:cloudfront::$($config.ExpectedAccountId):function/stratops-app-root"})}
         })}
     }

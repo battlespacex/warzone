@@ -2,6 +2,8 @@
 
 The [root Entry Gateway cutover runbook](stratops-entry-root-cutover.md) describes the current implementation and production procedure. The original API-based entry steps below are retained for rollback and migration reference.
 
+For routine desktop S3 uploads, use the [S3-backed entry publication runbook](stratops-s3-entry-publication.md) after completing its one-time migration. In S3 mode the gateway reads the protected build object from the existing app bucket, and future frontend updates do not require a separate EC2 document copy.
+
 The four marketing launch placements use one desktop navigation handler. It submits a form to the app in a new tab. The API checks the exact marketing Origin, browser navigation metadata when present, and a private CloudFront origin header. It sends a 60-second signed launch cookie and exchanges it once through the existing Supabase database for a signed entry cookie. Both cookies are host-only, Secure, HttpOnly and SameSite=Strict. The URL carries no credentials.
 
 The operational document is served at `https://app.stratops.space/api/stratops/entry/document`. It uses the existing uncached API behavior and serves the regular app build only after a server-side session and mobile check. The Default viewer-request function redirects old entry URLs to the document if an entry cookie is present and to marketing otherwise. Cookie presence at the edge merely selects the redirect. The API verifies the cookie on every document request. A refresh of the canonical URL goes straight to the API. The poster and report tools use their existing routes. The guest and membership sessions remain independent of the entry cookie.

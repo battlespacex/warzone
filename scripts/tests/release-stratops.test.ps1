@@ -46,6 +46,7 @@ function Add-ProtectedRoot {
  $d.CacheBehaviors=@{Items=@(@{
   PathPattern='/';TargetOriginId='stratops-api';CachePolicyId='4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
   OriginRequestPolicyId='b689b0a8-53d0-40ab-baf2-68738e2966ac'
+  AllowedMethods=@{Items=@('GET','HEAD','POST','OPTIONS','PUT','PATCH','DELETE')}
   FunctionAssociations=@{Items=@(@{EventType='viewer-request';FunctionARN='arn:aws:cloudfront::111111111111:function/stratops-app-root'})}
  },@{PathPattern='/api/*';TargetOriginId='stratops-api'})}
 }
@@ -55,13 +56,14 @@ foreach($key in @('','api/asset.js')){
  $message='';try{Assert-SiteTarget $config $config.App @($key) -CheckEntryGateway}catch{$message=$_.Exception.Message}
  Assert-True ($message.Contains("domain=app.stratops.space key='$key' behavior=") -and $message.Contains("originId='stratops-api' originPath='<empty>'")) 'Incorrectly routed upload key accepted or diagnostic fields missing';$pass++
 }
-foreach($mode in @('cache','origin','function','precedence')){
+foreach($mode in @('cache','origin','function','precedence','methods')){
  Reset-Distribution;Add-ProtectedRoot
  $d=$script:distribution.Distribution.DistributionConfig
  switch($mode){
   'cache'{$d.CacheBehaviors.Items[0].CachePolicyId='different'}
   'origin'{$d.Origins.Items[1].DomainName='other.test'}
   'function'{$d.CacheBehaviors.Items[0].FunctionAssociations=@{Quantity=0}}
+  'methods'{$d.CacheBehaviors.Items[0].AllowedMethods=@{Items=@('GET','HEAD')}}
   'precedence'{$d.CacheBehaviors.Items=@(@{PathPattern='*';TargetOriginId='app'})+$d.CacheBehaviors.Items}
  }
  $message='';try{Assert-SiteTarget $config $config.App @('assets/js/chunk.js') -CheckEntryGateway}catch{$message=$_.Exception.Message}

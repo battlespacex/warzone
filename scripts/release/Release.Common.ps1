@@ -314,6 +314,10 @@ function Assert-ProtectedAppRoot {
         $route.Behavior.OriginRequestPolicyId -ne 'b689b0a8-53d0-40ab-baf2-68738e2966ac') {
         throw "Protected app root requires CachingDisabled and AllViewerExceptHostHeader. $diagnostic"
     }
+    if (!$route.Behavior.PSObject.Properties['AllowedMethods'] -or
+        @('GET','HEAD','POST' | Where-Object { $_ -cnotin @($route.Behavior.AllowedMethods.Items) }).Count) {
+        throw "Protected app root must allow GET, HEAD and POST. $diagnostic"
+    }
     $viewerFunctions = @(if ($route.Behavior.PSObject.Properties['FunctionAssociations'] -and
         $route.Behavior.FunctionAssociations.PSObject.Properties['Items']) {
         $route.Behavior.FunctionAssociations.Items | Where-Object EventType -ceq 'viewer-request'

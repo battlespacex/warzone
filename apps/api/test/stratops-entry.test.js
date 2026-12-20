@@ -35,6 +35,7 @@ async function fixture(t, options = {}) {
             used.add(nonce);
             return true;
         }),
+        readS3Document: options.readS3Document,
     });
     app.get("/health", (req, res) => res.json({ headers: req.headers, raw: req.rawHeaders }));
     const server = app.listen(0, "127.0.0.1");
@@ -62,6 +63,48 @@ async function fixture(t, options = {}) {
         }),
     };
 }
+
+test("S3 document is read only after admission and remains private on refresh", async t => {
+    let reads = 0;
+    const bytes = Buffer.from('<html><input id="wz-intro-accept"></html>');
+    const { request } = await fixture(t, {
+        settings: { documentSource: "s3", documentBucketOwner: "123456789012", documentPath: "" },
+        readS3Document: async () => { reads++; return bytes; },
+    });
+    assert.equal((await request(rootPath)).status, 303);
+    assert.equal((await request(entryPath)).status, 303);
+    assert.equal((await request(rootPath, { headers: { "X-StratOps-Entry-Origin": "invalid" } })).status, 403);
+    const issued = await request(rootPath, launch);
+    assert.equal(reads, 0);
+    const exchanged = await request(rootPath, { headers: { Cookie: readCookie(issued, "launch").split(";")[0] } });
+    assert.equal(exchanged.status, 200);
+    assert.equal(await exchanged.text(), bytes.toString());
+    assert.match(exchanged.headers.get("cache-control"), /no-store/);
+    assert.equal(exchanged.headers.get("etag"), null);
+    const Cookie = readCookie(exchanged, "entry").split(";")[0];
+    const refresh = await request(entryPath, { headers: { Cookie, "If-None-Match": "*" } });
+    assert.equal(refresh.status, 200);
+    assert.equal(await refresh.text(), bytes.toString());
+    const head = await request(rootPath, { method: "HEAD", headers: { Cookie } });
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-length"), String(bytes.length));
+    assert.equal(await head.text(), "");
+    assert.equal((await request(rootPath, { headers: { Cookie, "sec-ch-ua-mobile": "?1" } })).status, 303);
+    assert.equal(reads, 3);
+});
+
+test("S3 mode fails closed without an owner or when its document store fails", async t => {
+    const missing = await fixture(t, { settings: { documentSource: "s3", documentBucketOwner: "" } });
+    assert.equal((await missing.request(rootPath, launch)).status, 503);
+    const bad = await fixture(t, {
+        settings: { documentSource: "s3", documentBucketOwner: "123456789012" },
+        readS3Document: async () => { throw new Error("private storage details"); },
+    });
+    const issued = await bad.request(rootPath, launch);
+    const response = await bad.request(rootPath, { headers: { Cookie: readCookie(issued, "launch").split(";")[0] } });
+    assert.equal(response.status, 503);
+    assert.doesNotMatch(await response.text(), /private storage details|wz-intro-accept/);
+});
 
 test("desktop launch exchanges once, serves the entry document on refresh, and expires", async t => {
     const { request, advance } = await fixture(t);
