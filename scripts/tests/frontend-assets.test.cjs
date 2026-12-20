@@ -65,7 +65,8 @@ test('pre-publication frontend gate checks status, MIME, redirects and exact byt
         const name = request.url.slice(1);
         const target = name.includes(failedAsset);
         response.statusCode = target && mode === '503' ? 503 : target && mode === 'redirect' ? 302 : 200;
-        response.setHeader('Content-Type', target && mode === 'mime' ? 'text/html' : name.endsWith('.css') ? 'text/css' : 'application/javascript');
+        const type = name.endsWith('.css') ? 'text/css' : name.endsWith('.mjs') ? 'text/javascript; charset=utf-8' : 'application/javascript';
+        response.setHeader('Content-Type', target && mode === 'mime' ? 'application/octet-stream' : type);
         if (mode === 'redirect') response.setHeader('Location', '/assets/js/main.12345678.js');
         response.end(target && mode === 'corrupt' ? 'wrong bytes' : f.files[name]);
     });
@@ -76,7 +77,7 @@ test('pre-publication frontend gate checks status, MIME, redirects and exact byt
     for (failedAsset of ['named-lazy', 'lazy.abcdef12.css', 'pdf.worker']) {
         for (const failure of ['503', 'mime', 'corrupt', 'redirect']) {
             mode = failure;
-            await assert.rejects(verifyLive(f.directory, origin));
+            await assert.rejects(verifyLive(f.directory, origin), failure === 'mime' ? /Content-Type: "application\/octet-stream"/ : undefined);
         }
     }
 });

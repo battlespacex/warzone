@@ -170,10 +170,16 @@ function Invoke-IndependentWebsiteRollback([string]$Root,$Config){
             foreach($item in @($entry.Plan|Where-Object{$_.Uploaded -and $_.Backup})){
                 $tmp=[IO.Path]::GetTempFileName()
                 try{
-                    $null=Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$site.Bucket,'--key',$item.Key,'--expected-bucket-owner',$Config.ExpectedAccountId,$tmp,'--output','json')
+                    $metadata=Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$site.Bucket,'--key',$item.Key,'--expected-bucket-owner',$Config.ExpectedAccountId,$tmp,'--output','json')|ConvertFrom-Json
                     $hash=(Get-FileHash -LiteralPath $tmp).Hash
                     if($hash -ne $item.SHA256 -and $hash -ne $item.PriorSHA256){throw 'Remote object changed outside this release.'}
-                    if($hash -ne $item.PriorSHA256){$restoreRows+=@([pscustomobject]@{Name=$entry.Name;Item=$item})}
+                    if($item.PSObject.Properties['MetadataOnly'] -and $item.MetadataOnly){
+                        if($hash -ne $item.PriorSHA256){throw 'Remote metadata-only asset bytes changed.'}
+                        if(!(Test-SiteMetadata $item $metadata -Prior)){
+                            if(!(Test-SiteMetadata $item $metadata)){throw 'Remote website metadata changed outside this release.'}
+                            $restoreRows+=@([pscustomobject]@{Name=$entry.Name;Item=$item;Metadata=$metadata})
+                        }
+                    }elseif($hash -ne $item.PriorSHA256){$restoreRows+=@([pscustomobject]@{Name=$entry.Name;Item=$item})}
                 }finally{Remove-Item -LiteralPath $tmp -Force}
             }
         }
@@ -184,6 +190,12 @@ function Invoke-IndependentWebsiteRollback([string]$Root,$Config){
             foreach($row in @($restoreRows|Where-Object Name -eq $entry.Name|Sort-Object @{Expression={$_.Item.Key -match '\.html$'}},@{Expression={$_.Item.Key}})){
                 $item=$row.Item;$meta=$item.PriorMetadata
                 if((Get-FileHash -LiteralPath $item.Backup).Hash -ne $item.PriorSHA256){throw 'Backup changed during rollback.'}
+                if($item.PSObject.Properties['MetadataOnly'] -and $item.MetadataOnly){
+                    $metadataArgs=@{}
+                    if ($item.PSObject.Properties['RepairCacheControl']) { $metadataArgs.CacheControl=Get-SiteMetadataValue $meta 'CacheControl' }
+                    Set-SiteObjectContentType $Config $site $item.Key $row.Metadata $meta.ContentType @metadataArgs
+                    continue
+                }
                 $restore=@('s3','cp',$item.Backup,"s3://$($site.Bucket)/$($item.Key)",'--content-type',$meta.ContentType,'--cache-control',$(if($meta.PSObject.Properties['CacheControl']){$meta.CacheControl}else{'no-cache'}),'--only-show-errors')
                 foreach($header in @(@('ContentEncoding','--content-encoding'),@('ContentLanguage','--content-language'),@('ContentDisposition','--content-disposition'),@('Expires','--expires'),@('WebsiteRedirectLocation','--website-redirect'))){if($meta.PSObject.Properties[$header[0]] -and $meta.($header[0])){$restore+=@($header[1],[string]$meta.($header[0]))}}
                 $metadataFile=$null

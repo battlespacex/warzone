@@ -1428,7 +1428,7 @@ const SimplexNoise = function() {
     else hoverQuery.addListener(stop);
   }
   function init() {
-    const elements = document.querySelectorAll('.decode, .display-heading, .chapter h2, .footer-collaboration strong, .ev-card .ev-title h3, .hero h1');
+    const elements = document.querySelectorAll('.decode, .display-heading, .chapter h2, .footer-collaboration strong, .ev-card .ev-title h3, .hero h1, .footer-newsletter-content .stratops-newsletter h2');
     elements.forEach(element => element.classList.add('decode'));
     elements.forEach(element => {
       if (element.matches(ctaSelector) || element.closest('#site-navigation') || states.has(element) || !collect(element).length) return;

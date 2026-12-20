@@ -6,7 +6,7 @@ const { listFiles, sha256 } = require('./cesium-assets.cjs');
 function verifyBuild(directory) {
     const root = path.resolve(directory);
     const files = listFiles(root);
-    const assets = new Set(files.filter((file) => /\.(?:js|mjs|css)$/i.test(file) && !/^assets\/cesium\//i.test(file)));
+    const assets = new Set(files.filter((file) => /\.(?:[cm]?js|css)$/i.test(file) && !/^assets\/cesium\//i.test(file)));
     for (const html of files.filter((file) => file.endsWith('.html') && !/^(?:assets|partials)\//.test(file))) {
         const content = fs.readFileSync(path.join(root, html), 'utf8');
         for (const match of content.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
@@ -14,7 +14,7 @@ function verifyBuild(directory) {
             if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(reference)) continue;
             const url = new URL(reference, `https://build.invalid/${html}`);
             const relative = decodeURIComponent(url.pathname).slice(1);
-            if (!/\.(?:js|mjs|css)$/i.test(relative)) continue;
+            if (!/\.(?:[cm]?js|css)$/i.test(relative)) continue;
             const absolute = path.resolve(root, relative);
             if (!absolute.startsWith(root + path.sep) || !fs.statSync(absolute, { throwIfNoEntry: false })?.isFile()) {
                 throw new Error(`Missing frontend asset: ${html} -> ${reference}`);
@@ -22,7 +22,7 @@ function verifyBuild(directory) {
             assets.add(relative);
         }
     }
-    if (![...assets].some((file) => /\.m?js$/i.test(file)) || ![...assets].some((file) => /\.css$/i.test(file))) {
+    if (![...assets].some((file) => /\.[cm]?js$/i.test(file)) || ![...assets].some((file) => /\.css$/i.test(file))) {
         throw new Error('Expected generated application JavaScript and CSS');
     }
     return [...assets].sort().map((file) => {
@@ -41,8 +41,10 @@ async function verifyLive(directory, baseUrl) {
         const response = await fetch(new URL('/' + asset.path, origin), { redirect: 'error', signal: AbortSignal.timeout(30000) });
         const context = `${asset.path} (HTTP ${response.status}, ${response.headers.get('x-cache') || 'no X-Cache'})`;
         if (response.status !== 200) throw new Error(`Frontend delivery failed: ${context}`);
-        const mime = /\.css$/i.test(asset.path) ? /^text\/css\b/i : /^(?:application|text)\/(?:x-)?javascript\b/i;
-        if (!mime.test(response.headers.get('content-type') || '')) throw new Error(`Frontend MIME type invalid: ${context}`);
+        const contentType = response.headers.get('content-type') || '';
+        const mediaType = contentType.split(';', 1)[0].trim();
+        const mime = /\.css$/i.test(asset.path) ? /^text\/css$/i : /^(?:application|text)\/(?:x-)?javascript$/i;
+        if (!mime.test(mediaType)) throw new Error("Frontend MIME type invalid: " + context + ", Content-Type: " + JSON.stringify(contentType || "<missing>"));
         const bytes = Buffer.from(await response.arrayBuffer());
         if (bytes.length !== asset.bytes || sha256(bytes) !== asset.sha256) throw new Error(`Frontend live integrity mismatch: ${context}`);
     }

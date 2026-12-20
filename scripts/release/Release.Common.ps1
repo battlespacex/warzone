@@ -325,7 +325,7 @@ function Assert-ProtectedAppRoot {
 }
 
 function Assert-SiteTarget {
-    param($Config, $Site, [string[]]$Keys, [switch]$CheckEntryGateway)
+    param($Config, $Site, [string[]]$Keys, [switch]$CheckEntryGateway, [switch]$CheckPublicationPolicy)
     $d = (Invoke-ReleaseAws $Config @('cloudfront','get-distribution','--id',$Site.Distribution,'--output','json') | ConvertFrom-Json).Distribution
     if ($d.ARN -notlike "arn:aws:cloudfront::$($Config.ExpectedAccountId):distribution/*" -or !$d.DistributionConfig.Enabled -or $Site.Domain -notin @($d.DistributionConfig.Aliases.Items)) { throw 'CloudFront account/alias/enabled check failed.' }
     $null = Invoke-ReleaseAws $Config @('s3api','head-bucket','--bucket',$Site.Bucket,'--expected-bucket-owner',$Config.ExpectedAccountId)
@@ -333,6 +333,7 @@ function Assert-SiteTarget {
         Assert-ProtectedAppRoot $Config $Site $d.DistributionConfig
     }
     $pattern = '^' + [regex]::Escape($Site.Bucket) + '\.s3(?:[.-][a-z0-9-]+)*\.amazonaws\.com$'
+    $seenResponsePolicies=@{}
     foreach ($key in $Keys) {
         $route = Get-SiteRoute $d.DistributionConfig $key
         $origin = $route.Origins
@@ -342,36 +343,146 @@ function Assert-SiteTarget {
             $diagnostic = Get-SiteRouteDiagnostic $Site $key $route
             throw "Upload path does not route directly to the verified S3 origin. $diagnostic expectedBucket='$($Site.Bucket)'"
         }
+        if ($CheckPublicationPolicy -and (Get-SiteMetadataValue $route.Behavior 'ResponseHeadersPolicyId')) {
+            $policyId=$route.Behavior.ResponseHeadersPolicyId
+            if (!$seenResponsePolicies.ContainsKey($policyId)) {
+                $policy=(Invoke-ReleaseAws $Config @('cloudfront','get-response-headers-policy','--id',$policyId,'--output','json')|ConvertFrom-Json).ResponseHeadersPolicy.ResponseHeadersPolicyConfig
+                $seenResponsePolicies[$policyId]=@(
+                    foreach ($section in 'CustomHeadersConfig','RemoveHeadersConfig') {
+                        if ($policy.PSObject.Properties[$section] -and $policy.$section.PSObject.Properties['Items']) {
+                            $policy.$section.Items | Where-Object Header -in 'Cache-Control','Content-Type'
+                        }
+                    }
+                )
+            }
+            if ($seenResponsePolicies[$policyId].Count) { throw ('Review viewer metadata policy before publishing. '+(Get-SiteRouteDiagnostic $Site $key $route)+" policyId='$policyId'") }
+        }
     }
 }
 function Get-ReleaseContentType {
     param([string]$Path)
     $types = @{'.html'='text/html; charset=utf-8';'.js'='application/javascript';'.css'='text/css';'.json'='application/json';'.svg'='image/svg+xml';'.png'='image/png';'.jpg'='image/jpeg';'.jpeg'='image/jpeg';'.webp'='image/webp';'.ico'='image/x-icon';'.woff'='font/woff';'.woff2'='font/woff2';'.ttf'='font/ttf';'.glb'='model/gltf-binary';'.wasm'='application/wasm';'.mp4'='video/mp4';'.mp3'='audio/mpeg';'.xml'='application/xml';'.txt'='text/plain';'.pdf'='application/pdf'}
     $extension = [IO.Path]::GetExtension($Path).ToLowerInvariant()
+    if ($extension -in '.mjs','.cjs') { return 'text/javascript' }
+    if ($extension -eq '.otf') { return 'font/otf' }
+    if ($extension -eq '.eot') { return 'application/vnd.ms-fontobject' }
+    if ($extension -eq '.gif') { return 'image/gif' }
+    if ($extension -eq '.geojson') { return 'application/geo+json' }
+    if ($extension -eq '.webmanifest') { return 'application/manifest+json' }
     if ($types.ContainsKey($extension)) { return $types[$extension] }; return 'application/octet-stream'
 }
+function Test-ReleaseContentType([string]$Key,[string]$ContentType) {
+    $actual = ($ContentType -split ';',2)[0].Trim()
+    if ($Key -match '\.[cm]?js$') { return $actual -match '^(?:application|text)/(?:x-)?javascript$' }
+    if ($Key -match '\.(?:geojson|webmanifest)$' -and $actual -eq 'application/json') { return $true }
+    if ($Key -match '\.ico$' -and $actual -eq 'image/vnd.microsoft.icon') { return $true }
+    if ($Key -match '\.xml$' -and $actual -eq 'text/xml') { return $true }
+    if ($Key -match '\.glb$' -and $actual -eq 'application/octet-stream') { return $true }
+    return $actual -eq ((Get-ReleaseContentType $Key) -split ';',2)[0]
+}
+function Get-ReleaseCacheControl([string]$Key) {
+    if ($Key -match '\.html$|^cesium-assets\.json$') { return 'no-cache, no-store, must-revalidate' }
+    if ($Key -cmatch '^assets/cesium/releases/\d+\.\d+\.\d+-[a-f0-9]{16}-(standard|compact)/.+$|\.[a-f0-9]{8,}\.(?:[cm]?js|css)$') {
+        return 'public, max-age=31536000, immutable'
+    }
+    return 'public, max-age=300'
+}
+function Test-ReleaseCacheControl([string]$Key,[string]$CacheControl) {
+    $parts = @($CacheControl -split ',' | ForEach-Object { $_.Trim() })
+    $ages = @($parts | Where-Object { $_ -match '^(?:max-age|s-maxage)\b' })
+    switch (Get-ReleaseCacheControl $Key) {
+        'public, max-age=31536000, immutable' {
+            $client = @($ages | Where-Object { $_ -match '^max-age\b' })
+            $shared = @($ages | Where-Object { $_ -match '^s-maxage\b' })
+            return ($client.Count -eq 1 -and $client[0] -match '^max-age\s*=\s*31536000$' -and
+                $shared.Count -le 1 -and (!$shared.Count -or $shared[0] -match '^s-maxage\s*=\s*31536000$') -and
+                $parts -contains 'immutable' -and !@($parts -match '^(?:private|no-store|no-cache)\b').Count)
+        }
+        'no-cache, no-store, must-revalidate' {
+            return ($parts -contains 'no-store' -and $parts -notcontains 'immutable' -and !@($ages -notmatch '=\s*0$').Count)
+        }
+        default {
+            # Preserve safe existing mutable directives, including objects without an explicit header.
+            return ($parts -notcontains 'immutable' -and !@($ages | Where-Object { $_ -notmatch '^(?:max-age|s-maxage)\s*=\s*(?:[0-9]{1,2}|[12][0-9]{2}|300)$' }).Count)
+        }
+    }
+}
+function Get-SiteMetadataValue($Metadata,[string]$Name) {
+    if ($Metadata -and $Metadata.PSObject.Properties[$Name]) { return [string]$Metadata.$Name }
+    return ''
+}
+function Test-SiteMetadata($Item,$Metadata,[switch]$Prior) {
+    $type=Get-SiteMetadataValue $Metadata 'ContentType'
+    $cache=Get-SiteMetadataValue $Metadata 'CacheControl'
+    if ($Prior) {
+        return ($type -ceq (Get-SiteMetadataValue $Item.PriorMetadata 'ContentType') -and
+            (!$Item.PSObject.Properties['RepairCacheControl'] -or $cache -ceq (Get-SiteMetadataValue $Item.PriorMetadata 'CacheControl')))
+    }
+    return ((Test-ReleaseContentType $Item.Key $type) -and
+        (!$Item.PSObject.Properties['RepairCacheControl'] -or (Test-ReleaseCacheControl $Item.Key $cache)))
+}
+function Set-SiteObjectContentType($Config,$Site,[string]$Key,$Metadata,[string]$ContentType,[AllowEmptyString()][string]$CacheControl) {
+    if (!$Metadata.ETag) { throw 'Missing S3 metadata copy precondition.' }
+    $encodedKey = ($Key.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+    $request = @{
+        Bucket=$Site.Bucket; Key=$Key; CopySource=($Site.Bucket+'/'+$encodedKey)
+        CopySourceIfMatch=$Metadata.ETag; MetadataDirective='REPLACE'; ContentType=$ContentType
+        ExpectedBucketOwner=$Config.ExpectedAccountId; ExpectedSourceBucketOwner=$Config.ExpectedAccountId
+    }
+    foreach ($name in @('CacheControl','ContentDisposition','ContentEncoding','ContentLanguage','Metadata','WebsiteRedirectLocation','StorageClass','ServerSideEncryption','SSEKMSKeyId','BucketKeyEnabled')) {
+        if ($Metadata.PSObject.Properties[$name] -and $null -ne $Metadata.$name) { $request[$name]=$Metadata.$name }
+    }
+    if ($PSBoundParameters.ContainsKey('CacheControl')) {
+        if ($CacheControl) { $request.CacheControl=$CacheControl }
+        else { $request.Remove('CacheControl') }
+    }
+    if ($Metadata.PSObject.Properties['ExpiresString'] -and $Metadata.ExpiresString) { $request.Expires=$Metadata.ExpiresString }
+    elseif ($Metadata.PSObject.Properties['Expires'] -and $Metadata.Expires) { $request.Expires=$Metadata.Expires }
+    $inputFile=[IO.Path]::GetTempFileName()
+    try {
+        Write-ReleaseJson $request $inputFile
+        $null=Invoke-ReleaseAws $Config @('s3api','copy-object','--cli-input-json',('file://'+$inputFile),'--output','json')
+    } finally { Remove-Item -LiteralPath $inputFile -Force }
+}
 function Get-SitePlan {
-    param($Config, $Site, [string]$Directory, [string]$BackupDirectory)
+    param($Config, $Site, [string]$Directory, [string]$BackupDirectory, [string[]]$Keys, [string[]]$ValidateKeys)
     $listing = Invoke-ReleaseAws $Config @('s3api','list-objects-v2','--bucket',$Site.Bucket,'--expected-bucket-owner',$Config.ExpectedAccountId,'--output','json') | ConvertFrom-Json
     $remote = @{}; if ($listing.PSObject.Properties['Contents']) { foreach ($item in $listing.Contents) { $remote[$item.Key] = $item } }
     $plan = @()
     foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse-point build asset rejected.' }
         $key = $file.FullName.Substring($Directory.Length + 1).Replace('\','/')
+        if ($Keys -and $key -cnotin $Keys) { continue }
         # Website output has its own allowlist; source, private configuration and source maps are forbidden.
         if ($key -notmatch '^(assets/|pages/|poster/|partials/|reports/|copernicus/|(?:index\.html|404\.html|cesium-assets\.json|stratops-access\.js|favicon\.ico|robots\.txt|sitemap\.xml|web\.config)$)' -or $key -match '(?i)(^|/)\.|(^|/)(secrets?|credentials|confikey)([./_-]|$)|\.(env|pem|key|pfx|p12|map|sqlite|db)$') { throw 'Unexpected/private file in website output.' }
         if ($key -match '^(reports|copernicus)/') { throw 'Generated operational data must not be deployed from a frontend build.' }
         $prior = $null; if ($remote.ContainsKey($key)) { $prior = $remote[$key] }
-        if ($prior -and [long]$prior.Size -eq $file.Length -and $prior.ETag.Trim('"') -eq (Get-FileHash -LiteralPath $file.FullName -Algorithm MD5).Hash.ToLowerInvariant()) { continue }
+        $cache = Get-ReleaseCacheControl $key
+        $type = Get-ReleaseContentType $key
+        if ($prior -and [long]$prior.Size -eq $file.Length -and $prior.ETag.Trim('"') -eq (Get-FileHash -LiteralPath $file.FullName -Algorithm MD5).Hash.ToLowerInvariant()) {
+            if ($key -cnotin $Keys -and $key -cnotin $ValidateKeys) { continue }
+            $head = Invoke-ReleaseAws $Config @('s3api','head-object','--bucket',$Site.Bucket,'--key',$key,'--expected-bucket-owner',$Config.ExpectedAccountId,'--output','json') | ConvertFrom-Json
+            if ($head.ETag -cne $prior.ETag) { throw 'S3 object changed during release planning.' }
+            if ((Test-ReleaseContentType $key (Get-SiteMetadataValue $head 'ContentType')) -and
+                (Test-ReleaseCacheControl $key (Get-SiteMetadataValue $head 'CacheControl'))) { continue }
+        }
         $backup = Join-Path $BackupDirectory ($key.Replace('/','\'))
         $metadata = $null
+        $sameBytes = $false
         if ($prior) {
             New-Item -ItemType Directory -Path (Split-Path $backup) -Force | Out-Null
             $metadata = Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$Site.Bucket,'--key',$key,'--expected-bucket-owner',$Config.ExpectedAccountId,$backup,'--output','json') | ConvertFrom-Json
-            if ((Get-FileHash -LiteralPath $backup).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) { continue }
+            $sameBytes = (Get-FileHash -LiteralPath $backup).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash
+            if (!$sameBytes -and $cache -like '*immutable') { throw "Existing content-addressed object has different bytes: $key" }
+            if ($sameBytes -and $key -cnotin $Keys -and $key -cnotin $ValidateKeys) { continue }
+            if ($sameBytes -and (Test-ReleaseContentType $key (Get-SiteMetadataValue $metadata 'ContentType')) -and
+                (Test-ReleaseCacheControl $key (Get-SiteMetadataValue $metadata 'CacheControl'))) { continue }
         }
-        $cache = if ($key -match '\.html$|^cesium-assets.json$') { 'no-cache, no-store, must-revalidate' } elseif ($key -match '^assets/cesium/releases/|\.[0-9a-f]{8,}\.(js|css)$') { 'public, max-age=31536000, immutable' } else { 'public, max-age=300' }
-        $plan += [pscustomobject]@{Key=$key;Source=$file.FullName;SHA256=(Get-FileHash -LiteralPath $file.FullName).Hash;Backup=$(if($prior){$backup}else{''});ContentType=(Get-ReleaseContentType $key);CacheControl=$cache;PriorMetadata=$metadata;Uploaded=$false}
+        $plan += [pscustomobject]@{Key=$key;Source=$file.FullName;SHA256=(Get-FileHash -LiteralPath $file.FullName).Hash;Backup=$(if($prior){$backup}else{''});ContentType=$type;CacheControl=$cache;PriorMetadata=$metadata;MetadataOnly=[bool]$sameBytes;Uploaded=$false}
+        if ($sameBytes -and !(Test-ReleaseCacheControl $key (Get-SiteMetadataValue $metadata 'CacheControl'))) {
+            $plan[-1] | Add-Member NoteProperty RepairCacheControl $true
+            if (Test-ReleaseContentType $key (Get-SiteMetadataValue $metadata 'ContentType')) { $plan[-1].ContentType=$metadata.ContentType }
+        }
     }
     return $plan
 }
@@ -381,7 +492,13 @@ function Publish-SitePlan {
         if ((Get-FileHash -LiteralPath $item.Source).Hash -ne $item.SHA256) { throw 'Build changed after release planning.' }
         # Journal intent first; a killed process/uncertain network response still has a rollback entry.
         $item.Uploaded = $true; Write-ReleaseJson $Journal $JournalPath
-        $null = Invoke-ReleaseAws $Config @('s3','cp',$item.Source,"s3://$($Site.Bucket)/$($item.Key)",'--content-type',$item.ContentType,'--cache-control',$item.CacheControl,'--only-show-errors')
+        if ($item.PSObject.Properties['MetadataOnly'] -and $item.MetadataOnly) {
+            $metadataArgs=@{}
+            if ($item.PSObject.Properties['RepairCacheControl']) { $metadataArgs.CacheControl=$item.CacheControl }
+            Set-SiteObjectContentType $Config $Site $item.Key $item.PriorMetadata $item.ContentType @metadataArgs
+        } else {
+            $null = Invoke-ReleaseAws $Config @('s3','cp',$item.Source,"s3://$($Site.Bucket)/$($item.Key)",'--content-type',$item.ContentType,'--cache-control',$item.CacheControl,'--only-show-errors')
+        }
     }
     if (@($Plan).Count -and !$SkipInvalidation) {
         # One wildcard path per changed distribution, no invalidation for a no-op release.

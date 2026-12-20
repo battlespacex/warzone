@@ -64,7 +64,7 @@ function Confirm-RoutineSite($Site,[string]$Directory){
 }
 function Resume-RoutineSite($Config,$Entry,[string]$Directory,[string]$JournalPath,$Journal){
     $site=$Config.($Entry.Name)
-    Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.target');Assert-SiteTarget $Config $site @($Entry.Plan|ForEach-Object Key) -CheckEntryGateway
+    Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.target');Assert-SiteTarget $Config $site @($Entry.Plan|ForEach-Object Key) -CheckEntryGateway -CheckPublicationPolicy
     $pending=@()
     # Uploaded is an INTENT flag in old journals, never assume it proves success.
     $remote=@{}
@@ -78,15 +78,28 @@ function Resume-RoutineSite($Config,$Entry,[string]$Directory,[string]$JournalPa
         if($item.Uploaded -and $remote.ContainsKey($item.Key)){
             $tmp=[IO.Path]::GetTempFileName()
             try{
-                $null=Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$site.Bucket,'--key',$item.Key,'--expected-bucket-owner',$Config.ExpectedAccountId,$tmp,'--output','json')
+                $metadata=Invoke-ReleaseAws $Config @('s3api','get-object','--bucket',$site.Bucket,'--key',$item.Key,'--expected-bucket-owner',$Config.ExpectedAccountId,$tmp,'--output','json')|ConvertFrom-Json
                 $hash=(Get-FileHash -LiteralPath $tmp).Hash;$matches=$hash -eq $item.SHA256
                 if(!$matches -and (!$item.Backup -or $hash -ne (Get-FileHash -LiteralPath $item.Backup).Hash)){throw 'Remote website asset changed outside this release.'}
+                if($item.PSObject.Properties['MetadataOnly'] -and $item.MetadataOnly){
+                    if(!$matches){throw 'Remote metadata-only asset bytes changed.'}
+                    $matches=Test-SiteMetadata $item $metadata
+                    if(!$matches -and !(Test-SiteMetadata $item $metadata -Prior)){throw 'Remote website metadata changed outside this release.'}
+                }
             }finally{Remove-Item -LiteralPath $tmp -Force}
         }
         if(!$matches){$pending+=@($item)}
     }
     Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.upload')
     Publish-SitePlan $Config $site $pending $JournalPath $Journal -SkipInvalidation
+    $metadataFailures=@(foreach($item in $pending){
+        try{
+            $head=Invoke-ReleaseAws $Config @('s3api','head-object','--bucket',$site.Bucket,'--key',$item.Key,'--expected-bucket-owner',$Config.ExpectedAccountId,'--output','json')|ConvertFrom-Json
+            if(!(Test-ReleaseContentType $item.Key (Get-SiteMetadataValue $head 'ContentType')) -or
+                !(Test-ReleaseCacheControl $item.Key (Get-SiteMetadataValue $head 'CacheControl'))){$item.Key}
+        }catch{$item.Key}
+    })
+    if($metadataFailures.Count){throw ('Uploaded origin metadata could not be verified: '+($metadataFailures -join ', '))}
     if(@($Entry.Plan).Count){
         Set-ReleaseValidationStage ('site.'+$Entry.Name.ToLowerInvariant()+'.invalidation')
         if(!$Entry.PSObject.Properties['InvalidationId']){

@@ -68,8 +68,9 @@ function Invoke-ReleaseAws {
     return (@{Distribution=@{ARN=('arn:aws:cloudfront::'+$config.ExpectedAccountId+':distribution/'+$id);DistributionConfig=$distribution}}|ConvertTo-Json -Depth 15)
  }
  's3api head-bucket'{return ''}
+ 's3api head-object'{return '{"ContentType":"text/html","CacheControl":"no-cache, no-store, must-revalidate"}'}
  's3api list-objects-v2'{return (@{Contents=@($script:objects.Keys|Where-Object{$_.StartsWith($bucket+'/')}|ForEach-Object{@{Key=$_.Substring($bucket.Length+1);Size=999;ETag='multipart'}})}|ConvertTo-Json -Depth 8)}
- 's3api get-object'{[IO.File]::WriteAllText($Arguments[$Arguments.Length-3],$script:objects[$bucket+'/'+$key]);return '{"ContentType":"text/html","CacheControl":"no-cache"}'}
+ 's3api get-object'{[IO.File]::WriteAllText($Arguments[$Arguments.Length-3],$script:objects[$bucket+'/'+$key]);return '{"ContentType":"text/html","CacheControl":"no-cache, no-store, must-revalidate"}'}
  's3 cp'{
     $target=$Arguments[3].Substring(5);$destBucket=$target.Split('/')[0]
     if($script:failBucket -eq $destBucket){throw 'MOCK_UPLOAD_FAILURE'}

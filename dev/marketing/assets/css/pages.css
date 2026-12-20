@@ -218,7 +218,7 @@ p.sec-tag {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  min-height: min(45svh, 800px);
+  min-height: min(41svh, 800px);
   /* border-bottom: 2px solid var(--border-color);
   backdrop-filter: blur(5px); */
   padding-bottom: 20px;
@@ -226,7 +226,7 @@ p.sec-tag {
 
 
 .banner--compact {
-  min-height: min(45svh, 600px);
+  min-height: min(41svh, 600px);
 }
 
 .banner-media {
@@ -1984,24 +1984,24 @@ a.dock-chip:focus-visible {
 
 /* Image overrides are deliberately separate so the same artwork is not required everywhere. */
 .advantage-hero .photo-backdrop {
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent), color-mix(in srgb, var(--bg) 53%, transparent)), url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 90%, transparent), color-mix(in srgb, var(--bg) 53%, transparent)), url('/assets/images/web/stratops-bg-9.webp');
 }
 
 .partners-hero .photo-backdrop {
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 92%, transparent), color-mix(in srgb, var(--bg) 48%, transparent)), url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 92%, transparent), color-mix(in srgb, var(--bg) 48%, transparent)), url('/assets/images/web/stratops-bg-9.webp');
 }
 
 .page-advantage .photo-band {
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 54%, transparent)), url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 54%, transparent)), url('/assets/images/web/stratops-bg-9.webp');
 }
 
 .page-partners .photo-band {
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 58%, transparent)), url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 94%, transparent), color-mix(in srgb, var(--bg) 58%, transparent)), url('/assets/images/web/stratops-bg-9.webp');
 }
 
 .home-partner {
   display: none !important;
-  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 91%, transparent), color-mix(in srgb, var(--bg) 54%, transparent)), url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--bg) 91%, transparent), color-mix(in srgb, var(--bg) 54%, transparent)), url('/assets/images/web/stratops-bg-9.webp');
 }
 
 .real-shot {

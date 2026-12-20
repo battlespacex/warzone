@@ -56,3 +56,6 @@ docs/confikey.txt
 
 .generated/
 public-site/
+
+# Local marketing backup archive
+/dev/marketing (2).zip

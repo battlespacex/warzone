@@ -1043,6 +1043,7 @@ svg:not(.icon-library) {
 
 .domain-section .display-heading {
   font: 600 var(--fs-h1)/var(--line-height-1) var(--heading-font);
+  margin: 0 auto
 }
 
 .rail-wrap {
@@ -1917,7 +1918,7 @@ svg:not(.icon-library) {
 .disclosure>div:first-child p {
   color: var(--muted);
   max-width: 290px;
-  margin-top: 8px;
+  margin: 8px 0;
 }
 
 .audience-section {
@@ -1930,7 +1931,7 @@ svg:not(.icon-library) {
   isolation: isolate;
   text-align: left;
   overflow: hidden;
-  background-image: url('/assets/images/web/bx-join-bg-4.webp');
+  background-image: url('/assets/images/web/stratops-bg-9.webp');
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
@@ -2769,9 +2770,6 @@ svg:not(.icon-library) {
   }
 }
 
-/* Existing site-wide navigation and footer details integrated from the previous override. */
-
-/* Shared footer: newsletter and prospective partnership panels. */
 .footer-engagement {
   --footer-engagement-gap: clamp(16px, 1.5vw, 28px);
   --footer-engagement-padding: clamp(19px, 2.2vw, 38px);
@@ -2787,10 +2785,26 @@ svg:not(.icon-library) {
 .footer-newsletter {
   min-width: 0;
   padding: var(--footer-engagement-padding);
-  background: var(--panel);
   display: flex;
   align-items: center;
   clip-path: var(--clippath-1);
+  position: relative;
+    backdrop-filter: blur(7px);
+  background: var(--panel);
+}
+
+.footer-newsletter:before {
+    background: url(/assets/images/web/stratops-bg-10.webp) left center / cover no-repeat;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    content: '';
+    z-index: -1;
+    opacity: 0.7;
 }
 
 .footer-newsletter-content {
@@ -2808,6 +2822,7 @@ svg:not(.icon-library) {
   flex-wrap: wrap;
 }
 
+
 /* A hidden or removed partnership panel leaves the newsletter full width. */
 .page-partners .footer-engagement,
 .footer-engagement:not(:has(> .footer-collaboration:not([hidden]))) {
@@ -2816,8 +2831,9 @@ svg:not(.icon-library) {
 
 .page-partners .footer-newsletter-content,
 .footer-engagement:not(:has(> .footer-collaboration:not([hidden]))) .footer-newsletter-content {
-  max-width: min(440px, max(0px, calc((100cqw - var(--footer-engagement-gap)) * var(--footer-newsletter-share) - 2 * var(--footer-engagement-padding))));
+  max-width: min(480px, max(0px, calc((100cqw - var(--footer-engagement-gap)) * var(--footer-newsletter-share) - 2 * var(--footer-engagement-padding))));
 }
+
 
 @media (max-width: 980px) {
   .footer-engagement {
@@ -2827,7 +2843,7 @@ svg:not(.icon-library) {
   .footer-engagement .footer-newsletter-content,
   .page-partners .footer-newsletter-content,
   .footer-engagement:not(:has(> .footer-collaboration:not([hidden]))) .footer-newsletter-content {
-    max-width: 440px;
+    max-width: 480px;
   }
 }
 
@@ -2839,12 +2855,10 @@ svg:not(.icon-library) {
   gap: 26px;
   clip-path: var(--clippath-1);
   position: relative;
-  backdrop-filter: blur(7px);
-  background: var(--panel);
 }
 
 .footer-collaboration:before {
-  background: url(/assets/images/web/stratops-bg-7.webp) center / cover no-repeat;
+  background: url(/assets/images/web/stratops-bg-1.webp) left bottom / cover no-repeat;
   position: absolute;
   top: 0;
   left: 0;
@@ -2854,7 +2868,7 @@ svg:not(.icon-library) {
   height: 100%;
   content: '';
   z-index: -1;
-  opacity: 0.7;
+  opacity: 1;
 }
 
 .footer-collaboration .eyebrow {
@@ -2976,7 +2990,7 @@ body.stratops-public {
   --shimmer-speed: 18s;
 }
 
-.shimmer-bg.shimmer-fixed::before {
+/* .shimmer-bg.shimmer-fixed::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -2987,7 +3001,7 @@ body.stratops-public {
   background-repeat: no-repeat;
   opacity: var(--shimmer-image-opacity);
   pointer-events: none;
-}
+} */
 
 .shimmer-bg.shimmer-fixed>.shimmer-layer {
   z-index: 1;
@@ -4987,4 +5001,35 @@ margin-top: 7px
   cursor: pointer;
   line-height: 1;
   padding: 5px
+}
+
+/* Multi-domain marketing illustration: preserve the transparent artwork and its full aspect ratio. */
+.multi-domain-illustration {
+  width: 100%;
+  max-width: 1760px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.multi-domain-illustration img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+  object-fit: contain;
+}
+
+.multi-domain-illustration--home {
+  margin-block: 0 clamp(24px, 3vw, 48px);
+}
+
+.multi-domain-illustration--capabilities {
+  margin-block: clamp(32px, 4vw, 64px) 0;
+}
+
+.multi-domain-illustration-caption {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--fs-xsmall);
+  line-height: 1.5;
 }

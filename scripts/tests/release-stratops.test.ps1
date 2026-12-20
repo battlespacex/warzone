@@ -16,9 +16,12 @@ function Invoke-ReleaseAws {
  switch ($Arguments[0]+' '+$Arguments[1]) {
   'sts get-caller-identity' {return (@{Account=$script:owner}|ConvertTo-Json)}
   'cloudfront get-distribution' {return ($script:distribution|ConvertTo-Json -Depth 20)}
+  'cloudfront get-response-headers-policy' {return '{"ResponseHeadersPolicy":{"ResponseHeadersPolicyConfig":{"CustomHeadersConfig":{"Items":[{"Header":"Cache-Control","Value":"public","Override":true}]}}}}'}
   's3api head-bucket' {return ''}
   's3api list-objects-v2' {return (@{Contents=@($script:remote.Values)}|ConvertTo-Json -Depth 8)}
-  's3api get-object' { $key=$Arguments[[Array]::IndexOf($Arguments,'--key')+1];$out=$Arguments[$Arguments.Length-3];[IO.File]::WriteAllText($out,$script:remote[$key].Body);return '{"ContentType":"text/html","CacheControl":"no-cache"}' }
+  's3api head-object' { $key=$Arguments[[Array]::IndexOf($Arguments,'--key')+1];$row=$script:remote[$key];return (@{ETag=$row.ETag;ContentType=$row['ContentType'];CacheControl=$row['CacheControl']}|ConvertTo-Json) }
+  's3api get-object' { $key=$Arguments[[Array]::IndexOf($Arguments,'--key')+1];$out=$Arguments[$Arguments.Length-3];$row=$script:remote[$key];[IO.File]::WriteAllText($out,$row.Body);return (@{ETag=$row.ETag;ContentType=$(if($row.ContainsKey('ContentType')){$row.ContentType}else{'text/html'});CacheControl=$(if($row.ContainsKey('CacheControl')){$row.CacheControl}else{'no-cache'});Metadata=@{fixture='keep'}}|ConvertTo-Json) }
+  's3api copy-object' { $script:copyRequest=Get-Content -LiteralPath $Arguments[3].Substring(7) -Raw|ConvertFrom-Json;return '{}' }
   's3 cp' {if($script:failUpload){throw 'mock upload failure'};return ''}
   'cloudfront create-invalidation' {return 'INV1'}
   'cloudfront wait' {return ''}
@@ -74,11 +77,59 @@ foreach($mode in @('alias','bucket','origin-path','behavior')){
 Reset-Distribution
 $build=Join-Path $fixture 'build';New-Item -ItemType Directory -Path (Join-Path $build 'assets') -Force|Out-Null
 [IO.File]::WriteAllText((Join-Path $build 'assets/a.js'),'same');[IO.File]::WriteAllText((Join-Path $build 'index.html'),'new');
-$script:remote=@{'assets/a.js'=@{Key='assets/a.js';Size=4;ETag='"'+(Get-FileHash (Join-Path $build 'assets/a.js') -Algorithm MD5).Hash.ToLowerInvariant()+'"';Body='same'};'index.html'=@{Key='index.html';Size=3;ETag='"multipart-2"';Body='old'}}
+$script:remote=@{'assets/a.js'=@{Key='assets/a.js';Size=4;ETag='"'+(Get-FileHash (Join-Path $build 'assets/a.js') -Algorithm MD5).Hash.ToLowerInvariant()+'"';Body='same';ContentType='application/javascript'};'index.html'=@{Key='index.html';Size=3;ETag='"multipart-2"';Body='old'}}
 $plan=@(Get-SitePlan $config $config.App $build (Join-Path $fixture 'backup'))
 Assert-True ($plan.Count -eq 1 -and $plan[0].Key -eq 'index.html') 'Unchanged object was scheduled for upload';$pass++
+Assert-True (!@($script:calls|Where-Object {$_ -contains 'head-object'}).Count) 'Routine plan read unchanged object metadata';$pass++
 Assert-True ((Get-Content -LiteralPath $plan[0].Backup -Raw) -eq 'old') 'Rollback backup missing';$pass++
 $journal=@{Sites=@(@{Plan=$plan})};$journalPath=Join-Path $fixture 'journal.json';$script:calls.Clear()
+$mimes=@{js='application/javascript';mjs='text/javascript';cjs='text/javascript';css='text/css';json='application/json';wasm='application/wasm';woff='font/woff';woff2='font/woff2';ttf='font/ttf';otf='font/otf';eot='application/vnd.ms-fontobject';pdf='application/pdf'}
+foreach($extension in $mimes.Keys){Assert-True ((Get-ReleaseContentType "asset.$extension") -ceq $mimes[$extension]) "Wrong MIME mapping for $extension";$pass++}
+Assert-True (Test-ReleaseContentType 'assets/a.mjs' 'application/javascript; charset=utf-8') 'Valid module MIME refused'
+Assert-True (!(Test-ReleaseContentType 'assets/a.mjs' 'application/octet-stream')) 'Binary module MIME accepted'
+$module='assets/worker.mjs';$modulePath=Join-Path $build $module
+[IO.File]::WriteAllText($modulePath,'export{}')
+$script:remote[$module]=@{Key=$module;Body='export{}';Size=8;ETag='"'+(Get-FileHash $modulePath -Algorithm MD5).Hash.ToLowerInvariant()+'"';ContentType='application/octet-stream'}
+$repair=@(Get-SitePlan $config $config.App $build (Join-Path $fixture 'repair') -Keys @($module))
+Assert-True ($repair.Count -eq 1 -and $repair[0].MetadataOnly -and $repair[0].ContentType -eq 'text/javascript') 'Equal bytes hid invalid metadata'
+$script:calls.Clear();Publish-SitePlan $config $config.App $repair (Join-Path $fixture 'mime.json') @{Sites=@(@{Plan=$repair})} -SkipInvalidation
+Assert-True ($script:calls.Count -eq 1 -and $script:copyRequest.CopySourceIfMatch -ceq $script:remote[$module].ETag -and $script:copyRequest.ExpectedSourceBucketOwner -ceq $config.ExpectedAccountId -and $script:copyRequest.Metadata.fixture -ceq 'keep' -and $script:copyRequest.CacheControl -ceq 'no-cache') 'Metadata repair did not preserve guarded origin copy inputs'
+$script:remote[$module].ContentType='text/javascript; charset=utf-8'
+Assert-True (@(Get-SitePlan $config $config.App $build (Join-Path $fixture 'repair') -Keys @($module)).Count -eq 0) 'Corrected module was scheduled again'
+$pass+=3;$script:calls.Clear()
+$terrain='assets/cesium/releases/1.143.0-0123456789abcdef-standard/Assets/approximateTerrainHeights.json'
+$terrainFile=Join-Path $build $terrain
+New-Item -ItemType Directory -Path (Split-Path -Parent $terrainFile) -Force | Out-Null
+[IO.File]::WriteAllText($terrainFile,'{}')
+$script:remote[$terrain]=@{Key=$terrain;Body='{}';Size=2;ETag='"'+(Get-FileHash $terrainFile -Algorithm MD5).Hash.ToLowerInvariant()+'"';ContentType='application/json';CacheControl='public, max-age=300'}
+$cacheRepair=@(Get-SitePlan $config $config.App $build (Join-Path $fixture 'cache-repair') -Keys @($terrain))
+Assert-True ($cacheRepair.Count -eq 1 -and $cacheRepair[0].MetadataOnly -and $cacheRepair[0].RepairCacheControl) 'Cache-only drift was skipped'
+Assert-True (Test-SiteMetadata $cacheRepair[0] ([pscustomobject]$script:remote[$terrain]) -Prior) 'Prior cache metadata was not recognized'
+Assert-True (!(Test-SiteMetadata $cacheRepair[0] ([pscustomobject]$script:remote[$terrain]))) 'Retry accepted unrepaired cache metadata'
+$script:calls.Clear()
+Publish-SitePlan $config $config.App $cacheRepair (Join-Path $fixture 'cache.json') @{Sites=@(@{Plan=$cacheRepair})} -SkipInvalidation
+Assert-True ($script:calls.Count -eq 1 -and $script:copyRequest.ContentType -ceq 'application/json' -and $script:copyRequest.CacheControl -ceq 'public, max-age=31536000, immutable') 'Cache repair attempted to replace bytes or lost MIME'
+$script:remote[$terrain].CacheControl='public, immutable, max-age=31536000'
+Assert-True (@(Get-SitePlan $config $config.App $build (Join-Path $fixture 'cache-repair') -Keys @($terrain)).Count -eq 0) 'Correct cache generated another repair'
+foreach ($header in @('immutable, max-age=31536000junk','immutable, max-age=31536000, no-store','immutable, max-age=31536000, max-age=5','immutable, max-age=31536000, s-maxage=5')) {
+    Assert-True (!(Test-ReleaseCacheControl $terrain $header)) "Invalid immutable cache accepted: $header";$pass++
+}
+foreach ($mutable in @('cesium-assets.json','assets/pdfjs/pdf.worker.min.mjs','assets/cesium/releases/latest/terrain.json','assets/images/web/stratops-bg-9.webp','pages/report.html')) {
+    Assert-True (!(Test-ReleaseCacheControl $mutable 'public, max-age=31536000, immutable')) "Unsafe immutable mutable asset: $mutable";$pass++
+}
+Assert-True (Test-ReleaseCacheControl 'assets/site.a0b1c2d3.css' 'max-age=31536000, immutable') 'Fingerprint cache contract missing'
+Assert-True (Test-ReleaseCacheControl 'cesium-assets.json' 'no-cache, no-store, must-revalidate') 'Mutable manifest cache contract missing'
+$script:remote[$terrain].Body='[]'
+$script:remote[$terrain].ETag='"0000"'
+$collision=$false
+try { $null=Get-SitePlan $config $config.App $build (Join-Path $fixture 'cache-repair') -Keys @($terrain) } catch { $collision=$_.Exception.Message -like '*content-addressed object has different bytes*' }
+Assert-True $collision 'Existing immutable address was republished with different bytes'
+$script:distribution.Distribution.DistributionConfig.DefaultCacheBehavior.ResponseHeadersPolicyId='fixture'
+$policyBlocked=$false
+try { Assert-SiteTarget $config $config.App @('assets/a.js') -CheckPublicationPolicy } catch { $policyBlocked=$_.Exception.Message -like '*Review viewer metadata policy*' }
+Assert-True $policyBlocked 'Response policy override was ignored'
+Reset-Distribution
+$pass+=9;$script:calls.Clear()
 Publish-SitePlan $config $config.App $plan $journalPath $journal
 Assert-True (@($script:calls|Where-Object{$_[0] -eq 's3'}).Count -eq 1) 'Upload count wrong';$pass++
 Assert-True (@($script:calls|Where-Object{$_ -contains 'create-invalidation'}).Count -eq 1) 'Invalidation not bounded';$pass++
