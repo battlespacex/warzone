@@ -113,18 +113,22 @@ export async function parseCivilianObservations(provider, response, now = Date.n
     return { fetched: inputs.length, rows, expiredCount };
 }
 
-export async function storeCivilianObservations(db, rows, fetched) {
-    const unique = [...new Map(rows.map(row => [row.dedupe_key, row])).values()]
+export async function storeCivilianObservations(db, rows, fetched, writtenKeys) {
+    const unique = [...new Map(rows.map(row => [row.dedupe_key, row])).values()];
+    const pending = unique.filter(row => !writtenKeys?.has(row.dedupe_key))
         .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
-    const bounded = unique.slice(0, 500);
+    const bounded = pending.slice(0, 500);
     let storedCount = 0;
     for (let offset = 0; offset < bounded.length; offset += 100) {
-        const { data, error } = await db.from("events").upsert(bounded.slice(offset, offset + 100), {
+        const batch = bounded.slice(offset, offset + 100);
+        const { data, error } = await db.from("events").upsert(batch, {
             onConflict: "dedupe_key", ignoreDuplicates: true,
         }).select("id");
         if (error) throw new Error("Civilian observation database write failed");
+        for (const row of batch) writtenKeys?.set(row.dedupe_key, true);
         storedCount += data?.length || 0;
     }
-    return { fetchedCount: fetched, evaluatedCount: fetched, acceptedCount: bounded.length,
-        storedCount, deferredCount: unique.length - bounded.length };
+    return { fetchedCount: fetched, evaluatedCount: fetched, acceptedCount: unique.length,
+        duplicateCount: rows.length - unique.length + unique.length - pending.length + bounded.length - storedCount,
+        storedCount, deferredCount: pending.length - bounded.length };
 }

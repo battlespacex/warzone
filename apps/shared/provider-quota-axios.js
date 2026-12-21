@@ -6,7 +6,8 @@ export function createQuotaAxios(axios,env=process.env) {
     client.defaults.adapter=async config=>{
         const request=createQuotaFetch({env,fetchImpl:async (_url,options)=>{
             const result=await transport({...config,signal:options.signal,...(options.redirect==='error'?{maxRedirects:0}:{}),validateStatus:()=>true});
-            return new Response(result.data || null,{status:result.status,headers:result.headers.toJSON()});
+            const body = [204, 205, 304].includes(result.status) ? null : (result.data ?? null);
+            return new Response(body,{status:result.status,headers:result.headers.toJSON()});
         }});
         const response=await request(client.getUri(config),{
             method:config.method.toUpperCase(),headers:config.headers.toJSON(),body:config.data,signal:config.signal

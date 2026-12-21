@@ -40,7 +40,9 @@ export function createSupabaseQuotaStore({url,key,fetchImpl=globalThis.fetch}) {
             method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
             body:JSON.stringify(args),signal:AbortSignal.timeout(5000),redirect:'error'
         });
-        if(!response.ok)throw Error('Shared quota store unavailable; request held');
+        if(!response.ok)throw Object.assign(new Error('Shared quota store unavailable; request held'), {
+            code: 'QUOTA_STORAGE', dependencyStatus: response.status,
+        });
         return response.json();
     }
     return {kind:'supabase',async transact(key,update,{shouldWrite = () => true} = {}) {

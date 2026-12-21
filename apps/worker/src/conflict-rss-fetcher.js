@@ -4,6 +4,7 @@ import { resolveEventLocation } from "./intelligence-normalizer.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 import { ExpiringCache } from "./runtime-bounds.js";
+import { readSharedRss } from "./shared-rss-download.js";
 
 import Parser from "rss-parser";
 import { getRssSources } from "./conflict-sources.js";
@@ -77,7 +78,10 @@ async function fetchRssXml(url, contextOnly) {
     throw error;
   }
 
-  return response.text();
+  const xml = await response.text();
+  if (response.headers.get("content-type")?.includes("text/html") ||
+      !/<(?:rss|feed|rdf:RDF)(?=[\s>])/i.test(xml)) throw new Error("RSS feed not recognized");
+  return xml;
 }
 
 function sleep(ms = 0) {
@@ -210,7 +214,7 @@ function normalizeRssItem(item = {}, source = {}) {
     thumbnail_url: media.thumbnail_url,
 
     // rss-parser can synthesize pubDate from Atom's updated field or assume a zone.
-    published_at: parseAbsolutePublicationDate(item.sourceAtomPublication || item.sourceRssPublication || item.sourceDcPublication),
+    published_at: rssPublication(item),
     fetched_at: new Date().toISOString(),
 
     raw: {
@@ -228,6 +232,11 @@ function normalizeRssItem(item = {}, source = {}) {
       ...media.media
     }
   };
+}
+
+function rssPublication(item) {
+  return parseAbsolutePublicationDate(item.sourceAtomPublication) ||
+    parseAbsolutePublicationDate(item.sourceRssPublication) || parseAbsolutePublicationDate(item.sourceDcPublication);
 }
 
 function contextArticleUrl(value, publisher) {
@@ -256,11 +265,11 @@ export async function parseConflictRss(xml, source) {
     const publisher = new URL(source.url);
     for (const item of parsed) {
       const title = cleanHtml(extractTextValue(item.title));
-      const humanitarian = HUMANITARIAN_CONTEXT.test(title);
       const narrative = title + " " + cleanHtml([
         item.contentSnippet, item.summary, item.content, item.description, item["content:encoded"]
       ].map(extractTextValue).join(" "));
-      const publishedAt = parseAbsolutePublicationDate(item.sourceAtomPublication || item.sourceRssPublication || item.sourceDcPublication);
+      const humanitarian = HUMANITARIAN_CONTEXT.test(narrative);
+      const publishedAt = rssPublication(item);
       const time = Date.parse(publishedAt);
       if (!title || !(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title))) || TACTICAL_CONTEXT.test(narrative) ||
         !Number.isFinite(time) || time <= now - CONFLICT_RETENTION_MS || time > now) continue;
@@ -305,12 +314,14 @@ async function fetchSingleRssSource(source) {
         console.log(`Retrying RSS: ${source.name} (${attempt}/${retryAttempts})`);
       }
 
-      const xml = await fetchRssXml(source.url, source.context_only);
+      const { xml, reused } = source.context_only
+        ? { xml: await fetchRssXml(source.url, true), reused: false }
+        : await readSharedRss(source.url, () => fetchRssXml(source.url, false));
       const { parsedCount, items: normalizedItems } = await parseConflictRss(xml, source);
 
       if (source.context_only) {
         return {
-          source, ok: true, fetched_count: parsedCount, parsed_count: parsedCount,
+          source, ok: true, reused, fetched_count: parsedCount, parsed_count: parsedCount,
           count: normalizedItems.length, items: normalizedItems,
           health: recordSourceSuccess(source, normalizedItems.length),
         };
@@ -334,7 +345,8 @@ async function fetchSingleRssSource(source) {
       return {
         source,
         ok: true,
-        fetched_count: normalizedItems.length,
+        reused,
+        fetched_count: parsedCount,
         parsed_count: parsedCount,
         invalid_item_count: parsedCount - normalizedItems.length,
         relevance_rejected_count: Math.max(0, normalizedItems.length - items.length),

@@ -28,6 +28,8 @@ const CATEGORY_LABELS = {
     recon: "Recon activity",
     recon_intel: "Recon activity",
     thermal: "Thermal signal",
+    seismic: "Seismic observation",
+    hazard: "Civilian hazard",
     signal: "Signal"
 };
 
@@ -453,6 +455,7 @@ function toPublicMapEvent(event = {}) {
         display_title: publicEvent.display_title,
         display_summary: publicEvent.display_summary,
         source_name: publicEvent.source_name,
+        ...(civilianObservationLayer(publicEvent) && { source_url: publicEvent.source_url || null }),
         display_source_name: publicEvent.display_source_name,
         location_label: publicEvent.location_label,
         display_location_label: publicEvent.display_location_label,

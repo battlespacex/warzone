@@ -14,6 +14,59 @@ import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
 import { createWorkerHealth } from "../src/worker-health.js";
+import { readSharedRss, registerSharedRssUrls } from "../src/shared-rss-download.js";
+
+test("exact approved RSS duplicates share only successful downloads", async () => {
+    const url = "https://publisher.example/rss";
+    registerSharedRssUrls([url]);
+    const xml = "<rss><channel></channel></rss>";
+    let calls = 0;
+    const download = async () => { calls++; return xml; };
+    await assert.rejects(readSharedRss(url, async () => { throw new Error("temporary outage"); }), /temporary outage/);
+    const [general, conflict] = await Promise.all([readSharedRss(url, download), readSharedRss(url, download)]);
+    assert.deepEqual(general, { xml, reused: false });
+    assert.deepEqual(conflict, { xml, reused: true });
+    await readSharedRss(url + "?edition=africa", download);
+    assert.equal(calls, 2);
+});
+
+test("source diagnostics retain attempt timestamps and classify local worker failures without borrowing another pipeline status", () => {
+    const health = createWorkerHealth({ clock: () => Date.parse("2026-12-21T20:47:45Z"), logger: { log() {}, warn() {} } });
+    const firstAt = "2026-12-21T20:47:02.000Z";
+    const secondAt = "2026-12-21T20:47:25.000Z";
+    const first = describeCollectionOperation({ id: "USGS", parser: "usgs" }, "failed", {
+        health: { last_status_code: 200, last_failure: firstAt }, error: new TypeError("bad transport value"),
+    });
+    const second = describeCollectionOperation({ id: "EONET", parser: "eonet" }, "failed", {
+        observedAt: secondAt, error: Object.assign(new Error("ledger unavailable"), { code: "EACCES" }),
+    });
+    health.complete("general", { operations: [first, second] });
+    const [seismic, wildfire] = health.snapshot().sourceHealth.general;
+    assert.equal(seismic.lastFailureAt, firstAt);
+    assert.equal(seismic.lastFailure, "worker_error");
+    assert.equal(seismic.httpStatus, null);
+    assert.equal(wildfire.lastFailureAt, secondAt);
+    assert.equal(wildfire.lastFailure, "local_io");
+    const dependency = describeCollectionOperation({ id: "Cloudflare", parser: "network-cloudflare" }, "failed", {
+        error: Object.assign(new Error("Shared quota store unavailable"), { code: "QUOTA_STORAGE", dependencyStatus: 403 }),
+    });
+    assert.equal(dependency.failure, "quota_storage");
+    assert.equal(dependency.httpStatus, null);
+    assert.equal(dependency.dependencyStatus, 403);
+});
+
+test("humanitarian context can be established by feed text with an explicit publication date", async () => {
+    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    const now = new Date().toUTCString();
+    const xml = `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>UN News</title>
+      <item><title>Communities face a difficult winter</title><description>Food aid is reaching refugee families.</description>
+      <pubDate>Invalid</pubDate><dc:date>${now}</dc:date><link>https://news.un.org/en/story/2026/12/1234567</link></item>
+      </channel></rss>`;
+    const result = await parseConflictRss(xml, source);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0].category, "humanitarian");
+    assert.equal(result.items[0].raw._context_only, true);
+});
 
 test("reviewed UN humanitarian RSS keeps original attribution and excludes tactical and undated material", async (t) => {
     const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
@@ -228,7 +281,7 @@ test("failed conflict adapter does not hide another provider's valid empty respo
 test("GDELT indexing time alone never enters incident promotion", async () => {
     const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
     const start = source.indexOf('if (feed.parser === "gdelt") {');
-    const branch = source.slice(start, source.indexOf('if (feed.parser === "eonet") {', start));
+    const branch = source.slice(start, source.indexOf('if (feed.parser === "events-array") {', start));
     const actual = new Date().toISOString();
     const inserted = [];
     const run = runInNewContext("(async (feed) => {" + branch + "})", {

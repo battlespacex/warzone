@@ -58,20 +58,27 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         if (details) {
             const sources = sourcesByJob.get(job) || new Map();
             for (const entry of result.operations) {
-                if (!entry.provider || entry.provider === "unidentified" || entry.outcome === "skipped") continue;
+                if (!entry.provider || entry.provider === "unidentified" || entry.outcome === "skipped" ||
+                    ["group", "storage"].includes(entry.operation)) continue;
                 const key = JSON.stringify([entry.provider, entry.operation, entry.scope]);
                 const previous = sources.get(key);
                 sources.delete(key);
                 sources.set(key, {
                     provider: entry.provider, operation: entry.operation, scope: entry.scope,
-                    observedAt: completedAt, outcome: entry.outcome, failure: entry.failure,
+                    observedAt: entry.observedAt || entry.lastSuccessAt || completedAt, outcome: entry.outcome, failure: entry.failure,
+                    reused: entry.reused === true,
                     httpStatus: entry.httpStatus, retryEligibleAt: entry.retryEligibleAt,
                     lastSuccessAt: entry.lastSuccessAt || previous?.lastSuccessAt || null,
-                    lastFailureAt: entry.outcome === "failed" ? completedAt : previous?.lastFailureAt || null,
+                    lastFailureAt: entry.outcome === "failed" ? entry.lastFailureAt || entry.observedAt || null : previous?.lastFailureAt || null,
                     lastFailure: entry.outcome === "failed" ? entry.failure : previous?.lastFailure || null,
                     lastFailureHttpStatus: entry.outcome === "failed" ? entry.httpStatus : previous?.lastFailureHttpStatus ?? null,
+                    lastFailureDependencyStatus: entry.outcome === "failed" ? entry.dependencyStatus ?? null :
+                        previous?.lastFailureDependencyStatus ?? null,
                     invalidItems: Number.isSafeInteger(entry.invalid_item_count) ? entry.invalid_item_count : null,
                     relevanceRejected: Number.isSafeInteger(entry.relevance_rejected_count) ? entry.relevance_rejected_count : null,
+                    counts: Object.fromEntries(["fetched", "parsed", "evaluated", "rejected", "duplicates",
+                        "accepted", "stored", "expired", "deferred", "mapEligible"]
+                        .filter(field => Number.isSafeInteger(entry[field])).map(field => [field, entry[field]])),
                     lastNonEmptyAt: entry.outcome === "fetched" && entry.fetched > 0
                         ? entry.lastSuccessAt || completedAt : previous?.lastNonEmptyAt || null,
                 });
@@ -84,7 +91,7 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
             operationDetails: details,
             operationDetailsTruncated: result.operations.length > details.length,
             operationDetailsOmitted: result.operations.slice(details.length).reduce((counts, entry) => {
-                const key = ["fetched", "empty", "failed", "cooldown", "cached", "skipped"].includes(entry.outcome) ? entry.outcome : "unknown";
+                const key = ["fetched", "empty", "completed", "failed", "cooldown", "cached", "skipped"].includes(entry.outcome) ? entry.outcome : "unknown";
                 counts[key] = (counts[key] || 0) + 1;
                 return counts;
             }, {}),

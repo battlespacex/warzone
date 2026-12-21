@@ -13,6 +13,7 @@ import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents
 import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
 import { hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
+import { civilianObservationLayer, isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
 import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS } from "../../shared/conflict-retention.js";
@@ -48,6 +49,7 @@ export const MAP_EVENTS_SELECT_COLUMNS = [
     "title",
     "summary",
     "source_name",
+    "source_url",
     "location_label",
     "country_code",
     "severity",
@@ -255,6 +257,7 @@ export function createMapEventsHandler({
             const hasMore = (data || []).length > options.limit;
             const page = (data || []).slice(0, options.limit);
             const eligibleRows = page.filter((event) => retainReportedConflictMapEvent(event, requestStartedAt) &&
+                (!civilianObservationLayer(event) || isCurrentCivilianObservation(event, requestStartedAt)) &&
                 !isArchivedNavalSignal(event, requestStartedAt) && !isUnverifiedSirenReport(event));
             const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
             const events = eventsWithSatellite.map(toPublicMapEvent);
@@ -262,6 +265,7 @@ export function createMapEventsHandler({
                 events,
                 meta: {
                     region_id: options.regionId,
+                    civilian_observations_delivered: events.filter(event => event.map_eligible && civilianObservationLayer(event)).length,
                     window_hours: options.windowHours,
                     limit: options.limit,
                     rows: events.length,

@@ -235,10 +235,21 @@ function renderSourceRows() {
     for (const record of rows) {
         const row = add(body, "tr");
         const failure = record.lastFailureAt ? [timestamp(record.lastFailureAt), record.lastFailure?.replaceAll("_", " "),
-            record.httpStatus ? `HTTP ${record.httpStatus}` : null].filter(Boolean).join(" · ") : "—";
+            record.httpStatus ? `HTTP ${record.httpStatus}` : null,
+            record.dependencyStatus ? `Quota store HTTP ${record.dependencyStatus}` : null].filter(Boolean).join(" · ") : "—";
+        const metrics = record.cycleCounts || {};
+        const counts = [
+            ["Fetched", metrics.fetched], ["Parsed", metrics.parsed], ["Evaluated", metrics.evaluated],
+            ["Duplicates", metrics.duplicates], ["Rejected", metrics.rejected ?? record.relevanceRejected],
+            ["Invalid", record.invalidItems], ["Expired", metrics.expired], ["Accepted", metrics.accepted],
+            ["Stored", metrics.stored], ["Deferred", metrics.deferred], ["Map eligible", metrics.mapEligible],
+        ].filter(([, value]) => value != null).map(([name, value]) => `${name} ${value}`);
+        if (record.reused) counts.unshift("Shared download");
+        if (record.outcome === "completed") counts.unshift("Fetch unmeasured");
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
-            `${record.availability} / ${record.freshness}`, timestamp(record.lastSuccessAt), failure, record.reports24h,
-            record.reports72h, `${record.relevanceRejected ?? "—"} / ${record.invalidItems ?? "—"}`]) cell(row, value);
+            `${record.availability} / ${record.freshness}`, timestamp(record.lastSuccessAt), failure,
+            record.sharedArticleId ? "Shared totals" : record.reports24h,
+            record.sharedArticleId ? "Shared totals" : record.reports72h, counts.join(" · ")]) cell(row, value);
     }
     if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 10;
 }
@@ -246,12 +257,14 @@ function renderSourceRows() {
 function renderSourceSummary(data) {
     sourceSummary = data;
     const { totals, quota, conflictCycle } = data;
-    $("source-totals").textContent = totals ? `Configured ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy ${data.healthAvailable ? totals.healthy : "unavailable"}`
+    $("source-totals").textContent = totals ? `Publishers ${totals.publishers ?? "—"} · Pipelines ${totals.pipelines ?? "—"} · Configured feeds ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy feeds ${data.healthAvailable ? totals.healthy : "unavailable"}`
         : "Source inventory unavailable.";
     $("source-snapshot").textContent = [`Snapshot ${timestamp(data.asOf)}`,
         data.inventory === "database_registry" ? "Database registry only" : "",
         data.inventoryLimited ? "Inventory incomplete" : "",
         !data.healthAvailable ? "Worker health unavailable" : "",
+        data.healthAvailable && data.availability ? ["failed", "cooldown", "stale", "unobserved", "unconfirmed"]
+            .filter(state => data.availability[state]).map(state => `${data.availability[state]} ${state}`).join(" · ") : "",
         !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
     ].filter(Boolean).join(" · ");
     $("source-deduplication").textContent = conflictCycle ?

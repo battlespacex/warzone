@@ -173,6 +173,26 @@ test('Axios adaptation preserves parsed JSON/text and blocks hidden redirects',a
     const response=await createQuotaAxios(base).get('https://fixture.invalid/data');assert.deepEqual(response.data,{value:1});
 });
 
+test('Axios adaptation preserves a bodyless upstream status for diagnostics', async () => {
+    const base = axios.create({ adapter: async config => ({
+        data: Buffer.alloc(0), status: 304, headers: new axios.AxiosHeaders(), config,
+    }) });
+    base.getAdapter = axios.getAdapter;
+    base.AxiosError = axios.AxiosError;
+    const response = await createQuotaAxios(base).get("https://fixture.invalid/feed", { validateStatus: status => status === 304 });
+    assert.equal(response.status, 304);
+    assert.equal(response.data, "");
+});
+
+test('quota RPC failures hold the request and keep dependency status separate from provider HTTP status', async () => {
+    const store = createSupabaseQuotaStore({ url: "https://fixture.invalid", key: "fixture",
+        fetchImpl: async () => new Response(null, { status: 403 }) });
+    let changes = 0;
+    await assert.rejects(store.transact("fixture", () => { changes++; }), error =>
+        error.code === "QUOTA_STORAGE" && error.dependencyStatus === 403 && error.status === undefined);
+    assert.equal(changes, 0);
+});
+
 test('daily free telemetry spending is spread through the day with a bounded shared burst',()=>{
     const state={},p=resolveQuotaPolicy('https://api.adsb.lol/v2/hex/abcdef',{},{},{now:at});
     for(let i=0;i<9;i++)assert.equal(reserveQuota(state,p,at).ok,true);

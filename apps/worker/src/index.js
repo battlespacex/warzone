@@ -11,6 +11,7 @@ const axios = createQuotaAxios(axiosBase);
 import fs from "fs";
 import { createWorkerHealth } from "./worker-health.js";
 import { getAllConflictSources } from "./conflict-sources.js";
+import { readSharedRss, registerSharedRssUrls } from "./shared-rss-download.js";
 import { getStatusSources } from "./status-sources.js";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -36,14 +37,15 @@ async function saveRawItem({
     text,
     payload,
     published_at,
-    location_hint
+    location_hint,
+    requireStorage = false
 }) {
     try {
         const hash = crypto
             .createHash("md5")
             .update((text || "") + (external_id || ""))
             .digest("hex");
-        const { data, error } = await saveRawEvidence(supabase, {
+        const { data, error, deduplicated } = await saveRawEvidence(supabase, {
                     source_name,
                     source_type,
                     parser,
@@ -57,11 +59,13 @@ async function saveRawItem({
                     hash
                 });
         if (error) {
+            if (requireStorage) throw error;
             console.error("RAW INSERT ERROR:", error);
             return null;
         }
-        return data || null;
+        return data ? { ...data, deduplicated } : null;
     } catch (err) {
+        if (requireStorage) throw new Error("Database raw evidence write failed", { cause: err });
         console.error("RAW ITEM FAIL:", err);
         return null;
     }
@@ -161,10 +165,21 @@ function sourceDiagnosticsInventory() {
         job, id: feed.id || feed.name, publisher: feed.source_name || feed.name || feed.id,
         scope: feed.region_scope || feed.collection_scope || feed.region || null,
         type: feed.parser || feed.type, category: feed.category || null,
+        publisherKey: diagnosticPublisherKey(feed),
         sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
         enabled: Boolean(enabled && (job === "conflict" && feed.id === "reliefweb-reports"
             ? CONFLICT_FEED_INCLUDE_RELIEFWEB : job === "status" ? feed.enabled === true : feed.enabled !== false)),
     })));
+}
+function diagnosticPublisherKey(feed) {
+    if (["telegram", "reddit", "x-search"].includes(feed.parser || feed.type)) return null;
+    try {
+        const host = new URL(feed.base_url || feed.url).hostname.replace(/^(?:www|feeds?)\./, "");
+        if (host.endsWith(".nasa.gov")) return "nasa.gov";
+        return host || null;
+    } catch {
+        return null;
+    }
 }
 http.createServer((req, res) => {
     if (req.url === "/diagnostics/health") {
@@ -203,7 +218,8 @@ function interpolateEnvPlaceholders(str) {
     return String(str || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || (key === "FIRMS_BBOX" ? "24,29,48,38" : ""));
 }
 const sources = JSON.parse(interpolateEnvPlaceholders(rawSources));
-sources.feeds = (Array.isArray(sources.feeds) ? sources.feeds : []).map(normalizeSourceDefinition);
+sources.feeds = (Array.isArray(sources.feeds) ? sources.feeds : []).map(feed =>
+    normalizeSourceDefinition({ ...feed, healthScope: "general" }));
 let isConflictFeedRunning = false;
 let isStatusFeedRunning = false;
 let isCopernicusRunning = false;
@@ -291,7 +307,7 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
             `[source:${feed.name || key}] skipped: configured endpoint is empty`,
             { intervalMs: 24 * 60 * 60 * 1000 }
         );
-        return { skipped: true };
+        return { ok: false, error: Object.assign(new Error("Source endpoint is not configured"), { code: "SOURCE_NOT_CONFIGURED" }) };
     }
     if (!shouldAttemptSource(healthSource)) {
         const health = getSourceHealth(healthSource);
@@ -320,13 +336,16 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
     try {
         const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
         if (result?.ok === false || result?.skipped) return result;
-        recordSourceSuccess(healthSource, result?.fetchedCount ?? 1);
-        const health = healthSource === feed ? getSourceHealth(feed) : recordSourceSuccess(feed, result?.fetchedCount ?? 1);
+        if (!Number.isSafeInteger(result?.fetchedCount)) return { ...result, ok: true, unmeasured: true };
+        recordSourceSuccess(healthSource, result.fetchedCount);
+        const health = healthSource === feed ? getSourceHealth(feed) : recordSourceSuccess(feed, result.fetchedCount);
         return { ...result, ok: true, empty: result?.fetchedCount === 0, health };
     } catch (error) {
         const status = Number(error?.status || error?.statusCode || error?.response?.status || 0);
-        // Rejected query parameters must not cool down other queries on the same provider.
-        const failedSource = [406, 422].includes(status) ? feed : healthSource;
+        // Share explicit provider-wide failures only. One query's parser or database
+        // failure must leave the remaining GDELT queries eligible to run.
+        const providerWide = [401, 403, 429].includes(status) || status >= 500 || error?.code === "QUOTA_HELD";
+        const failedSource = providerWide ? healthSource : feed;
         const health = recordSourceFailure(failedSource, error);
         if (shouldLogSourceFailure(failedSource, health)) {
             console.warn(formatSourceFailure(failedSource, health));
@@ -351,14 +370,19 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
                     const feed = feeds[nextIndex++];
                     const result = await processFeedSafely(feed, timeoutMs).catch((error) => ({ ok: false, error }));
                     const outcome = result?.cooldown ? "cooldown" : result?.skipped ? "skipped"
-                        : result?.empty ? "empty" : result?.ok === false ? "failed" : "fetched";
+                        : result?.empty ? "empty" : result?.ok === false ? "failed"
+                            : result?.unmeasured ? "completed" : "fetched";
                     operations.push(describeCollectionOperation(feed, outcome, {
                         health: result?.health, error: result?.error,
+                        observedAt: result?.health?.last_failure && outcome === "failed" ?
+                            result.health.last_failure : new Date().toISOString(),
                         fetched: result?.fetchedCount, evaluated: result?.evaluatedCount,
+                        parsed: result?.parsedCount, rejected: result?.rejectedCount, duplicates: result?.duplicateCount,
+                        mapEligible: result?.mapEligibleCount, reused: result?.reused,
                         accepted: result?.acceptedCount, stored: result?.storedCount, withoutIncidentTime: result?.withoutIncidentTime,
                         expired: result?.expiredCount, deferred: result?.deferredCount,
                     }));
-                    if (outcome === "fetched" || outcome === "empty") successfulOperations += 1;
+                    if (["fetched", "empty", "completed"].includes(outcome)) successfulOperations += 1;
                     if (outcome === "failed") failedOperations += 1;
                     if (outcome === "empty") emptyOperations += 1;
                     if (outcome === "cooldown") cooldownOperations += 1;
@@ -381,6 +405,12 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
     });
 }
 const CONFLICT_FEED_ENABLED = readBooleanEnv(process.env.CONFLICT_FEED_ENABLED, true);
+const sharedConflictRssUrls = new Set(CONFLICT_FEED_ENABLED
+    ? getAllConflictSources().filter(source => source.type === "rss" && !source.context_only && !source.disabled_reason)
+        .map(source => source.url)
+    : []);
+registerSharedRssUrls(sources.feeds.filter(feed => feed.enabled !== false && feed.parser === "rss" &&
+    sharedConflictRssUrls.has(feed.url)).map(feed => feed.url));
 const CONFLICT_FEED_INTERVAL_MS = Math.max(
     readPositiveIntegerEnv(process.env.CONFLICT_FEED_INTERVAL_MS, DEFAULT_CONFLICT_FEED_INTERVAL_MS),
     MIN_CONFLICT_FEED_INTERVAL_MS
@@ -1635,7 +1665,7 @@ async function findOrCreateCluster(event) {
     }
     return newCluster;
 }
-async function insertEventIfValid(event) {
+async function insertEventIfValid(event, result) {
     const conflictReport = ["news", "osint", "conflict", "reddit", "strike"].includes(event?.report_type) &&
         (!event.metadata?.intelligence_pipeline || event.metadata.intelligence_pipeline === "conflict") &&
         shouldPromoteToOperationalEvent(event) && isMilitaryRelevantEvent(event);
@@ -1670,7 +1700,10 @@ async function insertEventIfValid(event) {
     if (isGarbageEvent(event)) return false;
     if (!isMilitaryRelevantEvent(event)) return false;
     const exists = await eventExists(event.dedupe_key);
-    if (exists) return false;
+    if (exists) {
+        if (result) result.duplicate = true;
+        return false;
+    }
     event.priority_score = derivePriorityScore(event);
     if (!Number.isFinite(event.confidence)) {
         event.confidence = deriveConfidence(event);
@@ -2073,7 +2106,8 @@ async function normalizeRssItem(item, feed) {
     const title = rssTag(item, "title") || rssTag(item, "summary") || "";
     const summary = rssTag(item, "description") || rssTag(item, "content") || rssTag(item, "content:encoded") || rssTag(item, "summary") || "";
     const link = rssArticleUrl(item);
-    const pubDate = rssTag(item, "pubDate") || rssTag(item, "published") || rssTag(item, "dc:date") || "";
+    const publishedAt = ["pubDate", "published", "dc:date"]
+        .map(tag => parseAbsolutePublicationDate(rssTag(item, tag))).find(Boolean) || null;
     const fullText = `${title} ${summary}`;
     if (!passesMilitaryFilter(fullText)) return null;
     if (!hasOperationalEventSignal(fullText) || isIntelWireOnlyNewsText(fullText)) return null;
@@ -2110,7 +2144,7 @@ async function normalizeRssItem(item, feed) {
         summary: cleanSummary,
         source_name: feed.source_name || feed.name || "RSS",
         source_url: link || feed.url || "",
-        occurred_at: parseAbsolutePublicationDate(pubDate),
+        occurred_at: publishedAt,
         lat: mapEligible ? Number(resolvedLocation.lat) : null,
         lon: mapEligible ? Number(resolvedLocation.lon) : null,
         location_label: resolvedLocation?.label || null,
@@ -2135,7 +2169,7 @@ async function normalizeRssItem(item, feed) {
         dedupe_key: dedupeKey,
     };
 }
-async function processRssFeed(feed) {
+async function downloadGeneralRss(feed) {
     const response = await axios.get(feed.url, {
         timeout: 18000,
         headers: {
@@ -2153,10 +2187,15 @@ async function processRssFeed(feed) {
     }
     const xml = typeof response.data === "string" ? response.data : String(response.data);
     if (!/<(?:rss|feed|rdf:RDF)(?=[\s>])/i.test(xml)) throw new Error("RSS feed not recognized");
+    return xml;
+}
+async function processRssFeed(feed) {
+    const { xml, reused } = await readSharedRss(feed.url, () => downloadGeneralRss(feed));
     const items = rssItems(xml);
     console.log(`[RSS] ${feed.name}: ${items.length} items fetched`);
     let saved = 0;
     let accepted = 0;
+    let duplicates = 0;
     for (const item of items.slice(0, 30)) {
         const event = await normalizeRssItem(item, feed);
         if (!event) continue;
@@ -2175,15 +2214,20 @@ async function processRssFeed(feed) {
                     region: feed.source_region || feed.region || null
                 }),
                 published_at: event.occurred_at,
-                location_hint: event.location_label
+                location_hint: event.location_label,
+                requireStorage: true
             });
-            if (raw?.id) saved++;
+            if (raw?.deduplicated) duplicates++;
+            else if (raw?.id) saved++;
             continue;
         }
-        if (await insertEventIfValid(event)) saved++;
+        const disposition = {};
+        if (await insertEventIfValid(event, disposition)) saved++;
+        else if (disposition.duplicate) duplicates++;
     }
     console.log(`[RSS] ${feed.name}: ${saved} military items saved`);
-    return { fetchedCount: items.length, evaluatedCount: Math.min(30, items.length), acceptedCount: accepted, storedCount: saved };
+    return { reused, fetchedCount: items.length, parsedCount: items.length, evaluatedCount: Math.min(30, items.length),
+        acceptedCount: accepted, storedCount: saved, duplicateCount: duplicates, rejectedCount: Math.min(30, items.length) - accepted };
 }
 async function processNotamFeed(feed) {
     // Fetches active NOTAMs relevant to military/conflict zones.
@@ -3496,10 +3540,15 @@ async function processRedditFeed(feed) {
         }
     }
 }
+const storedCivilianObservationKeys = new ExpiringCache({ capacity: 6000 });
 async function processCivilianFeed(feed) {
+    const config = await getSourceConfig(feed.name);
+    if (config?.enabled === false || config?.promotion_mode === "restricted") {
+        return { skipped: true };
+    }
     if (feed.parser === "firms" && !process.env.NASA_FIRMS_MAP_KEY) {
         const error = new Error("FIRMS API access is not configured");
-        error.status = 401;
+        error.code = "SOURCE_NOT_CONFIGURED";
         throw error;
     }
     const response = await axios.get(feed.url, {
@@ -3515,7 +3564,9 @@ async function processCivilianFeed(feed) {
         }
     }
     const { fetched, rows, expiredCount } = await parseCivilianObservations(feed.parser, payload);
-    return { ...await storeCivilianObservations(supabase, rows, fetched), expiredCount };
+    const result = await storeCivilianObservations(supabase, rows, fetched, storedCivilianObservationKeys);
+    return { ...result, parsedCount: fetched, rejectedCount: fetched - rows.length - expiredCount,
+        mapEligibleCount: result.acceptedCount, expiredCount };
 }
 /* ----------------------------------------
  * Manual alerts
@@ -4190,8 +4241,7 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
 }
 async function processCloudflareRadarFeed(feed) {
     if (!process.env.CLOUDFLARE_RADAR_TOKEN) {
-        console.log("Cloudflare Radar skipped: CLOUDFLARE_RADAR_TOKEN missing");
-        return;
+        throw Object.assign(new Error("Cloudflare Radar API access is not configured"), { code: "SOURCE_NOT_CONFIGURED" });
     }
     const response = await axios.get(feed.url, {
         timeout: 20000,
@@ -4205,12 +4255,9 @@ async function processCloudflareRadarFeed(feed) {
             "User-Agent": "warzone-worker/1.0"
         }
     });
-    const results =
-        toArray(response.data?.result?.annotations).length ? response.data.result.annotations :
-            toArray(response.data?.result?.outages).length ? response.data.result.outages :
-            toArray(response.data?.result).length ? response.data.result :
-                toArray(response.data?.outages).length ? response.data.outages :
-                    toArray(response.data?.data);
+    const results = response.data?.result?.annotations;
+    if (response.data?.success === false || !Array.isArray(results)) throw new Error("Invalid Cloudflare Radar annotation list");
+    let acceptedCount = 0;
     for (const item of results.slice(0, 25)) {
         const mapped = mapCloudflareOutage(item);
         const event = await finalizeNetworkEvent(mapped, feed, {
@@ -4219,12 +4266,17 @@ async function processCloudflareRadarFeed(feed) {
             country_code: item?.locations?.[0] || item?.locationsDetails?.[0]?.code || item?.countryCode || item?.country_code || ""
         });
         if (!event) continue;
+        acceptedCount++;
         await upsertNetworkStatusAlert(event);
         if (!shouldPersistStatusEventHistory(event)) continue;
         await insertEventIfValid(event);
     }
+    return { fetchedCount: results.length, evaluatedCount: Math.min(25, results.length), acceptedCount };
 }
 async function processIodaFeed(feed) {
+    if (new URL(feed.url).pathname.replace(/\/$/, "") === "/v2") {
+        throw Object.assign(new Error("IODA requires an approved outage data endpoint"), { code: "SOURCE_NOT_CONFIGURED" });
+    }
     const response = await axios.get(feed.url, {
         timeout: 20000,
         headers: {
@@ -4232,11 +4284,8 @@ async function processIodaFeed(feed) {
             "User-Agent": "warzone-worker/1.0"
         }
     });
-    const results =
-        toArray(response.data?.results).length ? response.data.results :
-            toArray(response.data?.events).length ? response.data.events :
-                toArray(response.data?.data).length ? response.data.data :
-                    toArray(response.data);
+    const results = response.data?.data ?? response.data?.results ?? response.data?.events ?? response.data;
+    if (!Array.isArray(results)) throw new Error("Invalid IODA outage list");
     for (const item of results.slice(0, 25)) {
         const mapped = mapIodaOutage(item);
         const event = await finalizeNetworkEvent(mapped, feed, {
@@ -4248,31 +4297,39 @@ async function processIodaFeed(feed) {
         await upsertNetworkStatusAlert(event);
         await insertEventIfValid(event);
     }
+    return { fetchedCount: results.length, evaluatedCount: Math.min(25, results.length) };
 }
 async function processOoniFeed(feed) {
     const response = await axios.get(feed.url, {
         timeout: 20000,
+        params: {
+            limit: 20,
+            test_name: "web_connectivity",
+            anomaly: true,
+            since: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        },
         headers: {
             Accept: "application/json",
             "User-Agent": "warzone-worker/1.0"
         }
     });
-    const results =
-        toArray(response.data?.results).length ? response.data.results :
-            toArray(response.data?.measurements).length ? response.data.measurements :
-                toArray(response.data?.data).length ? response.data.data :
-                    toArray(response.data);
+    const results = response.data?.results;
+    if (!Array.isArray(results)) throw new Error("Invalid OONI observation list");
+    let acceptedCount = 0;
     for (const item of results.slice(0, 25)) {
         const mapped = mapOoniObservation(item);
         const event = await finalizeNetworkEvent(mapped, feed, {
             report_type: "network_blocking",
-            source_url: item?.url || feed.url,
+            source_url: /^[a-zA-Z0-9_-]{8,120}$/.test(item?.measurement_uid || "")
+                ? `https://explorer.ooni.org/m/${item.measurement_uid}` : feed.url,
             country_code: item?.probe_cc || item?.country_code || ""
         });
         if (!event) continue;
+        acceptedCount++;
         await upsertNetworkStatusAlert(event);
         await insertEventIfValid(event);
     }
+    return { fetchedCount: results.length, evaluatedCount: Math.min(25, results.length), acceptedCount };
 }
 /* ----------------------------------------
  * Main feed processor
@@ -4311,16 +4368,13 @@ async function processFeed(feed) {
         return;
     }
     if (feed.parser === "network-cloudflare") {
-        await processCloudflareRadarFeed(feed);
-        return;
+        return processCloudflareRadarFeed(feed);
     }
     if (feed.parser === "network-ioda") {
-        await processIodaFeed(feed);
-        return;
+        return processIodaFeed(feed);
     }
     if (feed.parser === "network-ooni") {
-        await processOoniFeed(feed);
-        return;
+        return processOoniFeed(feed);
     }
     if (feed.parser === "adsb-military") {
         return processMilitaryFlightsFeed(feed);

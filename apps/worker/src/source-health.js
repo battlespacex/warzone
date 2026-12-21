@@ -10,7 +10,8 @@ const MISSING_ENDPOINT_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const TRANSIENT_BACKOFF_STEPS_MS = Object.freeze([30_000, 60_000, 120_000, 300_000]);
 
 function sourceKey(source = {}) {
-  return String(source.id || source.source_id || source.name || source.source_name || source.url || "unknown").trim().toLowerCase();
+  const id = String(source.id || source.source_id || source.name || source.source_name || source.url || "unknown").trim().toLowerCase();
+  return source.healthScope ? JSON.stringify([source.healthScope, id]) : id;
 }
 
 function classifyFailure(error) {

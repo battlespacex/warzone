@@ -88,6 +88,24 @@ test("map request uses a 72-hour, paginated region-scoped query and no select st
     assert.ok(recorder.calls.some((call) => call[0] === "lte" && call[1] === "lon" && call[2] === 65));
 });
 
+test("map delivery counts only current civilian observations with eligible coordinates", async () => {
+    const observation = { id: "seismic", dedupe_key: "USGS|seismic", report_type: "seismic",
+        source_name: "USGS", source_url: "https://earthquake.usgs.gov/eventpage/fixture",
+        category: "seismic", title: "USGS earthquake", occurred_at: "2026-09-14T11:00:00Z", lat: 30, lon: 48 };
+    const recorder = createSupabaseResult([observation,
+        { ...observation, id: "future", occurred_at: "2026-09-14T13:00:00Z" },
+        { ...observation, id: "old", occurred_at: "2026-09-10T11:00:00Z" },
+        { ...observation, id: "no-point", lat: null }]);
+    const handler = createMapEventsHandler({ getSupabaseClient: () => recorder.supabase,
+        attachSatellite: async (_db, rows) => rows,
+        clock: () => Date.parse("2026-09-14T12:00:00Z"), logger: { info() {} } });
+    const res = createResponseRecorder();
+    await handler(mapRequest(), res);
+    assert.deepEqual(res.body.events.map(row => row.id), ["seismic", "no-point"]);
+    assert.equal(res.body.meta.civilian_observations_delivered, 1);
+    assert.equal(res.body.events[0].source_url, observation.source_url);
+});
+
 test("map endpoint returns lightweight fields plus available satellite context", async () => {
     const recorder = createSupabaseResult([{
         id: "evt-map",

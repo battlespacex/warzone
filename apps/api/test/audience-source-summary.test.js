@@ -38,7 +38,7 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     } });
     const [first, second] = await Promise.all([summary(db), summary(db)]);
     assert.deepEqual(first, second);
-    assert.deepEqual(first.totals, { configured: 2, enabled: 1, disabled: 1, healthy: 1 });
+    assert.deepEqual(first.totals, { configured: 2, enabled: 1, disabled: 1, healthy: 1, publishers: 2, pipelines: 2 });
     assert.equal(first.sources[0].reports24h, 1);
     assert.equal(first.sources[0].reports72h, 2);
     assert.equal(first.sources[0].lastFailure, "timeout");
@@ -51,6 +51,33 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     now += 301000;
     await summary(db);
     assert.equal(requests, 2);
+});
+
+test("normalizes regions and keeps separate feed outcomes for one publisher", async () => {
+    const now = "2026-12-21T12:00:00Z";
+    const summary = createAudienceSourceSummary({ port: "3100", clock: () => Date.parse(now),
+        fetchImpl: async () => Response.json({
+            sourceInventory: [
+                { id: "Regional Feed", publisher: "Regional News", publisherKey: "news.test", scope: "SOUTH_ASIA", job: "general", type: "rss", enabled: true },
+                { id: "regional-rss", publisher: "Regional News RSS", publisherKey: "news.test", scope: "Southern Asia", job: "conflict", type: "rss", enabled: true },
+            ],
+            service: { sourceHealth: {
+                general: [{ provider: "Regional Feed", operation: "rss", scope: "south-asia", outcome: "failed", observedAt: now,
+                    lastFailureAt: now, lastFailure: "worker_error" }],
+                conflict: [{ provider: "regional-rss", operation: "rss", scope: "south asia", outcome: "fetched", observedAt: now,
+                    lastSuccessAt: now, reused: true, counts: { fetched: 12, rejected: 12, accepted: 0 } }],
+            } },
+        }) });
+    const result = await summary(database({ conflict_feed_items: [] }));
+    assert.equal(result.coverage.length, 1);
+    assert.equal(result.coverage[0].region, "South Asia");
+    assert.equal(result.totals.publishers, 1);
+    assert.equal(result.totals.pipelines, 2);
+    assert.deepEqual(result.availability, { failed: 1, healthy: 1 });
+    assert.equal(result.sources[0].lastFailure, "worker_error");
+    assert.equal(result.sources[1].reused, true);
+    assert.equal(result.sources[1].cycleCounts.accepted, 0);
+    assert.equal(result.sources[1].cycleCounts.stored, null);
 });
 
 test("database fallback distinguishes unavailable health and capped report totals", async () => {

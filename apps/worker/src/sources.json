@@ -578,7 +578,7 @@
       "name": "OONI Network Blocking",
       "parser": "network-ooni",
       "enabled": true,
-      "url": "https://api.ooni.io/api/v1/observations?limit=20",
+      "url": "https://api.ooni.org/api/v1/measurements",
       "category": "network",
       "tags": [
         "network",

@@ -275,7 +275,10 @@ function summarizeSourceHealth(resultGroups = []) {
     ...describeCollectionOperation(result.source,
       result.skipped ? "cooldown" : !result.ok ? "failed" : result.fetched_count ? "fetched" : "empty", {
         health: result.health, error: typeof result.error === "string" ? { message: result.error } : result.error,
-        fetched: result.fetched_count, accepted: result.items?.length,
+        fetched: result.fetched_count, parsed: result.parsed_count, accepted: result.items?.length,
+        rejected: Number.isSafeInteger(result.parsed_count) && result.ok ?
+          result.parsed_count - (result.items?.length || 0) : null,
+        reused: result.reused,
       }),
   }));
   const counts = entries.reduce((out, entry) => {

@@ -3,14 +3,30 @@ const HOUR = 3_600_000;
 const REPORT_LIMIT = 1000;
 const INVENTORY_LIMIT = 400;
 const WORKER_BODY_LIMIT = 1_048_576;
-const failures = new Set(["quota_hold", "rate_limit", "access_denied", "endpoint_unavailable", "storage",
-    "not_acceptable", "unprocessable_request", "timeout", "tls", "http", "parse", "network", "unclassified"]);
-const outcomes = new Set(["fetched", "empty", "cached", "failed", "cooldown"]);
+const failures = new Set(["quota_hold", "rate_limit", "access_denied", "unavailable_configuration", "endpoint_unavailable", "storage",
+    "not_acceptable", "unprocessable_request", "timeout", "tls", "http", "parse", "network", "unclassified",
+    "quota_configuration", "quota_storage", "local_io", "worker_error"]);
+const outcomes = new Set(["fetched", "empty", "completed", "cached", "failed", "cooldown"]);
 const label = (value) => typeof value === "string" && /^[\p{L}\p{N} ._&()/'’-]{1,100}$/u.test(value) &&
     !value.includes("//") ? value : null;
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const date = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const key = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const regionNames = new Map(Object.entries({
+    global: "Global", worldwide: "Global", world: "Global", middleeast: "Middle East",
+    mideast: "Middle East", middleeastandgulf: "Middle East & Gulf", southasia: "South Asia",
+    southernasia: "South Asia", southeastasia: "Southeast Asia", southeasternasia: "Southeast Asia",
+    eastasia: "East Asia", easternasia: "East Asia", centralasia: "Central Asia", northamerica: "North America",
+    latinamerica: "Latin America", southamerica: "South America", oceania: "Oceania",
+    asiapacific: "Asia-Pacific", indopacific: "Indo-Pacific",
+}));
+const metricFields = ["fetched", "parsed", "evaluated", "duplicates", "rejected", "accepted", "stored", "expired", "deferred", "mapEligible"];
+
+function regionName(value) {
+    const valid = label(value);
+    if (!valid) return null;
+    return regionNames.get(key(valid)) || valid.toLowerCase().replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
+}
 
 async function readWorkerSnapshot(port, fetchImpl) {
     if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) return null;
@@ -49,7 +65,9 @@ function sourceRows(inventory, worker, reports, now) {
         const id = label(source.id);
         if (!publisher || !id) return [];
         const operations = worker?.service?.sourceHealth?.[source.job];
-        const candidates = Array.isArray(operations) ? operations.filter(operation => key(operation.provider) === key(id)) : [];
+        const candidates = Array.isArray(operations) ? operations.filter(operation => operation.provider === id &&
+            (!source.type || !operation.operation || operation.operation === source.type) &&
+            (!source.scope || !operation.scope || regionName(operation.scope) === regionName(source.scope))) : [];
         candidates.sort((a, b) => Date.parse(b.observedAt) - Date.parse(a.observedAt));
         const latest = candidates[0];
         const lastSuccessAt = date(latest?.lastSuccessAt);
@@ -63,13 +81,17 @@ function sourceRows(inventory, worker, reports, now) {
             lastSuccessAt && freshness === "within 24h" ? "healthy" : "unconfirmed";
         const identified = source.job === "conflict" && !source.sharedArticleId;
         const reportCounts = bySource.get(id);
-        return [{ id, publisher, job: label(source.job), region: label(source.scope) || label(latest?.scope),
+        return [{ id, publisher, publisherKey: label(source.publisherKey) || key(publisher) || id, job: label(source.job),
+            region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
             enabled: source.enabled === true, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             httpStatus: count(latest?.lastFailureHttpStatus),
+            dependencyStatus: count(latest?.lastFailureDependencyStatus),
             reports24h: identified && complete24 ? reportCounts?.day ?? 0 : null,
             reports72h: identified && complete72 ? reportCounts?.threeDays ?? 0 : null,
+            sharedArticleId: source.sharedArticleId === true, reused: latest?.reused === true,
+            cycleCounts: Object.fromEntries(metricFields.map(field => [field, count(latest?.counts?.[field])])),
             invalidItems: count(latest?.invalidItems), relevanceRejected: count(latest?.relevanceRejected) }];
     });
 }
@@ -99,11 +121,15 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         }));
         const sources = sourceRows(inventory, worker, reports, now);
         const coverage = new Map();
-        const totals = { configured: 0, enabled: 0, disabled: 0, healthy: 0 };
+        const availability = {};
+        const totals = { configured: 0, enabled: 0, disabled: 0, healthy: 0,
+            publishers: new Set(sources.map(source => source.publisherKey)).size,
+            pipelines: new Set(sources.map(source => source.job).filter(Boolean)).size };
         for (const source of sources) {
             const region = source.region || "Unspecified";
             const row = coverage.get(region) || { region, configured: 0, enabled: 0, healthy: 0, reportSources: 0, reports72h: null };
             totals.configured++;
+            availability[source.availability] = (availability[source.availability] || 0) + 1;
             row.configured++;
             if (source.enabled) { totals.enabled++; row.enabled++; } else totals.disabled++;
             if (source.availability === "healthy") { totals.healthy++; row.healthy++; }
@@ -117,7 +143,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         return { asOf, inventory: workerInventory ? "worker" : registry ? "database_registry" : "unavailable",
             inventoryLimited: inventory.length !== sources.length, healthAvailable: Boolean(worker?.service?.sourceHealth),
             reportsAvailable: Boolean(reports), reportsLimited: reports?.length === REPORT_LIMIT,
-            totals: workerInventory || registry ? totals : null, coverage: [...coverage.values()], sources,
+            totals: workerInventory || registry ? totals : null, availability, coverage: [...coverage.values()], sources,
             conflictCycle: cycle ? { at: date(worker.service.jobs.conflict.completedAt),
                 fetched: count(cycle.fetched), acceptedAfterDeduplication: count(cycle.acceptedAfterDeduplication),
                 duplicateReports: count(cycle.duplicateReports) } : null,
