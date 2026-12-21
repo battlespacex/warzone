@@ -223,10 +223,14 @@ async function markRetryableError(supabase, row, error, config) {
   });
 }
 
-async function processOneEvent(supabase, event, config, logger = console) {
+async function processOneEvent(supabase, event, config, logger = console, { checkCatalogQuota = false } = {}) {
   const existing = await getObservationForEvent(supabase, event.id);
   if (!shouldAttemptObservation(existing, config)) {
     return { ok: true, skipped: true, reason: "existing_state" };
+  }
+  if (checkCatalogQuota) {
+    const guard = canStartSatelliteJob(await getUsageRow(supabase), config);
+    if (!guard.ok) return { ok: true, quotaGuard: guard.reason };
   }
 
   const claimed = await claimObservation(supabase, existing, event);
@@ -379,10 +383,8 @@ async function runCopernicusSatelliteSync({ supabase, logger = console, config =
       continue;
     }
     results.eligible_count += 1;
-    const row = await getUsageRow(supabase);
-    const rowGuard = canStartSatelliteJob(row, config);
-    if (!rowGuard.ok) break;
-    const result = await processOneEvent(supabase, event, config, logger);
+    const result = await processOneEvent(supabase, event, config, logger, { checkCatalogQuota: true });
+    if (result.quotaGuard) break;
     if (result.skipped) {
       if (result.reason === "daily_limit") results.processed_count += 1;
       results.skipped_count += 1;

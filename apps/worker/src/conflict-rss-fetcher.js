@@ -3,6 +3,7 @@ import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import { resolveEventLocation } from "./intelligence-normalizer.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
+import { ExpiringCache } from "./runtime-bounds.js";
 
 import Parser from "rss-parser";
 import { getRssSources } from "./conflict-sources.js";
@@ -39,6 +40,10 @@ const parser = new Parser({
 const RSS_USER_AGENT = "StratOps Conflict Feed Worker/1.0";
 const DEFAULT_RSS_FETCH_TIMEOUT_MS = 15000;
 const DEFAULT_RSS_FETCH_CONCURRENCY = 6;
+const contextFetchWindows = new ExpiringCache({ capacity: 16, ttlMs: 60 * 60_000 });
+const CONTEXT_ARTICLE_LIMIT = 8;
+const HUMANITARIAN_CONTEXT = /\b(?:humanitarian|displaced|displacement|refugees?|civilian protection|food insecurity|food aid|malnutrition|famine|relief aid)\b/i;
+const TACTICAL_CONTEXT = /\b(?:military|troops?|soldiers?|forces?|fighters?|combatants?|brigades?|battalions?|militias?|patrols?|convoys?|drones?|missiles?|weapons?|airstrikes?|shelling|artillery|deployed|deployments?|maneuvers?|movements?|positions?|coordinates?|checkpoints?|front[- ]?lines?|targets?|bases?|vessels?|aircraft|ships?|routes?)\b|[-+]?\d{1,3}\.\d{2,}\s*[,;/ ]\s*[-+]?\d{1,3}\.\d{2,}|\d+\s*[°º′″]/i;
 
 function readPositiveInteger(value, fallback) {
   const parsed = Number.parseInt(String(value || ""), 10);
@@ -55,8 +60,9 @@ const RSS_FETCH_CONCURRENCY = Math.max(
   readPositiveInteger(process.env.CONFLICT_RSS_FETCH_CONCURRENCY, DEFAULT_RSS_FETCH_CONCURRENCY)
 );
 
-async function fetchRssXml(url) {
+async function fetchRssXml(url, contextOnly) {
   const response = await createQuotaFetch()(url, {
+    ...(contextOnly ? { redirect: "error" } : {}),
     signal: AbortSignal.timeout(RSS_FETCH_TIMEOUT_MS),
     headers: {
       "User-Agent": RSS_USER_AGENT
@@ -226,6 +232,38 @@ function normalizeRssItem(item = {}, source = {}) {
 export async function parseConflictRss(xml, source) {
   const feed = await parser.parseString(xml);
   const parsed = feed.items || [];
+  if (source?.context_only) {
+    const seen = new Set();
+    const items = [];
+    const now = Date.now();
+    const publisherOrigin = new URL(source.url).origin;
+    for (const item of parsed) {
+      const title = cleanHtml(extractTextValue(item.title));
+      const narrative = title + " " + cleanHtml([
+        item.contentSnippet, item.summary, item.content, item.description, item["content:encoded"]
+      ].map(extractTextValue).join(" "));
+      const publishedAt = parseAbsolutePublicationDate(item.sourceAtomPublication || item.sourceRssPublication || item.sourceDcPublication);
+      const time = Date.parse(publishedAt);
+      if (!title || !HUMANITARIAN_CONTEXT.test(title) || TACTICAL_CONTEXT.test(narrative) ||
+        !Number.isFinite(time) || time <= now - CONFLICT_RETENTION_MS || time > now) continue;
+      let url;
+      try { url = new URL(item.link); } catch { continue; }
+      if (url.origin !== publisherOrigin || url.username || url.password) continue;
+      const path = url.pathname.replace(/^\/feed\/view\//, "/").replace(/\/$/, "");
+      if (!/^\/en\/story\/\d{4}\/\d{2}\/\d+$/.test(path)) continue;
+      const articleUrl = url.origin + path;
+      if (seen.has(articleUrl)) continue;
+      seen.add(articleUrl);
+      items.push({
+        source_id: source.id, source_name: source.name, source_type: source.type, source_category: source.category,
+        title, category: "humanitarian", url: articleUrl, guid: articleUrl, allowPublicUrl: true,
+        published_at: publishedAt, fetched_at: new Date(now).toISOString(), is_conflict_relevant: true,
+        raw: { _context_only: true, allowPublicUrl: true },
+      });
+      if (items.length === CONTEXT_ARTICLE_LIMIT) break;
+    }
+    return { parsedCount: parsed.length, items };
+  }
   return { parsedCount: parsed.length, items: parsed.map(item => normalizeRssItem(item, source)).filter(item => item.url) };
 }
 
@@ -249,9 +287,16 @@ async function fetchSingleRssSource(source) {
         console.log(`Retrying RSS: ${source.name} (${attempt}/${retryAttempts})`);
       }
 
-      const xml = await fetchRssXml(source.url);
+      const xml = await fetchRssXml(source.url, source.context_only);
       const { parsedCount, items: normalizedItems } = await parseConflictRss(xml, source);
 
+      if (source.context_only) {
+        return {
+          source, ok: true, fetched_count: parsedCount, parsed_count: parsedCount,
+          count: normalizedItems.length, items: normalizedItems,
+          health: recordSourceSuccess(source, normalizedItems.length),
+        };
+      }
       const items = await enrichConflictItemsWithArticleMetadata(
         normalizedItems.map(item => enrichConflictItem(item, { minimumScore })).filter(item => item.is_conflict_relevant)
       );
@@ -335,7 +380,12 @@ function classifyRssBody(item, minimumScore, now = Date.now()) {
 }
 
 async function fetchAllRssConflictItems(options = {}) {
-  const sources = options.sources || getRssSources();
+  const sources = (options.sources || getRssSources()).filter(source => {
+    if (!source.context_only) return true;
+    if (contextFetchWindows.has(source.id)) return false;
+    contextFetchWindows.set(source.id, true);
+    return true;
+  });
 
   const results = await runWithConcurrency(
     sources,

@@ -2,6 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPublicIntelWireMedia, getPublicSourceLabel, toPublicIntelWireItem } from "../src/intel-source-sanitizer.js";
 
+test("humanitarian registry reports retain the named publisher and public article link", () => {
+    const url = "https://news.un.org/en/story/2026/12/101";
+    const item = toPublicIntelWireItem({
+        source_id: "un-news-humanitarian", source_name: "UN News", source_type: "rss",
+        title: "UN humanitarian aid expands", url, raw: { _context_only: true, allowPublicUrl: true },
+    });
+    assert.equal(item.sourceLabel, "UN News");
+    assert.equal(item.publicUrl, url);
+});
+
 test("Intel Wire keeps collection time separate when publication time is unknown", () => {
     const fetchedAt = "2026-12-21T07:00:00Z";
     const item = toPublicIntelWireItem({ title: "Fixture report", fetched_at: fetchedAt });

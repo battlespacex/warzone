@@ -9,7 +9,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const defaultDirectory = fileURLToPath(new URL('../worker/.cache/provider-quota/', import.meta.url));
 
 export function createFileQuotaStore(directory = defaultDirectory) {
-    return {kind:'file', async transact(key, update) {
+    return {kind:'file', async transact(key, update, {shouldWrite = () => true} = {}) {
         await fs.mkdir(directory, {recursive:true});
         const file = path.join(directory, fingerprint(key)+'.json'), lock = file+'.lock';
         let acquired = false;
@@ -24,6 +24,7 @@ export function createFileQuotaStore(directory = defaultDirectory) {
             try {state=JSON.parse(await fs.readFile(file,'utf8'));}
             catch(error) {if(error.code!=='ENOENT')throw error;}
             const result=update(state);
+            if(!shouldWrite(result))return result;
             const temporary=file+'.'+randomUUID()+'.tmp';
             const handle=await fs.open(temporary,'wx',0o600);
             try{await handle.writeFile(JSON.stringify(state));await handle.sync();}finally{await handle.close();}
@@ -42,11 +43,12 @@ export function createSupabaseQuotaStore({url,key,fetchImpl=globalThis.fetch}) {
         if(!response.ok)throw Error('Shared quota store unavailable; request held');
         return response.json();
     }
-    return {kind:'supabase',async transact(key,update) {
+    return {kind:'supabase',async transact(key,update,{shouldWrite = () => true} = {}) {
         const id=fingerprint(key);
         for(let attempt=0;attempt<80;attempt++) {
             const snapshot=await rpc('stratops_quota_read',{p_key:id});
             const state=snapshot.state || {},result=update(state);
+            if(!shouldWrite(result))return result;
             if(await rpc('stratops_quota_cas',{p_key:id,p_version:snapshot.version,p_state:state}))return result;
             await pause(10+Math.random()*30);
         }

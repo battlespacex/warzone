@@ -185,7 +185,7 @@ async function fetchSingleStatusSource(source,options={}) {
   if (cached && Date.now() - cached.at < (source.cache_ttl_ms || 900000)) return cachedResult("cache_ttl");
   if (!shouldAttemptSource(source)) {
     if (cached && Date.now() - cached.at < 86400000) return cachedResult("source_backoff");
-    return { source, ok: false, items: [], fetched_count: 0, health: getSourceHealth(source), error: "Source in backoff" };
+    return { source, ok: false, items: [], fetched_count: 0, health: getSourceHealth(source), note: "source_backoff", error: "Source in backoff" };
   }
   try {
     let result = null;

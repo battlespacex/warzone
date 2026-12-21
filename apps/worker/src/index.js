@@ -162,6 +162,7 @@ http.createServer((req, res) => {
             jobs: { conflictFeed: isConflictFeedRunning, statusFeed: isStatusFeedRunning, copernicus: isCopernicusRunning, reporting: isReportingRunning },
             statusFeed: { enabled: STATUS_FEED_ENABLED, ...getStatusFeedHealth() },
             service: workerHealth.snapshot(),
+            sourceRegistry: sourceRegistryCache.metrics,
         }));
         return;
     }
@@ -4758,9 +4759,17 @@ async function runConflictFeedCycle() {
                 acceptedAfterDeduplication: result.filtered_item_count,
                 inserted: result.inserted_count,
                 updated: result.write?.updated_count,
+                repaired: result.repair?.updated_count,
+                unchanged: result.write?.unchanged_count,
+                freshnessOnly: result.write?.freshness_count,
                 promoted: result.promoted_event_count,
                 promotionRejections: result.promotion?.rejection_reasons,
                 storedByScope: result.storedByScope,
+                retention: {
+                    available: result.retention?.ok === true,
+                    eventMaintenanceEnabled: result.retention?.events?.enabled ?? null,
+                    expiredReportsRemoved: result.retention?.expired_reports ?? null,
+                },
             },
             durationMs: Date.now() - startedAt,
         });
@@ -4781,6 +4790,15 @@ async function runStatusFeedCycle() {
             ok: result.ok,
             partial: result.failed_source_count > 0 || result.write?.identity_conflict_count > 0,
             database: result.write?.database,
+            operations: result.fetch?.fetch?.results?.map((entry) => {
+                const outcome = entry.skipped ? "skipped" : entry.note === "cache_ttl" ? "cached"
+                    : entry.note === "source_backoff" ? "cooldown" : !entry.ok || entry.cached ? "failed"
+                    : entry.fetched_count > 0 ? "fetched" : "empty";
+                return describeCollectionOperation(entry.source, outcome, {
+                    health: entry.health, error: typeof entry.error === "string" ? { message: entry.error } : entry.error,
+                    fetched: entry.fetched_count,
+                });
+            }),
         });
     } catch {
         workerHealth.complete("status", { ok: false });

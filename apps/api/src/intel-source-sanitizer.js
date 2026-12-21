@@ -91,6 +91,7 @@ const SAFE_VIDEO_HOST_PATTERNS = [
 ];
 
 const NAMED_SOURCE_LABELS = new Map([
+    ["un-news-humanitarian", "UN News"],
     ["gdelt", "GDELT"],
     ["bbc", "BBC"],
     ["bbc world", "BBC"],

@@ -1844,7 +1844,7 @@ function makeEventSignature(events = []) {
         .map((event) => `${event.id || ""}:${event.occurred_at || ""}`)
         .join("|");
 }
-function makeWidgetRenderSignature(events = []) {
+function makeWidgetRenderSignature(events = [], includeEscalationEvidence = false) {
     const scope = `${getActiveRegion?.()?.id || "global"}:${getActiveLens?.() || "live"}`;
     const data = events
         .map((event) => [
@@ -1854,6 +1854,13 @@ function makeWidgetRenderSignature(events = []) {
             event.category || "",
             event.severity || "",
             event.title || "",
+            ...(includeEscalationEvidence ? [
+                event.report_type || "",
+                event.airspace_status || "",
+                event.metadata?.timeline?.timestamp_basis || "",
+                event.metadata?.event_quality?.corroboration_state || "",
+                isReportedConflictMapEvent(event),
+            ] : []),
         ].join(":"))
         .join("|") || "__empty__";
     return `${scope}|${data}`;
@@ -1883,7 +1890,7 @@ const debouncedRenderRaw = debounce(() => {
     const region = getActiveRegion();
     const scopedEvents = applyOperationalScopeFilters(__eventsCache || []);
     refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary());
-    const signature = `${region?.id}:${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents)}`;
+    const signature = `${region?.id}:${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents, true)}`;
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
     updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region);
@@ -6698,13 +6705,16 @@ function renderEscalation(events, region) {
     else if (score >= 80) label = "High";
     else if (score >= 45) label = "Elevated";
     const insufficient = incomplete || !events.length;
-    setText("escalation-score", insufficient ? "—" : score);
-    setText("escalation-label", insufficient ? getRegionalEventFeedMessage() || "Limited intelligence coverage" : label);
-    updateDefcon(insufficient ? null : score);
+    const reason = getRegionalEventFeedMessage() || "Insufficient eligible intelligence";
+    const meter = document.getElementById("escalation-score")?.closest?.(".escalation-meter");
+    if (meter) meter.dataset.assessment = insufficient ? "unavailable" : score < 45 ? "low" : "scored";
+    setText("escalation-score", insufficient ? "Unavailable" : score);
+    setText("escalation-label", insufficient ? reason : label);
+    updateDefcon(insufficient ? null : score, insufficient ? reason : label);
     const list = document.getElementById("escalation-breakdown");
     if (!list) return;
     const scope = region?.id === "global" ? "Global summary" : region?.label;
-    if (insufficient && events.length === 0) {
+    if (insufficient) {
         list.textContent = scope || "";
         return;
     }
@@ -6715,9 +6725,9 @@ function renderEscalation(events, region) {
         <li>${closedAirspace} airspace closures</li>
         <li>${events.length} total incidents in window</li>
     `;
-    if (scope || incomplete) {
+    if (scope) {
         const status = document.createElement("li");
-        status.textContent = [scope, getRegionalEventFeedMessage()].filter(Boolean).join(" · ");
+        status.textContent = scope;
         list.prepend(status);
     }
 }
@@ -9838,7 +9848,7 @@ function initDeferredNavalIntelligence(viewer){
     if(__navalIntelBootstraps.has(viewer))return;__navalIntelBootstraps.add(viewer);
     let pending=false,loaded=false;
     const start=()=>{if(loaded||pending||!isNavalTrackingFeatureEnabled()||!isLayerEnabled('naval')||!document.body.classList.contains('is-app-active')||isRegionTransitionInFlight())return;
-        pending=true;import(/* webpackChunkName: "warzone-naval-intel" */ './warzone-naval-intel.js').then(module=>{loaded=true;module.initNavalIntelligence(viewer,{bindFloatingPanel});detach();}).catch(()=>{pending=false;console.warn('Naval intelligence unavailable');});};
+        pending=true;import(/* webpackChunkName: "warzone-naval-intel" */ './warzone-naval-intel.js').then(module=>{loaded=true;module.initNavalIntelligence(viewer);detach();}).catch(()=>{pending=false;console.warn('Naval intelligence unavailable');});};
     const off=onLayerChange(id=>{if(id==='naval'||id==='*')start();});
     const detach=()=>{off();document.removeEventListener('wz:app-entered',start);document.removeEventListener('wz:region-camera-settled',start);};
     document.addEventListener('wz:app-entered',start);document.addEventListener('wz:region-camera-settled',start);start();

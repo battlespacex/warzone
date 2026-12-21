@@ -28,6 +28,8 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     const submitLabel = submit.querySelector("span") ?? submit;
     const actions = [...panel.querySelectorAll("[data-account-view]")];
     const closeButton = panel.querySelector("[data-account-close]");
+    const continueLink = panel.querySelector("[data-account-continue]");
+    const entryContinueLabel = entry?.querySelector("#wz-intro-accept-label");
     const privacy = panel.querySelector("[data-account-privacy]");
     const policy = entry?.querySelector("#wz-intro-privacy");
     if (policy) {
@@ -74,6 +76,11 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     let managementTrigger;
     let localReady;
     let membershipRevision = 0;
+    let sessionRead;
+    let expiryTimer;
+    let currentMember = null;
+    let waitingForVerification = false;
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("stratops-membership") : null;
 
     function isEntrySignIn() {
         return view === "login" && Boolean(entry && !entry.hasAttribute("data-account-managing"));
@@ -130,16 +137,26 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     }
 
     function publishMember(member) {
-        if (!entry) return;
         membershipRevision++;
-        const previous = window.__stratopsMember;
+        const previous = currentMember;
+        currentMember = member;
+        clearTimeout(expiryTimer);
+        const expiresAt = Date.parse(member?.expiresAt);
+        if (expiresAt > Date.now()) {
+            expiryTimer = setTimeout(() => {
+                publishMember(null);
+                if (view === "member") show("login", "Your StratOps session has expired.");
+                if (entry) void refreshMembership();
+            }, expiresAt - Date.now());
+        }
+        if (!entry) return;
         window.__stratopsMember = member;
         document.body.classList.add("has-stratops-membership");
         document.body.classList.toggle("is-stratops-member", Boolean(member));
         const header = document.getElementById("wz-nav-login-btn")?.querySelector("span");
         if (header) header.textContent = member ? "My Account" : "Sign In";
-        const notice = document.querySelector("[data-stratops-guest-notice]");
-        if (notice) notice.hidden = Boolean(member);
+        if (entryContinueLabel) entryContinueLabel.textContent = member ? "Continue to StratOps" : "Continue as Guest";
+        document.querySelectorAll("[data-stratops-guest-notice]").forEach(notice => { notice.hidden = Boolean(member); });
         if (Boolean(previous) !== Boolean(member)) window.dispatchEvent(new Event("stratops-auth-changed"));
     }
 
@@ -168,6 +185,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
         consent.checked = false;
         password.autocomplete = next === "login" ? "current-password" : "new-password";
         form.hidden = member;
+        if (continueLink) continueLink.hidden = !member;
         if (privacy) privacy.hidden = !["login", "register"].includes(next);
         submitLabel.textContent = entry && next === "login" ? "Sign In" : labels[next] || "";
         actions.forEach((button) => {
@@ -212,10 +230,28 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     }
 
     async function checkSession() {
-        const response = await request("session");
-        if (!response.ok) throw new Error();
-        const { member } = await response.json();
-        return member;
+        sessionRead ??= request("session").then(async response => {
+            if (!response.ok) throw new Error();
+            return (await response.json()).member;
+        }).finally(() => { sessionRead = undefined; });
+        return sessionRead;
+    }
+
+    async function refreshMembership() {
+        if (busy || sessionRead) return;
+        const revision = membershipRevision;
+        try {
+            const member = await checkSession();
+            if (busy || revision !== membershipRevision) return;
+            publishMember(member);
+            if (member && waitingForVerification && entry?.hasAttribute("data-account-managing")) {
+                finishManagement();
+            } else if ((!member && view === "member") || (member && view === "login")) {
+                showSession(member);
+            }
+        } catch {
+            // A transport failure does not establish that the server revoked the session.
+        }
     }
 
     function openAccount(trigger) {
@@ -240,10 +276,11 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     }
 
     function finishManagement() {
+        waitingForVerification = false;
         entry.removeAttribute("data-account-managing");
         closeButton.hidden = true;
         closeManagement?.();
-        show("login");
+        showSession(currentMember);
         managementTrigger?.focus();
     }
 
@@ -262,6 +299,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
         const action = event.target.closest("[data-account-view]")?.dataset.accountView;
         if (!action || busy) return;
         if (action !== "logout") {
+            waitingForVerification = false;
             linkToken = "";
             show(action);
             if (entry) {
@@ -273,6 +311,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
         void run(async () => {
             if ((await request("logout", {})).status !== 204) throw new Error();
             publishMember(null);
+            channel?.postMessage("refresh");
             if (entry?.hasAttribute("data-account-managing")) finishManagement();
             else showSession(null, "login", "Signed out.");
         });
@@ -300,11 +339,13 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             const body = Object.fromEntries(new FormData(form));
             if (action === "register") body.consent = body.consent === "on";
             if (action === "verify" || action === "reset") body.token = linkToken;
+            if (action === "verify") body.establishSession = true;
             password.value = "";
             setStatus(({ login: "Signing in…", register: "Requesting a verification link…",
                 recover: "Requesting a recovery link…", verify: "Saving your password…", reset: "Saving your password…" })[action]);
             const response = await request(action, body);
             if (response.status === 202) {
+                if (action === "register" && entry?.hasAttribute("data-account-managing")) waitingForVerification = true;
                 const fixture = local && response.headers.get("X-StratOps-Dev-Accounts") === "fixture";
                 show(entry ? action : "login", fixture
                     ? "For eligible .test accounts, the link appears in the dev terminal."
@@ -313,9 +354,26 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
                 if (action === "reset") publishMember(null);
                 linkToken = "";
                 show("login", "Password saved. Sign in to StratOps.");
+            } else if (response.ok && action === "verify") {
+                linkToken = "";
+                const verified = await response.json();
+                await sessionRead?.catch(() => {});
+                const restored = await checkSession().catch(() => null);
+                const member = restored && restored.name === verified.name &&
+                    Date.parse(restored.expiresAt) === Date.parse(verified.expiresAt) ? restored : null;
+                publishMember(member);
+                if (member) {
+                    channel?.postMessage("refresh");
+                    if (entry?.hasAttribute("data-account-managing")) finishManagement();
+                    else show("member", "Account verified. Continue to StratOps.");
+                } else {
+                    show("login");
+                    setStatus("Your password was saved, but the session could not be restored. Sign in to continue.", true);
+                }
             } else if (response.ok && action === "login") {
                 const member = await response.json();
                 publishMember(member);
+                channel?.postMessage("refresh");
                 if (entering) enterAfterSignIn?.();
                 else if (entry?.hasAttribute("data-account-managing")) finishManagement();
                 else showSession(member);
@@ -338,16 +396,20 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     }
     syncSubmit();
     actions.forEach((button) => { button.disabled = false; });
-    if (entry) publishMember(null);
+    if (entry) {
+        publishMember(null);
+        window.addEventListener("focus", () => { if (!document.hidden) void refreshMembership(); });
+        document.addEventListener("visibilitychange", () => { if (!document.hidden) void refreshMembership(); });
+        channel?.addEventListener("message", event => {
+            if (event.data === "refresh") void refreshMembership();
+        });
+    }
     if (link) {
         history.replaceState(history.state, "", location.pathname + location.search);
         show(link[1], "Use at least 12 characters for your StratOps password.");
         if (!entry) panel.showModal();
     } else if (entry) {
         show("login");
-        const revision = membershipRevision;
-        void checkSession().then(member => {
-            if (!busy && view === "login" && revision === membershipRevision) publishMember(member);
-        }).catch(() => {});
+        void refreshMembership();
     }
 }

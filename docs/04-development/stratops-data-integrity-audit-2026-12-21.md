@@ -64,9 +64,11 @@ No regional production totals were recomputed after these changes because nothin
 
 ## Production limits and manual release
 
+The focused and adjacent suites passed 149 of 151 tests. The two failures are existing source assertions for the Dev Panel mount and entry scene tuner. Both were reproduced against the committed baseline files. Syntax checks and isolated application and marketing production builds passed. The build emitted two existing marketing asset-size warnings. Production browser interactions and post-change collection remain unverified.
+
 The workstation's AWS CLI stopped at its configured proxy, so EC2 process health, PID CPU and memory, cycle completion, worker revision and per-provider cooldowns could not be verified. The one workstation GDELT timeout does not establish a production outage. Review at least three completed production cycles and compare operation details with the stored snapshots before attributing the regional deficits to provider errors.
 
-Stage and commit only the reviewed audit changes. Use patch staging for any file that also contains pending UI work. In a clean checkout of the approved commit on the workstation, use the normal build:
+The checkout includes audit work alongside UI and account changes in commit `4eac685`. Review the entire commit before publishing it, or isolate the reviewed audit hunks in the usual Git workflow. In a clean checkout of the approved release commit on the workstation, use the normal build:
 
 ```powershell
 git diff --cached --check

@@ -190,8 +190,17 @@ export function accountsRouter({
     }
     for (const [path, purpose] of [["/verify", "verify"], ["/reset", "recover"]]) {
         action("post", path, async (req, res) => {
-            const { token, password } = req.body || {};
+            const { token, password, establishSession } = req.body || {};
             if (!validToken(token) || !validPassword(password)) return res.sendStatus(400);
+            if (purpose === "verify" && establishSession === true) {
+                const session = randomBytes(32).toString("base64url");
+                const member = await rpc("stratops_member_verify_session", {
+                    p_digest: hash(token), p_password: password, p_session: hash(session),
+                });
+                if (!member || typeof member.name !== "string") return res.sendStatus(400);
+                res.cookie(cookieName, session, { ...cookieOptions, maxAge: lifetime });
+                return res.json({ name: member.name, expiresAt: member.expiresAt });
+            }
             const redeemed = await rpc("stratops_member_redeem", {
                 p_purpose: purpose, p_digest: hash(token), p_password: password,
             });
@@ -210,12 +219,14 @@ export function accountsRouter({
         const member = await rpc("stratops_member_login", { p_email: email, p_password: password, p_session: hash(token) });
         if (!member || typeof member.name !== "string") return res.sendStatus(401);
         res.cookie(cookieName, token, { ...cookieOptions, maxAge: lifetime });
-        return res.json({ name: member.name });
+        return res.json({ name: member.name, expiresAt: new Date(clock() + lifetime).toISOString() });
     });
     action("post", "/session", async (req, res) => {
         const token = sessionToken(req);
         const member = token && await rpc("stratops_member_session", { p_session: hash(token), p_logout: false });
-        return res.json({ member: member && typeof member.name === "string" ? { name: member.name } : null });
+        return res.json({ member: member && typeof member.name === "string" ? {
+            name: member.name, expiresAt: member.expiresAt,
+        } : null });
     });
     action("post", "/logout", async (req, res) => {
         const token = sessionToken(req);

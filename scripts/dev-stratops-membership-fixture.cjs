@@ -39,19 +39,29 @@ function fixtureRpc(name, args) {
             revokeSession(challenge.member);
             return true;
         }
+        case "stratops_member_verify_session": {
+            const member = challenges.get(args.p_digest)?.member;
+            if (!fixtureRpc("stratops_member_redeem", { ...args, p_purpose: "verify" })) return null;
+            const expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
+            sessions.set(args.p_session, member);
+            member.session = args.p_session;
+            member.expiresAt = expiresAt;
+            return { name: member.name, expiresAt };
+        }
         case "stratops_member_login": {
             const member = members.get(args.p_email);
             if (!member?.passwordHash || member.passwordHash !== hashPassword(args.p_password)) return null;
             revokeSession(member);
             sessions.set(args.p_session, member);
             member.session = args.p_session;
+            member.expiresAt = new Date(Date.now() + 7 * 86_400_000).toISOString();
             return { name: member.name };
         }
         case "stratops_member_session": {
             const member = sessions.get(args.p_session);
-            if (!member) return null;
+            if (!member || Date.parse(member.expiresAt) <= Date.now()) return null;
             if (args.p_logout) revokeSession(member);
-            return { name: member.name };
+            return { name: member.name, expiresAt: member.expiresAt };
         }
         default:
             throw new Error("Unknown local membership fixture operation");

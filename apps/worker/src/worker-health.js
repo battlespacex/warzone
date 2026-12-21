@@ -2,10 +2,13 @@ const JOBS = new Set(["general", "conflict", "status", "copernicus", "reporting"
 const CONFLICT_FAILURE_STAGES = new Set(["collection", "storage", "backlog", "repair", "promotion", "retention", "retention_migration"]);
 const HEARTBEAT_MS = 15 * 60_000;
 const TRANSITION_MS = 60_000;
+const SOURCE_HEALTH_LIMIT = 256;
+const SOURCE_JOBS = new Set(["general", "conflict", "status"]);
 
 export function createWorkerHealth({ version, clock = Date.now, logger = console }) {
     const jobs = new Map();
     const lastLogs = new Map();
+    const sourcesByJob = new Map();
     let startedAt = null;
     let database = { state: "unchecked", checkedAt: null };
     const applicationVersion = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(version) ? version : "unknown";
@@ -50,14 +53,33 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         for (const key of ["successfulOperations", "failedOperations", "emptyOperations", "cooldownOperations", "pendingOperations", "durationMs"]) {
             if (Number.isSafeInteger(result[key]) && result[key] >= 0) record[key] = result[key];
         }
-        const details = (job === "general" || job === "conflict") && Array.isArray(result.operations)
+        const details = SOURCE_JOBS.has(job) && Array.isArray(result.operations)
             ? result.operations.slice(0, 120) : null;
+        if (details) {
+            const sources = sourcesByJob.get(job) || new Map();
+            for (const entry of result.operations) {
+                if (!entry.provider || entry.provider === "unidentified" || entry.outcome === "skipped") continue;
+                const key = JSON.stringify([entry.provider, entry.operation, entry.scope]);
+                const previous = sources.get(key);
+                sources.delete(key);
+                sources.set(key, {
+                    provider: entry.provider, operation: entry.operation, scope: entry.scope,
+                    observedAt: completedAt, outcome: entry.outcome, failure: entry.failure,
+                    httpStatus: entry.httpStatus, retryEligibleAt: entry.retryEligibleAt,
+                    lastSuccessAt: entry.lastSuccessAt || previous?.lastSuccessAt || null,
+                    lastNonEmptyAt: entry.outcome === "fetched" && entry.fetched > 0
+                        ? entry.lastSuccessAt || completedAt : previous?.lastNonEmptyAt || null,
+                });
+                if (sources.size > SOURCE_HEALTH_LIMIT) sources.delete(sources.keys().next().value);
+            }
+            sourcesByJob.set(job, sources);
+        }
         const coverage = job === "conflict" && result.coverage ? { coverage: result.coverage } : {};
         const diagnostics = details ? {
             operationDetails: details,
             operationDetailsTruncated: result.operations.length > details.length,
             operationDetailsOmitted: result.operations.slice(details.length).reduce((counts, entry) => {
-                const key = ["fetched", "empty", "failed", "cooldown", "skipped"].includes(entry.outcome) ? entry.outcome : "unknown";
+                const key = ["fetched", "empty", "failed", "cooldown", "cached", "skipped"].includes(entry.outcome) ? entry.outcome : "unknown";
                 counts[key] = (counts[key] || 0) + 1;
                 return counts;
             }, {}),
@@ -80,6 +102,7 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
         setDatabaseState,
         snapshot: () => structuredClone({
             version: applicationVersion, startedAt, database, jobs: Object.fromEntries(jobs),
+            sourceHealth: Object.fromEntries([...sourcesByJob].map(([job, sources]) => [job, [...sources.values()]])),
         }),
     };
 }

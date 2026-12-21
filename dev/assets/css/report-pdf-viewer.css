@@ -79,7 +79,7 @@ position: relative;
 .report-pdf-toolbar input,
 .report-pdf-toolbar select {
     box-sizing: border-box;
-    height: 2.8rem;
+    height: 3rem;
     border-radius: 0;
     background: transparent;
     color: var(--color-white-slate);

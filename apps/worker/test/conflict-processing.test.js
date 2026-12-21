@@ -101,6 +101,27 @@ test("resolver considers later location mentions and possessive geographic conte
   assert.equal(unknown.mapEligible, false);
 });
 
+test("directional incident headlines yield country-level evidence only", () => {
+  for (const [title, country] of [
+    ["Bodies recovered after a strike in southern Lebanon", "Lebanon"],
+    ["Security forces clashed with protesters in central Bangladesh", "Bangladesh"],
+  ]) {
+    const fixture = item({ title, summary: "The report did not identify a more precise location.", source_country: "Ukraine" });
+    const normalized = normalizeConflictFeedItemForStorage(fixture);
+    assert.equal(normalized.country, country);
+    assert.equal(normalized.published_at, publication);
+    assert.equal(normalized.lat, null);
+    assert.equal(normalized.lon, null);
+    assert.equal(normalizeConflictItemToEventPayload(fixture).map_eligible, false);
+  }
+  for (const title of [
+    "Arms purchase announced in central Bangladesh",
+    "Officials warn an attack could resume in northwestern Bangladesh",
+    "Clashes reported in northwestern Bangladesh and in southwestern Pakistan",
+  ]) {
+    assert.equal(resolveEventLocation({ title }).country, null);
+  }
+});
 test("storage persists resolved coordinates and confidence without creating country-centroid markers", () => {
   const known = normalizeConflictFeedItemForStorage(item({ lat: null, lon: null }));
   assert.ok(known.lat > 49 && known.lat < 51);

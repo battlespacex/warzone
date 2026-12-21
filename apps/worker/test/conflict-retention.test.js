@@ -274,6 +274,25 @@ test("an empty or failed provider refresh preserves and replays stored intellige
   assert.equal(db.tables.events.length, 1);
 });
 
+test("backlog persists resolved regional country attribution once without creating a marker", async () => {
+  const published_at = new Date(Date.now() - 3600_000).toISOString();
+  const row = report({ id: "country-repair", title: "Bodies recovered after a strike in southern Lebanon",
+    summary: "The report did not give a more specific location.", country: null, lat: null, lon: null, published_at });
+  const db = database({ conflict_feed_items: [row] });
+  const fetchFeed = async () => ({ items: [], rss: {}, live_html: {}, telegram: {}, source_health: {} });
+  const first = await runConflictFeedSync({ db, logger, fetchFeed });
+  assert.equal(first.ok, true);
+  assert.equal(first.repair.updated_count, 1);
+  assert.equal(db.tables.conflict_feed_items[0].country, "Lebanon");
+  assert.equal(db.tables.conflict_feed_items[0].published_at, published_at);
+  assert.equal(db.tables.conflict_feed_items[0].lat, null);
+  assert.equal(db.tables.conflict_feed_items[0].lon, null);
+  assert.equal(db.tables.events.length, 0);
+  const again = await runConflictFeedSync({ db, logger, fetchFeed });
+  assert.equal(again.repair, null);
+  assert.equal(db.calls.filter(([op]) => op === "upsert").length, 1);
+});
+
 test("a cooldown and an empty provider are distinguished from a retention migration failure", async () => {
   const db = database();
   const fetchFeed = async () => ({ items: [], rss: {}, live_html: {}, telegram: {},

@@ -2256,7 +2256,7 @@ display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 1rem;
-    min-height: 2.8rem;
+    min-height: 3rem;
     padding: 0;
 }
 
@@ -4636,6 +4636,18 @@ UNUSED CANDIDATE END */
     color: var(--color-magenta-glow);
 }
 
+.escalation-meter[data-assessment="low"] .static-icon {
+    color: var(--criticality-level-lo-cl);
+}
+
+.escalation-meter[data-assessment="unavailable"] .static-icon {
+    color: var(--color-text);
+}
+
+.escalation-meter[data-assessment="unavailable"] #escalation-score {
+    font-size: 1em;
+}
+
 .escalation-meter small {
     color: var(--color-text);
     font-weight: 500;
@@ -4967,7 +4979,7 @@ UNUSED CANDIDATE END */
 .wz-aircraft-country__search,
 .wz-naval-country__search {
     width: 100%;
-    height: 2.8rem;
+    height: 3rem;
     background: rgba(18, 26, 42, 0.95);
     color: var(--color-text-heading);
     padding: 0 .8rem;
@@ -5574,7 +5586,7 @@ body.wz-report-capture-mode .wz-focus-mouse-hint { display: none; }
 
 .wz-tracker-plan-prompt {
     width: 100%;
-    min-height: 2.8rem;
+    min-height: 3rem;
     margin-top: 0.8rem;
     cursor: pointer;
 }
@@ -6796,7 +6808,7 @@ body.is-app-active .wz-support-open-btn {
 }
 
 .wz-nav-upgrade-btn {
-    min-height: 2.8rem;
+    min-height: 3rem;
     padding: 0 1.2rem;
     background: var(--color-teal);
     color: #07111b;
@@ -7005,6 +7017,8 @@ body:not(.is-authenticated):not(.is-public-access) .wz-layer-item.is-premium .wz
     font-size: var(--icon-md);
     color: var(--color-teal-glow)
 }
+
+.wz-layer-guest-notice[hidden] { display: none; }
 
 .wz-layer-guest-notice {
 display: grid;
@@ -8419,23 +8433,8 @@ body:not(.is-operational-report-open) .warzone-view {
     clip-path: var(--notam-export-marker-clip);
 }
 
-/* Separate reported naval activity panel; live tracker styling remains unchanged. */
+/* Reported naval activity within the Naval Tracker. */
 .wz-naval-intel {
-    position: fixed;
-    right: 2rem;
-    top: 12rem;
-    width: min(32rem, calc(100vw - 2rem));
-    max-height: 55vh;
-    z-index: 18;
-}
-
-.wz-naval-intel .wz-widget-milbase {
-    width: 100%;
-    max-height: inherit;
-}
-
-.wz-naval-intel .wz-widget-body {
-    overflow-y: auto;
     padding: 1rem;
 }
 

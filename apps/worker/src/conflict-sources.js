@@ -13,6 +13,18 @@
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 
 const RSS_SOURCES = [
+  {
+    id: "un-news-humanitarian",
+    name: "UN News",
+    type: "rss",
+    category: "humanitarian-conflict",
+    region_scope: "global",
+    url: "https://news.un.org/feed/subscribe/en/news/topic/humanitarian-aid/feed/rss.xml",
+    enabled: true,
+    context_only: true,
+    retry_attempts: 0,
+    registry_candidate_id: 144
+  },
   // Regional publisher expansion (2026-12-13).
   {
     "id": "pib-india",

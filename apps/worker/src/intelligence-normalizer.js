@@ -873,6 +873,22 @@ function buildCountryFallback(explicitCountries = []) {
   };
 }
 
+function findQualifiedIncidentCountry(title = "") {
+  if (!hasLiveHappeningSignal(title) || isProcurementHeadline(title) ||
+      /\b(?:plans?|threatens?|warns?|could|might|would|exercise|drill|simulation)\b/i.test(title)) return null;
+  const folded = title.toLowerCase();
+  const matches = EVENT_COUNTRY_CONTEXTS.filter((entry) => {
+    const country = entry.country.toLowerCase();
+    if (!folded.includes(country)) return false;
+    for (const match of title.matchAll(aliasPattern(country, "gi"))) {
+      const before = title.slice(Math.max(0, match.index - 32), match.index);
+      if (/\b(?:in|inside|within|across|throughout)\s+(?:northern|southern|eastern|western|central|northeastern|northwestern|southeastern|southwestern)\s+$/i.test(before)) return true;
+    }
+    return false;
+  });
+  return buildCountryFallback(matches.map((entry) => ({ ...entry, match_source: "title" })));
+}
+
 function getSourceGeography(item = {}) {
   const raw = getNestedObject(item.raw);
   const metadata = getNestedObject(item.metadata);
@@ -1131,7 +1147,8 @@ function resolveEventLocation(item = {}, options = {}) {
 
   // Country is the final text-derived fallback. Keep it as regional context
   // only; never promote a country centroid to an individual event marker.
-  const countryFallback = buildCountryFallback(explicitCountries);
+  const countryFallback = buildCountryFallback(explicitCountries) ||
+    (geographyOptions.conflictIntelligence && !explicitCountries.length ? findQualifiedIncidentCountry(item.title) : null);
   if (countryFallback) return countryFallback;
 
   const hints = getEventGeographyHints(item);
@@ -1283,6 +1300,10 @@ function makeEventFingerprint(item = {}, fields = {}) {
 }
 
 function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolveEventLocation(item, { conflictIntelligence: true })) {
+  if (item.raw?._context_only === true) {
+    reportLocation = { country: reportLocation.country, region: reportLocation.region,
+      precision: LOCATION_PRECISION.UNKNOWN, method: "context_only", mapEligible: false };
+  }
   const title = cleanTitle(item.title);
   const summary = cleanDisplayText(item.summary, 1200);
   const sourceName = normalizeSourceName(item.source_name);
@@ -1359,7 +1380,7 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
   // Advocacy/roundups may mention attacks without reporting a new incident.
   const backgroundHeadline = /\b(?:roundup|opinion|simulated|simulation|drill|exercise|call(?:s|ed)? for (?:an? )?end|calling for (?:an? )?end|calling for end)\b/i.test(title || "");
   const hasIncidentSignal = Boolean(title && !backgroundHeadline && hasOperationalEventSignal(narrativeText));
-  const intelWireOnly = isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
+  const intelWireOnly = item.raw?._context_only === true || isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
     || isStrategicIntelligence(summarizeIntelligenceTopic(title));
   const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at || normalizedItem.published_at);
   const mapEligible = Boolean(location.mapEligible && hasIncidentSignal && !intelWireOnly);

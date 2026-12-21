@@ -446,7 +446,7 @@ body.is-ui-modal-open .wz-radar-label-layer {
 }
 
 .wz-defcon__label {
-    letter-spacing: 0.5rem;
+    letter-spacing: 0.18rem;
     font-weight: 600;
 }
 
@@ -499,6 +499,11 @@ body.is-ui-modal-open .wz-radar-label-layer {
 .wz-defcon[data-level="5"] .wz-defcon__level,
 .wz-defcon[data-level="5"] .wz-defcon__label {
     color: var(--criticality-level-lo-cl)
+}
+
+.wz-defcon[data-level="unavailable"]:before {
+    background: var(--color-bg-row);
+    animation: none;
 }
 
 

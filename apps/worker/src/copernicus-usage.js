@@ -1,3 +1,6 @@
+const usageRpcRetryAt = new WeakMap();
+const MISSING_USAGE_RPC_RECHECK_MS = 60 * 60_000;
+
 function getUtcDateKey(now = new Date()) {
   return now.toISOString().slice(0, 10);
 }
@@ -66,10 +69,14 @@ function canCreateSatellitePreview(row = {}, config = {}) {
 }
 
 async function incrementUsage(supabase, fields = {}, date = getUtcDateKey()) {
-  if (typeof supabase.rpc === "function") {
+  if (typeof supabase.rpc === "function" && (usageRpcRetryAt.get(supabase) || 0) <= Date.now()) {
     const atomic = await supabase.rpc("stratops_increment_copernicus_usage", { p_date: date, p_deltas: fields });
-    if (!atomic.error) return atomic.data;
+    if (!atomic.error) {
+      usageRpcRetryAt.delete(supabase);
+      return atomic.data;
+    }
     if (!["PGRST202", "42883"].includes(atomic.error.code)) throw atomic.error;
+    usageRpcRetryAt.set(supabase, Date.now() + MISSING_USAGE_RPC_RECHECK_MS);
   }
   const row = await getUsageRow(supabase, date);
   const payload = {

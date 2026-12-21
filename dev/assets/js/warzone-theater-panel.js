@@ -76,7 +76,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const scope = region?.id === "global" ? "Global summary" : region?.label;
     const historicalStatus = historicalCount
         ? `${historicalCount} mapped ${historicalCount === 1 ? "report" : "reports"} in the selected period`
-        : "No reported mapped activity in the selected data. Regional coverage is limited or unverified.";
+        : availabilityMessage ? "" : "No reported mapped activity in the selected data. Regional coverage is limited or unverified.";
     const age = Date.now() - Date.parse(reportSummary?.asOf || "");
     const usableSummary = reportSummary && (!reportSummaryFailed || (age >= 0 && age < 15 * 60_000));
     const totals = usableSummary ? reportSummary.periods[hours === 24 ? 24 : 72]?.[region?.id || "global"] : null;

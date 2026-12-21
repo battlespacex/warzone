@@ -5,26 +5,35 @@ import vm from "node:vm";
 import { initTheaterPanel, refreshTheaterReportSummary, selectTheaterHistory, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
 
 const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
+const ui = readFileSync(new URL("../../../dev/assets/js/warzone-ui.js", import.meta.url), "utf8");
 
 function fixture() {
   const values = new Map();
   const defcon = [];
   const list = { innerHTML: "", textContent: "", prepend() {} };
+  const badge = { dataset: {} }, level = {}, meter = { dataset: {} };
   let renders = 0;
   const context = vm.createContext({
     __regionalEventFeed: { state: "loading", lastSuccessAt: null, lastFailureAt: null },
     setText: (key, value) => values.set(key, value),
-    updateDefcon: (score) => defcon.push(score),
+    getActiveRegion: () => ({ id: "global" }),
+    getActiveLens: () => "live",
     debouncedRenderRaw: () => renders++,
     countBy: () => [],
     isReportedConflictMapEvent: (event) => event.fixtureHistory === true,
-    document: { getElementById: () => list, createElement: () => ({}) },
+    document: { getElementById: id => ({
+      "wz-defcon-badge": badge, "wz-defcon-level": level,
+      "escalation-score": { closest: () => meter },
+    })[id] || list, createElement: () => ({}) },
   });
-  for (const name of ["getRegionalEventFeedMessage", "recordRegionalEventRead", "renderEscalation", "renderStrikeCounters"]) {
+  vm.runInContext(ui.match(/function updateDefcon\([^]*?\n}/)[0], context);
+  const update = context.updateDefcon;
+  context.updateDefcon = (score, label) => { defcon.push(score); update(score, label); };
+  for (const name of ["getRegionalEventFeedMessage", "recordRegionalEventRead", "renderEscalation", "renderStrikeCounters", "makeWidgetRenderSignature"]) {
     const body = source.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0];
     vm.runInContext(body, context);
   }
-  return { values, defcon, list, context, renders: () => renders };
+  return { values, defcon, list, context, badge, level, meter, renders: () => renders };
 }
 
 test("a failed or partial snapshot cannot display the successful-empty score", () => {
@@ -38,7 +47,7 @@ test("a failed or partial snapshot cannot display the successful-empty score", (
     context.recordRegionalEventRead(state);
     context.renderEscalation([]);
     context.renderStrikeCounters([]);
-    assert.equal(values.get("escalation-score"), "—");
+    assert.equal(values.get("escalation-score"), "Unavailable");
     assert.equal(values.get("escalation-label"), label);
     assert.equal(values.get("stat-total"), "—");
   }
@@ -46,8 +55,8 @@ test("a failed or partial snapshot cannot display the successful-empty score", (
   context.recordRegionalEventRead("ready", { loadedAt: "2026-01-01T12:00:00.000Z" });
   context.renderEscalation([]);
   context.renderStrikeCounters([]);
-  assert.equal(values.get("escalation-score"), "—");
-  assert.equal(values.get("escalation-label"), "Limited intelligence coverage");
+  assert.equal(values.get("escalation-score"), "Unavailable");
+  assert.equal(values.get("escalation-label"), "Insufficient eligible intelligence");
   assert.equal(values.get("stat-total"), 0);
   assert.equal(context.__regionalEventFeed.lastSuccessAt, "2026-01-01T12:00:00.000Z");
   assert.ok(context.__regionalEventFeed.lastFailureAt);
@@ -126,9 +135,9 @@ test("retained history remains countable without scoring it as current escalatio
   assert.equal(values.get("stat-mapped"), 1);
   context.recordRegionalEventRead("ready");
   context.renderEscalation(rows);
-  assert.equal(values.get("escalation-score"), "—");
+  assert.equal(values.get("escalation-score"), "Unavailable");
   context.renderEscalation([...rows, { category: "military", report_type: "signal", severity: "high" }]);
-  assert.equal(values.get("escalation-score"), "—");
+  assert.equal(values.get("escalation-score"), "Unavailable");
   context.renderEscalation([{ ...rows[0], metadata: { timeline: { timestamp_basis: "source_occurrence" },
     event_quality: { corroboration_state: "CORROBORATED" } } }]);
   assert.equal(values.get("escalation-score"), 10);
@@ -136,8 +145,32 @@ test("retained history remains countable without scoring it as current escalatio
   assert.equal(values.get("escalation-score"), 17);
   context.recordRegionalEventRead("partial");
   context.renderEscalation([...rows, { category: "alert", severity: "critical" }]);
-  assert.equal(values.get("escalation-score"), "—");
+  assert.equal(values.get("escalation-score"), "Unavailable");
   assert.equal(values.get("escalation-label"), "Partial regional data");
+});
+
+test("eligible zero activity restores green level five and evidence-only changes refresh the widget", () => {
+  const { values, context, badge, level, meter } = fixture();
+  const report = { id: "fixture", fixtureHistory: true, category: "ground_activity", severity: "low" };
+  const admitted = { ...report, metadata: { timeline: { timestamp_basis: "source_occurrence" },
+    event_quality: { corroboration_state: "CONFIRMED" } } };
+  assert.notEqual(context.makeWidgetRenderSignature([report], true), context.makeWidgetRenderSignature([admitted], true));
+  context.recordRegionalEventRead("ready");
+  context.renderEscalation([admitted]);
+  assert.equal(values.get("escalation-score"), 0);
+  assert.equal(values.get("escalation-label"), "No scored activity");
+  assert.equal(meter.dataset.assessment, "low");
+  assert.equal(badge.dataset.level, "5");
+  assert.equal(level.textContent, "5");
+  for (const [score, expected] of [[59, "5"], [60, "4"], [100, "3"], [140, "2"], [180, "1"]]) {
+    context.updateDefcon(score);
+    assert.equal(badge.dataset.level, expected);
+  }
+  context.recordRegionalEventRead("stale");
+  context.renderEscalation([admitted]);
+  assert.equal(badge.dataset.level, "unavailable");
+  assert.equal(level.textContent, "Unavailable");
+  assert.equal(meter.dataset.assessment, "unavailable");
 });
 
 test("history windows use the original report time and seven days never extends conflict retention", () => {
@@ -171,6 +204,9 @@ test("strategic reports remain visible separately from mapped totals and failed 
   await flush();
   assert.doesNotMatch(panel.innerHTML, /sr-only/);
   assert.match(panel.firstElementChild.textContent, /5 regional reports.*No reported mapped activity/);
+  updateTheaterPanel([], "Regional data unavailable", { id: "south_asia", label: "South Asia" });
+  assert.match(panel.firstElementChild.textContent, /Regional data unavailable.*5 regional reports/);
+  assert.doesNotMatch(panel.firstElementChild.textContent, /No reported mapped activity/);
   now += 5 * 60_000;
   const fail = async () => { throw new Error("fixture"); };
   refreshTheaterReportSummary(fail);

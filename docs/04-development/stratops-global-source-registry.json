@@ -1,0 +1,1566 @@
+{
+  "purpose": "General public news, humanitarian reporting and non-operational strategic context only",
+  "notes": [
+    "Candidate list from prior conversation; endpoints, rights and existing registry overlap not independently verified.",
+    "All candidates disabled until validated. Exclude tactical military movements and precise operational positions.",
+    "Use existing adapters, respect access and redistribution terms, deduplicate, preserve attribution and publication timestamps, and maintain existing resource budgets."
+  ],
+  "total": 150,
+  "sources": [
+    {
+      "id": 1,
+      "name": "Dawn",
+      "region": "South Asia",
+      "coverage": "Pakistan",
+      "url": "https://www.dawn.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "feed",
+        "url": "https://www.dawn.com/feeds/home",
+        "verified": false
+      }
+    },
+    {
+      "id": 2,
+      "name": "The News International",
+      "region": "South Asia",
+      "coverage": "Pakistan",
+      "url": "https://www.thenews.com.pk",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 3,
+      "name": "Express Tribune",
+      "region": "South Asia",
+      "coverage": "Pakistan",
+      "url": "https://tribune.com.pk",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 4,
+      "name": "Geo News",
+      "region": "South Asia",
+      "coverage": "Pakistan",
+      "url": "https://www.geo.tv",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 5,
+      "name": "Business Recorder",
+      "region": "South Asia",
+      "coverage": "Pakistan",
+      "url": "https://www.brecorder.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 6,
+      "name": "TOLOnews",
+      "region": "South Asia",
+      "coverage": "Afghanistan",
+      "url": "https://tolonews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 7,
+      "name": "Pajhwok Afghan News",
+      "region": "South Asia",
+      "coverage": "Afghanistan",
+      "url": "https://pajhwok.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 8,
+      "name": "Khaama Press",
+      "region": "South Asia",
+      "coverage": "Afghanistan",
+      "url": "https://www.khaama.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 9,
+      "name": "Amu TV",
+      "region": "South Asia",
+      "coverage": "Afghanistan",
+      "url": "https://amu.tv",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 10,
+      "name": "The Hindu",
+      "region": "South Asia",
+      "coverage": "India",
+      "url": "https://www.thehindu.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "feed",
+        "url": "https://www.thehindu.com/news/feeder/default.rss",
+        "verified": false
+      }
+    },
+    {
+      "id": 11,
+      "name": "Indian Express",
+      "region": "South Asia",
+      "coverage": "India",
+      "url": "https://indianexpress.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 12,
+      "name": "Hindustan Times",
+      "region": "South Asia",
+      "coverage": "India",
+      "url": "https://www.hindustantimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 13,
+      "name": "NDTV",
+      "region": "South Asia",
+      "coverage": "India",
+      "url": "https://www.ndtv.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 14,
+      "name": "The Print",
+      "region": "South Asia",
+      "coverage": "India",
+      "url": "https://theprint.in",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 15,
+      "name": "The Daily Star",
+      "region": "South Asia",
+      "coverage": "Bangladesh",
+      "url": "https://www.thedailystar.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "feed",
+        "url": "https://www.thedailystar.net/frontpage/rss.xml",
+        "verified": false
+      }
+    },
+    {
+      "id": 16,
+      "name": "Dhaka Tribune",
+      "region": "South Asia",
+      "coverage": "Bangladesh",
+      "url": "https://www.dhakatribune.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 17,
+      "name": "Prothom Alo English",
+      "region": "South Asia",
+      "coverage": "Bangladesh",
+      "url": "https://en.prothomalo.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 18,
+      "name": "Daily Mirror",
+      "region": "South Asia",
+      "coverage": "Sri Lanka",
+      "url": "https://www.dailymirror.lk",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 19,
+      "name": "News First",
+      "region": "South Asia",
+      "coverage": "Sri Lanka",
+      "url": "https://www.newsfirst.lk",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 20,
+      "name": "Kathmandu Post",
+      "region": "South Asia",
+      "coverage": "Nepal",
+      "url": "https://kathmandupost.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 21,
+      "name": "The Himalayan Times",
+      "region": "South Asia",
+      "coverage": "Nepal",
+      "url": "https://thehimalayantimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://www.thehimalayantimes.com/rss",
+        "verified": false
+      }
+    },
+    {
+      "id": 22,
+      "name": "Kuensel",
+      "region": "South Asia",
+      "coverage": "Bhutan",
+      "url": "https://kuenselonline.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 23,
+      "name": "Sun Online",
+      "region": "South Asia",
+      "coverage": "Maldives",
+      "url": "https://en.sun.mv",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 24,
+      "name": "The Edition",
+      "region": "South Asia",
+      "coverage": "Maldives",
+      "url": "https://edition.mv",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 25,
+      "name": "South China Morning Post",
+      "region": "East Asia & Pacific",
+      "coverage": "China / Hong Kong",
+      "url": "https://www.scmp.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 26,
+      "name": "Caixin Global",
+      "region": "East Asia & Pacific",
+      "coverage": "China",
+      "url": "https://www.caixinglobal.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 27,
+      "name": "China Daily",
+      "region": "East Asia & Pacific",
+      "coverage": "China, state media",
+      "url": "https://www.chinadaily.com.cn",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 28,
+      "name": "NHK World",
+      "region": "East Asia & Pacific",
+      "coverage": "Japan",
+      "url": "https://www3.nhk.or.jp/nhkworld/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 29,
+      "name": "The Japan Times",
+      "region": "East Asia & Pacific",
+      "coverage": "Japan",
+      "url": "https://www.japantimes.co.jp",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 30,
+      "name": "Kyodo News",
+      "region": "East Asia & Pacific",
+      "coverage": "Japan",
+      "url": "https://english.kyodonews.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 31,
+      "name": "Yonhap News",
+      "region": "East Asia & Pacific",
+      "coverage": "South Korea",
+      "url": "https://en.yna.co.kr",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 32,
+      "name": "The Korea Herald",
+      "region": "East Asia & Pacific",
+      "coverage": "South Korea",
+      "url": "https://www.koreaherald.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 33,
+      "name": "The Korea Times",
+      "region": "East Asia & Pacific",
+      "coverage": "South Korea",
+      "url": "https://www.koreatimes.co.kr",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 34,
+      "name": "Focus Taiwan",
+      "region": "East Asia & Pacific",
+      "coverage": "Taiwan",
+      "url": "https://focustaiwan.tw",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 35,
+      "name": "Taipei Times",
+      "region": "East Asia & Pacific",
+      "coverage": "Taiwan",
+      "url": "https://www.taipeitimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 36,
+      "name": "Channel NewsAsia",
+      "region": "East Asia & Pacific",
+      "coverage": "Southeast Asia",
+      "url": "https://www.channelnewsasia.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://www.channelnewsasia.com/rss",
+        "verified": false
+      }
+    },
+    {
+      "id": 37,
+      "name": "The Straits Times",
+      "region": "East Asia & Pacific",
+      "coverage": "Singapore",
+      "url": "https://www.straitstimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 38,
+      "name": "The Jakarta Post",
+      "region": "East Asia & Pacific",
+      "coverage": "Indonesia",
+      "url": "https://www.thejakartapost.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 39,
+      "name": "Bangkok Post",
+      "region": "East Asia & Pacific",
+      "coverage": "Thailand",
+      "url": "https://www.bangkokpost.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 40,
+      "name": "Vietnam News",
+      "region": "East Asia & Pacific",
+      "coverage": "Vietnam",
+      "url": "https://vietnamnews.vn",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 41,
+      "name": "VnExpress International",
+      "region": "East Asia & Pacific",
+      "coverage": "Vietnam",
+      "url": "https://e.vnexpress.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 42,
+      "name": "Philippine Daily Inquirer",
+      "region": "East Asia & Pacific",
+      "coverage": "Philippines",
+      "url": "https://www.inquirer.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 43,
+      "name": "Rappler",
+      "region": "East Asia & Pacific",
+      "coverage": "Philippines",
+      "url": "https://www.rappler.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 44,
+      "name": "Malaysiakini",
+      "region": "East Asia & Pacific",
+      "coverage": "Malaysia",
+      "url": "https://www.malaysiakini.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 45,
+      "name": "The Irrawaddy",
+      "region": "East Asia & Pacific",
+      "coverage": "Myanmar",
+      "url": "https://www.irrawaddy.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 46,
+      "name": "Frontier Myanmar",
+      "region": "East Asia & Pacific",
+      "coverage": "Myanmar",
+      "url": "https://www.frontiermyanmar.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 47,
+      "name": "Eurasianet",
+      "region": "Central Asia",
+      "coverage": "Central Asia",
+      "url": "https://eurasianet.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 48,
+      "name": "Times of Central Asia",
+      "region": "Central Asia",
+      "coverage": "Central Asia",
+      "url": "https://timesca.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 49,
+      "name": "The Astana Times",
+      "region": "Central Asia",
+      "coverage": "Kazakhstan",
+      "url": "https://astanatimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 50,
+      "name": "Kazinform",
+      "region": "Central Asia",
+      "coverage": "Kazakhstan",
+      "url": "https://qazinform.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 51,
+      "name": "AKIpress",
+      "region": "Central Asia",
+      "coverage": "Kyrgyzstan",
+      "url": "https://akipress.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 52,
+      "name": "24.kg",
+      "region": "Central Asia",
+      "coverage": "Kyrgyzstan",
+      "url": "https://24.kg/english/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 53,
+      "name": "Gazeta.uz",
+      "region": "Central Asia",
+      "coverage": "Uzbekistan",
+      "url": "https://www.gazeta.uz/en/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 54,
+      "name": "Kun.uz",
+      "region": "Central Asia",
+      "coverage": "Uzbekistan",
+      "url": "https://kun.uz/en",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 55,
+      "name": "Asia-Plus",
+      "region": "Central Asia",
+      "coverage": "Tajikistan",
+      "url": "https://asiaplustj.info/en",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 56,
+      "name": "RFE/RL",
+      "region": "Central Asia",
+      "coverage": "Central Asia / Eurasia",
+      "url": "https://www.rferl.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://www.rferl.org/rssfeeds",
+        "verified": false
+      }
+    },
+    {
+      "id": 57,
+      "name": "Al Jazeera",
+      "region": "Middle East & Gulf",
+      "coverage": "Middle East / Global",
+      "url": "https://www.aljazeera.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 58,
+      "name": "The National",
+      "region": "Middle East & Gulf",
+      "coverage": "UAE / Gulf",
+      "url": "https://www.thenationalnews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 59,
+      "name": "Arab News",
+      "region": "Middle East & Gulf",
+      "coverage": "Saudi Arabia",
+      "url": "https://www.arabnews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 60,
+      "name": "Gulf News",
+      "region": "Middle East & Gulf",
+      "coverage": "UAE",
+      "url": "https://gulfnews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 61,
+      "name": "Khaleej Times",
+      "region": "Middle East & Gulf",
+      "coverage": "UAE",
+      "url": "https://www.khaleejtimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 62,
+      "name": "Oman Observer",
+      "region": "Middle East & Gulf",
+      "coverage": "Oman",
+      "url": "https://www.omanobserver.om",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 63,
+      "name": "Qatar Tribune",
+      "region": "Middle East & Gulf",
+      "coverage": "Qatar",
+      "url": "https://www.qatar-tribune.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 64,
+      "name": "Kuwait Times",
+      "region": "Middle East & Gulf",
+      "coverage": "Kuwait",
+      "url": "https://kuwaittimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 65,
+      "name": "Tehran Times",
+      "region": "Middle East & Gulf",
+      "coverage": "Iran",
+      "url": "https://www.tehrantimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 66,
+      "name": "Iran International",
+      "region": "Middle East & Gulf",
+      "coverage": "Iran",
+      "url": "https://www.iranintl.com/en",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 67,
+      "name": "Times of Israel",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Israel",
+      "url": "https://www.timesofisrael.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 68,
+      "name": "Haaretz",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Israel",
+      "url": "https://www.haaretz.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 69,
+      "name": "L'Orient Today",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Lebanon",
+      "url": "https://today.lorientlejour.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 70,
+      "name": "The Jordan Times",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Jordan",
+      "url": "https://jordantimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 71,
+      "name": "WAFA",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Palestinian territories",
+      "url": "https://english.wafa.ps",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 72,
+      "name": "Syria Direct",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Syria",
+      "url": "https://syriadirect.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 73,
+      "name": "Enab Baladi",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Syria",
+      "url": "https://english.enabbaladi.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 74,
+      "name": "Hürriyet Daily News",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Türkiye",
+      "url": "https://www.hurriyetdailynews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 75,
+      "name": "Kathimerini",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Greece",
+      "url": "https://www.ekathimerini.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 76,
+      "name": "Cyprus Mail",
+      "region": "Levant & Eastern Mediterranean",
+      "coverage": "Cyprus",
+      "url": "https://cyprus-mail.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 77,
+      "name": "Kyiv Independent",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Ukraine",
+      "url": "https://kyivindependent.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 78,
+      "name": "Ukrainska Pravda",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Ukraine",
+      "url": "https://www.pravda.com.ua/eng/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 79,
+      "name": "Ukrinform",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Ukraine",
+      "url": "https://www.ukrinform.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 80,
+      "name": "Meduza",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Russia",
+      "url": "https://meduza.io/en",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 81,
+      "name": "The Moscow Times",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Russia",
+      "url": "https://www.themoscowtimes.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 82,
+      "name": "Belsat",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Belarus",
+      "url": "https://belsat.eu",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 83,
+      "name": "Moldpres",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Moldova",
+      "url": "https://www.moldpres.md/eng",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 84,
+      "name": "Civil Georgia",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Georgia",
+      "url": "https://civil.ge",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 85,
+      "name": "OC Media",
+      "region": "Ukraine & Eastern Europe",
+      "coverage": "Caucasus",
+      "url": "https://oc-media.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 86,
+      "name": "BBC News",
+      "region": "Europe",
+      "coverage": "UK / Global",
+      "url": "https://www.bbc.com/news",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "feed",
+        "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "verified": false
+      }
+    },
+    {
+      "id": 87,
+      "name": "Deutsche Welle",
+      "region": "Europe",
+      "coverage": "Germany / Europe",
+      "url": "https://www.dw.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "feed",
+        "url": "https://rss.dw.com/xml/rss-en-all",
+        "verified": false
+      }
+    },
+    {
+      "id": 88,
+      "name": "France 24",
+      "region": "Europe",
+      "coverage": "France / Global",
+      "url": "https://www.france24.com/en/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 89,
+      "name": "Euronews",
+      "region": "Europe",
+      "coverage": "Europe",
+      "url": "https://www.euronews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 90,
+      "name": "Politico Europe",
+      "region": "Europe",
+      "coverage": "Europe",
+      "url": "https://www.politico.eu",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 91,
+      "name": "The Guardian",
+      "region": "Europe",
+      "coverage": "UK / Global",
+      "url": "https://www.theguardian.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 92,
+      "name": "Swissinfo",
+      "region": "Europe",
+      "coverage": "Switzerland",
+      "url": "https://www.swissinfo.ch/eng/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 93,
+      "name": "YLE",
+      "region": "Europe",
+      "coverage": "Finland",
+      "url": "https://yle.fi/news",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 94,
+      "name": "ERR News",
+      "region": "Europe",
+      "coverage": "Estonia",
+      "url": "https://news.err.ee",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 95,
+      "name": "Notes from Poland",
+      "region": "Europe",
+      "coverage": "Poland",
+      "url": "https://notesfrompoland.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 96,
+      "name": "Africanews",
+      "region": "Africa",
+      "coverage": "Africa",
+      "url": "https://www.africanews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 97,
+      "name": "AllAfrica",
+      "region": "Africa",
+      "coverage": "Africa",
+      "url": "https://allafrica.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://allafrica.com/misc/tools/rss.html",
+        "verified": false
+      }
+    },
+    {
+      "id": 98,
+      "name": "Premium Times",
+      "region": "Africa",
+      "coverage": "Nigeria",
+      "url": "https://www.premiumtimesng.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 99,
+      "name": "Daily Trust",
+      "region": "Africa",
+      "coverage": "Nigeria",
+      "url": "https://dailytrust.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 100,
+      "name": "Nation Africa",
+      "region": "Africa",
+      "coverage": "Kenya",
+      "url": "https://nation.africa",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 101,
+      "name": "The EastAfrican",
+      "region": "Africa",
+      "coverage": "East Africa",
+      "url": "https://www.theeastafrican.co.ke",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 102,
+      "name": "Addis Standard",
+      "region": "Africa",
+      "coverage": "Ethiopia",
+      "url": "https://addisstandard.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 103,
+      "name": "Sudan Tribune",
+      "region": "Africa",
+      "coverage": "Sudan",
+      "url": "https://sudantribune.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 104,
+      "name": "Radio Dabanga",
+      "region": "Africa",
+      "coverage": "Sudan",
+      "url": "https://www.dabangasudan.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 105,
+      "name": "Radio Tamazuj",
+      "region": "Africa",
+      "coverage": "South Sudan",
+      "url": "https://www.radiotamazuj.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 106,
+      "name": "Daily Maverick",
+      "region": "Africa",
+      "coverage": "South Africa",
+      "url": "https://www.dailymaverick.co.za",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 107,
+      "name": "News24",
+      "region": "Africa",
+      "coverage": "South Africa",
+      "url": "https://www.news24.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 108,
+      "name": "The New Times",
+      "region": "Africa",
+      "coverage": "Rwanda",
+      "url": "https://www.newtimes.co.rw",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 109,
+      "name": "GhanaWeb",
+      "region": "Africa",
+      "coverage": "Ghana",
+      "url": "https://www.ghanaweb.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 110,
+      "name": "Mada Masr",
+      "region": "Africa",
+      "coverage": "Egypt",
+      "url": "https://www.madamasr.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 111,
+      "name": "Associated Press",
+      "region": "North America",
+      "coverage": "USA / Global",
+      "url": "https://apnews.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 112,
+      "name": "Reuters",
+      "region": "North America",
+      "coverage": "Global",
+      "url": "https://www.reuters.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 113,
+      "name": "CBC News",
+      "region": "North America",
+      "coverage": "Canada",
+      "url": "https://www.cbc.ca/news",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 114,
+      "name": "CTV News",
+      "region": "North America",
+      "coverage": "Canada",
+      "url": "https://www.ctvnews.ca",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 115,
+      "name": "NPR",
+      "region": "North America",
+      "coverage": "USA",
+      "url": "https://www.npr.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 116,
+      "name": "PBS NewsHour",
+      "region": "North America",
+      "coverage": "USA",
+      "url": "https://www.pbs.org/newshour/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 117,
+      "name": "Mexico News Daily",
+      "region": "North America",
+      "coverage": "Mexico",
+      "url": "https://mexiconewsdaily.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 118,
+      "name": "El Universal",
+      "region": "North America",
+      "coverage": "Mexico",
+      "url": "https://www.eluniversal.com.mx",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 119,
+      "name": "Jamaica Gleaner",
+      "region": "Central America & Caribbean",
+      "coverage": "Jamaica",
+      "url": "https://jamaica-gleaner.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://jamaica-gleaner.com/rss",
+        "verified": false
+      }
+    },
+    {
+      "id": 120,
+      "name": "Jamaica Observer",
+      "region": "Central America & Caribbean",
+      "coverage": "Jamaica",
+      "url": "https://www.jamaicaobserver.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 121,
+      "name": "Trinidad Guardian",
+      "region": "Central America & Caribbean",
+      "coverage": "Trinidad and Tobago",
+      "url": "https://www.guardian.co.tt",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 122,
+      "name": "Haiti Libre",
+      "region": "Central America & Caribbean",
+      "coverage": "Haiti",
+      "url": "https://www.haitilibre.com/en/",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 123,
+      "name": "Tico Times",
+      "region": "Central America & Caribbean",
+      "coverage": "Costa Rica",
+      "url": "https://ticotimes.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 124,
+      "name": "Prensa Libre",
+      "region": "Central America & Caribbean",
+      "coverage": "Guatemala",
+      "url": "https://www.prensalibre.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 125,
+      "name": "La Prensa",
+      "region": "Central America & Caribbean",
+      "coverage": "Panama",
+      "url": "https://www.prensa.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 126,
+      "name": "El Faro",
+      "region": "Central America & Caribbean",
+      "coverage": "Central America",
+      "url": "https://elfaro.net",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 127,
+      "name": "MercoPress",
+      "region": "South America",
+      "coverage": "South America",
+      "url": "https://en.mercopress.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified",
+      "rss_resource": {
+        "type": "directory",
+        "url": "https://en.mercopress.com/feeds",
+        "verified": false
+      }
+    },
+    {
+      "id": 128,
+      "name": "Buenos Aires Times",
+      "region": "South America",
+      "coverage": "Argentina",
+      "url": "https://www.batimes.com.ar",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 129,
+      "name": "Agência Brasil",
+      "region": "South America",
+      "coverage": "Brazil",
+      "url": "https://agenciabrasil.ebc.com.br/en",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 130,
+      "name": "Folha de S.Paulo",
+      "region": "South America",
+      "coverage": "Brazil",
+      "url": "https://www.folha.uol.com.br",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 131,
+      "name": "Colombia Reports",
+      "region": "South America",
+      "coverage": "Colombia",
+      "url": "https://colombiareports.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 132,
+      "name": "El Tiempo",
+      "region": "South America",
+      "coverage": "Colombia",
+      "url": "https://www.eltiempo.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 133,
+      "name": "La Tercera",
+      "region": "South America",
+      "coverage": "Chile",
+      "url": "https://www.latercera.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 134,
+      "name": "El Comercio",
+      "region": "South America",
+      "coverage": "Peru",
+      "url": "https://elcomercio.pe",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 135,
+      "name": "Efecto Cocuyo",
+      "region": "South America",
+      "coverage": "Venezuela",
+      "url": "https://efectococuyo.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 136,
+      "name": "ABC Australia",
+      "region": "Oceania",
+      "coverage": "Australia",
+      "url": "https://www.abc.net.au/news",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 137,
+      "name": "SBS News",
+      "region": "Oceania",
+      "coverage": "Australia",
+      "url": "https://www.sbs.com.au/news",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 138,
+      "name": "Radio New Zealand",
+      "region": "Oceania",
+      "coverage": "New Zealand / Pacific",
+      "url": "https://www.rnz.co.nz",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 139,
+      "name": "Stuff",
+      "region": "Oceania",
+      "coverage": "New Zealand",
+      "url": "https://www.stuff.co.nz",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 140,
+      "name": "The Fiji Times",
+      "region": "Oceania",
+      "coverage": "Fiji",
+      "url": "https://www.fijitimes.com.fj",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 141,
+      "name": "Post-Courier",
+      "region": "Oceania",
+      "coverage": "Papua New Guinea",
+      "url": "https://www.postcourier.com.pg",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 142,
+      "name": "Samoa Observer",
+      "region": "Oceania",
+      "coverage": "Samoa",
+      "url": "https://www.samoaobserver.ws",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 143,
+      "name": "Islands Business",
+      "region": "Oceania",
+      "coverage": "Pacific islands",
+      "url": "https://islandsbusiness.com",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 144,
+      "name": "UN News",
+      "region": "Global humanitarian",
+      "coverage": "Global",
+      "url": "https://news.un.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 145,
+      "name": "ReliefWeb",
+      "region": "Global humanitarian",
+      "coverage": "Humanitarian developments",
+      "url": "https://reliefweb.int",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 146,
+      "name": "UNHCR",
+      "region": "Global humanitarian",
+      "coverage": "Displacement and refugees",
+      "url": "https://www.unhcr.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 147,
+      "name": "IFRC",
+      "region": "Global humanitarian",
+      "coverage": "Disasters and humanitarian response",
+      "url": "https://www.ifrc.org",
+      "source_type": "publisher_website",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 148,
+      "name": "defensepoliticsasia",
+      "region": "Telegram",
+      "coverage": "Commentary; strategic context only",
+      "url": "https://t.me/defensepoliticsasia",
+      "source_type": "telegram",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 149,
+      "name": "SCMP_News",
+      "region": "Telegram",
+      "coverage": "Regional news",
+      "url": "https://t.me/SCMP_News",
+      "source_type": "telegram",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    },
+    {
+      "id": 150,
+      "name": "ChinaMilitaryEN",
+      "region": "Telegram",
+      "coverage": "Publisher identity requires verification",
+      "url": "https://t.me/ChinaMilitaryEN",
+      "source_type": "telegram",
+      "enabled": false,
+      "validation_status": "candidate_unverified"
+    }
+  ]
+}

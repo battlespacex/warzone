@@ -335,7 +335,7 @@ export function createQuotaFetch({env=process.env,store,fetchImpl=globalThis.fet
                     if(state.cached?.until>now())return {cached:state.cached};
                     if(state.owner&&state.leaseUntil>now())return {wait:true};
                     state.owner=owner;state.leaseUntil=now()+90000;return {acquired:true};
-                });
+                }, {shouldWrite: result => result.acquired === true});
                 if(decision.cached){await storage.transact(account,state=>{state.cacheHits=(state.cacheHits || 0)+1;});return cachedResponse(decision.cached,now());}
                 if(decision.acquired){leased=true;break;}
                 await new Promise(resolve=>setTimeout(resolve,50));
@@ -369,9 +369,12 @@ export function createQuotaFetch({env=process.env,store,fetchImpl=globalThis.fet
                     });
                 }
             }
-            const reservation=await storage.transact(account,state=>reserveQuota(state,policy,now()));
+            const reservation=await storage.transact(account,state=>{
+                const decision=reserveQuota(state,policy,now());
+                if(!decision.ok){state.lastDecision=decision.reason;state.nextRetryAt=decision.retryAt;}
+                return decision;
+            });
             if(!reservation.ok) {
-                await storage.transact(account,state=>{state.lastDecision=reservation.reason;state.nextRetryAt=reservation.retryAt;});
                 throw new QuotaHeldError(reservation.reason,reservation.retryAt,now());
             }
             // Redirects must not create unreserved paid requests. Provider clients handle any authorized URL explicitly.
@@ -384,9 +387,16 @@ export function createQuotaFetch({env=process.env,store,fetchImpl=globalThis.fet
                     const bytes=Buffer.from(await response.clone().arrayBuffer());
                     if(bytes.length<=16*1024*1024){
                         const compressed=gzipSync(bytes);
-                        if(compressed.length<=2e6)await storage.transact(requestKey,state=>{
-                            if(state.owner===owner)state.cached={body:compressed.toString('base64'),encoding:'gzip',status:response.status,headers:{'content-type':header(response.headers,'content-type') || 'application/json'},fetchedAt:now(),until:now()+policy.cacheMs};
-                        });
+                        if(compressed.length<=2e6){
+                            const body=compressed.toString('base64');
+                            await storage.transact(requestKey,state=>{
+                                if(state.owner!==owner)return false;
+                                state.cached={body,encoding:'gzip',status:response.status,headers:{'content-type':header(response.headers,'content-type') || 'application/json'},fetchedAt:now(),until:now()+policy.cacheMs};
+                                delete state.owner;delete state.leaseUntil;
+                                return true;
+                            }, {shouldWrite: Boolean});
+                            leased=false;
+                        }
                     }
                 }
             }
@@ -398,7 +408,11 @@ export function createQuotaFetch({env=process.env,store,fetchImpl=globalThis.fet
             });
             throw error;
         } finally {
-            if(leased)await storage.transact(requestKey,state=>{if(state.owner===owner){delete state.owner;delete state.leaseUntil;}});
+            if(leased)await storage.transact(requestKey,state=>{
+                if(state.owner!==owner)return false;
+                delete state.owner;delete state.leaseUntil;
+                return true;
+            }, {shouldWrite: Boolean});
         }
     };
 }

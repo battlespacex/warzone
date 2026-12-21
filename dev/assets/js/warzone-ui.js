@@ -232,13 +232,14 @@ function startAltitudeReadout() {
 // ── DEFCON — auto-calculated from escalation score ─────────────────────────────
 // Score 0-200 maps to DEFCON 5-1
 // Called from essential.js after renderEscalation
-export function updateDefcon(escalationScore) {
+export function updateDefcon(escalationScore, assessment = "") {
     const badge = document.getElementById("wz-defcon-badge");
     const levelEl = document.getElementById("wz-defcon-level");
     if (!badge || !levelEl) return;
-    if (escalationScore == null) {
-        levelEl.textContent = "—";
-        delete badge.dataset.level;
+    if (!Number.isFinite(escalationScore)) {
+        levelEl.textContent = "Unavailable";
+        badge.dataset.level = "unavailable";
+        badge.title = `StratOps assessment unavailable${assessment ? `: ${assessment}` : ""}. Independent of official DEFCON.`;
         return;
     }
 
@@ -251,6 +252,7 @@ export function updateDefcon(escalationScore) {
 
     levelEl.textContent = String(level);
     badge.dataset.level = String(level);
+    badge.title = `StratOps assessment: level ${level}, score ${escalationScore}. Independent of official DEFCON.`;
 }
 
 // Manual override — call window.setDefcon(3) from dev panel anytime
@@ -261,6 +263,7 @@ window.setDefcon = function (level) {
     const n = Math.min(5, Math.max(1, Number(level) || 5));
     levelEl.textContent = String(n);
     badge.dataset.level = String(n);
+    badge.title = `StratOps developer override: level ${n}. Independent of official DEFCON.`;
 };
 
 // ── Cesium globe surface controls ────────────────────────────────────────────

@@ -68,6 +68,41 @@ test('Supabase optimistic transactions retry version conflicts without losing a 
     assert.equal(results.filter(r=>r.ok).length,5);assert.ok(conflicts>0);assert.equal(state.attempts,5);
 });
 
+test('shared quota uses fewer RPCs for cache fill, cache hit and denied requests', async () => {
+    const entries = new Map(), calls = [];
+    const store = createSupabaseQuotaStore({url:'https://fixture.invalid',key:'fixture',fetchImpl:async(url,options)=>{
+        const args = JSON.parse(options.body);
+        const entry = entries.get(args.p_key) || {version:0,state:{}};
+        if(url.endsWith('_read')) { calls.push('read'); return Response.json(entry); }
+        calls.push('cas');
+        if(args.p_version!==entry.version)return Response.json(false);
+        entries.set(args.p_key,{version:entry.version+1,state:args.p_state});
+        return Response.json(true);
+    }});
+    let upstreamCalls = 0;
+    const request = createQuotaFetch({store,env:{},now:()=>at,fetchImpl:async()=>{
+        upstreamCalls++;
+        return Response.json({fixture:true});
+    }});
+    const url = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+    assert.deepEqual(await (await request(url)).json(),{fixture:true});
+    assert.deepEqual(calls.splice(0),['read','cas','read','cas','read','cas','read','cas']);
+    assert.deepEqual(await (await request(url)).json(),{fixture:true});
+    assert.deepEqual(calls.splice(0),['read','read','cas']);
+    assert.equal(upstreamCalls,1);
+    const blocked = createQuotaFetch({store,env:{},now:()=>at,fetchImpl:async()=>{
+        upstreamCalls++;
+        return new Response(null,{status:429,headers:{'Retry-After':'180'}});
+    }});
+    const rejectedUrl = 'https://sh.dataspace.copernicus.eu/api/v1/catalog/search';
+    assert.equal((await blocked(rejectedUrl)).status,429);
+    calls.length=0;
+    await assert.rejects(blocked(rejectedUrl),/held/);
+    assert.deepEqual(calls,['read','cas']);
+    assert.equal(upstreamCalls,2);
+    assert.ok([...entries.values()].some(({state})=>state.nextRetryAt===state.blockedUntil && state.blockedUntil>at));
+});
+
 test('NOTAC counts every delta/search page in credits, initializes headers and conservatively reconciles out-of-order balance',()=>{
     const state={},p=resolveQuotaPolicy('https://notac.aero/api/v1/notam/delta/',{}, {},{now:at});
     assert.equal(p.costs.credits,3);assert.equal(resolveQuotaPolicy('https://notac.aero/api/v1/notam/',{},{}).costs.credits,2);

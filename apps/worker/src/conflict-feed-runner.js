@@ -4,14 +4,14 @@ import { fetchAllRssConflictItems } from "./conflict-rss-fetcher.js";
 import { fetchAllLiveHtmlConflictItems } from "./conflict-live-fetcher.js";
 import { fetchAllTelegramConflictItems } from "./conflict-telegram-fetcher.js";
 import { fetchReliefWebConflictItems } from "./conflict-reliefweb-fetcher.js";
-import { canonicalizeConflictReportUrl, resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
+import { canonicalizeConflictReportUrl, hasOperationalEventSignal, resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
 import { aggregateEventQuality } from "./event-quality.js";
 import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
 import { earliestConflictDate } from "../../shared/conflict-retention.js";
 import { readConflictBackfill, maintainConflictRetention } from "./conflict-retention.js";
 import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
 import { describeCollectionOperation } from "./collection-diagnostics.js";
-import { getReportScopes } from "../../shared/regional-intelligence.js";
+import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 
 const backlogCaches = new WeakMap();
 
@@ -136,6 +136,7 @@ function areNearDuplicateItems(a = {}, b = {}) {
   const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeConflictReportUrl(a.url || a.guid || ""));
   const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeConflictReportUrl(b.url || b.guid || ""));
   if (canonicalUrlA && canonicalUrlA === canonicalUrlB) return true;
+  if (Boolean(a.raw?._context_only) !== Boolean(b.raw?._context_only)) return false;
 
   const titleTokensA = comparisonFeature(a, 'title', () => makeTokenSet(a.title || ""));
   const titleTokensB = comparisonFeature(b, 'title', () => makeTokenSet(b.title || ""));
@@ -436,7 +437,11 @@ async function runConflictFeedSync(options = {}) {
         .map((item) => {
           const repair = () => {
             const normalized = normalizeConflictFeedItemForStorage(item);
-            return normalized.lat != null && normalized.lon != null ? normalized : null;
+            const resolvedPoint = normalized.lat != null && normalized.lon != null;
+            const resolvedCountry = !item.country && item.is_conflict_relevant && normalized.country &&
+              ["text_region", "text_country_context"].includes(normalized.raw?._event_location?.method) &&
+              hasOperationalEventSignal(item.title) && !isStrategicIntelligence(summarizeIntelligenceTopic(item.title, item.summary));
+            return resolvedPoint || resolvedCountry ? normalized : null;
           };
           return memoize ? memoize("geography", item, repair, (value) => value === null) : repair();
         })
@@ -461,8 +466,8 @@ async function runConflictFeedSync(options = {}) {
     for (const item of writeResult.items || []) {
       const report = getReportScopes(item);
       for (const scope of ["global", ...report.scopes]) {
-        const counts = storedByScope[scope] ||= { changed: 0, coordinates: 0, countryLevel: 0, unresolved: 0 };
-        counts.changed++;
+        const counts = storedByScope[scope] ||= { processed: 0, coordinates: 0, countryLevel: 0, unresolved: 0 };
+        counts.processed++;
         if (item.lat != null && item.lon != null) counts.coordinates++;
         else if (report.basis === "country") counts.countryLevel++;
         else if (report.basis === "unresolved") counts.unresolved++;

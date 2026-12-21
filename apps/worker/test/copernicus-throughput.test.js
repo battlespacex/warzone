@@ -6,6 +6,7 @@ import { buildObservationCacheKey } from "../src/copernicus-service.js";
 import { findBestObservation } from "../src/copernicus-service.js";
 import { runCopernicusSatelliteSync } from "../src/copernicus-runner.js";
 import { buildEventBbox } from "../src/copernicus-utils.js";
+import { incrementUsage } from "../src/copernicus-usage.js";
 
 function inMemorySupabase(tables) {
   let nextId = 1;
@@ -46,6 +47,49 @@ function inMemorySupabase(tables) {
   };
 }
 
+test("missing Copernicus usage RPC is probed once per hour and other RPC errors propagate", async (t) => {
+  let clock = Date.parse('2026-12-21T07:00:00Z');
+  t.mock.method(Date, "now", () => clock);
+  const date = '2026-12-21';
+  const row = { utc_date: date, cache_hits: 0 };
+  const db = inMemorySupabase({ copernicus_usage_daily: [row] });
+  let probes = 0;
+  db.rpc = async () => { probes++; return { error: { code: "PGRST202" } }; };
+  for (let i = 0; i < 5; i++) await incrementUsage(db, { cache_hits: 1 }, date);
+  assert.equal(probes, 1);
+  assert.equal(row.cache_hits, 5);
+  db.rpc = async () => { probes++; return { data: { cache_hits: 6 } }; };
+  clock += 60 * 60_000;
+  assert.equal((await incrementUsage(db, { cache_hits: 1 }, date)).cache_hits, 6);
+  assert.equal(probes, 2);
+  const denied = { code: "42501" };
+  db.rpc = async () => ({ error: denied });
+  await assert.rejects(incrementUsage(db, { cache_hits: 1 }, date), error => error === denied);
+  assert.equal(row.cache_hits, 5);
+});
+
+test("already available previews need no per-event usage query", async () => {
+  const config = readCopernicusConfig({ COPERNICUS_ENABLED: "true", COPERNICUS_CLIENT_ID: "fixture", COPERNICUS_CLIENT_SECRET: "fixture" });
+  const occurred_at = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+  const events = Array.from({ length: 12 }, (_, i) => ({ id: `event-${i}`, category: "strike", severity: "critical",
+    title: "Strike reported near airfield", summary: "Blast reported", occurred_at, lat: 35, lon: 36 }));
+  const db = inMemorySupabase({
+    events,
+    event_satellite_observations: events.map(({ id }) => ({ id: `observation-${id}`, event_id: id, status: "available" })),
+    copernicus_usage_daily: [{ utc_date: new Date().toISOString().slice(0, 10), catalog_requests_attempted: 0 }],
+  });
+  const from = db.from;
+  let usageReads = 0;
+  db.from = (table) => {
+    if (table === "copernicus_usage_daily") usageReads++;
+    return from(table);
+  };
+  const results = await runCopernicusSatelliteSync({ supabase: db, config, logger: { log() {}, warn() {} } });
+  assert.equal(results.eligible_count, 12);
+  assert.equal(results.skip_reasons.existing_state, 12);
+  assert.equal(results.processed_count, 0);
+  assert.equal(usageReads, 2);
+});
 async function runAtPreviewLimit({ cached }) {
   const event = {
     id: "strike-event", category: "strike", severity: "critical",

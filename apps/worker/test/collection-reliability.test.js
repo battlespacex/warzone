@@ -5,12 +5,79 @@ import { runInNewContext } from "node:vm";
 import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "../src/collection-diagnostics.js";
 import { enrichConflictItem } from "../src/conflict-filter.js";
 import { areNearDuplicateItems, runConflictFeedFetch } from "../src/conflict-feed-runner.js";
-import { normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
-import { classifyRssBody, fetchSingleRssSource } from "../src/conflict-rss-fetcher.js";
+import { normalizeConflictFeedItemForStorage, normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
+import { classifyRssBody, fetchAllRssConflictItems, fetchSingleRssSource, parseConflictRss } from "../src/conflict-rss-fetcher.js";
+import { getRssSources } from "../src/conflict-sources.js";
 import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
 import { createWorkerHealth } from "../src/worker-health.js";
+
+test("reviewed UN humanitarian RSS keeps original attribution and excludes tactical and undated material", async (t) => {
+    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    assert.equal(source.name, "UN News");
+    const recent = new Date(Date.now() - 60000);
+    const entry = (id, title, description, date = recent.toUTCString(), host = "news.un.org") =>
+        `<item><title>${title}</title><link>https://${host}/feed/view/en/story/2026/12/${id}</link>`
+        + `<description>${description}</description>${date ? `<pubDate>${date}</pubDate>` : ""}`
+        + '<enclosure url="https://news.un.org/fixture.jpg" type="image/jpeg" length="100"/></item>';
+    const safe = entry(101, "UN humanitarian aid expands in Bangladesh", "Food aid supports displaced civilians.");
+    const xml = `<rss version="2.0"><channel><title>UN News</title>${safe}${safe}
+        ${entry(102, "Humanitarian aid amid troop movements", "")}
+        ${entry(103, "Humanitarian aid update", "Reported coordinates: 23.10, 90.21")}
+        ${entry(104, "Humanitarian aid update", "", null)}
+        ${entry(105, "Humanitarian aid update", "", undefined, "unknown.example")}
+        ${entry(106, "Humanitarian aid update", "", new Date(Date.now()-73*3600000).toUTCString())}
+        </channel></rss>`;
+    const result = await parseConflictRss(xml, source);
+    assert.equal(result.parsedCount, 7);
+    assert.equal(result.items.length, 1);
+    const [item] = result.items;
+    assert.equal(item.published_at, new Date(recent.toUTCString()).toISOString());
+    assert.equal(item.source_name, "UN News");
+    assert.equal(item.url, "https://news.un.org/en/story/2026/12/101");
+    assert.deepEqual(item.raw, { _context_only: true, allowPublicUrl: true });
+    assert.equal(item.summary, undefined);
+    assert.equal(item.image_url, undefined);
+    const withPoint = { ...item, incident_lat: 23.71, incident_lon: 90.4 };
+    assert.equal(normalizeConflictItemToEventPayload(withPoint).map_eligible, false);
+    const stored = normalizeConflictFeedItemForStorage(withPoint);
+    assert.equal(stored.lat, null);
+    assert.equal(stored.lon, null);
+    assert.equal(areNearDuplicateItems(item, { ...item, url: "https://example.test/report", raw: {} }), false);
+    assert.equal(areNearDuplicateItems(item, { ...item, raw: {} }), true);
+
+    const fetch = t.mock.method(globalThis, "fetch", async () => new Response(xml));
+    const first = await fetchAllRssConflictItems({ sources: [{ ...source, id: "un-news-hour-window-fixture" }] });
+    const second = await fetchAllRssConflictItems({ sources: [{ ...source, id: "un-news-hour-window-fixture" }] });
+    assert.equal(first.items.length, 1);
+    assert.equal(second.items.length, 0);
+    assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("process-local source health retains real success across failures and empty responses", () => {
+    let now = Date.parse("2026-12-21T07:00:00Z");
+    const clock = () => now;
+    const health = createWorkerHealth({ version: "1.0.0", clock, logger: { log() {}, warn() {} } });
+    const source = { id: "fixture", parser: "rss", collection_scope: "South Asia" };
+    const initial = new Date(now).toISOString();
+    health.complete("general", { operations: Array.from({ length: 121 }, (_, i) => describeCollectionOperation(
+        i === 120 ? source : { id: `other-${i}`, parser: "rss" }, "fetched", { health: { last_success: initial }, fetched: 2 }) ) });
+    assert.equal(health.snapshot().jobs.general.operationDetails.length, 120);
+    now += 60_000;
+    health.complete("general", { partial: true, operations: [describeCollectionOperation(source, "failed", { error: { status: 429 } })] });
+    const read = () => health.snapshot().sourceHealth.general.find(entry => entry.provider === "fixture");
+    assert.equal(read().failure, "rate_limit");
+    assert.equal(read().lastSuccessAt, initial);
+    now += 60_000;
+    const latest = new Date(now).toISOString();
+    health.complete("general", { operations: [describeCollectionOperation(source, "empty", { health: { last_success: latest }, fetched: 0 })] });
+    health.complete("general", { ok: false });
+    assert.equal(read().lastSuccessAt, latest);
+    assert.equal(read().lastNonEmptyAt, initial);
+    assert.equal(read().outcome, "empty");
+    assert.deepEqual(createWorkerHealth({ clock }).snapshot().sourceHealth, {});
+});
 
 test("classification accepts a specific military exercise but preserves map eligibility rules", () => {
     const item = enrichConflictItem({ title: "India and Nepal conduct a joint military exercise near Kathmandu",
