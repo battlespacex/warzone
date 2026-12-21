@@ -3743,6 +3743,7 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
     overflow-y: hidden;
 }
 
+#wz-intro-modal [data-account-close][hidden],
 #wz-intro-modal [data-stratops-entry-account] [hidden],
 #wz-intro-modal .wz-modal__tab[hidden],
 #wz-intro-modal[data-account-only] .wz-modal__tabs,

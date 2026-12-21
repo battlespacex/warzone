@@ -456,6 +456,11 @@ body.is-ui-modal-open .wz-radar-label-layer {
     transition: color 0.4s ease;
 }
 
+.wz-defcon__leve {
+        text-transform: uppercase;
+    letter-spacing: .1rem;
+}
+
 .wz-defcon[data-level="1"]:before {
     background: var(--criticality-level-ex-bg);
 }

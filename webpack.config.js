@@ -24,6 +24,7 @@ module.exports = (env, argv) => {
     const cesiumAssets = isDev ? null : require("./scripts/cesium-assets.cjs");
     const cesiumRelease = isDev ? null : cesiumAssets.getCesiumRelease(__dirname,
         env?.cesiumCompact ? "compact" : "standard");
+    const cesiumManifest = isDev ? null : new cesiumAssets.CesiumAssetManifestPlugin(cesiumRelease);
 
     // Load .env.local for dev, .env.production for prod
     const envFile = isDev ? ".env.local" : ".env.production";
@@ -207,7 +208,7 @@ module.exports = (env, argv) => {
                     if (p.startsWith("assets/videos/")) return true;
                     if (p.startsWith("assets/others/")) return true;
                     if (p.startsWith("assets/data/")) return true;
-                    if (p.startsWith("assets/cesium/")) return true;
+                    if (p === "assets/cesium" || p.startsWith("assets/cesium/")) return true;
 
                     if (
                         p === "robots.txt" ||
@@ -296,7 +297,7 @@ module.exports = (env, argv) => {
                 STRATOPS_PERF_EMPTY_GLOBE: JSON.stringify(perfEmptyGlobe),
                 __STRATOPS_DEV_TOOLS__: JSON.stringify(isDev),
             }),
-            ...(!isDev ? [new cesiumAssets.CesiumAssetManifestPlugin(cesiumRelease)] : []),
+            ...(!isDev ? [cesiumManifest] : []),
 
             ...(!isDev
                 ? [
@@ -321,12 +322,7 @@ module.exports = (env, argv) => {
 
             ...(!isDev ? [new CopyWebpackPlugin({
                 patterns: [
-                    {
-                        from: path.resolve(ROOT_DIR, "node_modules/cesium/Build/Cesium"),
-                        to: path.resolve(PROD_DIR, cesiumRelease.baseUrl.slice(1)),
-                        toType: "dir",
-                        noErrorOnMissing: false,
-                    },
+                    ...cesiumManifest.copyPatterns(path.resolve(PROD_DIR, cesiumRelease.baseUrl.slice(1))),
                     {
                         // PDF.js worker.
                         // Rename .mjs -> .js so S3 serves it with a JavaScript MIME type.
@@ -356,6 +352,7 @@ module.exports = (env, argv) => {
                         from: path.resolve(DEV_DIR, "public"),
                         to: PROD_DIR,
                         noErrorOnMissing: true,
+                        globOptions: { ignore: ["**/assets/cesium/**"] },
                     },
                     {
                         from: path.resolve(DEV_DIR, "partials"),

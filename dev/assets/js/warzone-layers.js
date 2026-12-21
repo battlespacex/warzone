@@ -868,7 +868,7 @@ function syncLayerItemState(item, id) {
     item.setAttribute("aria-disabled", locked ? "true" : "false");
     item.setAttribute("data-locked", locked ? "true" : "false");
 
-    const toggle = item.querySelector(".wz-layer-toggle");
+    const toggle = item.querySelector(".wz-layer-toggle, .wz-layer-section-toggle");
     if (toggle) {
         toggle.classList.toggle("is-locked", locked);
     }

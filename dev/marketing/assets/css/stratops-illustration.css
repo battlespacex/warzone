@@ -12,20 +12,42 @@
   --notam-opacity: 0.5;
 }
 
+/* Desktop / landscape never display the baked mobile illustration. */
+.multi-domain-illustration--home { --scene-progress: 1; }
+.multi-domain-illustration--home .scene-stage { display: grid; position: relative; isolation: isolate; container-type: inline-size; }
+.multi-domain-illustration--home .scene-static { display: none; }
 .multi-domain-illustration--home .scene-live {
-  display: none;
+  display: block;
+  grid-area: 1 / 1;
   width: 100%;
   height: auto;
   max-height: 80vh;
   overflow: hidden;
 }
-
-.multi-domain-illustration--home.scene-ready .scene-live {
-  display: block;
+.multi-domain-illustration--home .scene-stage > .domain-header {
+  grid-area: 1 / 1;
+  position: relative;
+  inset: auto;
+  align-self: center;
+  justify-self: center;
+  z-index: 1;
+  margin: 0;
+  display: flex;
+  text-align: center;
+  pointer-events: none;
+  max-width: 100%;
 }
-
-.multi-domain-illustration--home.scene-ready .scene-static {
-  display: none;
+.multi-domain-illustration--home .domain-header .display-heading {
+  font-size: clamp(20px, min(4.2cqw, 6vh), 76px);
+  white-space: nowrap;
+  text-shadow: none;
+  margin: 0;
+}
+.multi-domain-illustration--home .domain-header .sec-tag {
+  display: block;
+  font-size: clamp(8px, min(.95cqw, 1.4vh), 15px);
+  letter-spacing: .2em;
+  word-spacing: .35em;
 }
 
 /* JS updates one progress value. CSS determines each layer's phase and motion. */
@@ -143,15 +165,15 @@
   letter-spacing: 2px;
 }
 
-@media (orientation:portrait) and (max-width:900px),
-(prefers-reduced-motion:reduce) {
-  .multi-domain-illustration--home.scene-ready .scene-live {
-    display: none;
-  }
-
-  .multi-domain-illustration--home.scene-ready .scene-static {
-    display: block;
-  }
+@media (orientation: portrait) and (max-width: 900px) {
+  .multi-domain-illustration--home .scene-stage { display: block; }
+  .multi-domain-illustration--home .scene-live { display: none; }
+  .multi-domain-illustration--home .scene-static { display: block; }
+  .multi-domain-illustration--home .scene-stage > .domain-header { margin-bottom: 20px; }
+  .multi-domain-illustration--home .domain-header .display-heading { font-size: clamp(20px, 6vw, 48px); white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .multi-domain-illustration--home .scene-links--orbital path { animation-play-state: paused !important; }
 }
 
 /* Isolate typography from the site's global SVG icon strokes. */

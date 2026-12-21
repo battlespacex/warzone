@@ -94,6 +94,7 @@ function initStratOpsIllustration() {
      last = 0;
      peak = 0;
      figure.classList.remove('scene-in-view');
+     render(1);
      return;
    }
    render(current);

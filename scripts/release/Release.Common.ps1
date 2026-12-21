@@ -61,7 +61,28 @@ function Invoke-ReleaseNative {
             foreach($reason in $safeReasons){if(($result|Out-String).Contains('Release source validation failed: '+$reason)){$failure.Data['StratOpsSafeHint']='Source validation: '+$reason;break}}
         }
         # Inspect captured output only to recognize authentication expiry. Never echo it.
-        if($category -eq 'aws' -and ($result|Out-String) -match '(?i)SSO.*(expired|invalid|does not exist)|Token has expired|Error loading SSO Token|UnauthorizedException.*(token|session)'){$failure.Data['StratOpsSsoExpired']=$true}
+        if($category -eq 'aws'){
+            $output = ($result | ForEach-Object { $_.ToString() }) -join "`n"
+            if($output -match '(?i)SSO.*(expired|invalid|does not exist)|Token has expired|Error loading SSO Token|UnauthorizedException.*(token|session)'){$failure.Data['StratOpsSsoExpired']=$true}
+            if ($output -match 'An error occurred \((?<code>[A-Za-z][A-Za-z0-9.]{0,63}|[45][0-9]{2})\) when calling (?:the )?(?:PutObject|DeleteObject) operation:\s*(?<detail>[^\r\n]*)') {
+                $awsCode = $Matches.code
+                $detail = $Matches.detail
+                if ($awsCode -notmatch '^[45][0-9]{2}$' -and $awsCode -notin @('AccessDenied','Forbidden','PreconditionFailed',
+                    'ConditionalRequestConflict','BadDigest','InvalidDigest','InvalidRequest','InvalidArgument','NoSuchBucket',
+                    'NoSuchKey','ExpiredToken','InvalidToken','SlowDown','InternalError','ServiceUnavailable','EntityTooLarge',
+                    'SignatureDoesNotMatch','RequestTimeout','RequestTimeTooSkewed','AuthorizationHeaderMalformed','KMS.AccessDeniedException')) {
+                    $awsCode = 'UnrecognizedS3Error'
+                }
+                $reason = @('explicit deny in a resource-based policy','explicit deny in an identity-based policy',
+                    'no identity-based policy allows','no resource-based policy allows','explicit deny in a service control policy',
+                    'At least one of the pre-conditions you specified did not hold',
+                    'A conflicting conditional operation is currently in progress against this resource',
+                    'The Content-MD5 you specified did not match what we received','The specified bucket does not exist','Access Denied') |
+                    Where-Object { $detail.IndexOf($_,[StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -First 1
+                $action = if ($detail -match '\b(s3:GetObject|s3:PutObject|s3:DeleteObject|kms:GenerateDataKey|kms:Decrypt)\b') { $Matches[1] }
+                $failure.Data['StratOpsAwsDetail'] = (@($awsCode,$action,$reason) | Where-Object { $_ }) -join ' - '
+            }
+        }
         throw $failure
     }
     return ($result | Where-Object {$_ -isnot [Management.Automation.ErrorRecord]} | Out-String).Trim()

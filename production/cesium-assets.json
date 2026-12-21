@@ -1,15 +1,10 @@
 {
   "schemaVersion": 1,
-  "release": "1.143.0-441c23e19a6d97fb-standard",
+  "release": "1.143.0-12298e2e1965b06f-standard",
   "variant": "standard",
   "cesiumVersion": "1.143.0",
-  "baseUrl": "/assets/cesium/releases/1.143.0-441c23e19a6d97fb-standard",
+  "baseUrl": "/assets/cesium/releases/1.143.0-12298e2e1965b06f-standard",
   "files": [
-    {
-      "path": "Assets/approximateTerrainHeights.json",
-      "bytes": 299471,
-      "sha256": "36466e2dc84f6c173b609ffc704bc021cd9fdb33c287570bf57e4f566b58e6a6"
-    },
     {
       "path": "Assets/IAU2006_XYS/IAU2006_XYS_0.json",
       "bytes": 67428,
@@ -179,6 +174,251 @@
       "path": "Assets/Textures/LensFlare/StarBurst.jpg",
       "bytes": 195728,
       "sha256": "c42ecef9345e34549fb9528e25cac8f38c9f8c43f73d812c2ccaf5909ab249a5"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/0/0/0.jpg",
+      "bytes": 12067,
+      "sha256": "919864197d2f27a165420331d47458614a056c36dcdf306ce89ed2248bd0041d"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/0/1/0.jpg",
+      "bytes": 14055,
+      "sha256": "f336509772ab57ee14e15c72579dd9fb0297c779c853d4c65db04bef78305b48"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/0/0.jpg",
+      "bytes": 7278,
+      "sha256": "3f40b94a0adb4efe212899374d3dd2bc7abe0491ce3a30d89f4392f498a328cf"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/0/1.jpg",
+      "bytes": 11399,
+      "sha256": "76393f9322c791564a9dc9529822637fdcc8b63418be502f4ef0ab9ca2708664"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/1/0.jpg",
+      "bytes": 10652,
+      "sha256": "cec03089c65ac612ef0655739fd1c66e068a98739aec325ba8743aca7338e6f1"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/1/1.jpg",
+      "bytes": 13142,
+      "sha256": "b1b860b99fd3fdc1a91eb09576563efd5cc91d95f4e869fb436a35c4ff8994c6"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/2/0.jpg",
+      "bytes": 9643,
+      "sha256": "7c59ff20319379afea17d029fca11ea497fd16a4f9da574137948b0631c71c63"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/2/1.jpg",
+      "bytes": 15312,
+      "sha256": "ed0209ef589d9cc34a26663f8c9ecdd63de705482692290328cfd2fff984451d"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/3/0.jpg",
+      "bytes": 10532,
+      "sha256": "d7fa5cd581a7b1d004d6dfcf329a09cd51859dd503f864a85756a35a456a0030"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/1/3/1.jpg",
+      "bytes": 13262,
+      "sha256": "8637acf2981f7209ec449a5812c855650a7eeeca5bd8a9d328310bb2a5295b39"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/0/0.jpg",
+      "bytes": 8157,
+      "sha256": "d12e2e52ae4d2e0c23ec15de8a1e006ccae0d3142b286578670cb4a8fd3f2311"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/0/1.jpg",
+      "bytes": 9307,
+      "sha256": "87a7ea00d62fe0517680cb58953e46faf9b325b9ce8e982c5a68b7e6c6c46822"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/0/2.jpg",
+      "bytes": 7891,
+      "sha256": "eecc7078cc54ec05f96cdf472519d5f159797015afaad23c2e56bed2fb79b481"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/0/3.jpg",
+      "bytes": 10341,
+      "sha256": "3d4dc525adaed0c3ddf5e5047bd1b348f2df473449c50b6b8175d5d073e7d88b"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/1/0.jpg",
+      "bytes": 7852,
+      "sha256": "e586e2884f6fe3a78291776b5bd4b190ffa0c9129c146ef78c7918e570e40e07"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/1/1.jpg",
+      "bytes": 6850,
+      "sha256": "bd0b39a8e734b137e8017cb02f1bae541452bea034be5bc7e2bf8a6cb8a220ae"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/1/2.jpg",
+      "bytes": 11581,
+      "sha256": "af8eb0a43423d28c7cb3a92553967205d9e3ced5738bd75f773d653fa5849c90"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/1/3.jpg",
+      "bytes": 15862,
+      "sha256": "48450e09b99e3283945bda85be1513a5ed28a4b1e58cd0b299c295d16c25935c"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/2/0.jpg",
+      "bytes": 10657,
+      "sha256": "4615813c56a8ee304d78d3768c489a4e00a5c4542f2d937b6be7db7c12b42b28"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/2/1.jpg",
+      "bytes": 12456,
+      "sha256": "66df8171de54015866691a00fd03ad8c5c11dc75466a70d11a43b2020eb63dba"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/2/2.jpg",
+      "bytes": 12262,
+      "sha256": "669649edf6e1e0e66ee03224a792d5fb09e8aef7a7a187697a3c10f9a7904c5c"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/2/3.jpg",
+      "bytes": 14940,
+      "sha256": "21585c5a2551120948ec5d0f04a533805b2ba63b7a5b961ad722fca25cf6299f"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/3/0.jpg",
+      "bytes": 9531,
+      "sha256": "640f7fd8fd3e5923ef1b021476f13c1e6919f339b17e539b9e20fe6bc16240f7"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/3/1.jpg",
+      "bytes": 10234,
+      "sha256": "e418706ca6c844a67aa71e448ef97e703d5c3a9e3791db255366dad49b4adeb9"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/3/2.jpg",
+      "bytes": 11678,
+      "sha256": "79d04283b385d193bbf5bd84d40744c8f5bc8d6f52dfab8d965b647fdb61d72f"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/3/3.jpg",
+      "bytes": 10754,
+      "sha256": "4e693d36407dab81266071edbca5915872284532498dfa29472cc71b2810482d"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/4/0.jpg",
+      "bytes": 8474,
+      "sha256": "46e6a0608fc8261bbeaad8fffa995ee3c85fddebb3b463f3e391634ea8a2a9ec"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/4/1.jpg",
+      "bytes": 12265,
+      "sha256": "0f341c2ace1b0b1803aa22c09c2ab8fde4c3a1a7cb013a963e750997deb6b1c2"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/4/2.jpg",
+      "bytes": 16477,
+      "sha256": "13a22c18a223ba4d8c2689793a5dff83e4e50b3790ddcb2a32ac5a97b8e1e0c8"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/4/3.jpg",
+      "bytes": 11888,
+      "sha256": "93c5f45d481111b4cd2d38792cfb049e5176be566b622028e0704151c0c23aaf"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/5/0.jpg",
+      "bytes": 7540,
+      "sha256": "7fbb096ff03dd162ae965a6c7e1c47e29599e7f3f1031ce59fb07ff669ca3995"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/5/1.jpg",
+      "bytes": 10274,
+      "sha256": "70b04e7e362cb4c80d8c7cce1a9401ef9c7606bb2c4b9de011dea58d79b8b4e6"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/5/2.jpg",
+      "bytes": 16112,
+      "sha256": "8d03e07689c97fff91497250f1cbeb19fbe5331f38bd91b38a44bb69745bb29b"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/5/3.jpg",
+      "bytes": 11877,
+      "sha256": "17b46ab558da6e9fa715a8ab365109bd808d897c53a9f5401da55dd6b9566a7a"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/6/0.jpg",
+      "bytes": 6636,
+      "sha256": "e25e95c8a6dcb21f6668541c925ee670c42fdc0c0d409c520bf29542a2b3fc52"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/6/1.jpg",
+      "bytes": 11564,
+      "sha256": "0a57813b25a70cf86a09bb251018e488b87e795cd2dbcaee7f8a9e80e7c449bf"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/6/2.jpg",
+      "bytes": 16411,
+      "sha256": "f0e9d28b216838c7c30375bb50a7c285203d4bad20eb581c2ee0b2468da20f8a"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/6/3.jpg",
+      "bytes": 12756,
+      "sha256": "c2a663dcf812d9a7034d48707a33a2f341d22a99aa277f69b0e06f064de26fab"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/7/0.jpg",
+      "bytes": 9032,
+      "sha256": "65c1f1b10a04387f2f64b3c4bc111803ddbf32dd2708f02eabca048e88e8edf3"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/7/1.jpg",
+      "bytes": 12957,
+      "sha256": "11ac8ae6af861b966d25ed660549d2a9ce164cb9e327a247655e949f967fbc2b"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/7/2.jpg",
+      "bytes": 11362,
+      "sha256": "59ca5b5264df0421c42cc9d3e6369d91ff9f5f387fc8fd578c25b113cae52b78"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/2/7/3.jpg",
+      "bytes": 11859,
+      "sha256": "7064a9817de3f19fbfc66c36d575fdd10a8d976a93f655b7b1bee591b07314b7"
+    },
+    {
+      "path": "Assets/Textures/NaturalEarthII/tilemapresource.xml",
+      "bytes": 780,
+      "sha256": "23f2983b716914e8fb3f011c62d975e67b3ad72c17c92657cd956315d6694529"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_mx.jpg",
+      "bytes": 118775,
+      "sha256": "7eb5dfe95bebe58aaeff1a29f1e435e2e9985c7007d32397f63f1aa798062435"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_my.jpg",
+      "bytes": 152501,
+      "sha256": "ee944d55d7abe7799f54768f59d6a3da6b802fabd50d20d3ceb898e888b6ca7a"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_mz.jpg",
+      "bytes": 167980,
+      "sha256": "958b3d7779bf39e93dbb3373379a696c1b1d5660535d2ff963ab3c7f86d8042e"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_px.jpg",
+      "bytes": 122746,
+      "sha256": "075509b5c76a3db76baf219c71d1156c90bd87a201e4402e80d4fb1f16b526da"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_py.jpg",
+      "bytes": 152999,
+      "sha256": "62404c604baff09b6293e79d83a6c851428452a07568aca2f4b69cfd67c8a25a"
+    },
+    {
+      "path": "Assets/Textures/SkyBox/tycho2t3_80_pz.jpg",
+      "bytes": 152537,
+      "sha256": "8a367b21469de9c3d41dec0a9b1aaf80472b5945e7f6827fb3a403707333e13b"
     },
     {
       "path": "Assets/Textures/maki/airfield.png",
@@ -771,254 +1011,9 @@
       "sha256": "380fa69424e1cd2268816e346dc56393bd1c809b8e0cb078e705ec469a5847db"
     },
     {
-      "path": "Assets/Textures/NaturalEarthII/0/0/0.jpg",
-      "bytes": 12067,
-      "sha256": "919864197d2f27a165420331d47458614a056c36dcdf306ce89ed2248bd0041d"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/0/1/0.jpg",
-      "bytes": 14055,
-      "sha256": "f336509772ab57ee14e15c72579dd9fb0297c779c853d4c65db04bef78305b48"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/0/0.jpg",
-      "bytes": 7278,
-      "sha256": "3f40b94a0adb4efe212899374d3dd2bc7abe0491ce3a30d89f4392f498a328cf"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/0/1.jpg",
-      "bytes": 11399,
-      "sha256": "76393f9322c791564a9dc9529822637fdcc8b63418be502f4ef0ab9ca2708664"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/1/0.jpg",
-      "bytes": 10652,
-      "sha256": "cec03089c65ac612ef0655739fd1c66e068a98739aec325ba8743aca7338e6f1"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/1/1.jpg",
-      "bytes": 13142,
-      "sha256": "b1b860b99fd3fdc1a91eb09576563efd5cc91d95f4e869fb436a35c4ff8994c6"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/2/0.jpg",
-      "bytes": 9643,
-      "sha256": "7c59ff20319379afea17d029fca11ea497fd16a4f9da574137948b0631c71c63"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/2/1.jpg",
-      "bytes": 15312,
-      "sha256": "ed0209ef589d9cc34a26663f8c9ecdd63de705482692290328cfd2fff984451d"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/3/0.jpg",
-      "bytes": 10532,
-      "sha256": "d7fa5cd581a7b1d004d6dfcf329a09cd51859dd503f864a85756a35a456a0030"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/1/3/1.jpg",
-      "bytes": 13262,
-      "sha256": "8637acf2981f7209ec449a5812c855650a7eeeca5bd8a9d328310bb2a5295b39"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/0/0.jpg",
-      "bytes": 8157,
-      "sha256": "d12e2e52ae4d2e0c23ec15de8a1e006ccae0d3142b286578670cb4a8fd3f2311"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/0/1.jpg",
-      "bytes": 9307,
-      "sha256": "87a7ea00d62fe0517680cb58953e46faf9b325b9ce8e982c5a68b7e6c6c46822"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/0/2.jpg",
-      "bytes": 7891,
-      "sha256": "eecc7078cc54ec05f96cdf472519d5f159797015afaad23c2e56bed2fb79b481"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/0/3.jpg",
-      "bytes": 10341,
-      "sha256": "3d4dc525adaed0c3ddf5e5047bd1b348f2df473449c50b6b8175d5d073e7d88b"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/1/0.jpg",
-      "bytes": 7852,
-      "sha256": "e586e2884f6fe3a78291776b5bd4b190ffa0c9129c146ef78c7918e570e40e07"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/1/1.jpg",
-      "bytes": 6850,
-      "sha256": "bd0b39a8e734b137e8017cb02f1bae541452bea034be5bc7e2bf8a6cb8a220ae"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/1/2.jpg",
-      "bytes": 11581,
-      "sha256": "af8eb0a43423d28c7cb3a92553967205d9e3ced5738bd75f773d653fa5849c90"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/1/3.jpg",
-      "bytes": 15862,
-      "sha256": "48450e09b99e3283945bda85be1513a5ed28a4b1e58cd0b299c295d16c25935c"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/2/0.jpg",
-      "bytes": 10657,
-      "sha256": "4615813c56a8ee304d78d3768c489a4e00a5c4542f2d937b6be7db7c12b42b28"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/2/1.jpg",
-      "bytes": 12456,
-      "sha256": "66df8171de54015866691a00fd03ad8c5c11dc75466a70d11a43b2020eb63dba"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/2/2.jpg",
-      "bytes": 12262,
-      "sha256": "669649edf6e1e0e66ee03224a792d5fb09e8aef7a7a187697a3c10f9a7904c5c"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/2/3.jpg",
-      "bytes": 14940,
-      "sha256": "21585c5a2551120948ec5d0f04a533805b2ba63b7a5b961ad722fca25cf6299f"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/3/0.jpg",
-      "bytes": 9531,
-      "sha256": "640f7fd8fd3e5923ef1b021476f13c1e6919f339b17e539b9e20fe6bc16240f7"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/3/1.jpg",
-      "bytes": 10234,
-      "sha256": "e418706ca6c844a67aa71e448ef97e703d5c3a9e3791db255366dad49b4adeb9"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/3/2.jpg",
-      "bytes": 11678,
-      "sha256": "79d04283b385d193bbf5bd84d40744c8f5bc8d6f52dfab8d965b647fdb61d72f"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/3/3.jpg",
-      "bytes": 10754,
-      "sha256": "4e693d36407dab81266071edbca5915872284532498dfa29472cc71b2810482d"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/4/0.jpg",
-      "bytes": 8474,
-      "sha256": "46e6a0608fc8261bbeaad8fffa995ee3c85fddebb3b463f3e391634ea8a2a9ec"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/4/1.jpg",
-      "bytes": 12265,
-      "sha256": "0f341c2ace1b0b1803aa22c09c2ab8fde4c3a1a7cb013a963e750997deb6b1c2"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/4/2.jpg",
-      "bytes": 16477,
-      "sha256": "13a22c18a223ba4d8c2689793a5dff83e4e50b3790ddcb2a32ac5a97b8e1e0c8"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/4/3.jpg",
-      "bytes": 11888,
-      "sha256": "93c5f45d481111b4cd2d38792cfb049e5176be566b622028e0704151c0c23aaf"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/5/0.jpg",
-      "bytes": 7540,
-      "sha256": "7fbb096ff03dd162ae965a6c7e1c47e29599e7f3f1031ce59fb07ff669ca3995"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/5/1.jpg",
-      "bytes": 10274,
-      "sha256": "70b04e7e362cb4c80d8c7cce1a9401ef9c7606bb2c4b9de011dea58d79b8b4e6"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/5/2.jpg",
-      "bytes": 16112,
-      "sha256": "8d03e07689c97fff91497250f1cbeb19fbe5331f38bd91b38a44bb69745bb29b"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/5/3.jpg",
-      "bytes": 11877,
-      "sha256": "17b46ab558da6e9fa715a8ab365109bd808d897c53a9f5401da55dd6b9566a7a"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/6/0.jpg",
-      "bytes": 6636,
-      "sha256": "e25e95c8a6dcb21f6668541c925ee670c42fdc0c0d409c520bf29542a2b3fc52"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/6/1.jpg",
-      "bytes": 11564,
-      "sha256": "0a57813b25a70cf86a09bb251018e488b87e795cd2dbcaee7f8a9e80e7c449bf"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/6/2.jpg",
-      "bytes": 16411,
-      "sha256": "f0e9d28b216838c7c30375bb50a7c285203d4bad20eb581c2ee0b2468da20f8a"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/6/3.jpg",
-      "bytes": 12756,
-      "sha256": "c2a663dcf812d9a7034d48707a33a2f341d22a99aa277f69b0e06f064de26fab"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/7/0.jpg",
-      "bytes": 9032,
-      "sha256": "65c1f1b10a04387f2f64b3c4bc111803ddbf32dd2708f02eabca048e88e8edf3"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/7/1.jpg",
-      "bytes": 12957,
-      "sha256": "11ac8ae6af861b966d25ed660549d2a9ce164cb9e327a247655e949f967fbc2b"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/7/2.jpg",
-      "bytes": 11362,
-      "sha256": "59ca5b5264df0421c42cc9d3e6369d91ff9f5f387fc8fd578c25b113cae52b78"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/2/7/3.jpg",
-      "bytes": 11859,
-      "sha256": "7064a9817de3f19fbfc66c36d575fdd10a8d976a93f655b7b1bee591b07314b7"
-    },
-    {
-      "path": "Assets/Textures/NaturalEarthII/tilemapresource.xml",
-      "bytes": 780,
-      "sha256": "23f2983b716914e8fb3f011c62d975e67b3ad72c17c92657cd956315d6694529"
-    },
-    {
       "path": "Assets/Textures/pin.svg",
       "bytes": 348,
       "sha256": "0d80bf787ae3b97d010f50195605d541501c08740994fb0b403f76449c007019"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_mx.jpg",
-      "bytes": 118775,
-      "sha256": "7eb5dfe95bebe58aaeff1a29f1e435e2e9985c7007d32397f63f1aa798062435"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_my.jpg",
-      "bytes": 152501,
-      "sha256": "ee944d55d7abe7799f54768f59d6a3da6b802fabd50d20d3ceb898e888b6ca7a"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_mz.jpg",
-      "bytes": 167980,
-      "sha256": "958b3d7779bf39e93dbb3373379a696c1b1d5660535d2ff963ab3c7f86d8042e"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_px.jpg",
-      "bytes": 122746,
-      "sha256": "075509b5c76a3db76baf219c71d1156c90bd87a201e4402e80d4fb1f16b526da"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_py.jpg",
-      "bytes": 152999,
-      "sha256": "62404c604baff09b6293e79d83a6c851428452a07568aca2f4b69cfd67c8a25a"
-    },
-    {
-      "path": "Assets/Textures/SkyBox/tycho2t3_80_pz.jpg",
-      "bytes": 152537,
-      "sha256": "8a367b21469de9c3d41dec0a9b1aaf80472b5945e7f6827fb3a403707333e13b"
     },
     {
       "path": "Assets/Textures/waterNormals.jpg",
@@ -1031,19 +1026,24 @@
       "sha256": "ef35a21e3cbff36032d118ff1df951ad88c023c39562c44f5b2d46f308e98858"
     },
     {
+      "path": "Assets/approximateTerrainHeights.json",
+      "bytes": 299471,
+      "sha256": "36466e2dc84f6c173b609ffc704bc021cd9fdb33c287570bf57e4f566b58e6a6"
+    },
+    {
       "path": "Cesium.js",
       "bytes": 5840438,
       "sha256": "aaa698d77738d7e91c49bae678c658353a0e942c5d9837cd4bd4a46ff165ab11"
     },
     {
-      "path": "index.cjs",
-      "bytes": 4626403,
-      "sha256": "fefc73d3f2d48c674430fb8500d99a01b9aef2fd0bc1f262aab773bcc78c7a0a"
+      "path": "ThirdParty/Workers/package.json",
+      "bytes": 19,
+      "sha256": "fa6944a20ca5e6fbaf98fd202eb8c7004d5b4ab786e36b9ed02ee31dbe196c9f"
     },
     {
-      "path": "index.js",
-      "bytes": 4601238,
-      "sha256": "da81e7f6a79539bd0b541631a57425ac0e37ac35f2f2633ef7c87792f099c2f2"
+      "path": "ThirdParty/Workers/zip-web-worker.js",
+      "bytes": 18513,
+      "sha256": "fd970291673e77b84850ced820801134b274a0caadc1bcabc1ba9ce632e4ec2f"
     },
     {
       "path": "ThirdParty/basis_transcoder.wasm",
@@ -1064,16 +1064,6 @@
       "path": "ThirdParty/wasm_splats_bg.wasm",
       "bytes": 26522,
       "sha256": "530cb068ddd94b7267db1e1690ebdfcd94c552b2886d79398438841c42a1a14d"
-    },
-    {
-      "path": "ThirdParty/Workers/package.json",
-      "bytes": 19,
-      "sha256": "fa6944a20ca5e6fbaf98fd202eb8c7004d5b4ab786e36b9ed02ee31dbe196c9f"
-    },
-    {
-      "path": "ThirdParty/Workers/zip-web-worker.js",
-      "bytes": 18513,
-      "sha256": "fd970291673e77b84850ced820801134b274a0caadc1bcabc1ba9ce632e4ec2f"
     },
     {
       "path": "ThirdParty/zip-module.wasm",
@@ -1211,6 +1201,11 @@
       "sha256": "bedac990018f0be2223eb303b43db2a55bad3556eb9d9790ae7cf9f2632789bc"
     },
     {
+      "path": "Widgets/Images/ImageryProviders/mapQuestOpenStreetMap.png",
+      "bytes": 11342,
+      "sha256": "b751906c7ff4122f52c0688aec4ea496de65e1788053a0d6b958e0393fc8ace3"
+    },
+    {
       "path": "Widgets/Images/ImageryProviders/mapboxSatellite.png",
       "bytes": 9242,
       "sha256": "4eed6627af0abf1e3f466e92c3cf32f9fe81e0d2eda16fd252f64c06aa496291"
@@ -1224,11 +1219,6 @@
       "path": "Widgets/Images/ImageryProviders/mapboxTerrain.png",
       "bytes": 8300,
       "sha256": "19b7b62ae23dc3c8f3548e1c594670d052d10d2048954b50f30a1f81a3c5b7a0"
-    },
-    {
-      "path": "Widgets/Images/ImageryProviders/mapQuestOpenStreetMap.png",
-      "bytes": 11342,
-      "sha256": "b751906c7ff4122f52c0688aec4ea496de65e1788053a0d6b958e0393fc8ace3"
     },
     {
       "path": "Widgets/Images/ImageryProviders/naturalEarthII.png",
@@ -1264,11 +1254,6 @@
       "path": "Widgets/Images/ImageryProviders/stamenWatercolor.png",
       "bytes": 10806,
       "sha256": "6663e5ccbe5af16f1933069ca3f3b298f469b5cd8b6a9ea914240c1a7e8f7232"
-    },
-    {
-      "path": "Widgets/Images/info-loading.gif",
-      "bytes": 723,
-      "sha256": "28239b6aa67c3491f7893dfac9d84a2e2768ac450dc7d51c23548de33a7e3c05"
     },
     {
       "path": "Widgets/Images/NavigationHelp/Mouse.svg",
@@ -1331,6 +1316,11 @@
       "sha256": "526c03c04d87bd2250f67b6cbcec9c045437168dca76506e50297388046d5059"
     },
     {
+      "path": "Widgets/Images/info-loading.gif",
+      "bytes": 723,
+      "sha256": "28239b6aa67c3491f7893dfac9d84a2e2768ac450dc7d51c23548de33a7e3c05"
+    },
+    {
       "path": "Widgets/InfoBox/InfoBox.css",
       "bytes": 1524,
       "sha256": "a19dfbcab6f1ed86eaf6620fb7a6e0a7f7c08da4cb86ee0e1ef0b3758f5c849f"
@@ -1341,24 +1331,14 @@
       "sha256": "93b900c31e8ce5aa55393e109828c84b894fffe99f1b2dae53671d3dd7c6cd04"
     },
     {
-      "path": "Widgets/lighter.css",
-      "bytes": 4958,
-      "sha256": "8bb37e33ffd1938e7a886c49f536a04a0af467a7f15ead46d0c407b6aa1bd24e"
-    },
-    {
-      "path": "Widgets/lighterShared.css",
-      "bytes": 878,
-      "sha256": "bd61607643b57d1c1d62aab1a51f8eb99388acd3a91221c2fadbf15a718810a1"
+      "path": "Widgets/NavigationHelpButton/NavigationHelpButton.css",
+      "bytes": 1669,
+      "sha256": "2b509bff59b53ce3138f75b3ec9fe7894a88800c6ca5e5f99c815832720db4ca"
     },
     {
       "path": "Widgets/NavigationHelpButton/lighter.css",
       "bytes": 861,
       "sha256": "a0e6d729a2f38479d929984497dc02af83e3f3dc5b018b47aa43c37d80c97481"
-    },
-    {
-      "path": "Widgets/NavigationHelpButton/NavigationHelpButton.css",
-      "bytes": 1669,
-      "sha256": "2b509bff59b53ce3138f75b3ec9fe7894a88800c6ca5e5f99c815832720db4ca"
     },
     {
       "path": "Widgets/PerformanceWatchdog/PerformanceWatchdog.css",
@@ -1381,9 +1361,9 @@
       "sha256": "6ed48f74efb20c5ea8fb32be40a0e837ab6f10055f1056d809bb349b4434e701"
     },
     {
-      "path": "Widgets/shared.css",
-      "bytes": 1577,
-      "sha256": "0b3b34917db3ebaf84e9031fb9cc58112327866e96bebe30538eec391be51c61"
+      "path": "Widgets/Timeline/Timeline.css",
+      "bytes": 2450,
+      "sha256": "887d6d082eb703760626c220d977361317ff6e4973fbca3ccae62794dca5c953"
     },
     {
       "path": "Widgets/Timeline/lighter.css",
@@ -1391,9 +1371,9 @@
       "sha256": "f71a66db61147498039b293b5d0e8f1bc26358b843a4842ac5366d7839286e1f"
     },
     {
-      "path": "Widgets/Timeline/Timeline.css",
-      "bytes": 2450,
-      "sha256": "887d6d082eb703760626c220d977361317ff6e4973fbca3ccae62794dca5c953"
+      "path": "Widgets/VRButton/VRButton.css",
+      "bytes": 93,
+      "sha256": "ed52d4363cbe7ff473dcc0d53c94e999b5cec2c0cfdb64704e078d1e365c81e6"
     },
     {
       "path": "Widgets/Viewer/Viewer.css",
@@ -1406,9 +1386,19 @@
       "sha256": "6dcc682540690e61eacf7f47072dfed2977d9c7bfac94e4e79a86d3a56afb494"
     },
     {
-      "path": "Widgets/VRButton/VRButton.css",
-      "bytes": 93,
-      "sha256": "ed52d4363cbe7ff473dcc0d53c94e999b5cec2c0cfdb64704e078d1e365c81e6"
+      "path": "Widgets/lighter.css",
+      "bytes": 4958,
+      "sha256": "8bb37e33ffd1938e7a886c49f536a04a0af467a7f15ead46d0c407b6aa1bd24e"
+    },
+    {
+      "path": "Widgets/lighterShared.css",
+      "bytes": 878,
+      "sha256": "bd61607643b57d1c1d62aab1a51f8eb99388acd3a91221c2fadbf15a718810a1"
+    },
+    {
+      "path": "Widgets/shared.css",
+      "bytes": 1577,
+      "sha256": "0b3b34917db3ebaf84e9031fb9cc58112327866e96bebe30538eec391be51c61"
     },
     {
       "path": "Widgets/widgets.css",
@@ -1964,6 +1954,16 @@
       "path": "Workers/upsampleVerticesFromCesium3DTilesTerrain.js",
       "bytes": 2239,
       "sha256": "fdf78088b139ad54aa9ea33dcf0d56e2371d5987a114b37b4ba10a65e2154f6d"
+    },
+    {
+      "path": "index.cjs",
+      "bytes": 4626403,
+      "sha256": "fefc73d3f2d48c674430fb8500d99a01b9aef2fd0bc1f262aab773bcc78c7a0a"
+    },
+    {
+      "path": "index.js",
+      "bytes": 4601238,
+      "sha256": "da81e7f6a79539bd0b541631a57425ac0e37ac35f2f2633ef7c87792f099c2f2"
     }
   ]
 }

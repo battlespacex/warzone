@@ -3177,3 +3177,8 @@ a.dock-chip:focus-visible {
     transition: none;
   }
 }
+/* Reserve space for the fixed desktop header, including short scaled viewports. */
+@media (min-width: 981px) {
+  .stratops-subpage .page-banner { padding-top: calc(var(--header-height) + clamp(32px, 5vh, 64px)); }
+  .stratops-subpage .page-banner > .banner-inner { min-height: 0; }
+}

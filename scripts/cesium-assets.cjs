@@ -11,49 +11,126 @@ function listFiles(directory, prefix = "") {
     }).sort();
 }
 
+function dependencyLocks(root) {
+    const packages = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages;
+    const inputs = new Map();
+    function visit(key) {
+        const entry = packages[key];
+        if (!entry || inputs.has(key)) return;
+        const { version, integrity, dependencies, optionalDependencies, peerDependencies } = entry;
+        inputs.set(key, { version, integrity });
+        const parents = key.split("/node_modules/");
+        for (const name of Object.keys({ ...dependencies, ...optionalDependencies, ...peerDependencies })) {
+            for (let i = parents.length; i >= 0; i--) {
+                // Package resolution nests dependencies under the containing package.
+                const nested = i ? `${parents.slice(0, i).join("/node_modules/")}/node_modules/${name}` : `node_modules/${name}`;
+                if (packages[nested]) { visit(nested); break; }
+            }
+        }
+    }
+    for (const name of ["cesium", "webpack", "copy-webpack-plugin", "terser-webpack-plugin", "css-minimizer-webpack-plugin"]) {
+        visit(`node_modules/${name}`);
+    }
+    return [...inputs.keys()].sort().map((key) => [key, inputs.get(key)]);
+}
+
 function getCesiumRelease(root, variant = "standard") {
     const source = path.join(root, "node_modules/cesium/Build/Cesium");
-    const version = require(path.join(root, "node_modules/cesium/package.json")).version;
+    const version = JSON.parse(fs.readFileSync(path.join(root, "node_modules/cesium/package.json"), "utf8")).version;
+    const custom = path.join(root, "dev/public/assets/cesium");
+    const sourceFiles = listFiles(source);
+    const customFiles = fs.existsSync(custom) ? listFiles(custom) : [];
     const hash = crypto.createHash("sha256").update(variant);
     // Include inputs that can change the emitted vendor bytes, not app source or machine paths.
-    for (const relative of listFiles(source)) {
-        hash.update(relative + "\0" + sha256(fs.readFileSync(path.join(source, relative))) + "\0");
+    for (const [label, directory, files] of [["vendor", source, sourceFiles], ["custom", custom, customFiles]]) {
+        for (const relative of files) {
+            hash.update(label + "\0" + relative + "\0" + sha256(fs.readFileSync(path.join(directory, relative))) + "\0");
+        }
     }
-    for (const relative of ["package-lock.json", "webpack.config.js", "scripts/cesium-assets.cjs",
-        "scripts/build-cesium-compact.cjs", "scripts/cesium-worker-dynamic-import-loader.cjs"]) {
-        hash.update(relative + "\0" + fs.readFileSync(path.join(root, relative)));
+    hash.update(JSON.stringify(dependencyLocks(root)));
+    const configFiles = ["webpack.config.js", "scripts/cesium-assets.cjs"];
+    if (variant === "compact") {
+        configFiles.push("scripts/build-cesium-compact.cjs", "scripts/cesium-worker-dynamic-import-loader.cjs");
     }
-    for (const name of ["webpack", "terser-webpack-plugin", "terser"]) {
-        hash.update(name + ":" + require(require.resolve(name + "/package.json", { paths: [root] })).version);
+    for (const relative of configFiles) {
+        hash.update(relative + "\0" + fs.readFileSync(path.join(root, relative), "utf8").replace(/\r\n/g, "\n") + "\0");
     }
     const release = `${version}-${hash.digest("hex").slice(0, 16)}-${variant}`;
     return { schemaVersion: 1, release, variant, cesiumVersion: version,
-        baseUrl: `/assets/cesium/releases/${release}`, source };
+        baseUrl: `/assets/cesium/releases/${release}`, source, custom: customFiles.length ? custom : null,
+        expectedPaths: [...new Set([...sourceFiles, ...customFiles])].sort(),
+        receipt: path.join(root, "node_modules/.cache/stratops-cesium", release + ".json") };
 }
 
 class CesiumAssetManifestPlugin {
     constructor(release) { this.release = release; }
+    copyPatterns(destination) {
+        const pattern = { from: this.release.source, to: destination, toType: "dir",
+            filter: () => !this.reused, noErrorOnMissing: true, globOptions: { dot: true } };
+        return this.release.custom
+            ? [pattern, { ...pattern, from: this.release.custom, priority: 1, force: true }]
+            : [pattern];
+    }
     apply(compiler) {
+        const { source, custom, expectedPaths, receipt, ...release } = this.release;
         compiler.hooks.thisCompilation.tap("CesiumAssetManifest", (compilation) => {
+            this.reused = release.variant === "standard" && compiler.outputPath
+                ? findReusableManifest(compiler.outputPath, release, expectedPaths, receipt) : null;
             compilation.hooks.processAssets.tap({ name: "CesiumAssetManifest",
                 stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_REPORT }, () => {
-                const prefix = this.release.baseUrl.slice(1) + "/";
-                const files = compilation.getAssets().filter((asset) => asset.name.startsWith(prefix))
+                const prefix = release.baseUrl.slice(1) + "/";
+                const files = this.reused?.files || compilation.getAssets().filter((asset) => asset.name.startsWith(prefix))
                     .map((asset) => {
                         const bytes = Buffer.from(asset.source.buffer());
                         return { path: asset.name.slice(prefix.length), bytes: bytes.length, sha256: sha256(bytes) };
-                    }).sort((a, b) => a.path.localeCompare(b.path));
+                    }).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
                 if (!files.length) throw new Error("Cesium release contains no emitted files; check the copy destination");
-                const { source, ...release } = this.release;
+                if (expectedPaths && !matchesInventory(files, expectedPaths)) {
+                    throw new Error("Cesium release is incomplete; check the vendor and custom asset directories");
+                }
                 compilation.emitAsset(MANIFEST, new compiler.webpack.sources.RawSource(
                     JSON.stringify({ ...release, files }, null, 2) + "\n"));
             });
         });
+        compiler.hooks.done?.tap("CesiumAssetManifest", (stats) => {
+            if (stats.hasErrors() || release.variant !== "standard") return;
+            if (receipt && (!this.reused || !fs.existsSync(receipt))) {
+                try {
+                    fs.mkdirSync(path.dirname(receipt), { recursive: true });
+                    fs.copyFileSync(path.join(compiler.outputPath, MANIFEST), receipt);
+                } catch (error) {
+                    console.warn(`Cesium local reuse receipt unavailable: ${error.code || error.name}`);
+                }
+            }
+            console.info(`Cesium ${this.reused ? "reused (complete, no vendor files recopied)" : "built"}: ${release.baseUrl}`);
+            console.info(`S3 upload: required unless the destination already has this verified complete release. ` +
+                `This build does not check S3. Upload ${release.baseUrl.slice(1)}/ before publishing HTML and the manifest if needed. Keep previous releases.`);
+        });
     }
 }
 
-function readManifest(buildDirectory) {
-    const manifest = JSON.parse(fs.readFileSync(path.join(buildDirectory, MANIFEST), "utf8"));
+function matchesInventory(files, expectedPaths) {
+    const paths = new Set(files.map((file) => file.path));
+    return paths.size === expectedPaths.length && expectedPaths.every((entry) => paths.has(entry));
+}
+
+function findReusableManifest(buildDirectory, release, expectedPaths, receipt) {
+    for (const candidate of [path.join(buildDirectory, MANIFEST), receipt].filter(Boolean)) {
+        try {
+            const manifest = parseManifest(candidate);
+            if (manifest.release !== release.release || manifest.variant !== release.variant
+                || (expectedPaths && !matchesInventory(manifest.files, expectedPaths))) continue;
+            verifyManifestFiles(buildDirectory, manifest);
+            return manifest;
+        } catch {
+            // Missing, partial or corrupt local releases fall back to the complete build.
+        }
+    }
+    return null;
+}
+
+function parseManifest(filename) {
+    const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
     if (manifest.schemaVersion !== 1 || !/^\d+\.\d+\.\d+-[a-f0-9]{16}-(standard|compact)$/.test(manifest.release)
         || manifest.baseUrl !== `/assets/cesium/releases/${manifest.release}`
         || !Array.isArray(manifest.files) || !manifest.files.length) throw new Error("Invalid Cesium asset manifest");
@@ -74,6 +151,15 @@ function readManifest(buildDirectory) {
 
 function verifyBuild(buildDirectory) {
     const manifest = readManifest(buildDirectory);
+    verifyManifestFiles(buildDirectory, manifest);
+    return manifest;
+}
+
+function readManifest(buildDirectory) {
+    return parseManifest(path.join(buildDirectory, MANIFEST));
+}
+
+function verifyManifestFiles(buildDirectory, manifest) {
     const directory = path.join(buildDirectory, manifest.baseUrl.slice(1));
     const known = new Set(manifest.files.map((file) => file.path));
     for (const file of manifest.files) {
@@ -85,7 +171,6 @@ function verifyBuild(buildDirectory) {
             if (!known.has(dependency)) throw new Error(`Missing worker dependency: ${file.path} -> ${dependency}`);
         }
     }
-    return manifest;
 }
 
 async function verifyLive(buildDirectory, baseUrl) {

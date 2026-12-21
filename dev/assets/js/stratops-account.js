@@ -27,11 +27,12 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     const submit = panel.querySelector("[data-account-submit]");
     const submitLabel = submit.querySelector("span") ?? submit;
     const actions = [...panel.querySelectorAll("[data-account-view]")];
-    const closeButton = panel.querySelector("[data-account-close]");
+    const closeButton = entry?.querySelector("[data-account-close]") ?? panel.querySelector("[data-account-close]");
     const continueLink = panel.querySelector("[data-account-continue]");
     const entryContinueLabel = entry?.querySelector("#wz-intro-accept-label");
     const privacy = panel.querySelector("[data-account-privacy]");
     const policy = entry?.querySelector("#wz-intro-privacy");
+    let closePrivacy;
     if (policy) {
         const title = policy.querySelector("h2");
         const body = policy.parentElement;
@@ -53,15 +54,16 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             body.scrollTop = 0;
             title.focus({ preventScroll: true });
         });
-        policy.querySelector("[data-entry-privacy-back]").addEventListener("click", () => {
+        closePrivacy = (restoreFocus = true) => {
             policy.classList.remove("is-active");
             policy.hidden = true;
             entry.removeAttribute("data-privacy-open");
             if (previousLabel === null) entry.removeAttribute("aria-labelledby");
             else entry.setAttribute("aria-labelledby", previousLabel);
             body.scrollTop = previousScroll;
-            trigger?.focus({ preventScroll: true });
-        });
+            if (restoreFocus) trigger?.focus({ preventScroll: true });
+        };
+        policy.querySelector("[data-entry-privacy-back]").addEventListener("click", () => closePrivacy());
     }
     const signInTab = entry?.querySelector("#wz-intro-tab-signin");
     const acknowledgement = entry?.querySelector("#intro-disclaimer-check");
@@ -279,6 +281,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
         waitingForVerification = false;
         entry.removeAttribute("data-account-managing");
         closeButton.hidden = true;
+        if (entry.hasAttribute("data-privacy-open")) closePrivacy?.(false);
         closeManagement?.();
         showSession(currentMember);
         managementTrigger?.focus();
@@ -292,7 +295,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
     panel.addEventListener("keydown", (event) => event.stopPropagation());
     panel.addEventListener("close", () => { password.value = ""; });
     closeButton?.addEventListener("click", () => {
-        if (busy) return;
+        if (busy || !entry?.hasAttribute("data-account-managing")) return;
         finishManagement();
     });
     panel.addEventListener("click", (event) => {
