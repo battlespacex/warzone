@@ -13,6 +13,77 @@
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 
 const RSS_SOURCES = [
+
+  // Inactive editorial/public-context candidates; no collection until review is complete.
+  {
+    "id": "defense-news-opinion-candidate",
+    "name": "Defense News Opinion",
+    "type": "rss",
+    "category": "editorial-context",
+    "region_scope": "global",
+    "url": "https://www.defensenews.com/arc/outboundfeeds/rss/category/opinion/?outputType=xml",
+    "note": "Publisher-listed opinion RSS; live XML, reuse scope and context article URL validation pending. Do not activate for operational event collection.",
+    "enabled": false,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "official_status": false,
+    "retry_attempts": 0
+  },
+  {
+    "id": "sputnik-context-economics-candidate",
+    "name": "Sputnik (Economy)",
+    "type": "rss",
+    "category": "editorial-context",
+    "region_scope": "global",
+    "url": "https://feed.quanwenrss.com/feed/sputnik-economics.xml",
+    "source_family": "sputnik",
+    "source_class": "REGIONAL_MEDIA",
+    "source_tier": "UNRATED",
+    "note": "Russian state-sponsored publisher via third-party mirror. Disabled pending publisher and mirror reuse permission, verified XML, attribution and publisher article URL validation.",
+    "enabled": false,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "official_status": false,
+    "retry_attempts": 0
+  },
+  {
+    "id": "sputnik-context-science-candidate",
+    "name": "Sputnik (Science)",
+    "type": "rss",
+    "category": "editorial-context",
+    "region_scope": "global",
+    "url": "https://feed.quanwenrss.com/feed/sputnik-science.xml",
+    "source_family": "sputnik",
+    "source_class": "REGIONAL_MEDIA",
+    "source_tier": "UNRATED",
+    "note": "Russian state-sponsored publisher via third-party mirror. Disabled pending publisher and mirror reuse permission, verified XML, attribution and publisher article URL validation.",
+    "enabled": false,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "official_status": false,
+    "retry_attempts": 0
+  },
+  {
+    "id": "sputnik-context-opinion-candidate",
+    "name": "Sputnik (Opinion)",
+    "type": "rss",
+    "category": "editorial-context",
+    "region_scope": "global",
+    "url": "https://feed.quanwenrss.com/feed/sputnik-opinion.xml",
+    "source_family": "sputnik",
+    "source_class": "REGIONAL_MEDIA",
+    "source_tier": "UNRATED",
+    "note": "Russian state-sponsored publisher via third-party mirror. Disabled pending publisher and mirror reuse permission, verified XML, attribution and publisher article URL validation.",
+    "enabled": false,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "official_status": false,
+    "retry_attempts": 0
+  },
   {
     id: "un-news-humanitarian",
     name: "UN News",
