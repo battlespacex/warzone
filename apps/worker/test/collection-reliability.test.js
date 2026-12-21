@@ -16,6 +16,19 @@ import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceH
 import { createWorkerHealth } from "../src/worker-health.js";
 import { readSharedRss, registerSharedRssUrls } from "../src/shared-rss-download.js";
 
+test("editorial candidates blocked by review are absent from active collection", () => {
+    const activeIds = new Set(getRssSources().map(source => source.id));
+    const inventory = getRssSources({ includeDisabled: true });
+    const reviewed = inventory.filter(source => source.context_only && source.id.endsWith("-candidate") && source.disabled_reason);
+    assert.ok(reviewed.length >= 31);
+    for (const source of reviewed) {
+        assert.equal(source.enabled, false, source.id);
+        assert.equal(source.map_eligible, false, source.id);
+        assert.equal(activeIds.has(source.id), false, source.id);
+    }
+    assert.ok(activeIds.has("un-news-humanitarian"));
+});
+
 test("exact approved RSS duplicates share only successful downloads", async () => {
     const url = "https://publisher.example/rss";
     registerSharedRssUrls([url]);

@@ -29,7 +29,8 @@ test("source summary joins bounded cached records without exposing diagnostic pa
         return Response.json({
             sourceInventory: [{ id: "publisher", publisher: "Publisher", job: "conflict", scope: "Africa", enabled: true,
                 url: "https://example.test/private", type: "rss" },
-            { id: "disabled", publisher: "Disabled", job: "general", enabled: false }],
+            { id: "disabled", publisher: "Disabled", job: "general", enabled: false,
+                disabledReason: "Publisher approval required." }],
             service: { sourceHealth: { conflict: [{ provider: "publisher", outcome: "empty", observedAt: "2026-12-21T11:00:00Z",
                 lastSuccessAt: "2026-12-21T11:00:00Z", lastFailureAt: "2026-12-21T10:00:00Z", lastFailure: "timeout",
                 invalidItems: 0, relevanceRejected: 2, error: "sensitive provider error" }] },
@@ -44,6 +45,7 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     assert.equal(first.sources[0].lastFailure, "timeout");
     assert.equal(first.sources[0].invalidItems, 0);
     assert.equal(first.sources[1].reports72h, null);
+    assert.equal(first.sources[1].disabledReason, "Publisher approval required.");
     assert.equal(first.conflictCycle.duplicateReports, 3);
     assert.equal(first.quota.processRequests, 4);
     assert.doesNotMatch(JSON.stringify(first), /private|sensitive provider error/);

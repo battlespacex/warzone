@@ -247,7 +247,8 @@ function renderSourceRows() {
         if (record.reused) counts.unshift("Shared download");
         if (record.outcome === "completed") counts.unshift("Fetch unmeasured");
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
-            `${record.availability} / ${record.freshness}`, timestamp(record.lastSuccessAt), failure,
+            record.disabledReason ? `Disabled · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
+            timestamp(record.lastSuccessAt), failure,
             record.sharedArticleId ? "Shared totals" : record.reports24h,
             record.sharedArticleId ? "Shared totals" : record.reports72h, counts.join(" · ")]) cell(row, value);
     }

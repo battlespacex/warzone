@@ -166,6 +166,7 @@ function sourceDiagnosticsInventory() {
         scope: feed.region_scope || feed.collection_scope || feed.region || null,
         type: feed.parser || feed.type, category: feed.category || null,
         publisherKey: diagnosticPublisherKey(feed),
+        ...(feed.enabled === false && feed.disabled_reason ? { disabledReason: feed.disabled_reason } : {}),
         sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
         enabled: Boolean(enabled && (job === "conflict" && feed.id === "reliefweb-reports"
             ? CONFLICT_FEED_INCLUDE_RELIEFWEB : job === "status" ? feed.enabled === true : feed.enabled !== false)),

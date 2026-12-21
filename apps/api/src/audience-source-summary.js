@@ -84,6 +84,7 @@ function sourceRows(inventory, worker, reports, now) {
         return [{ id, publisher, publisherKey: label(source.publisherKey) || key(publisher) || id, job: label(source.job),
             region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
+            disabledReason: source.enabled === false ? label(source.disabledReason) : null,
             enabled: source.enabled === true, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             httpStatus: count(latest?.lastFailureHttpStatus),
