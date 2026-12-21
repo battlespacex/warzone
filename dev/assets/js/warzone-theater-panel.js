@@ -80,6 +80,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const age = Date.now() - Date.parse(reportSummary?.asOf || "");
     const usableSummary = reportSummary && (!reportSummaryFailed || (age >= 0 && age < 15 * 60_000));
     const totals = usableSummary ? reportSummary.periods[hours === 24 ? 24 : 72]?.[region?.id || "global"] : null;
+    const latestPublished = Date.parse(totals?.latestPublishedAt || "");
     const reportStatus = totals
         ? (reportSummaryFailed ? "Stale report summary: " : "") + (reportSummary.limited ? "Latest report sample: " : "")
             + totals.reports + " regional reports"
@@ -88,6 +89,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
             + (totals?.regionLevel ? " · " + totals.regionLevel + " region-level" : "")
             + (totals?.subjectContext ? " · " + totals.subjectContext + " strategic context without an incident location" : "")
             + (totals?.unresolved ? " · " + totals.unresolved + " with unresolved incident location" : "")
+            + (Number.isFinite(latestPublished) ? " · Latest publication " + new Date(latestPublished).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "")
         : reportSummaryFailed ? "Regional report totals unavailable."
             : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";

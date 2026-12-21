@@ -753,7 +753,13 @@ export function initWarzoneMilitaryBases(viewer) {
     __state.initialized = true;
 
     // Gate behind authentication — check if already logged in at init time
-    __state.authGated = !isStratOpsPublicAccessEnabled() && !document.body.classList.contains("is-authenticated");
+    const syncAccess = () => {
+        __state.authGated = typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC
+            ? !window.__stratopsMember
+            : !isStratOpsPublicAccessEnabled() && !document.body.classList.contains("is-authenticated");
+        applyVisibility();
+    };
+    syncAccess();
 
     // Use a CustomDataSource so bases are isolated from viewer.entities.removeAll().
     // Retain it while either the base layer or CTR airbase highlighting needs it.
@@ -761,10 +767,8 @@ export function initWarzoneMilitaryBases(viewer) {
     bindBaseRuntime(viewer);
 
     // When user logs in (either via form or silent check), unlock bases
-    document.addEventListener("wz:auth-success", () => {
-        __state.authGated = false;
-        applyVisibility();
-    }, { once: true });
+    document.addEventListener("wz:auth-success", syncAccess, { once: true });
+    window.addEventListener("stratops-auth-changed", syncAccess);
     document.addEventListener("wz:contour-layer-changed", (event) => {
         __state.ctrHighlightsVisible = event?.detail?.visible === true;
         if (__state.ctrHighlightsVisible) {

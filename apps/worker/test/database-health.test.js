@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {createSourceRegistryCache} from '../src/source-registry-cache.js';
 import {conflictEscalationLifetime} from '../../shared/conflict-alert-lifecycle.js';
 import {saveRawEvidence} from '../src/raw-evidence-writer.js';
@@ -19,7 +20,35 @@ test('source registry coalesces 80 calls into one read, expires and invalidates'
 });
 test('source registry errors are not cached as configuration',async()=>{
  let reads=0;const db={from(){reads++;throw Error('unavailable')}};const cache=createSourceRegistryCache({db});
- assert.equal(await cache.get('x'),null);assert.equal(await cache.get('x'),null);assert.equal(reads,2);
+ await assert.rejects(cache.get('x'), /Database source registry unavailable/);
+ await assert.rejects(cache.get('x'), /Database source registry unavailable/);
+ assert.equal(reads,2);
+});
+test('a merge that fails or affects no row cannot publish an escalation alert', async () => {
+ const source = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+ const start = source.indexOf('async function insertEventIfValid(');
+ const end = source.indexOf('async function pruneStaleData(', start);
+ let alerts = 0;
+ let response;
+ const query = { update: () => query, eq: () => query, select: () => query, maybeSingle: async () => response };
+ const context = vm.createContext({
+  isConflictIntelligenceEvent: () => false, shouldPromoteToOperationalEvent: () => true,
+  normalizeEventRowForStorage: event => event, getSourceConfig: async () => null,
+  isGarbageEvent: () => false, isMilitaryRelevantEvent: () => true, eventExists: async () => false,
+  derivePriorityScore: () => 10, findSimilarEvent: async () => ({ id: 'existing' }),
+  applyEscalation: () => ({ status: 'verified' }), supabase: { from: () => query },
+  upsertActiveAlert: async () => { alerts++; }, conflictEscalationLifetime: () => null,
+  cleanDisplayText: value => value,
+ });
+ vm.runInContext(source.slice(start,end), context);
+ const event = { title: 'Public fixture news', summary: 'Synthetic event evidence used for the regression', lat: 1, lon: 2, confidence: 90 };
+ for (response of [{ error: new Error('write failed') }, { data: null }]) {
+  await assert.rejects(context.insertEventIfValid(event), /Database event merge failed/);
+ }
+ assert.equal(alerts, 0);
+ response = { data: { id: 'existing' } };
+ assert.equal(await context.insertEventIfValid(event), true);
+ assert.equal(alerts, 1);
 });
 test('conflict alert expiry uses original UTC event time at 24,48,71 and72 hours',()=>{
  const now=Date.parse('2026-11-26T18:00:00Z');

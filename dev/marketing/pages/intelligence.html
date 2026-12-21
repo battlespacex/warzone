@@ -365,7 +365,7 @@
           <div class="pairs3">
             <div class="pair clippath-1" data-reveal>
               <div class="tool-top">
-                <span class="font-icon stratops-ico-dock-report-2" aria-hidden="true"></span>
+                <span class="font-icon stratops-ico-freshness-1" aria-hidden="true"></span>
                 <span>FRESHNESS</span>
               </div>
               <div class="content-box">
@@ -377,7 +377,7 @@
             </div>
             <div class="pair clippath-1" data-reveal>
               <div class="tool-top">
-                <span class="font-icon stratops-ico-dock-report-2" aria-hidden="true"></span>
+                <span class="font-icon stratops-ico-observed-1" aria-hidden="true"></span>
                 <span>GAPS</span>
               </div>
               <div class="content-box">
@@ -388,7 +388,7 @@
             </div>
             <div class="pair clippath-1" data-reveal>
               <div class="tool-top">
-                <span class="font-icon stratops-ico-dock-report-2" aria-hidden="true"></span>
+                <span class="font-icon stratops-ico-access-1" aria-hidden="true"></span>
                 <span>ACCESS</span>
               </div>
               <div class="content-box">
@@ -449,6 +449,7 @@
         </section>
       </main>
       <%= partials("footer") %>
+      <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", () => partials("stratops-privacy-policy")) %>
 </body>
 
 </html>

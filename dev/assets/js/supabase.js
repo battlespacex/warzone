@@ -1,5 +1,6 @@
 ﻿// File Path: /assets/js/supabase.js
 import { createClient } from "@supabase/supabase-js";
+import domains from "../../../apps/shared/stratops-domains.json";
 import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
 import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
 import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
@@ -35,6 +36,7 @@ const LOCAL_PROXY_API_BASE = "/api";
 const CONFIG_API_BASE = window.__stratopsConfig?.apiBase || "";
 const COMPILED_API_BASE = (typeof STRATOPS_API_BASE_URL === "string" && STRATOPS_API_BASE_URL) || "";
 const API_BASE = CONFIG_API_BASE || COMPILED_API_BASE || (isLocalhost ? LOCAL_PROXY_API_BASE : "https://api.battlespacex.com");
+const MEMBER_HISTORY_API_BASE = isLocalhost ? LOCAL_PROXY_API_BASE : `${domains.portalOrigin}/api`;
 const INTEL_FEED_API_BASE =
     window.__stratopsConfig?.intelFeedApiBase ||
     window.__stratopsConfig?.apiBase ||
@@ -715,19 +717,19 @@ export const api = {
             params.set("max_lon", String(bounds.maxLon));
         }
         if (options.search) params.set("search", String(options.search));
-        const response = await fetch(`${API_BASE}/events/naval/history?${params}`, {
+        const response = await fetch(`${MEMBER_HISTORY_API_BASE}/events/naval/history?${params}`, {
             credentials: "include", cache: "no-store",
             signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
             headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error(response.status === 401 || response.status === 403
-            ? "Premium sign-in is required for naval history"
+            ? "StratOps member sign-in is required for naval history"
             : "Naval history is unavailable");
         return response.json();
     },
     async getNavalPositionHistory(assetKey, options = {}) {
         if (!API_BASE) throw new Error("Naval history API unavailable");
-        const response = await fetch(`${API_BASE}/events/naval/history/${encodeURIComponent(assetKey)}/positions`, {
+        const response = await fetch(`${MEMBER_HISTORY_API_BASE}/events/naval/history/${encodeURIComponent(assetKey)}/positions`, {
             credentials: "include", cache: "no-store", signal: options.signal,
             headers: { Accept: "application/json" },
         });

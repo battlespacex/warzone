@@ -72,6 +72,7 @@
   --text: #d2d5e4;
   --muted: #a0a3b3;
   --accent: #18e2db;
+  --accent-bg: #0745438f;
   --border-color: #2c303b;
   --border-hover-color: #3e4352;
   --text-shadow: 0 0 3px var(--accent), 0 0 15px #18e2dba1;
@@ -172,6 +173,7 @@ p {
 button {
   color: inherit;
   font: inherit;
+  cursor: pointer
 }
 
 button,
@@ -409,14 +411,13 @@ svg:not(.icon-library) {
   color: var(--accent);
 }
 
-/* Header launch uses the reusable hollow CTA; never changes fill on scroll. */
 .btn-hollow.portal-launch {
   margin-left: 10px;
   flex: 0 0 auto;
   justify-content: center;
   gap: 12px;
   min-height: 40px;
-  padding: 3px 17px 0;
+  padding: 1px 17px 0;
   font-size: var(--fs-small);
 }
 
@@ -649,8 +650,9 @@ svg:not(.icon-library) {
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  min-height: 44px;
-  padding: 0 15px;
+  min-height: 40px;
+  padding: 1px 15px 0;
+  font-family: var(--heading-font);
   font-size: var(--fs-p);
   font-weight: 700;
   letter-spacing: 1px;
@@ -899,7 +901,6 @@ svg:not(.icon-library) {
   color: var(--heading);
   font: 600 var(--fs-h2)/var(--line-height-1) var(--heading-font);
   text-transform: uppercase;
-  text-shadow: var(--heading-shadow);
   letter-spacing: 2px;
 }
 
@@ -1041,9 +1042,31 @@ svg:not(.icon-library) {
 }
 
 
-.domain-section .display-heading {
-  font: 600 var(--fs-h1)/var(--line-height-1) var(--heading-font);
-  margin: 0 auto
+.domain-section .domain-header {
+  margin: 0 auto 80px;
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+
+.domain-section .domain-header .display-heading {
+  font: 600 90px / var(--line-height-1) var(--heading-font);
+}
+
+.domain-section .domain-header .sec-tag {
+  margin: 0;
+  font-size: var(--fs-p);
+  font-family: var(--heading-font);
+  letter-spacing: 5px;
+  word-spacing: 15px;
 }
 
 .rail-wrap {
@@ -1250,8 +1273,8 @@ svg:not(.icon-library) {
 
 .rail-button {
   cursor: pointer;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   display: grid;
   place-items: center;
   background: var(--accent);
@@ -2413,17 +2436,12 @@ svg:not(.icon-library) {
 
 
 .footer-bottom .font-icon {
-  transform: rotate(90deg);
-  font-size: var(--fs-h4);
-  width: 18px;
-  height: 20px;
+  font-size: var(--icon-sm);
+  width: 24px;
+  height: 18px;
   display: flex;
   justify-content: center;
 }
-
-/* Responsive: tablet */
-
-/* Responsive: phone */
 
 
 /* Domain card titles: long words ("INTELLIGENCE") fit the card */
@@ -2708,19 +2726,9 @@ svg:not(.icon-library) {
 .footer-bottom a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   text-transform: uppercase;
 }
-
-.footer-bottom a svg {
-  width: 15px;
-  height: 15px;
-}
-
-/* Original homepage motion rules, maintained in site.css. */
-/* StratOps original UI: optional micro-motion only.
-   No replacements for layout, geometry, typography, colors or clipping variables.
-   Imported after original site.css from the original site.js entry. */
 
 @keyframes stratops-heading-arrive {
   from {
@@ -2789,22 +2797,26 @@ svg:not(.icon-library) {
   align-items: center;
   clip-path: var(--clippath-1);
   position: relative;
-    backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
   background: var(--panel);
 }
 
 .footer-newsletter:before {
-    background: url(/assets/images/web/stratops-bg-10.webp) left center / cover no-repeat;
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100%;
-    height: 100%;
-    content: '';
-    z-index: -1;
-    opacity: 0.7;
+  background: url(/assets/images/web/stratops-bg-1-2.webp) center / cover no-repeat;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  content: '';
+  z-index: -1;
+  opacity: 1;
+}
+
+.footer-engagement:not(:has(> .footer-collaboration:not([hidden]))) .footer-newsletter:before {
+  background: url(/assets/images/web/stratops-bg-1.webp) left bottom / cover no-repeat;
 }
 
 .footer-newsletter-content {
@@ -2858,7 +2870,7 @@ svg:not(.icon-library) {
 }
 
 .footer-collaboration:before {
-  background: url(/assets/images/web/stratops-bg-1.webp) left bottom / cover no-repeat;
+  background: url(/assets/images/web/stratops-bg-1-3.webp) left bottom / cover no-repeat;
   position: absolute;
   top: 0;
   left: 0;
@@ -3487,13 +3499,33 @@ body.stratops-public {
 }
 
 .footer-attribution {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 3px;
+    align-items: center;
+}
+
+.footer-attribution .font-icon {
+  font-size: var(--fs-h3);
+  width: 30px;
+  height: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+
+.footer-attribution div:last-child {
   color: var(--muted);
   font-size: var(--fs-small);
   padding-block: 0;
+  gap: 5px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
 }
+
 
 .footer-attribution a {
   color: var(--text);
@@ -3511,11 +3543,11 @@ body.stratops-public {
 }
 
 .footer-newsletter-content .stratops-newsletter h2 {
-font-family: var(--heading-font);
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    font-size: var(--fs-h2);
-    line-height: 0.9;
+  font-family: var(--heading-font);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: var(--fs-h2);
+  line-height: 0.9;
 }
 
 .footer-newsletter-content .stratops-newsletter summary {
@@ -3536,8 +3568,8 @@ font-family: var(--heading-font);
 }
 
 
-.wz-form-fieldbox input { 
-margin-top: 7px
+.wz-form-fieldbox input {
+  margin-top: 7px
 }
 
 .stratops-checkbox:has(input[type="checkbox"]) {
@@ -3814,10 +3846,10 @@ margin-top: 7px
   }
 
   .site-header.is-open .site-navigation {
-    background: var(--panel);
+    background: var(--accent-bg);
     backdrop-filter: blur(6px);
     box-shadow: 0px 6px 16px 0px #000000d9;
-    border-radius: 3px;
+    border-radius: 4px;
   }
 
   .site-header .header-inner.shell {
@@ -3920,8 +3952,8 @@ margin-top: 7px
     width: calc(var(--mobile-menu-size) + 2 * var(--mobile-nav-padding));
     padding: 0;
     margin: 0;
-    background: var(--panel);
-    border-radius: 2px;
+    background: var(--accent-bg);
+    border-radius: 4px;
     box-shadow: 0px 18px 40px rgb(0 0 0 / 60%);
     backdrop-filter: blur(7px);
     -webkit-backdrop-filter: blur(7px);
@@ -4357,6 +4389,21 @@ margin-top: 7px
     scroll-padding-left: var(--page-gutter);
   }
 
+
+  .domain-section .domain-header {
+    position: relative;
+    display: block;
+    margin: 0 0 20px
+  }
+
+  .domain-section .domain-header .display-heading {
+    font: 600 var(--fs-h2) / var(--line-height-1) var(--heading-font)
+  }
+
+  .domain-section .domain-header .sec-tag {
+    display: none;
+  }
+
   .domain-card {
     flex-basis: min(83vw, 310px);
     min-height: 360px;
@@ -4515,6 +4562,10 @@ margin-top: 7px
   }
 
 
+  .footer-attribution {
+    align-items:start
+}
+
   .tool-feature,
   .tool-feature-large {
     min-height: 0;
@@ -4614,11 +4665,6 @@ margin-top: 7px
   .footer-bottom span:nth-child(2) {
     order: 3;
     width: 100%;
-  }
-
-  .footer-collaboration:before {
-    background: url(/assets/images/web/stratops-bg-7-1.webp);
-    background-position: right;
   }
 
   .footer-top {
@@ -4947,60 +4993,176 @@ margin-top: 7px
   }
 }
 
-.newsletter-dialog {
+/* Shared marketing dialogs. Outer native dialog owns the shadow; inner panel owns clipping. */
+html.marketing-dialog-open,
+html.marketing-dialog-open body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+  scroll-behavior: auto !important;
+}
+
+body.stratops-public dialog.newsletter-dialog {
+  position: fixed;
+  inset: 0;
   box-sizing: border-box;
-  width: min(92vw, 480px);
-  max-height: 85vh;
-  overflow: auto;
-  padding: 32px;
-  color: var(--color-white);
-  box-shadow: 0 20px 80px #0009;
+  width: min(92vw, 520px);
+  max-width: 92vw;
+  max-height: none;
+  height: fit-content;
+  overflow: visible;
+  padding: 0;
   margin: auto;
+  border: 0;
+  background: transparent;
+  color: var(--color-white);
+  clip-path: none;
+  box-shadow: none;
+  filter: drop-shadow(0 18px 28px #000d) drop-shadow(0 4px 8px #000b);
   text-align: left;
 }
 
-.newsletter-dialog::backdrop {
+body.stratops-public dialog.newsletter-privacy-dialog {
+  width: min(92vw, 720px);
+}
 
-  background: var(--panel);
+body.stratops-public dialog.newsletter-dialog::backdrop {
+  background: rgba(0, 0, 0, .72);
   backdrop-filter: blur(5px);
+}
+
+body.stratops-public dialog.newsletter-dialog:not([open]) {
+  display: none;
+}
+
+body.stratops-public dialog.newsletter-dialog[open] {
+  display: block;
+}
+
+.newsletter-dialog .newsletter-dialog-inner {
+  position: relative;
+  box-sizing: border-box;
+  max-height: 84vh;
+  max-height: 84dvh;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+    padding: clamp(20px, 4vw, 32px);
+    padding-left: clamp(30px, 5vw, 48px);
+  background: var(--panel);
+  border: 2px solid var(--border-color);
+  clip-path: var(--clippath-1);
+  display: grid;
+  gap: 12px;
+}
+
+.newsletter-dialog .newsletter-dialog-inner:after {
+  background: var(--activity-alert);
+  content: '';
+  width: 10px;
+  position: absolute;
+  height: calc(100% - -4px);
+  left: -2px;
+  top: -2px;
+  bottom: -2px;
+}
+
+
+.newsletter-dialog [hidden] {
+  display: none !important;
 }
 
 .newsletter-dialog h2,
 .newsletter-dialog h3 {
-    color: inherit;
-    font-size: var(--fs-h3);
-    line-height: var(--line-height-1);
-    font-family: var(--heading-font);
-    text-transform: uppercase;
-    letter-spacing: 2px;
-    margin: 0;
+  color: inherit;
+  font-size: var(--fs-h3);
+  line-height: var(--line-height-1);
+  font-family: var(--heading-font);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin: 0;
 }
 
 .newsletter-dialog p {
-color: var(--color-text-dim);
-    line-height: var(--line-height-2);
-    margin: 0;
+  color: var(--color-text-dim);
+  line-height: var(--line-height-2);
+  margin: 0;
 }
 
 .newsletter-dialog .newsletter-dialog-kicker {
-    color: var(--accent);
-    font-size: var(--fs-small);
-    letter-spacing: 2px;
-    font-weight: 600;
+  color: var(--accent);
+  font-size: var(--fs-small);
+  letter-spacing: 2px;
+  font-weight: 600;
+  padding-right: 24px;
 }
 
-.newsletter-dialog-close {
+.newsletter-dialog .newsletter-dialog-close {
   display: flex;
   justify-content: flex-end;
-  margin: 0 0 8px
+  margin: 0;
+  position: absolute;
+  right: 15px;
+  top: 15px;
+  z-index: 2;
 }
 
-.newsletter-dialog-close button {
+.newsletter-dialog .newsletter-dialog-close button {
+background: transparent;
+    border: 0;
+    color: inherit;
+    font-size: var(--fs-l);
+    cursor: pointer;
+    line-height: 1;
+    width: var(--fs-l);
+    height: var(--fs-l);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.newsletter-dialog .newsletter-privacy-content {
+  display: grid;
+  gap: 12px;
+}
+
+.newsletter-dialog form[data-account-form],
+.newsletter-dialog .marketing-account-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.newsletter-dialog .marketing-account-fields label:not(.stratops-checkbox) {
+  display: grid;
+  gap: 6px;
+}
+
+.newsletter-dialog .marketing-account-fields input:not([type=checkbox]) {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  color: inherit;
   background: transparent;
-  border: 0;
-  font-size: var(--fs-p);
-  cursor: pointer;
-  line-height: 1;
+  border: 1px solid var(--border-color);
+  padding: 8px 12px;
+  font: inherit;
+}
+
+.newsletter-dialog .marketing-account-fields input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.newsletter-dialog .marketing-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.newsletter-dialog [data-account-submit] {
+  justify-self: start;
+}
+
+.newsletter-dialog [data-account-privacy] {
+  justify-self: start;
 }
 
 .multi-domain-illustration {

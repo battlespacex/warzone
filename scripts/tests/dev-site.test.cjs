@@ -43,15 +43,27 @@ test('a partial startup failure cleans up both owned compilers and servers', asy
 });
 
 test('local portal probe distinguishes a real app, absent server and conflicting server without external calls', async t => {
-    const original = global.fetch; t.after(() => { global.fetch = original; });
+    const original = global.fetch;
+    const accountFlag = process.env.STRATOPS_ACCOUNTS_PUBLIC;
+    delete process.env.STRATOPS_ACCOUNTS_PUBLIC;
+    t.after(() => {
+        global.fetch = original;
+        if (accountFlag !== undefined) process.env.STRATOPS_ACCOUNTS_PUBLIC = accountFlag;
+    });
     let mode = 'portal';
     global.fetch = async url => {
+        if (url === 'http://localhost:4173/__stratops_dev_accounts') {
+            return mode === 'stale' ? new Response('old server') : new Response(null, {
+                status: 204, headers: { 'X-StratOps-Dev-Accounts': 'fixture' },
+            });
+        }
         assert.equal(url, 'http://localhost:4173/');
         if (mode === 'absent') throw Object.assign(Error('offline'), { cause: { code: 'ECONNREFUSED' } });
         if (mode === 'timeout') throw Error('timeout');
-        return new Response(mode === 'portal' ? '<div id="wz-intro-modal">' : 'other service');
+        return new Response(['portal', 'stale'].includes(mode) ? '<div id="wz-intro-modal">' : 'other service');
     };
     assert.equal(await hasLocalPortal(), true);
+    mode = 'stale'; await assert.rejects(hasLocalPortal(), /no ready account service/);
     mode = 'absent'; assert.equal(await hasLocalPortal(), false);
     mode = 'other'; await assert.rejects(hasLocalPortal(), /unrecognized server/);
     mode = 'timeout'; await assert.rejects(hasLocalPortal(), /Cannot verify/);

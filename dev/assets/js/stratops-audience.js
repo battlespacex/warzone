@@ -28,15 +28,27 @@ function request(path, body) {
     });
 }
 
-function configureNewsletter(container) {
+function configureNewsletter(container, localPreview = false) {
     const form = container.querySelector("form");
     const fields = form.querySelector("fieldset");
     const status = container.querySelector("[data-newsletter-status]");
     const isDisclosure = container.matches("details");
     let checked = false;
+    if (localPreview) {
+        const receipt = document.querySelector("#newsletter-receipt-dialog");
+        const receiptTitle = receipt?.querySelector("h2");
+        const receiptDescription = receipt?.querySelector("#newsletter-receipt-description") ?? receipt?.querySelector("h2 + p");
+        if (receiptTitle) receiptTitle.textContent = "Test Subscription Request Received";
+        if (receiptDescription) receiptDescription.textContent = "Local preview only. No confirmation email was sent and no subscription was created.";
+    }
     const check = async () => {
         if ((isDisclosure && !container.open) || checked) return;
         checked = true;
+        if (localPreview) {
+            fields.disabled = false;
+            status.textContent = "Local preview: use an email ending in .test. No emails are sent.";
+            return;
+        }
         status.textContent = "Checking newsletter availability…";
         try {
             const response = await request("availability");
@@ -53,6 +65,16 @@ function configureNewsletter(container) {
         event.preventDefault();
         if (fields.disabled || !form.reportValidity()) return;
         const data = new FormData(form);
+        if (localPreview) {
+            const email = String(data.get("email") ?? "").trim();
+            if (!/^[^\s@]+@[^\s@]+\.test$/i.test(email) || data.get("consent") !== "on" || data.get("website")) {
+                status.textContent = "Use a .test email address and provide consent to test the form locally.";
+                return;
+            }
+            form.reset();
+            status.textContent = "Request received. Local preview only; no email was sent and no subscription was created.";
+            return;
+        }
         fields.disabled = true;
         status.textContent = "Submitting your request…";
         try {
@@ -108,7 +130,15 @@ function configureNewsletterAction() {
 
 export function startStratOpsAudience(site) {
     const origin = site === "marketing" ? domains.publicOrigin : domains.portalOrigin;
-    if (location.origin !== origin) return;
+    const localPreview = process.env.NODE_ENV === "development" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+    if (location.origin !== origin && !localPreview) return;
+    if (localPreview) {
+        if (STRATOPS_NEWSLETTER_PUBLIC) {
+            document.querySelectorAll("[data-stratops-newsletter]").forEach(container => configureNewsletter(container, true));
+        }
+        return;
+    }
     if (site === "marketing" || ["/", "/warzone/", "/api/stratops/entry/document"].includes(location.pathname)) {
         scheduleWebAnalytics({ origin, token: STRATOPS_AUDIENCE_ANALYTICS_TOKEN });
     }

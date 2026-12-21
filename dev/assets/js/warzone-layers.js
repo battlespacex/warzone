@@ -227,6 +227,7 @@ function getLayerDef(id) {
 }
 
 function hasPremiumAccess() {
+    if (typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) return !!window.__stratopsMember;
     if (isStratOpsFeatureEnabled("access.public")) return true;
     const isAuthenticated = !!window.__stratopsAuthState?.isAuthenticated;
     if (!isAuthenticated) return false;
@@ -251,12 +252,17 @@ function isDevInspectionEnvironment() {
 
 function canUseLayer(id) {
     if (!isPremiumLayer(id)) return true;
-    if (DEV_INSPECTION_LAYER_IDS.has(id) && isDevInspectionEnvironment()) return true;
+    if (!(typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) &&
+        DEV_INSPECTION_LAYER_IDS.has(id) && isDevInspectionEnvironment()) return true;
     return hasPremiumAccess();
 }
 
 function openPremiumAccessFlow() {
     try {
+        if (typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) {
+            window.__openStratOpsAccount?.(document.activeElement);
+            return;
+        }
         if (window.__stratopsAuthState?.isAuthenticated) {
             window.__stratopsBilling?.openUpgradeForFeature?.("premiumLayers");
             return;
@@ -958,17 +964,17 @@ function setSectionLayers(sectionId, enabled, container) {
     updateBulkToggleState(container);
 }
 
-export function refreshLayerAccessUi() {
-    if (__layerState["orbital-assets"] && !canUseLayer("orbital-assets")) setLayer("orbital-assets", false);
+export function refreshLayerAccessUi(changedIds = null) {
     const container = document.getElementById("wz-layer-panel");
     if (!container) return;
 
     syncAllLayerItemStates(container);
-    notifyChange("*", true);
+    notifyChange("*", true, changedIds);
     updateBulkToggleState(container);
 }
 
 function renderLayerBadge(layer) {
+    if (typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) return "";
     if (!layer.premium || isStratOpsFeatureEnabled("access.public")) return "";
     return `<span class="wz-layer-badge" aria-hidden="true">Premium</span>`;
 }
@@ -1196,7 +1202,7 @@ export function initLayerPanel() {
     }, 200);
 
     const handleAuthRefresh = () => {
-        refreshLayerAccessUi();
+        refreshLayerAccessUi(LAYER_DEFS.filter(layer => layer.premium).map(layer => layer.id));
     };
 
     window.addEventListener("stratops-auth-changed", handleAuthRefresh);

@@ -1,0 +1,87 @@
+<dialog id="stratops-account-dialog" class="stratops-account newsletter-dialog" data-stratops-account aria-labelledby="stratops-account-title">
+  <div class="newsletter-dialog-inner clippath-1">
+    <form method="dialog" class="newsletter-dialog-close">
+      <button type="submit" aria-label="Close" class="font-icon stratops-ico-close-1"></button>
+    </form>
+    <p class="newsletter-dialog-kicker">STRATOPS / ACCOUNT</p>
+    <h2 id="stratops-account-title" data-account-title>Sign In</h2>
+    <p data-marketing-account-description>Sign in to your StratOps account to access available member features.</p>
+    <p data-account-status role="status" aria-live="polite" hidden></p>
+    <form method="post" data-account-form novalidate aria-labelledby="stratops-account-title">
+      <div class="marketing-account-fields">
+        <label class="wz-form-fieldbox" hidden>Name<input name="name" type="text" maxlength="80" autocomplete="name" disabled></label>
+        <label class="wz-form-fieldbox">Email address<input name="email" type="email" maxlength="254" autocomplete="username" required></label>
+        <label class="wz-form-fieldbox">Password<input name="password" type="password" minlength="12" maxlength="72" autocomplete="current-password" required></label>
+        <label class="stratops-checkbox" hidden><input name="consent" type="checkbox" disabled><span>I agree to create a StratOps account and receive account verification emails.</span></label>
+      </div>
+      <a data-account-privacy href="/about/#audience-privacy">Privacy Policy</a>
+      <button class="btn btn-primary" data-account-submit type="submit" disabled><span>Sign In</span></button>
+    </form>
+    <div class="marketing-account-actions" role="group" aria-label="Account options">
+      <button class="btn btn-secondary" data-account-view="register" type="button" disabled>Create Account</button>
+      <button class="btn btn-secondary" data-account-view="recover" type="button" disabled>Forgot Password</button>
+      <button class="btn btn-secondary" data-account-view="login" type="button" hidden>Back to Sign In</button>
+      <button class="btn btn-secondary" data-account-view="logout" type="button" hidden>Sign Out</button>
+    </div>
+    <template data-marketing-account-copy="login"><h2>Sign In</h2><p>Sign in to your StratOps account to access available member features.</p></template>
+    <template data-marketing-account-copy="register"><h2>Create Account</h2><p>Create your StratOps account. Verify your email address to complete registration.</p></template>
+    <template data-marketing-account-copy="recover"><h2>Forgot Password</h2><p>Enter your registered email address to receive a secure password reset link.</p></template>
+    <template data-marketing-account-copy="verify"><h2>Verify Your Account</h2><p>Create a secure password to complete your account registration.</p></template>
+    <template data-marketing-account-copy="reset"><h2>Reset Your Password</h2><p>Enter a new password to restore access to your StratOps account.</p></template>
+    <template data-marketing-account-copy="member"><h2>StratOps Account</h2><p>Manage your StratOps account session.</p></template>
+  </div>
+</dialog>
+
+<dialog id="newsletter-receipt-dialog" class="newsletter-dialog" aria-labelledby="newsletter-receipt-title"
+  aria-describedby="newsletter-receipt-description">
+  <div class="newsletter-dialog-inner clippath-1">
+  <form method="dialog" class="newsletter-dialog-close">
+    <button type="submit" aria-label="Close" class="font-icon stratops-ico-close-1">
+    </button>
+  </form>
+  <p class="newsletter-dialog-kicker">STRATOPS / NEWSLETTER</p>
+  <h2 id="newsletter-receipt-title">Subscription Request Received</h2>
+  <template id="newsletter-preview-copy"><h2>Test Subscription Request Received</h2><p>Local preview only. No confirmation email was sent and no subscription was created.</p></template>
+  <p id="newsletter-receipt-description">
+    A confirmation link will be sent to eligible email addresses
+    when sending capacity is available. Your subscription will
+    become active once you confirm your email address.
+  </p>
+  <form method="dialog">
+    <button class="btn btn-primary" type="submit">
+      Done
+    </button>
+  </form>
+  </div>
+</dialog>
+
+<dialog id="newsletter-privacy-dialog" class="newsletter-dialog newsletter-privacy-dialog"
+  aria-labelledby="newsletter-privacy-title">
+  <div class="newsletter-dialog-inner clippath-1">
+  <form method="dialog" class="newsletter-dialog-close">
+    <button type="submit" aria-label="Close" class="font-icon stratops-ico-close-1"></button>
+  </form>
+  <p class="newsletter-dialog-kicker">STRATOPS / PRIVACY</p>
+  <h2 id="newsletter-privacy-title">Privacy Policy</h2>
+  <div class="newsletter-privacy-content">
+    {{STRATOPS_PRIVACY_POLICY}}
+  </div>
+  <form method="dialog">
+    <button type="submit" class="btn btn-primary">Back</button>
+  </form>
+  </div>
+</dialog>
+
+<dialog id="newsletter-action-dialog" class="newsletter-dialog" aria-label="Manage newsletter subscription">
+  <div class="newsletter-dialog-inner clippath-1">
+            <form method="dialog" class="newsletter-dialog-close">
+              <button type="submit" aria-label="Close" class="font-icon stratops-ico-close-1"></button>
+            </form>
+          <div data-newsletter-action hidden>
+            <h3 data-newsletter-action-title>Manage your StratOps newsletter subscription</h3>
+            <button type="button" class="btn btn-primary" data-newsletter-action-button>Continue</button>
+            <p role="status" data-newsletter-action-status></p>
+          </div>
+          
+  </div>
+</dialog>

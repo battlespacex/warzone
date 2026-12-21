@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "release": "1.143.0-f0ffd966e216d89f-standard",
+  "release": "1.143.0-917be52c37c7337a-standard",
   "variant": "standard",
   "cesiumVersion": "1.143.0",
-  "baseUrl": "/assets/cesium/releases/1.143.0-f0ffd966e216d89f-standard",
+  "baseUrl": "/assets/cesium/releases/1.143.0-917be52c37c7337a-standard",
   "files": [
     {
       "path": "Assets/approximateTerrainHeights.json",

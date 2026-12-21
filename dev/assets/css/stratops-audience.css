@@ -2,6 +2,10 @@
     margin-block: 1rem;
 }
 
+.stratops-newsletter a {
+    text-decoration: underline;
+}
+
 .stratops-newsletter summary {
     cursor: pointer;
 }

@@ -17,14 +17,16 @@ export function createSourceRegistryCache({ db, clock = Date.now, ttlMs = 60000,
         metrics.reads++;
         try {
           const { data, error } = await db.from("source_registry").select("*").eq("source_name", name).maybeSingle();
-          if (error) { metrics.errors++; return null; }
+          if (error) throw error;
           if (generation === requestGeneration) {
             values.delete(name);
             values.set(name, { value: data || null, until: clock() + (data ? ttlMs : Math.min(ttlMs, 5000)) });
             while (values.size > maxEntries) values.delete(values.keys().next().value);
           }
           return data || null;
-        } catch { metrics.errors++; return null;
+        } catch {
+          metrics.errors++;
+          throw new Error("Database source registry unavailable");
         } finally { if (pending.get(name) === request) pending.delete(name); }
       });
       pending.set(name, request);

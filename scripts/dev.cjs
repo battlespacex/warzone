@@ -2,6 +2,7 @@
 
 // Log before loading Webpack's network-backed dependency tree.
 process.env.STRATOPS_DEV_LAUNCH_STARTED_AT = String(Date.now());
+process.env.STRATOPS_ACCOUNTS_DEV_FIXTURE ??= "true";
 console.info("[dev-timing] launcher-start");
 const path = require("node:path");
 const { configureDevelopmentEnvironment } = require("./dev-environment.cjs");

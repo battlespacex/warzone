@@ -25,6 +25,7 @@ test("regional counts separate strategic subjects, country-level reports and una
     ];
     const totals = summarizeRegionalIntelligence(rows, NOW);
     assert.equal(totals[24].south_asia.reports, 1);
+    assert.equal(totals[24].south_asia.latestPublishedAt, rows[0].published_at);
     assert.equal(totals[72].south_asia.reports, 2);
     assert.equal(totals[72].south_asia.subjectContext, 1);
     assert.equal(totals[72].south_asia.countryLevel, 1);
@@ -46,7 +47,8 @@ test("shared cache coalesces requests and storage failure is unavailable, not a 
     request.limit = async (limit) => {
         assert.equal(limit, 1000);
         reads++;
-        return failure ? { error: new Error("private storage detail") } : { data: [row("Attack in Pakistan", "Pakistan")] };
+        return failure ? { error: new Error("private storage detail") } : { data: [row("Attack in Pakistan", "Pakistan", 1,
+            { fetched_at: new Date(NOW - 60000).toISOString() })] };
     };
     const handler = createRegionalIntelligenceSummary({ getSupabase: () => ({ from: (name) => {
         assert.equal(name, "conflict_feed_items");
@@ -61,6 +63,7 @@ test("shared cache coalesces requests and storage failure is unavailable, not a 
     await Promise.all([handler({}, first), handler({}, second)]);
     assert.equal(reads, 1);
     assert.equal(first.data.periods[72].south_asia.reports, 1);
+    assert.equal(first.data.latestStoredFetchAt, new Date(NOW - 60000).toISOString());
     assert.equal(first.data, second.data);
     now += 5 * 60_000;
     failure = true;

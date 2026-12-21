@@ -1406,7 +1406,8 @@ function getHotspotSourceEvents(events = []) {
     });
 }
 function getIntelWireTimestamp(item = {}) {
-    return item.timestamp || item.published_at || item.publishedAt || item.fetched_at || item.fetchedAt || new Date().toISOString();
+    const published = item.published_at || item.publishedAt;
+    return Number.isFinite(Date.parse(published || "")) ? published : null;
 }
 function getIntelWireVerificationState(item = {}) {
     const value = String(
@@ -3673,9 +3674,9 @@ async function refreshPrivateNavalHistory({ append = false } = {}) {
         requestNavalWidgetRender(0);
         return;
     }
-    if (isStratOpsPublicAccessEnabled() && !window.__stratopsAuthState?.isAuthenticated) {
+    if (!window.__stratopsMember) {
         cancelNavalHistoryRequest({ clear: true });
-        __navalHistoryMessage = "Private naval archives are unavailable in public mode. Live contacts remain available.";
+        __navalHistoryMessage = "Sign in to StratOps to access private naval archives.";
         requestNavalWidgetRender(0);
         return;
     }
@@ -6667,8 +6668,13 @@ function renderAirspaceStatus(events) {
     renderStatusFeedRows(container, "airspace", `<div class="wz-status-summary" aria-label="Country status">${markup}</div>`);
 }
 function renderEscalation(events, region) {
-    // Report history belongs to the map activity summary, not the live alert score.
-    events = events.filter((event) => !isReportedConflictMapEvent(event));
+    events = events.filter((event) => {
+        if (event.report_type === "signal") return false;
+        if (!isReportedConflictMapEvent(event)) return true;
+        const state = event.metadata?.event_quality?.corroboration_state;
+        return event.metadata?.timeline?.timestamp_basis === "source_occurrence" &&
+            (state === "CONFIRMED" || state === "CORROBORATED");
+    });
     const critical = events.filter((e) => e.severity === "critical").length;
     const high = events.filter((e) => e.severity === "high").length;
     const alerts = events.filter((e) => e.category === "alert").length;
@@ -6691,7 +6697,7 @@ function renderEscalation(events, region) {
     else if (score >= 120) label = "Critical";
     else if (score >= 80) label = "High";
     else if (score >= 45) label = "Elevated";
-    const insufficient = score === 0 && (incomplete || !events.length);
+    const insufficient = incomplete || !events.length;
     setText("escalation-score", insufficient ? "—" : score);
     setText("escalation-label", insufficient ? getRegionalEventFeedMessage() || "Limited intelligence coverage" : label);
     updateDefcon(insufficient ? null : score);
@@ -10278,6 +10284,10 @@ async function initializeWarzoneAppOnce() {
             const changedAt = Date.now();
             const changedIds = id === "*" ? changedLayerIds || LAYER_DEFS.map((layer) => layer.id) : [id];
             const layerChanged = (layerId) => changedIds.includes(layerId);
+            if (layerChanged("sweepers") && !isLayerEnabled("sweepers")) {
+                clearSweepers(window.__warzoneViewer);
+                __lastSweepersSyncKey = "__off__";
+            }
             const trackersOnly = changedIds.length > 0 && changedIds.every((layerId) => layerId === "aircraft" || layerId === "naval");
             if ((layerChanged("airspace") && isLayerEnabled("airspace")) ||
                 (layerChanged("cyber") && isLayerEnabled("cyber"))) {
@@ -11572,19 +11582,9 @@ export function initStratopsIntro(options = {}) {
     // ── Elements ────────────────────────────────────────────────────────────
     const introModal = document.getElementById("wz-intro-modal");
     const acceptBtn = document.getElementById("wz-intro-accept");
-    const acceptLabel = document.getElementById("wz-intro-accept-label");
     const checkbox = document.getElementById("intro-disclaimer-check");
     const termsLink = document.getElementById("wz-intro-terms-link");
-    const openLoginBtn = document.getElementById("wz-intro-open-login");
-    const backBtn = document.getElementById("wz-intro-back");
-    const loginHint = document.getElementById("wz-hint");
-    const contentView = document.getElementById("wz-intro-capabilities");
-    const loginView = document.getElementById("wz-intro-login-view");
-    const termsView = document.getElementById("wz-intro-terms");
     const termsTab = document.getElementById("wz-intro-tab-terms");
-    const introTabs = introModal ? [...introModal.querySelectorAll(".wz-modal__tab")] : [];
-    const introBox = introModal?.querySelector(".wz-modal-box");
-    const INTRO_VIEW_FADE_MS = 220;
     const supportReturnModal = document.getElementById("wz-support-return-modal");
     const supportReturnEyebrow = document.getElementById("wz-support-return-eyebrow");
     const supportReturnTitle = document.getElementById("wz-support-return-title");
@@ -11595,20 +11595,7 @@ export function initStratopsIntro(options = {}) {
     const mobileWarningModal = document.getElementById("wz-mobile-warning-modal");
     const mobileWarningContinue = document.getElementById("wz-mobile-warning-continue");
 
-    // Inline login fields (live inside the intro modal — separate from #wz-login-modal)
-    const introEmail = document.getElementById("intro-auth-email");
-    const introPassword = document.getElementById("intro-auth-password");
-    const introRemember = document.getElementById("intro-auth-remember");
-    const introError = document.getElementById("intro-auth-error");
-    const introForm = document.getElementById("intro-auth-form");
-
-    let isLoginMode = false;
-    let isTermsMode = false;
-    let introHeightFrame = 0;
-    let introHeightCommitFrame = 0;
     let mobileWarningShown = false;
-    const introViewAnimations = new WeakMap();
-    const introViewFrames = new WeakMap();
 
     function openIntroModal() {
         if (!introModal) return;
@@ -11766,28 +11753,6 @@ export function initStratopsIntro(options = {}) {
         return true;
     }
 
-    const supportReturnState = getSupportReturnStateFromUrl();
-    if (supportReturnState) {
-        showSupportReturnModal(supportReturnState);
-        return;
-    }
-
-    const authBypassState = isStratOpsPublicAccessEnabled() ? null : getAuthBypassState();
-    if (authBypassState) {
-        applyResolvedAuthState(true, authBypassState.user, authBypassState.base);
-        requestAnimationFrame(() => {
-            document.dispatchEvent(new CustomEvent("wz:auth-success", { detail: { source: authBypassState.base } }));
-        });
-    }
-
-    // ── Helper: show/hide inline error ──────────────────────────────────────
-    function setIntroError(msg) {
-        if (!introError) return;
-        introError.hidden = !msg;
-        introError.textContent = msg || "";
-    }
-
-    // ── Helper: enable/disable accept button ────────────────────────────────
     function hasIntroConsent() {
         return !!checkbox?.checked;
     }
@@ -11800,176 +11765,8 @@ export function initStratopsIntro(options = {}) {
         else { acceptBtn.classList.add("is-locked"); acceptBtn.style.pointerEvents = "none"; }
     }
 
-    function clearIntroViewAnimation(view) {
-        if (!view) return;
-        const activeAnimation = introViewAnimations.get(view);
-        if (activeAnimation) {
-            activeAnimation.cancel();
-            introViewAnimations.delete(view);
-        }
-        const activeFrame = introViewFrames.get(view);
-        if (activeFrame) {
-            cancelAnimationFrame(activeFrame);
-            introViewFrames.delete(view);
-        }
-        view.style.opacity = "";
-        view.classList.remove("is-leaving");
-    }
-    function fadeInIntroView(view) {
-        if (!view) return;
-        clearIntroViewAnimation(view);
-        view.classList.add("is-active");
-        view.removeAttribute("aria-hidden");
-        view.style.opacity = "0";
-        const frame = requestAnimationFrame(() => {
-            introViewFrames.delete(view);
-            const animation = view.animate(
-                [{ opacity: 0 }, { opacity: 1 }],
-                { duration: INTRO_VIEW_FADE_MS, easing: "ease", fill: "both" },
-            );
-            introViewAnimations.set(view, animation);
-            animation.onfinish = animation.oncancel = () => {
-                if (introViewAnimations.get(view) === animation) {
-                    introViewAnimations.delete(view);
-                }
-                view.style.opacity = "";
-            };
-        });
-        introViewFrames.set(view, frame);
-    }
-    function fadeOutIntroView(view) {
-        if (!view) return;
-        clearIntroViewAnimation(view);
-        view.classList.remove("is-active");
-        view.classList.add("is-leaving");
-        view.setAttribute("aria-hidden", "true");
-        view.style.opacity = "1";
-        const animation = view.animate(
-            [{ opacity: 1 }, { opacity: 0 }],
-            { duration: INTRO_VIEW_FADE_MS, easing: "ease", fill: "both" },
-        );
-        introViewAnimations.set(view, animation);
-        animation.onfinish = animation.oncancel = () => {
-            if (introViewAnimations.get(view) === animation) {
-                introViewAnimations.delete(view);
-            }
-            view.classList.remove("is-leaving");
-            view.style.opacity = "";
-        };
-    }
-    function crossfadeIntroViews(hideView, showView) {
-        if (!hideView || !showView || hideView === showView) return;
-        fadeInIntroView(showView);
-        fadeOutIntroView(hideView);
-    }
-    function getActiveIntroView() {
-        if (isLoginMode) return loginView;
-        if (isTermsMode) return termsView;
-        return introModal?.querySelector(".wz-content.is-active") || contentView;
-    }
-    function resetIntroInlineMode() {
-        isLoginMode = false;
-        isTermsMode = false;
-        setIntroError("");
-        loginHint?.classList.remove("is-hidden-hint");
-        if (backBtn) { backBtn.hidden = true; backBtn.style.display = "none"; }
-        if (acceptLabel) acceptLabel.textContent = "Enter";
-    }
-    function setIntroTabSelection(activeTab = "") {
-        introTabs.forEach((tab) => {
-            const active = !!activeTab && String(tab.dataset.tab || "") === activeTab;
-            tab.classList.toggle("is-active", active);
-            tab.setAttribute("aria-selected", String(active));
-            tab.tabIndex = active ? 0 : -1;
-        });
-    }
-    function lockIntroModalHeight() {
-        window.__warzoneLockModalBoxHeight?.(introBox);
-    }
-    function animateIntroModalHeight() {
-        if (!introBox) return;
-        if (introHeightFrame) cancelAnimationFrame(introHeightFrame);
-        if (introHeightCommitFrame) cancelAnimationFrame(introHeightCommitFrame);
-        introHeightFrame = requestAnimationFrame(() => {
-            introHeightFrame = 0;
-            introHeightCommitFrame = requestAnimationFrame(() => {
-                introHeightCommitFrame = 0;
-                window.__warzoneScheduleModalBoxHeight?.(introBox);
-            });
-        });
-    }
-
-    // ── Switch to login view ─────────────────────────────────────────────────
-    function showLoginView() {
-        if (isStratOpsPublicAccessEnabled()) return;
-        if (isLoginMode) return;
-        const previousView = getActiveIntroView();
-        isLoginMode = true;
-        isTermsMode = false;
-        setIntroError("");
-        lockIntroModalHeight();
-
-        // Fade out login hint, show Back button, swap accept label
-        loginHint?.classList.add("is-hidden-hint");
-        if (backBtn) { backBtn.hidden = false; backBtn.style.display = ""; }
-        if (acceptLabel) acceptLabel.textContent = "Login";
-        setIntroTabSelection("");
-
-        // Cross-fade panels after footer state is settled
-        crossfadeIntroViews(previousView, loginView);
-        animateIntroModalHeight();
-
-        // Focus first field
-        setTimeout(() => introEmail?.focus(), 320);
-    }
-
-    // ── Switch to terms view ─────────────────────────────────────────────────
-    function showTermsView() {
-        if (isTermsMode) return;
-        const previousView = getActiveIntroView();
-        isLoginMode = false;
-        isTermsMode = true;
-        setIntroError("");
-        lockIntroModalHeight();
-
-        loginHint?.classList.add("is-hidden-hint");
-        if (backBtn) { backBtn.hidden = false; backBtn.style.display = ""; }
-        if (acceptLabel) acceptLabel.textContent = "Enter";
-
-        crossfadeIntroViews(previousView, termsView);
-        animateIntroModalHeight();
-    }
-
-    // ── Switch back to content view ──────────────────────────────────────────
-    function showContentView() {
-        if (!isLoginMode && !isTermsMode) return;
-        const previousView = getActiveIntroView();
-        const wasLoginMode = isLoginMode;
-        isLoginMode = false;
-        isTermsMode = false;
-        setIntroError("");
-        lockIntroModalHeight();
-
-        // Restore login hint, hide Back button, restore accept label
-        loginHint?.classList.remove("is-hidden-hint");
-        if (backBtn) { backBtn.hidden = true; backBtn.style.display = "none"; }
-        if (acceptLabel) acceptLabel.textContent = "Enter";
-        setIntroTabSelection("capabilities");
-
-        // Cross-fade panels after footer state is settled
-        crossfadeIntroViews(previousView, contentView);
-        animateIntroModalHeight();
-
-        // Clear fields on back
-        if (wasLoginMode) {
-            if (introEmail) introEmail.value = "";
-            if (introPassword) introPassword.value = "";
-        }
-    }
-
-    // ── Accept and Enter (content mode) ─────────────────────────────────────
-    async function handleEnter() {
-        if (!hasIntroConsent()) return;
+    function handleEnter() {
+        if (!hasIntroConsent() || introModal?.hidden) return;
         try { localStorage.setItem("wz_intro_accepted", "1"); } catch { }
         if (introModal) {
             introModal.classList.remove("is-visible");
@@ -11979,128 +11776,44 @@ export function initStratopsIntro(options = {}) {
         window.__warzoneShowRegionModal?.();
     }
 
-    // ── Accept and Login (login mode) ────────────────────────────────────────
-    async function handleLogin() {
-        if (!hasIntroConsent()) return;
-        setIntroError("");
-
-        const emailVal = String(introEmail?.value || "").trim();
-        const passwordVal = String(introPassword?.value || "");
-        const rememberVal = !!introRemember?.checked;
-
-        if (!emailVal || !passwordVal) {
-            setIntroError("Please enter your email and password.");
-            return;
-        }
-
-        acceptBtn.disabled = true;
-        acceptBtn.style.pointerEvents = "none";
-        if (acceptLabel) acceptLabel.textContent = "Signing in…";
-
-        try {
-            const body = new URLSearchParams();
-            body.append("email", emailVal);
-            body.append("password", passwordVal);
-            body.append("rememberMe", String(rememberVal));
-
-            const data = await postAuthFormWithFallback("/login", body);
-            if (!data?.success) {
-                setIntroError(data?.message || "Invalid email or password.");
-                return;
-            }
-
-            const confirmed = await confirmAuthSession(3);
-            if (!confirmed) {
-                setIntroError("Login succeeded but your BattleSpaceX session could not be confirmed yet. Please try again.");
-                return;
-            }
-
-            document.dispatchEvent(new CustomEvent("wz:auth-success", { detail: { source: "intro-login" } }));
-
-            try { localStorage.setItem("wz_intro_accepted", "1"); } catch { }
-
-            if (introModal) {
-                introModal.classList.remove("is-visible");
-                introModal.hidden = true;
-                onAuthModalVisibilityChanged();
-            }
-
-            window.__warzoneShowRegionModal?.();
-        } catch (err) {
-            setIntroError(err?.message || "Unable to sign in right now. Please try again.");
-        } finally {
-            syncIntroBtn();
-            if (acceptLabel && isLoginMode) acceptLabel.textContent = "Login";
-        }
-    }
-
-    // ── Wire events ──────────────────────────────────────────────────────────
     checkbox?.addEventListener("change", syncIntroBtn);
     syncIntroBtn();
 
-    openLoginBtn?.addEventListener("click", showLoginView);
-    termsLink?.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (termsTab) {
-            termsTab.click();
-            termsTab.focus();
-            return;
-        }
-        showTermsView();
-    });
-    introModal?.addEventListener("wz:modal-tab-activated", (event) => {
-        const tab = String(event.detail?.tab || "");
-        if (tab === "capabilities" || tab === "terms") {
-            resetIntroInlineMode();
-        }
-    });
-    backBtn?.addEventListener("click", showContentView);
     mobileWarningContinue?.addEventListener("click", () => {
         closeMobileWarningModal(openIntroModal);
     });
 
-    acceptBtn?.addEventListener("click", async () => {
-        if (!hasIntroConsent()) return;
-        if (isLoginMode) {
-            await handleLogin();
-        } else {
-            await handleEnter();
-        }
+    acceptBtn?.addEventListener("click", handleEnter);
+
+    termsLink?.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        termsTab?.click();
+        termsTab?.focus();
     });
 
-    // Allow Enter key in login fields to submit
-    [introEmail, introPassword].forEach(input => {
-        input?.addEventListener("keydown", async (e) => {
-            if (e.key === "Enter" && isLoginMode && hasIntroConsent()) {
-                e.preventDefault();
-                await handleLogin();
-            }
-        });
-    });
-    introForm?.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        if (isLoginMode && hasIntroConsent()) {
-            await handleLogin();
-        }
-    });
-
-    // ── Auth state check — hide sign-in hint if already logged in ────────────
-    function applyAuthToIntro(isAuth) {
-        if (!loginHint) return;
-        if (isAuth) {
-            loginHint.innerHTML = `<span class="static-icon stratops-ico-checked-1 color-teal-glow"></span><span>Active session detected via BattlespaceX. Continue to StratOps.</span>`;
-        }
+    if (STRATOPS_ACCOUNTS_PUBLIC && introModal) {
+        void import("./stratops-account.js").then(({ bindStratOpsAccount }) => {
+            bindStratOpsAccount({
+                entry: introModal,
+                enterAfterSignIn: handleEnter,
+                openManagement() { openIntroModal(); },
+                closeManagement() {
+                    introModal.classList.remove("is-visible");
+                    introModal.hidden = true;
+                    onAuthModalVisibilityChanged();
+                },
+            });
+        }).catch(() => {});
+    } else if (introModal) {
+        introModal.querySelector("#wz-intro-tab-signin").hidden = true;
+        introModal.querySelector("#wz-intro-tab-capabilities").click();
     }
 
-    if (window.__stratopsAuthState?.isAuthenticated) {
-        applyAuthToIntro(true);
-    } else {
-        stratopsCheckAuth().then(applyAuthToIntro).catch(() => { });
-    }
-
-    // ── Show modal ───────────────────────────────────────────────────────────
-    if (!skipPreEntryShowcase && isStratOpsFeatureEnabled("system.preEntryShowcase")) {
+    const supportReturnState = getSupportReturnStateFromUrl();
+    if (supportReturnState) {
+        showSupportReturnModal(supportReturnState);
+    } else if (!skipPreEntryShowcase && isStratOpsFeatureEnabled("system.preEntryShowcase")) {
         initPreEntryShowcase({ onEnter: openEntryIntroModal });
     } else if (openImmediately) {
         document.body.classList.add("wz-pre-entry-complete");
@@ -13541,7 +13254,7 @@ export function schedulePostEntryActions(viewer) {
             })
             .catch((error) => console.warn("Local developer panel failed to initialize:", error));
     }
-    if (isStratOpsFeatureEnabled("system.authentication") || isStratOpsFeatureEnabled("header.login")) {
+    if (!STRATOPS_ACCOUNTS_PUBLIC && (isStratOpsFeatureEnabled("system.authentication") || isStratOpsFeatureEnabled("header.login"))) {
         stratopsCheckAuth().then((isAuth) => {
             if (!isAuth) {
                 if (isStratOpsFeatureEnabled("header.login")) scheduleDelayedLoginPopup();
@@ -13566,6 +13279,10 @@ export function schedulePostEntryActions(viewer) {
     }
 
     window.__openLoginModal = () => {
+        if (STRATOPS_ACCOUNTS_PUBLIC) {
+            window.__openStratOpsAccount?.(document.activeElement);
+            return;
+        }
         if (!isStratOpsFeatureEnabled("header.login")) return;
         if (isLoginModalOpen()) return;
         const s = window.__stratopsAuthState;

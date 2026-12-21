@@ -128,7 +128,7 @@ function renderDirectory(rows) {
                 $("review").disabled = false;
                 queuePreview();
             });
-            if (item.state === "pending" && outcomes.pending) {
+            if (templates?.campaigns && item.state === "pending" && outcomes.pending) {
                 actionButton(actions, "Deliver up to 10", () => deliverBatch(item.id));
             }
         } else {
@@ -210,9 +210,12 @@ async function loadView() {
     $("composer").hidden = selected !== "composer";
     $("directory").hidden = !headings[selected];
     $("search").hidden = !["members", "subscribers"].includes(selected);
+    if (selected === "composer" || selected === "campaign") {
+        templates ??= await request("templates");
+        if (version !== viewVersion) return;
+    }
     if (selected === "composer") {
-        if (!templates) {
-            templates = await request("templates");
+        if (!message.elements.template.options.length) {
             for (const template of templates.templates) add(message.elements.template, "option", template.subject).value = template.id;
             $("test-send").disabled = !templates.testDelivery;
             selectTemplate();

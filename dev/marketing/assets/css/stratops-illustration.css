@@ -1,0 +1,563 @@
+/* Scroll choreography: all timing is expressed as fractions of the scene progress. */
+.multi-domain-illustration--home {
+  --scene-progress: 0;
+  --orbital-color: #6750c5;
+  --intelligence-color: #18e2db;
+  --orbital-dash: 4 4;
+  --connection-width: 1px;
+  --teal-width: 0.95px;
+  --orbital-stream-speed: 1.25s;
+  --label-color: #18e2db;
+  --hex-opacity: 0.15;
+  --notam-opacity: 0.5;
+}
+
+.multi-domain-illustration--home .scene-live {
+  display: none;
+  width: 100%;
+  height: auto;
+  max-height: 80vh;
+  overflow: hidden;
+}
+
+.multi-domain-illustration--home.scene-ready .scene-live {
+  display: block;
+}
+
+.multi-domain-illustration--home.scene-ready .scene-static {
+  display: none;
+}
+
+/* JS updates one progress value. CSS determines each layer's phase and motion. */
+.scene-live :is(.scene-asset, .scene-draw, .scene-brand, .scene-label) {
+  --phase: clamp(0, calc((var(--scene-progress) - var(--start, 0)) / (var(--end, 1) - var(--start, 0))), 1);
+  animation-duration: 1s;
+  animation-delay: calc(-1s * var(--phase));
+  animation-play-state: paused;
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(.22, .65, .35, 1);
+}
+
+.scene-live :is(.scene-asset, .scene-brand) {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: scene-arrive;
+}
+
+.scene-live .scene-hex {
+  --final-opacity: var(--hex-opacity);
+}
+
+.scene-live .scene-notam {
+  --final-opacity: var(--notam-opacity);
+  transform-origin: 50% 0%;
+}
+
+.scene-live .scene-submarine {
+  animation-timing-function: cubic-bezier(.4, .05, .22, 1);
+}
+
+@keyframes scene-arrive {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx, 0px), var(--dy, 12px)) scale(var(--scale, .94));
+  }
+
+  to {
+    opacity: var(--final-opacity, 1);
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+.scene-live .scene-links {
+  fill: none;
+  stroke-width: var(--connection-width);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.scene-live .scene-links--teal {
+  stroke: var(--intelligence-color);
+  stroke-width: var(--teal-width);
+  shape-rendering: geometricPrecision;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: .7;
+}
+
+.scene-live .scene-links--orbital {
+  stroke: var(--orbital-color);
+  stroke-dasharray: var(--orbital-dash);
+  opacity: 0.7;
+  z-index: -2;
+}
+
+.scene-live .scene-links--orbital path {
+  animation: orbital-stream var(--orbital-stream-speed) linear infinite;
+  animation-play-state: paused;
+}
+
+.scene-live .scene-draw {
+  stroke-dasharray: 1 1;
+  animation-name: scene-draw;
+  animation-timing-function: linear;
+}
+
+@keyframes scene-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes orbital-stream {
+  from {
+    stroke-dashoffset: 0;
+  }
+
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.scene-live .scene-label {
+  fill: var(--label-color);
+  font: 500 7px var(--body-font, system-ui);
+  letter-spacing: .35px;
+  animation-name: none;
+  opacity: 1;
+}
+
+.scene-live .scene-title {
+  fill: #fff;
+  font: 700 66px var(--heading-font, system-ui);
+  letter-spacing: 9px;
+}
+
+.scene-live .scene-tagline {
+  fill: #fff;
+  font: 600 10px var(--body-font, system-ui);
+  letter-spacing: 2px;
+}
+
+@media (orientation:portrait) and (max-width:900px),
+(prefers-reduced-motion:reduce) {
+  .multi-domain-illustration--home.scene-ready .scene-live {
+    display: none;
+  }
+
+  .multi-domain-illustration--home.scene-ready .scene-static {
+    display: block;
+  }
+}
+
+/* Isolate typography from the site's global SVG icon strokes. */
+.scene-live .scene-label,
+.scene-live .scene-title,
+.scene-live .scene-tagline {
+  stroke: none;
+  stroke-width: 0;
+  paint-order: normal;
+}
+
+.scene-live .scene-label {
+  fill: var(--label-color);
+  font-weight: 500;
+}
+
+.scene-live .scene-label {
+  text-anchor: middle;
+  stroke: none;
+}
+
+/* Final label positions use SVG user units (1000 x 574 canvas). */
+.scene-live .scene-label,
+.scene-live :is(.scene-title, .scene-tagline) {
+  transform: translate(var(--x, 0px), var(--y, 0px));
+  text-anchor: middle;
+}
+
+.scene-live .scene-label>text:nth-child(2) {
+  transform: translateY(var(--line-gap, 7px));
+}
+
+.scene-live .scene-label>text:nth-child(3) {
+  transform: translateY(calc(2 * var(--line-gap, 7px)));
+}
+
+.scene-live .scene-label>text {
+  fill: var(--label-color);
+  stroke: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-anchor: inherit;
+}
+
+/* Named asset geometry and motion controls. */
+.scene-live .hex-background {
+  x: 415px;
+  y: 171px;
+  width: 320px;
+  height: 179.28px;
+  --start: 0.18;
+  --end: 0.83;
+  --dx: 0px;
+  --dy: 0px;
+  --scale: 0.94;
+}
+
+.scene-live .notam-zone {
+  x: 480px;
+  y: 392px;
+  width: 420px;
+  height: 111.30px;
+  --start: 0.3;
+  --end: 0.89;
+  --dx: 0px;
+  --dy: -8px;
+  --scale: 0.68;
+}
+
+.scene-live .satellite-west {
+    x: 101px;
+    y: 37px;
+    width: 70px;
+    height: 60.63px;
+    --start: 0.02;
+    --end: 0.48;
+    --dx: -8px;
+    --dy: -8px;
+    --scale: 0.89;
+}
+
+.scene-live .satellite-north {
+  x: 486px;
+  y: -2px;
+  width: 210px;
+  height: 46.87px;
+  --start: 0.04;
+  --end: 0.53;
+  --dx: 6px;
+  --dy: -10px;
+  --scale: 0.89;
+}
+
+.scene-live .satellite-east {
+  x: 824px;
+  y: 55px;
+  width: 135px;
+  height: 53.63px;
+  --start: 0.08;
+  --end: 0.56;
+  --dx: 10px;
+  --dy: -7px;
+  --scale: 0.89;
+}
+
+.scene-live .awacs {
+    x: 318px;
+    y: 74px;
+    width: 243px;
+    height: 62.15px;
+    --start: 0.08;
+    --end: 0.62;
+    --dx: 22px;
+    --dy: 4px;
+    --scale: 0.88;
+}
+
+.scene-live .refueling-formation {
+  x: 609px;
+  y: 115px;
+  width: 178px;
+  height: 100.93px;
+  --start: 0.12;
+  --end: 0.66;
+  --dx: -14px;
+  --dy: -8px;
+  --scale: 0.88;
+}
+
+.scene-live .intelligence-fusion {
+  x: 130px;
+  y: 153px;
+  width: 210px;
+  height: 59.86px;
+  --start: 0.13;
+  --end: 0.65;
+  --dx: 28px;
+  --dy: 0px;
+  --scale: 0.87;
+}
+
+.scene-live .tactical-formation {
+  x: 50px;
+  y: 251px;
+  width: 160px;
+  height: 54.32px;
+  --start: 0.18;
+  --end: 0.7;
+  --dx: 72px;
+  --dy: 18px;
+  --scale: 0.87;
+}
+
+.scene-live .isr-aircraft {
+    x: 740px;
+    y: 203px;
+    width: 210px;
+    height: 55.28px;
+    --start: 0.2;
+    --end: 0.72;
+    --dx: -28px;
+    --dy: 0px;
+    --scale: 0.87;
+}
+
+.scene-live .destroyer-west {
+  x: 80px;
+  y: 419px;
+  width: 130px;
+  height: 56.62px;
+  --start: 0.12;
+  --end: 0.86;
+  --dx: 46px;
+  --dy: -8px;
+  --scale: 0.86;
+}
+
+.scene-live .carrier-west {
+  x: 242px;
+  y: 368px;
+  width: 166px;
+  height: 62.08px;
+  --start: 0.16;
+  --end: 0.89;
+  --dx: 42px;
+  --dy: -14px;
+  --scale: 0.86;
+}
+
+.scene-live .destroyer-east {
+  x: 660px;
+  y: 385px;
+  width: 70px;
+  height: 91.54px;
+  --start: 0.19;
+  --end: 0.88;
+  --dx: 0px;
+  --dy: -18px;
+  --scale: 0.86;
+}
+
+.scene-live .escort-east {
+  x: 797px;
+  y: 373px;
+  width: 42px;
+  height: 30.62px;
+  --start: 0.24;
+  --end: 0.87;
+  --dx: -26px;
+  --dy: 0px;
+  --scale: 0.86;
+}
+
+.scene-live .carrier-main {
+  x: 355px;
+  y: 408px;
+  width: 250px;
+  height: 162.30px;
+  --start: 0.23;
+  --end: 0.92;
+  --dx: 26px;
+  --dy: -54px;
+  --scale: 0.84;
+}
+
+.scene-live .submarine {
+  x: 850px;
+  y: 441px;
+  width: 135px;
+  height: 55.43px;
+  --start: 0.38;
+  --end: 0.98;
+  --dx: -92px;
+  --dy: -34px;
+  --scale: 0.88;
+}
+
+.scene-live .orbital-link-1 {
+  d: path("M145 80 L420 112");
+  --start: 0.320;
+  --end: 0.730;
+}
+
+.scene-live .orbital-link-2 {
+  d: path("M145 80 L300 365");
+  --start: 0.355;
+  --end: 0.765;
+}
+
+.scene-live .orbital-link-3 {
+  d: path("M566 40 L710 155");
+  --start: 0.390;
+  --end: 0.800;
+}
+
+.scene-live .orbital-link-4 {
+  d: path("M566 40 L460 404");
+  --start: 0.425;
+  --end: 0.835;
+}
+
+.scene-live .orbital-link-5 {
+  d: path("M865 90 L855 253");
+  --start: 0.460;
+  --end: 0.870;
+}
+
+.scene-live .orbital-link-6 {
+  d: path("M865 90 L460 404");
+  --start: 0.495;
+  --end: 0.905;
+}
+
+.scene-live .orbital-link-7 {
+  d: path("M460 404 L695 395 L855 253");
+  --start: 0.530;
+  --end: 0.940;
+}
+
+.scene-live .intelligence-link-1 {
+  d: path("M430 135 L145 415");
+  --start: 0.380;
+  --end: 0.760;
+}
+
+.scene-live .intelligence-link-2 {
+  d: path("M145 415 L175 315 L320 363 L430 135");
+  --start: 0.418;
+  --end: 0.798;
+}
+
+.scene-live .intelligence-link-3 {
+  d: path("M430 135 L700 151 L855 253");
+  --start: 0.456;
+  --end: 0.836;
+}
+
+.scene-live .intelligence-link-4 {
+  d: path("M430 135 L460 404");
+  --start: 0.494;
+  --end: 0.874;
+}
+
+.scene-live .intelligence-link-5 {
+  d: path("M460 404 L855 253");
+  --start: 0.532;
+  --end: 0.912;
+}
+
+.scene-live .intelligence-link-6 {
+  d: path("M855 253 L945 438");
+  --start: 0.570;
+  --end: 0.950;
+}
+
+.scene-live .intelligence-link-7 {
+  d: path("M855 253 L695 380 L945 438");
+  --start: 0.608;
+  --end: 1;
+}
+
+.scene-live .label-orbital-intelligence {
+  --x: 159px;
+  --y: 55px;
+  --line-gap: 9px;
+  --start: 0.510;
+  --end: 0.690;
+  text-anchor: start;
+}
+
+.scene-live .label-awacs {
+    --x: 463px;
+    --y: 107px;
+    --line-gap: 9px;
+    --start: 0.545;
+    --end: 0.733;
+}
+
+.scene-live .label-intelligence-fusion {
+  --x: 242px;
+  --y: 188px;
+  --line-gap: 9px;
+  --start: 0.580;
+  --end: 0.776;
+  text-anchor: start;
+}
+
+.scene-live .label-tactical-formations {
+  --x: 124px;
+  --y: 303px;
+  --line-gap: 9px;
+  --start: 0.615;
+  --end: 0.819;
+  text-anchor: end;
+}
+
+.scene-live .label-carrier-strike-group {
+  --x: 416px;
+  --y: 393px;
+  --line-gap: 9px;
+  --start: 0.650;
+  --end: 0.862;
+  text-anchor: start;
+}
+
+.scene-live .label-notam {
+  --x: 628px;
+  --y: 385px;
+  --line-gap: 9px;
+  --start: 0.685;
+  --end: 0.905;
+}
+
+.scene-live .label-isr-assets {
+  --x: 903px;
+  --y: 233px;
+  --line-gap: 9px;
+  --start: 0.720;
+  --end: 0.948;
+  text-anchor: start;
+}
+
+.scene-live .label-subsurface-asset {
+  --x: 907px;
+  --y: 483px;
+  --line-gap: 9px;
+  --start: 0.755;
+  --end: 0.991;
+  text-anchor: end;
+}
+
+.scene-live .scene-brand {
+  --start: .48;
+  --end: .90;
+}
+
+.scene-live .scene-title {
+  --x: 500px;
+  --y: 282px;
+}
+
+.scene-live .scene-tagline {
+  --x: 500px;
+  --y: 305px;
+}
+
+.multi-domain-illustration--home.scene-in-view .scene-links--orbital path {
+  animation-play-state: running;
+}

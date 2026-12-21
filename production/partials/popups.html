@@ -29,8 +29,8 @@
                     <strong id="warzone-alert-title">Air raid sirens active</strong>
                     <span id="warzone-alert-meta"></span>
                 </span>
-                <button type="button" class="warzone-alert__close static-icon" id="warzone-alert-dismiss" 
-                        aria-label="Dismiss alert banner" title="Dismiss alert banner">
+                <button type="button" class="warzone-alert__close static-icon" id="warzone-alert-dismiss"
+                    aria-label="Dismiss alert banner" title="Dismiss alert banner">
                     <span class="stratops-ico-close-1" aria-hidden="true"></span>
                 </button>
             </div>
@@ -70,8 +70,8 @@
         </div>
     </div>
     <div class="primary-content">
-        <div id="wz-intro-modal" class="wz-modal wz-intro" aria-modal="true" role="dialog"
-            aria-labelledby="wz-capabilities-core" aria-describedby="wz-intro-capabilities-summary" hidden>
+        <div id="wz-intro-modal" class="wz-modal wz-intro" aria-modal="true" role="dialog" aria-label="StratOps entry"
+            hidden>
             <div class="wz-modal-box wz-max-modal">
                 <div class="wz-modal-inner">
                     <header>
@@ -81,9 +81,12 @@
                         </div>
                     </header>
                     <nav class="wz-modal__tabs" role="tablist" aria-label="StratOps introduction sections">
-                        <button class="wz-modal__tab is-active" type="button" data-tab="capabilities"
-                            id="wz-intro-tab-capabilities" role="tab" aria-selected="true"
-                            aria-controls="wz-intro-capabilities" tabindex="0">
+                        <button class="wz-modal__tab is-active" type="button" data-tab="signin" id="wz-intro-tab-signin"
+                            role="tab" aria-selected="true" aria-controls="wz-intro-login-view" tabindex="0">Sign
+                            In</button>
+                        <button class="wz-modal__tab" type="button" data-tab="capabilities"
+                            id="wz-intro-tab-capabilities" role="tab" aria-selected="false"
+                            aria-controls="wz-intro-capabilities" tabindex="-1">
                             Operational Capabilities
                         </button>
                         <button class="wz-modal__tab" type="button" data-tab="terms" id="wz-intro-tab-terms" role="tab"
@@ -92,70 +95,65 @@
                         </button>
                     </nav>
                     <section class="wz-modal-body">
-                        <div id="wz-intro-login-view" class="wz-content" aria-hidden="true">
-                            <h2 id="wz-login-title">StratOps Sign In</h2>
-                            <p>
-                                Log in with your <strong>BattlespaceX</strong> account to unlock full capabilities.
-                            </p>
-                            <p id="intro-auth-error" class="wz-error-container" hidden aria-live="assertive"
-                                role="alert">
-                            </p>
-                            <form id="intro-auth-form" novalidate aria-labelledby="intro-auth-form-label">
-                                <span id="intro-auth-form-label" class="sr-only">Intro login form</span>
-                                <div class="wz-form-container" role="group" aria-labelledby="intro-auth-fields-label">
-                                    <span id="intro-auth-fields-label" class="sr-only">Login credentials</span>
-                                    <div class="wz-form-fieldbox">
-                                        <label for="intro-auth-email">E-mail</label>
-                                        <input id="intro-auth-email" type="email" autocomplete="username"
-                                            inputmode="email" class="wz--input" required aria-required="true"
-                                            aria-describedby="intro-email-help" />
-                                        <span id="intro-email-help" class="sr-only">Enter your registered email
-                                            address</span>
+                        <section id="wz-intro-privacy" class="wz-content" aria-labelledby="wz-intro-privacy-title"
+                            hidden>
+                            <h2 id="wz-intro-privacy-title" tabindex="-1">Privacy Policy</h2>
+                            {{STRATOPS_PRIVACY_POLICY}}
+                            <button class="btn-secondary white" type="button" data-entry-privacy-back>Back</button>
+                        </section>
+                        <div id="wz-intro-login-view" class="wz-content is-active" data-pane="signin" role="tabpanel"
+                            aria-labelledby="wz-intro-tab-signin" aria-hidden="false" data-stratops-entry-account>
+
+                            <section>
+                                <h2 id="wz-login-title" class="decode" data-account-title>StratOps Sign In</h2>
+                                <p data-account-description>Sign in to your StratOps account to access the platform and available member features.</p>
+                                <p data-account-status role="status" aria-live="polite" hidden></p>
+                                <form id="intro-auth-form" method="post" data-account-form
+                                    aria-labelledby="wz-login-title" novalidate>
+                                    <div class="wz-form-container">
+                                        <label class="wz-form-fieldbox" hidden>Name
+                                            <input id="intro-auth-name" name="name" type="text" maxlength="80"
+                                                autocomplete="name" class="wz--input" disabled />
+                                        </label>
+                                        <label class="wz-form-fieldbox">E-mail
+                                            <input id="intro-auth-email" name="email" type="email" maxlength="254"
+                                                autocomplete="username" inputmode="email" class="wz--input" required />
+                                        </label>
+                                        <label class="wz-form-fieldbox">Password
+                                            <input id="intro-auth-password" name="password" type="password"
+                                                minlength="12" maxlength="72" autocomplete="current-password"
+                                                class="wz--input" required />
+                                        </label>
+                                        <label class="wz-check" hidden>
+                                            <input name="consent" type="checkbox" disabled />
+                                            <span>I agree to create a StratOps account and receive account verification
+                                                emails.</span>
+                                        </label>
                                     </div>
-                                    <div class="wz-form-fieldbox">
-                                        <label for="intro-auth-password">Password</label>
-                                        <input id="intro-auth-password" type="password" autocomplete="current-password"
-                                            class="wz--input" required aria-required="true"
-                                            aria-describedby="intro-password-help" />
-                                        <span id="intro-password-help" class="sr-only">Enter your account
-                                            password</span>
-                                    </div>
-                                </div>
-                                <div class="wz-check" for="intro-auth-remember">
-                                    <input id="intro-auth-remember" type="checkbox" />
-                                    <span>Stay connected</span>
-                                </div>
-                            </form>
-                            <div class="wz-footer" role="group" aria-label="Account creation option">
-                                <span>New to StratOps?</span>
-                                <button class="btn-secondary purple" type="button"
-                                    onclick="window.location.href='https://www.battlespacex.com/register?returnUrl=https://app.stratops.space'"
-                                    aria-label="Create a BattlespaceX account to access StratOps">
-                                    <i class="static-icon stratops-ico-assets-recon-intel-1" aria-hidden="true"></i>
-                                    Create Account
-                                </button>
+                                    <a data-account-privacy href="#wz-intro-privacy" hidden>Privacy Policy</a>
+                                    <button class="btn-primary" data-account-submit type="submit" disabled><span>Sign
+                                            In</span></button>
+                                </form>
+                            </section>
+
+                            <div class="wz-btns" role="group" aria-label="Account options">
+                                <button class="btn-secondary white" data-account-view="register" type="button"
+                                    disabled>Create Account</button>
+                                <button class="btn-secondary white" data-account-view="recover" type="button"
+                                    disabled>Forgot Password</button>
+                                <button class="btn-secondary white" data-account-view="login" type="button" hidden>Back
+                                    to Sign In</button>
+                                <button class="btn-secondary white" data-account-view="logout" type="button" hidden>Sign
+                                    Out</button>
+                                <button class="btn-secondary white" data-account-close type="button"
+                                    hidden>Close</button>
                             </div>
                         </div>
-                        <div id="wz-intro-capabilities" class="wz-content is-active" data-pane="capabilities"
-                            role="tabpanel" aria-labelledby="wz-intro-tab-capabilities" aria-hidden="false">
+                        <div id="wz-intro-capabilities" class="wz-content" data-pane="capabilities" role="tabpanel"
+                            aria-labelledby="wz-intro-tab-capabilities" aria-hidden="true">
                             <p id="wz-intro-capabilities-summary" class="sr-only">
                                 Operational capabilities and rules of engagement before entering StratOps.
                             </p>
-
-                            <section class="wz-capabilities-section" aria-labelledby="wz-capabilities-intro">
-                                <h2 id="wz-capabilities-intro">A Unified Operational Picture</h2>
-                                <p>
-                                    StratOps is an OSINT-informed situational intelligence and visualization platform
-                                    that brings conflict events, public telemetry, regional intelligence, aircraft,
-                                    naval activity, orbital estimates, satellite context, infrastructure signals, and
-                                    operational reports into one briefing-grade 3D environment.
-                                </p>
-                                <p>
-                                    Use regional filters, operational view, intelligence layers, focused asset tracking,
-                                    and AOI scanning to understand how activity connects across a theater instead of
-                                    reviewing isolated data points across disconnected sources.
-                                </p>
-                            </section>
 
                             <section class="wz-capabilities-section" aria-labelledby="wz-capabilities-core">
                                 <h2 id="wz-capabilities-core">Core Operational Capabilities</h2>
@@ -519,16 +517,9 @@
                         </div>
                     </section>
                     <footer class="no-padding">
-                        <div id="wz-hint" class="wz-hint">
-                            <span class="static-icon stratops-ico-assets-alert-1 color-grace-red"
-                                aria-hidden="true"></span><span>Enter as a guest
-                                or <button type="button" id="wz-intro-open-login">Sign In</button> to unlock full
-                                capabilities.</span>
-                            <button type="button" class="btn-secondary white" data-open-stratops-account hidden>StratOps account</button>
-                        </div>
                         <div class="wz-action">
                             <div class="wz-checks">
-                                <div class="wz-check" for="intro-disclaimer-check">
+                                <label class="wz-check" for="intro-disclaimer-check">
                                     <input id="intro-disclaimer-check" type="checkbox" />
                                     <span>I understand that StratOps presents OSINT-informed monitoring data, is not an
                                         official warning
@@ -536,16 +527,12 @@
                                         <a href="#wz-intro-terms" id="wz-intro-terms-link"
                                             class="wz-inline-action">Rules of Engagement</a>.
                                     </span>
-                                </div>
+                                </label>
                             </div>
                             <div class="wz-btns">
-                                <button id="wz-intro-back" class="btn-secondary white" type="button" hidden
-                                    style="display:none">
-                                    Back
-                                </button>
                                 <button id="wz-intro-accept" class="btn-primary is-locked" type="button" disabled
                                     aria-disabled="true" style="pointer-events:none">
-                                    <span id="wz-intro-accept-label">Enter</span>
+                                    <span id="wz-intro-accept-label">Continue as Guest</span>
                                 </button>
                             </div>
                         </div>
@@ -637,7 +624,8 @@
                             </p>
                         </span>
                         <span class="wz-close-modal">
-                            <button type="button" class="static-icon stratops-ico-close-1" id="wz-region-close" aria-label="Close region dialog"></button>
+                            <button type="button" class="static-icon stratops-ico-close-1" id="wz-region-close"
+                                aria-label="Close region dialog"></button>
                         </span>
                     </header>
                     <section class="wz-region-grid" id="wz-region-modal-grid" role="listbox"
@@ -786,7 +774,8 @@
                     </section>
                 </div>
             </div>
-vv        </div>
+            vv
+        </div>
         <div id="wz-layer-warning-modal" class="wz-modal wz-layer-warning" aria-modal="true" role="dialog"
             aria-labelledby="wz-layer-warning-title" aria-describedby="wz-layer-warning-summary wz-layer-warning-detail"
             hidden>
@@ -1133,7 +1122,8 @@ vv        </div>
                                 source and system internals.
                             </small>
                             {{STRATOPS_NEWSLETTER_FORM}}
-                            <button type="button" class="btn-secondary white" data-open-stratops-account hidden>StratOps account</button>
+                            <button type="button" class="btn-secondary white" data-open-stratops-account hidden>StratOps
+                                account</button>
                         </div>
                     </section>
                 </div>
@@ -1425,11 +1415,13 @@ vv        </div>
         <span data-observation-provider></span>
         <span aria-hidden="true">|</span>
         <span data-observation-collection></span>
-        <button type="button" class="static-icon" data-observation-info aria-label="Imagery information" aria-describedby="wz-observation-notice">
+        <button type="button" class="static-icon" data-observation-info aria-label="Imagery information"
+            aria-describedby="wz-observation-notice">
             <span class="stratops-ico-info-1" aria-hidden="true"></span>
         </button>
     </div>
-    <div class="wz-observation-navigation" data-observation-navigation hidden role="group" aria-label="Imagery navigation">
+    <div class="wz-observation-navigation" data-observation-navigation hidden role="group"
+        aria-label="Imagery navigation">
         <button type="button" data-observation-previous aria-label="Previous image">
             <span class="stratops-ico-previous-1" aria-hidden="true"></span>
         </button>
@@ -1448,6 +1440,9 @@ vv        </div>
         <button type="button" data-observation-reset>Reset View</button>
     </div>
     <div id="wz-observation-notice" class="wz-observation-tooltip" role="tooltip" hidden>
-        Satellite imagery is obtained from publicly available Earth observation sources. Acquisition times, geographical coverage, spatial resolution and processing levels vary by provider. Imagery may be historical, delayed, incomplete or displayed at reduced resolution. The presence of imagery does not independently confirm the associated reported event.
+        Satellite imagery is obtained from publicly available Earth observation sources. Acquisition times, geographical
+        coverage, spatial resolution and processing levels vary by provider. Imagery may be historical, delayed,
+        incomplete or displayed at reduced resolution. The presence of imagery does not independently confirm the
+        associated reported event.
     </div>
 </template>

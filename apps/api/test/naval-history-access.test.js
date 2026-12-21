@@ -1,17 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { authorizeNavalHistory } from "../src/naval-history-access.js";
 import { createNavalHistoryHandler, createNavalPositionHistoryHandler } from "../src/routes.events.js";
-
-function subscriptionClient(row = { plan: "advanced", status: "active" }) {
-    const calls = [];
-    const query = {
-        select(...args) { calls.push(["select", ...args]); return this; },
-        eq(...args) { calls.push(["eq", ...args]); return this; },
-        async maybeSingle() { return { data: row, error: null }; },
-    };
-    return { calls, client: { from(table) { calls.push(["from", table]); return query; } } };
-}
 
 function response() {
     return {
@@ -22,32 +13,26 @@ function response() {
     };
 }
 
-test("naval history authorization fails closed without a server-validated session", async () => {
-    const { client, calls } = subscriptionClient();
-    const withoutCookie = await authorizeNavalHistory({ headers: {} }, { getSupabaseClient: () => client });
-    assert.equal(withoutCookie.status, 401);
-    assert.equal(calls.length, 0);
-    const forgedEmail = await authorizeNavalHistory({ headers: { cookie: "session=x", "x-user-email": "premium@example.com" } }, {
-        getSupabaseClient: () => client,
-        fetchImpl: async () => ({ ok: true, json: async () => ({ isAuthenticated: false, email: "premium@example.com" }) }),
-    });
-    assert.equal(forgedEmail.status, 401);
-    assert.equal(calls.length, 0);
-});
-
-test("validated premium subscriber is allowed; basic and inactive subscribers are denied", async () => {
-    const req = { headers: { cookie: "session=x" } };
-    const fetchImpl = async () => ({ ok: true, json: async () => ({ isAuthenticated: true, user: { email: "PREMIUM@example.com" } }) });
-    for (const [row, expected] of [
-        [{ plan: "advanced", status: "active" }, 200],
-        [{ plan: "expert", status: "trialing" }, 200],
-        [{ plan: "basic", status: "active" }, 403],
-        [{ plan: "advanced", status: "canceled" }, 403],
-    ]) {
-        const { client, calls } = subscriptionClient(row);
-        const result = await authorizeNavalHistory(req, { getSupabaseClient: () => client, fetchImpl });
-        assert.equal(result.status, expected);
-        assert.deepEqual(calls.find(([name]) => name === "eq"), ["eq", "email", "premium@example.com"]);
+test("naval history requires a verified StratOps session RPC before access", async () => {
+    const request = { headers: { cookie: "legacy=session", "x-user-email": "forged@example.test" } };
+    assert.equal((await authorizeNavalHistory(request, {
+        getSupabaseClient: () => assert.fail("guest should not access storage"),
+    })).status, 401);
+    for (const [data, error, status] of [[{ name: "Member" }, null, 200], [null, null, 401], [null, new Error(), 503]]) {
+        const token = "a".repeat(43);
+        const result = await authorizeNavalHistory(request, {
+            getSessionToken: () => token,
+            getSupabaseClient: () => ({
+                rpc(name, args) {
+                    assert.equal(name, "stratops_member_session");
+                    assert.equal(args.p_session, createHash("sha256").update(token).digest("hex"));
+                    assert.equal(args.p_logout, false);
+                    return { abortSignal: async () => ({ data, error }) };
+                },
+            }),
+        });
+        assert.equal(result.status, status);
+        assert.equal(result.allowed, status === 200);
     }
 });
 
@@ -65,7 +50,7 @@ test("both private history routes reject unauthenticated requests before any dat
     assert.equal(queried, 0);
 });
 
-test("premium search and position queries use bounded private tables only", async () => {
+test("authorized search and position queries use bounded private tables only", async () => {
     const calls = [];
     const asset = { asset_key: "imo-9876543", vessel_name: "USS EXAMPLE", last_seen_at: "2026-11-01T12:00:00Z" };
     const point = { observed_at: "2026-11-01T12:00:00Z", lat: 36, lon: -72 };

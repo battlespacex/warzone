@@ -956,6 +956,7 @@ textarea {
     position: relative;
     user-select: none;
     line-height: 1.7rem;
+    margin-top: .7rem
 }
 
 .wz-check input[type="checkbox"] {
@@ -1348,9 +1349,9 @@ body.show-loader .site-loader {
 }
 
 .wz-error-container {
-    color: var(--color-white);
+    color: var(--color-white) !important;
     background: var(--color-magenta);
-    padding: .5rem 1rem;
+    padding: .7rem 1rem;
     clip-path: var(--clippath-shape-3);
 }
 

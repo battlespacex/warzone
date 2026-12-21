@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import express from "express";
-import { mountAccounts } from "../src/routes.accounts.js";
+import { mountAccounts, navalHistoryMemberToken } from "../src/routes.accounts.js";
 
 const marketing = "https://stratops.space";
 const portal = "https://app.stratops.space";
@@ -90,6 +90,33 @@ test("shared origin credentials are removed from unrelated API requests without 
     assert.deepEqual(await response.json(), {
         cookie: "legacy=first; other=second", hasOriginKey: false, rawAccountHeaders: false,
     });
+});
+
+test("only the private naval history paths receive the verified-origin membership token", async (t) => {
+    for (const [name, value] of Object.entries({ STRATOPS_ACCOUNTS_ENABLED: "true", STRATOPS_ACCOUNTS_ORIGIN_KEY: originKey })) {
+        const prior = process.env[name];
+        process.env[name] = value;
+        t.after(() => { if (prior === undefined) delete process.env[name]; else process.env[name] = prior; });
+    }
+    const app = express();
+    mountAccounts(app);
+    app.use((req, res) => res.json({
+        hasToken: Boolean(navalHistoryMemberToken(req)),
+        hasCookie: Boolean(req.get("Cookie")),
+        hasKey: Boolean(req.get("X-StratOps-Account-Origin")),
+    }));
+    const server = app.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const read = (path, key = originKey) => fetch(base + path, { headers: {
+        Cookie: "__Host-stratops-member=" + "x".repeat(43), "X-StratOps-Account-Origin": key,
+    } }).then(response => response.json());
+    for (const path of ["/events/naval/history", "/api/events/naval/history/example/positions"]) {
+        assert.deepEqual(await read(path), { hasToken: true, hasCookie: false, hasKey: false });
+        assert.deepEqual(await read(path, "wrong"), { hasToken: false, hasCookie: false, hasKey: false });
+    }
+    assert.deepEqual(await read("/events"), { hasToken: false, hasCookie: false, hasKey: false });
 });
 
 test("registration, verification, login, logout and recovery stay inside the StratOps identity", async (t) => {

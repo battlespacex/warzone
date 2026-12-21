@@ -1622,7 +1622,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
     const region = incidentLocation.region || item.region || '';
     const source = sanitizeIntelSource(item);
     const eventQuality = getPublicEventQuality(item);
-    const timestamp = item.published_at || item.fetched_at || new Date().toISOString();
+    const timestamp = item.published_at || null;
     const media = buildPublicIntelWireMedia(item, options.mediaBaseUrl || "");
     const summary = buildPublicSummary(item);
     const title = buildPublicTitle(item, summary);

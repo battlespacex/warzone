@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildPublicIntelWireMedia, getPublicSourceLabel, toPublicIntelWireItem } from "../src/intel-source-sanitizer.js";
 
+test("Intel Wire keeps collection time separate when publication time is unknown", () => {
+    const fetchedAt = "2026-12-21T07:00:00Z";
+    const item = toPublicIntelWireItem({ title: "Fixture report", fetched_at: fetchedAt });
+    assert.equal(item.timestamp, null);
+    assert.equal(item.published_at, null);
+    assert.equal(item.fetched_at, fetchedAt);
+});
+
 test("public intel wire images use publisher URLs without proxying or duplicating thumbnails", () => {
     const item = {
         id: "feed-item-1",

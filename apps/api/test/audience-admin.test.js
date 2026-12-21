@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import express from "express";
 import { mountAudienceAdmin } from "../src/routes.audience-admin.js";
 import { sendStratOpsMail } from "../src/stratops-mail.js";
@@ -14,6 +16,24 @@ const session = createHash("sha256").update(token).digest("hex");
 const id = "10000000-0000-0000-0000-000000000001";
 const content = { template: "briefing", subject: "Briefing", heading: "Research",
     intro: "Overview", body: "<script>alert(1)</script>", cta: "Read", url: "https://stratops.space/about/", hero: 1 };
+
+test("pending campaigns show delivery controls only when the API enables campaigns", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const render = source.slice(source.indexOf("function renderDirectory("), source.indexOf("async function deliverBatch("));
+    const actions = [];
+    const context = {
+        $: () => ({ replaceChildren() {} }), add: () => ({}), cell: () => ({}), timestamp: () => "",
+        view: "campaign", headings: { campaign: [] }, offset: 0, templates: { campaigns: false },
+        actionButton: (_parent, label) => actions.push(label),
+    };
+    const show = runInNewContext(render + "\nrenderDirectory", context);
+    const pending = [{ state: "pending", outcomes: { pending: 1 } }];
+    show(pending);
+    assert.deepEqual(actions, []);
+    context.templates = { campaigns: true };
+    show(pending);
+    assert.deepEqual(actions, ["Deliver up to 10"]);
+});
 
 async function fixture(t, respond = () => ({ authorized: true }), options = {}) {
     const app = express();

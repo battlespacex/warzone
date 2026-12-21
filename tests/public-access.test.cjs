@@ -66,9 +66,24 @@ test('public auth entry points return without requests, timers, redirects or fak
     assert.equal(c.window.__stratopsAuthState.user.id, 'existing');
 });
 
+test('membership locks the original restricted layers and ignores legacy login and billing state', () => {
+    const c = application();
+    c.STRATOPS_ACCOUNTS_PUBLIC = true;
+    c.window.__stratopsAuthState = { isAuthenticated: true };
+    const restricted = vm.runInContext('LAYER_DEFS.filter(layer => layer.premium).map(layer => layer.id)', c);
+    assert.ok(restricted.includes('aircraft'));
+    for (const id of restricted) assert.equal(c.canUseLayer(id), false, id);
+    assert.equal(c.canUseLayer('terrain'), true);
+    c.window.__stratopsMember = { name: 'Verified member' };
+    c.document.body.classList.toggle('is-billing-enabled', true);
+    for (const id of restricted) assert.equal(c.canUseLayer(id), true, id);
+    c.window.__stratopsMember = null;
+    for (const id of restricted) assert.equal(c.canUseLayer(id), false, id);
+});
+
 test('entry still requires acknowledgment before showing region selection', async () => {
     const source = read('dev/assets/js/essential.js');
-    const handler = source.match(/async function handleEnter\([^]*?\n    }/)[0];
+    const handler = source.match(/function handleEnter\([^]*?\n    }/)[0];
     let consent = false, shown = 0;
     const c = vm.createContext({
         hasIntroConsent: () => consent, introModal: null,

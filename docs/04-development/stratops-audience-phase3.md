@@ -33,21 +33,67 @@ Reuse `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, `STRATOPS_ACCOUNTS_ORIGIN_
 
 ## Release sequence
 
-Use the existing recovery journals and clear outstanding release integrity checks. Carry out the following only after the change, source revision and each production operation are approved. The backend Git lane requires an approved committed and published revision that includes both existing template sources under `dev/marketing/email-tools/templates` and the private dashboard files under `apps/api/src/audience-admin`. Use a clean release source and pin the same revision for both sites.
+The dashboard is served by the API, including its private JavaScript and CSS. Phase 3 does not require a frontend build or upload. Keep the existing S3-backed entry workflow and public assets. The dashboard email renderer uses the reviewed template sources in `dev/marketing/email-tools/templates` and the existing public marketing email images.
 
-```powershell
-.\scripts\release-stratops.ps1 -Status
-.\scripts\release-stratops.ps1 -Backend -DryRun
-.\scripts\release-stratops.ps1 -Backend -Execute
-.\scripts\release-stratops.ps1 -App -DryRun
-.\scripts\release-stratops.ps1 -Marketing -DryRun
-```
+1. Verify the named production Supabase project is the one configured for the running API. In its SQL editor, run the following read-only query. If the Phase 1 and 2 objects exist, do not replay those initial migrations. Apply only the existing [Phase 3 migration](stratops-audience-phase3.sql) as database owner, after approval and disposable database verification. Run the query again and check the Phase 3 grants and RLS described above. Use the provisioning SQL in this document for one verified administrator.
 
-1. Before publishing frontend controls, verify the exact marketing/application origin, the two host-only secure membership cookies, CloudFront origin headers, IIS proxy rewrite and uncached forwarding per the [Phase 2 runbook](stratops-accounts-phase2.md). Keep request body, cookie and private origin header logging off. Verify other APIs, BattlespaceX login and newsletter confirmation/unsubscribe. On the portal use an approved test account, replace its session and verify that the old session is rejected. Keep public registration or newsletter sending closed until its existing relay, sender, exact-origin and quota gates pass.
-2. From the reviewed release source set `$env:STRATOPS_ACCOUNTS_PUBLIC='true'` for publishing account controls, and retain the approved newsletter and Cloudflare Analytics values. Run `npm run build` once to produce `production/` and `public-site/`. Confirm the only email tools in the public output are the logo and three header images under `assets/images/email/` on marketing. Preview the six email variants from the dashboard after backend activation.
-3. **Use the coordinated [Entry Gateway activation runbook](stratops-entry-gateway.md) for the application and marketing publish.** Its `Sync-StratOpsEntryRelease -DryRun` and `Sync-StratOpsEntryRelease -MarketingHtml -DryRun` produce the two publication plans. Execute `Sync-StratOpsEntryRelease` to upload reviewed assets and public pages. Then install the exact matching private application document on EC2, verify the existing IIS and origin-header configuration, and activate the API gate with the existing uncached CloudFront API behavior. Follow the runbook's exact Default-function, S3 deny, alias and alternate-origin order. Once gateway probes pass, execute `Sync-StratOpsEntryRelease -MarketingHtml` and finish the runbook's invalidations and smoke checks. Verify the new-tab entry, desktop restriction, acknowledgment, guest path, region selection, Poster Generator and report routes under the same runbook. Do not run standalone `-App -Execute` or `-Marketing -Execute` for this coordinated cutover. The public marketing launch is available to anyone. Single-use exchange and expiry constrain replay.
-4. After upstream and origin tests pass, provision one verified administrator, enable `STRATOPS_AUDIENCE_ADMIN_ENABLED` and run `pm2 restart warzone-api --update-env` under the existing API service identity. Verify direct API origin denial, anonymous and ordinary-member denial on both route prefixes, authenticated navigation and private no-store responses. Check the desktop and mobile email previews, HTML export and only the approved test mailbox if SES testing is separately authorized. Otherwise keep SMTP mocked. Inspect the HTML in Outlook, Gmail and a mobile client before authorizing campaigns.
-5. Only after separate approval and verification of consent scope, sender and AWS account/region pricing, enable `STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED` and `STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED` and restart only the API. Campaign approval stores a snapshot of current confirmed v1 consent. Reserving a send and retrieving the recipient immediately before SMTP both recheck eligibility. SMTP already handed off cannot be recalled. An approval does not send: an administrator must start and confirm a bounded batch in Campaigns. One request claims one send. Each dashboard batch is limited to ten. The operator returns for additional batches.
+   ```sql
+   select to_regclass('public.stratops_members') as members,
+          to_regclass('public.stratops_member_sessions') as sessions,
+          to_regclass('public.stratops_newsletter_subscribers') as subscribers,
+          to_regclass('public.stratops_newsletter_budget') as budget,
+          to_regclass('public.stratops_audience_administrators') as administrators,
+          to_regclass('public.stratops_audience_campaigns') as campaigns,
+          to_regclass('public.stratops_audience_deliveries') as deliveries,
+          to_regclass('public.stratops_audience_audit') as audit,
+          to_regprocedure('public.stratops_audience_admin(text,text,jsonb)') as admin_rpc;
+   ```
+
+2. **Routing gate.** Confirm that the existing protected API origin serves both the dashboard URL and its assets. Use read-only checks from the authenticated AWS workstation. A 403 generated by S3 means the request missed the API and needs separately approved routing correction. A JSON or Express response alone does not establish the private origin header or cache policy. Verify the behavior is uncached and forwards the existing account header and member cookie, using the routing and logging checks in the Phase 2 runbook. Preserve all gateway protections.
+
+   ```powershell
+   curl.exe -sS -D - -o NUL 'https://app.stratops.space/api/stratops/audience-admin/'
+   curl.exe -sS -D - -o NUL 'https://app.stratops.space/api/stratops/audience-admin/admin.js'
+   aws --profile stratops-deploy cloudfront get-distribution-config --id E2EFV9935XX3MV --query 'DistributionConfig.CacheBehaviors.Items[].{Path:PathPattern,Origin:TargetOriginId,Cache:CachePolicyId,OriginRequest:OriginRequestPolicyId,Function:FunctionAssociations.Items[].FunctionARN}' --output json
+   ```
+
+3. **Backend.** On the workstation, commit only the reviewed dashboard change, test and runbook:
+
+   ```powershell
+   Set-Location 'C:\DX\warzone-recovery'
+   if (git diff --cached --name-only) { throw 'Review existing staged changes before continuing.' }
+   git add -- apps/api/src/audience-admin/admin.js apps/api/test/audience-admin.test.js docs/04-development/stratops-audience-phase3.md
+   if ($LASTEXITCODE -ne 0) { throw 'Could not stage the reviewed files.' }
+   git diff --cached --stat
+   git commit -m 'Prepare StratOps audience dashboard activation'
+   if ($LASTEXITCODE -ne 0) { throw 'Commit failed.' }
+   git push origin HEAD:main
+   if ($LASTEXITCODE -ne 0) { throw 'Push failed.' }
+   git rev-parse HEAD
+   ```
+
+   On EC2, under the existing PM2 identity, run:
+
+   ```powershell
+   Set-Location 'C:\websites\warzone-worker\warzone'
+   git pull --ff-only origin main
+   if ($LASTEXITCODE -ne 0) { throw 'Backend pull failed.' }
+   git rev-parse HEAD
+   # Check the SHA before continuing. In the private API configuration set:
+   # STRATOPS_ACCOUNTS_ENABLED=true
+   # STRATOPS_AUDIENCE_ADMIN_ENABLED=true
+   # STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED=false
+   # STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED=false
+   pm2 restart warzone-api --update-env
+   curl.exe -fsS 'https://api.battlespacex.com/health'
+   ```
+
+4. **Dashboard acceptance.** Enter StratOps and sign in with the verified StratOps member account. Use the account dialog, which is separate from BattlespaceX sign-in. Open `https://app.stratops.space/api/stratops/audience-admin/` with its trailing slash. Confirm private no-store responses, anonymous denial, ordinary-member denial and approved administrator access. Check Overview, Members, Subscribers, Composer, Campaigns and Audit. Preview and export the existing email variants. Confirm existing newsletter confirmation and unsubscribe still work with a controlled mailbox if approved. If the account dialog is absent from the published frontend, that is a separate Phase 2 publication with `STRATOPS_ACCOUNTS_PUBLIC=true` via the normal [build and desktop S3 upload workflow](stratops-s3-entry-publication.md).
+5. Keep campaigns disabled until a separately authorized controlled-mailbox test passes and the existing sender, consent, unsubscribe and delivery gates have been reviewed. Then enable both campaign flags only if approved. Restart only the API for an environment change. An approval records the eligible audience and does not send. An administrator starts bounded delivery batches from Campaigns.
+
+## Subscription integration boundary
+
+Audience membership sessions are separate from Supabase Auth and billing. Existing Stripe support flows and `stratops_subscriptions` do not prove a subscription belongs to a StratOps member. A future paid membership integration needs an explicit immutable member-to-Stripe identity mapping and a server-verified entitlement lifecycle. Audience administrator permissions come from the database allowlist and never from a subscription.
 
 ## Delivery, retention and costs
 
@@ -58,5 +104,4 @@ There is no additional fixed hosting charge. At the published à la carte SES ra
 ## Rollback
 
 - Set `STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED=false` and `STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED=false`, clear the test mailbox, and set `STRATOPS_AUDIENCE_ADMIN_ENABLED=false` if the dashboard must close. Restart only `warzone-api`. Keep campaigns, receipts, administrator decisions and counters for reconciliation. A Phase 3 rollback does not require removing additive SQL.
-- For the latest journaled backend release, preview `.\scripts\release-stratops.ps1 -Rollback -ReleaseId $releaseId -DryRun`, then use `-Execute` instead of `-DryRun` after approval. Verify the restored revision and API health.
-- For gateway or website rollback, follow the restore order in the [gateway runbook](stratops-entry-gateway.md). Use its fail-closed emergency pause if a full rollback is pending. Restore matching website HTML, assets, private EC2 document, distribution function, bucket policy and caches together. Preserve the entry nonce table, the newsletter confirmation/unsubscribe signer and all existing deployment journals.
+- If an API code rollback is needed, revert the reviewed audience administration commit through Git, pull the approved revert on EC2, and restart only warzone-api. The existing frontend and S3-backed entry workflow do not need a rollback for this API-only release.

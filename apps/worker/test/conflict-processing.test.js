@@ -8,12 +8,34 @@ import { normalizeConflictFeedItemForStorage, normalizeConflictItemToEventPayloa
 import { upsertConflictFeedItems } from "../src/conflict-supabase-writer.js";
 import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter.js";
 import { CONFLICT_EVENT_LOOKUP_FILTER, isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
-import { classifyRssBody } from "../src/conflict-rss-fetcher.js";
+import { classifyRssBody, parseConflictRss } from "../src/conflict-rss-fetcher.js";
 import { enrichConflictItem } from "../src/conflict-filter.js";
 import { dedupeConflictItems } from "../src/conflict-feed-runner.js";
 import { conflictDatabase } from "./fixtures/conflict-database.js";
 import { haveMatchingConflictEvidence, readEventQuality } from "../src/event-quality.js";
 import { createConflictBacklogCache } from "../src/conflict-backlog-cache.js";
+
+test("conflict feeds preserve explicit publication time and reject updates or inferred time zones", async () => {
+  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture</title>'
+    + '<entry><title>Original publication</title><id>one</id><link rel="alternate" href="https://example.test/one"/>'
+    + '<published>2026-12-20T10:30:00+05:30</published><updated>2026-12-21T00:00:00Z</updated></entry>'
+    + '<entry><title>Updated only</title><id>two</id><link rel="alternate" href="https://example.test/two"/>'
+    + '<updated>2026-12-21T00:00:00Z</updated></entry></feed>';
+  const rss = '<rss version="2.0"><channel><title>Fixture</title><item><title>Ambiguous time</title>'
+    + '<link>https://example.test/three</link><pubDate>Sun, 20 Dec 2026 10:30:00</pubDate></item></channel></rss>';
+  assert.deepEqual((await parseConflictRss(atom, {})).items.map(item => item.published_at), ["2026-12-20T05:00:00.000Z", null]);
+  assert.equal((await parseConflictRss(rss, {})).items[0].published_at, null);
+});
+
+test("general RSS resolves alternate Atom links instead of self links or non-web identifiers", () => {
+  const worker = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const extract = worker.slice(worker.indexOf("function rssTag("), worker.indexOf("// Extract all <item>"));
+  const parse = new Function(`${extract}\nreturn rssArticleUrl;`)();
+  assert.equal(parse('<link rel="self" href="https://example.test/feed"/><link rel="alternate" href="https://example.test/story?p=1&amp;x=2"/><id>tag:example.test,2026:1</id>'),
+    "https://example.test/story?p=1&x=2");
+  assert.equal(parse('<link>https://example.test/legacy</link>'), "https://example.test/legacy");
+  assert.equal(parse('<id>tag:example.test,2026:1</id>'), "");
+});
 
 const publication = "2026-11-25T21:22:00.000Z";
 const resolveEventLocation = (item) => resolveLocation(item, { conflictIntelligence: true });

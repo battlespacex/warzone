@@ -3,6 +3,8 @@ import '../../../assets/fonts/stratops/style.css';
 import '../css/site.css';
 // import './icon-fallback.js';
 import '../css/pages.css';
+import '../css/stratops-illustration.css';
+import './stratops-illustration.js';
 import './contact.js';
 import './newsletter-dialog.js';
 import { startStratOpsAudience } from '../../../assets/js/stratops-audience.js';
@@ -1427,26 +1429,50 @@ const SimplexNoise = function() {
     if (hoverQuery.addEventListener) hoverQuery.addEventListener('change', stop);
     else hoverQuery.addListener(stop);
   }
+  // Re-arm a heading only after an upward scroll moves it completely below
+  // the viewport. Leaving through the top never re-arms a played heading.
+  let previousDecodeScrollY = window.scrollY;
+  let decodeScrollFrame = 0;
+  function syncDecodeScroll() {
+    decodeScrollFrame = 0;
+    const scrollY = window.scrollY;
+    const goingUp = scrollY < previousDecodeScrollY;
+    previousDecodeScrollY = scrollY;
+    if (!goingUp || paused() || document.hidden) return;
+    const viewportBottom = window.innerHeight;
+    for (const state of states.values()) {
+      if (state.played && state.element.getBoundingClientRect().top >= viewportBottom && settings(state.element).replay) {
+        reset(state);
+      }
+    }
+  }
+  function requestDecodeScroll() {
+    if (!decodeScrollFrame) decodeScrollFrame = requestAnimationFrame(syncDecodeScroll);
+  }
   function init() {
-    const elements = document.querySelectorAll('.decode, .display-heading, .chapter h2, .footer-collaboration strong, .ev-card .ev-title h3, .hero h1, .footer-newsletter-content .stratops-newsletter h2');
+    const elements = document.querySelectorAll('.decode, .display-heading, .chapter h2, .footer-collaboration strong, .ev-card .ev-title h3, .hero h1, .footer-newsletter-content .stratops-newsletter h2, .scene-live .scene-label, .scene-title');
     elements.forEach(element => element.classList.add('decode'));
     elements.forEach(element => {
       if (element.matches(ctaSelector) || element.closest('#site-navigation') || states.has(element) || !collect(element).length) return;
       const state = {element, chars: [], layer: null, frame: 0, played: false, inView: false};
       states.set(element, state);
       element.dataset.decodeReady = '';
-      if (paused()) finish(state); else reset(state);
+      // On a restored/deep-linked scroll position, headings already passed stay readable.
+      if (paused() || element.getBoundingClientRect().bottom <= 0) finish(state); else reset(state);
       const threshold = settings(element).threshold;
       const observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
           state.inView = entry.isIntersecting && entry.intersectionRatio >= threshold;
           if (paused()) { finish(state); continue; }
           if (state.inView && !state.played) play(state);
-          else if (!entry.isIntersecting && settings(element).replay) reset(state);
+          // Keep completed headings intact when leaving either viewport edge.
+          // The upward-scroll handler alone is responsible for re-arming.
         }
       }, {threshold: [0, threshold]});
       observer.observe(element);
     });
+    previousDecodeScrollY = window.scrollY;
+    window.addEventListener('scroll', requestDecodeScroll, {passive:true});
     initMenuDecode();
     initHoverDecode();
   }
@@ -1455,7 +1481,7 @@ const SimplexNoise = function() {
     if (paused() || document.hidden) [...hoverStates.keys()].forEach(endHover);
     for (const state of states.values()) {
       if (paused() || document.hidden) finish(state);
-      else if (!state.inView && settings(state.element).replay) reset(state);
+      // Preference/class changes must not reset offscreen headings.
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, {once:true});

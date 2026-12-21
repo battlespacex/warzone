@@ -10,6 +10,8 @@ const require = createRequire(import.meta.url);
 const { publicOrigin, portalOrigin } = require("../../shared/stratops-domains.json");
 const origins = [publicOrigin, portalOrigin];
 const cookieName = "__Host-stratops-member";
+const navalHistorySessions = new WeakMap();
+export const navalHistoryMemberToken = req => navalHistorySessions.get(req);
 const originHeader = "x-stratops-account-origin";
 const cookieOptions = { httpOnly: true, secure: true, sameSite: "strict", path: "/" };
 const lifetime = 7 * 86_400_000;
@@ -51,6 +53,13 @@ export function mountAccounts(app, options) {
     app.use(["/api/stratops/accounts", "/stratops/accounts"], accountsRouter(options));
     app.use((req, _res, next) => {
         const hasMemberCookie = req.headers.cookie?.includes(cookieName + "=");
+        if (hasMemberCookie && process.env.STRATOPS_ACCOUNTS_ENABLED === "true" &&
+            ["GET", "HEAD"].includes(req.method) &&
+            /^\/(?:api\/)?events\/naval\/history(?:\/[^/]+\/positions)?\/?$/.test(req.path) &&
+            hasAccountsOriginKey(req, process.env.STRATOPS_ACCOUNTS_ORIGIN_KEY)) {
+            const token = sessionToken(req);
+            if (token) navalHistorySessions.set(req, token);
+        }
         if (!(originHeader in req.headers) && !hasMemberCookie) return next();
         const withoutMemberCookie = (value) => value.split(";")
             .filter((part) => !part.trimStart().startsWith(cookieName + "=")).join(";").trim();

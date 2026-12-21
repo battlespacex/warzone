@@ -23,8 +23,30 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
+
+.stratops-ico-access-1:before {
+  content: "\e96c";
+}
+.stratops-ico-freshness-1:before {
+  content: "\e96d";
+}
+.stratops-ico-reset-1:before {
+  content: "\e96a";
+}
+.stratops-ico-mouse-guide-2:before {
+  content: "\e96b";
+}
 .stratops-ico-mouse-guide-1:before {
   content: "\e969";
+}
+.stratops-ico-stratops-symbol-logo-v1 .path1:before {
+  content: "\e967";
+  color: rgb(22, 234, 222);
+}
+.stratops-ico-stratops-symbol-logo-v1 .path2:before {
+  content: "\e968";
+  margin-left: -0.7412109375em;
+  color: rgb(255, 255, 255);
 }
 .stratops-ico-geospatial-1:before {
   content: "\e964";
@@ -49,6 +71,9 @@
 }
 .stratops-ico-info-1:before {
   content: "\e95f";
+}
+.stratops-ico-dock-news-3:before {
+  content: "\e95e";
 }
 .stratops-ico-dock-news-2:before {
   content: "\e95d";

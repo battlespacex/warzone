@@ -23,6 +23,9 @@ const parser = new Parser({
   },
   customFields: {
     item: [
+      ["pubDate", "sourceRssPublication"],
+      ["published", "sourceAtomPublication"],
+      ["dc:date", "sourceDcPublication"],
       ["content:encoded", "content:encoded"],
       ["dc:creator", "dc:creator"],
       ["media:content", "media:content", { keepArray: true }],
@@ -199,7 +202,8 @@ function normalizeRssItem(item = {}, source = {}) {
     image_url: media.image_url,
     thumbnail_url: media.thumbnail_url,
 
-    published_at: item.isoDate || item.pubDate || null,
+    // rss-parser can synthesize pubDate from Atom's updated field or assume a zone.
+    published_at: parseAbsolutePublicationDate(item.sourceAtomPublication || item.sourceRssPublication || item.sourceDcPublication),
     fetched_at: new Date().toISOString(),
 
     raw: {
@@ -217,6 +221,12 @@ function normalizeRssItem(item = {}, source = {}) {
       ...media.media
     }
   };
+}
+
+export async function parseConflictRss(xml, source) {
+  const feed = await parser.parseString(xml);
+  const parsed = feed.items || [];
+  return { parsedCount: parsed.length, items: parsed.map(item => normalizeRssItem(item, source)).filter(item => item.url) };
 }
 
 async function fetchSingleRssSource(source) {
@@ -240,12 +250,7 @@ async function fetchSingleRssSource(source) {
       }
 
       const xml = await fetchRssXml(source.url);
-      const feed = await parser.parseString(xml);
-
-      const parsedItems = feed.items || [];
-      const normalizedItems = parsedItems
-        .map(item => normalizeRssItem(item, source))
-        .filter(item => item.url);
+      const { parsedCount, items: normalizedItems } = await parseConflictRss(xml, source);
 
       const items = await enrichConflictItemsWithArticleMetadata(
         normalizedItems.map(item => enrichConflictItem(item, { minimumScore })).filter(item => item.is_conflict_relevant)
@@ -267,8 +272,8 @@ async function fetchSingleRssSource(source) {
         source,
         ok: true,
         fetched_count: normalizedItems.length,
-        parsed_count: parsedItems.length,
-        invalid_item_count: parsedItems.length - normalizedItems.length,
+        parsed_count: parsedCount,
+        invalid_item_count: parsedCount - normalizedItems.length,
         relevance_rejected_count: Math.max(0, normalizedItems.length - items.length),
         count: items.length,
         items,

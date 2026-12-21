@@ -2697,6 +2697,7 @@ function ensureDevSatelliteObservationMarker() {
     const globe = window.__warzoneViewer?.__warzone;
     if (!globe) return null;
     setLayer("satellite-imagery", true);
+    if (!isLayerEnabled("satellite-imagery")) return null;
     globe.setSatelliteImageryLayerVisible?.(true);
     globe.removeEvent?.(DEV_SATELLITE_OBSERVATION_ID);
     globe.addEvent?.(getDevSatelliteObservationEvent());
@@ -2829,8 +2830,8 @@ function initDevVisualInspectionControls() {
     root.dataset.bound = "1";
     setLayer("sweepers", true);
     setLayer("satellite-imagery", true);
-    window.__warzoneViewer?.__warzone?.setSatelliteImageryLayerVisible?.(true);
-    if (window.__warzoneViewer) {
+    window.__warzoneViewer?.__warzone?.setSatelliteImageryLayerVisible?.(isLayerEnabled("satellite-imagery"));
+    if (window.__warzoneViewer && isLayerEnabled("sweepers")) {
         __devRadarForcedVisible = true;
         renderSweepers(window.__warzoneViewer, [getDevRadarFixture()]);
     }
@@ -2847,15 +2848,20 @@ function initDevVisualInspectionControls() {
         syncDevVisualInspectionControls();
     });
     document.getElementById("wz-dev-radar-force")?.addEventListener("click", () => {
-        __devRadarForcedVisible = true;
         setLayer("sweepers", true);
+        __devRadarForcedVisible = isLayerEnabled("sweepers");
+        if (!__devRadarForcedVisible) {
+            clearSweepers(window.__warzoneViewer);
+            syncDevVisualInspectionControls();
+            return;
+        }
         renderSweepers(window.__warzoneViewer, [getDevRadarFixture()]);
         syncDevVisualInspectionControls();
         devLog("Forced the real radar sweeper renderer visible with a DEV fixture");
     });
     document.getElementById("wz-dev-satellite-enable")?.addEventListener("click", () => {
         setLayer("satellite-imagery", true);
-        window.__warzoneViewer?.__warzone?.setSatelliteImageryLayerVisible?.(true);
+        window.__warzoneViewer?.__warzone?.setSatelliteImageryLayerVisible?.(isLayerEnabled("satellite-imagery"));
         syncDevVisualInspectionControls();
     });
     document.getElementById("wz-dev-satellite-disable")?.addEventListener("click", () => {
@@ -2869,6 +2875,7 @@ function initDevVisualInspectionControls() {
     });
     document.getElementById("wz-dev-satellite-viewer-open")?.addEventListener("click", () => {
         setLayer("satellite-imagery", true);
+        if (!isLayerEnabled("satellite-imagery")) return;
         openSatelliteImageryViewer(getDevSatelliteObservationDetail());
         syncDevVisualInspectionControls();
         devLog("Opened the real Satellite Imagery Viewer with DEV content");

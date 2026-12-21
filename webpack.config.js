@@ -129,8 +129,13 @@ module.exports = (env, argv) => {
         }
     };
 
+    const privacyPolicyPartial = "partials/stratops-privacy-policy.html";
     const partials = (name) => readPartial(`partials/${name}.html`)
-        .replace("{{STRATOPS_NEWSLETTER_FORM}}", () => readPartial("partials/stratops-newsletter.html"));
+        .replace("{{STRATOPS_NEWSLETTER_FORM}}", () => readPartial("partials/stratops-newsletter.html"))
+        .replace("{{STRATOPS_PRIVACY_POLICY}}", () => {
+            const policy = fs.readFileSync(path.resolve(DEV_DIR, privacyPolicyPartial), "utf8");
+            return policy.replaceAll('href="/contact/"', 'href="https://stratops.space/contact/"');
+        });
 
     const loadFreshModule = (modulePath) => {
         const resolvedPath = require.resolve(modulePath);
@@ -144,6 +149,7 @@ module.exports = (env, argv) => {
         compilation.fileDependencies.add(SITE_PATH);
         compilation.fileDependencies.add(PAGE_META_PATH);
         compilation.fileDependencies.add(SCHEMA_PATH);
+        compilation.fileDependencies.add(path.resolve(DEV_DIR, privacyPolicyPartial));
         if (isDev) compilation.fileDependencies.add(STARTUP_DIAGNOSTICS_PATH);
     };
 
@@ -274,8 +280,8 @@ module.exports = (env, argv) => {
             }] : []),
             new webpack.DefinePlugin({
                 STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_APP_ANALYTICS_TOKEN || ""),
-                STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(!isDev || process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
-                STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify(process.env.STRATOPS_ACCOUNTS_PUBLIC === "true"),
+                STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify((process.env.STRATOPS_NEWSLETTER_PUBLIC ?? "true") === "true"),
+                STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify((process.env.STRATOPS_ACCOUNTS_PUBLIC ?? "true") === "true"),
                 CESIUM_BASE_URL: JSON.stringify(cesiumRelease?.baseUrl || "/assets/cesium"),
                 CESIUM_ION_TOKEN: JSON.stringify(cesiumToken),
                 STRATOPS_API_BASE_URL: JSON.stringify(apiBaseUrl),
@@ -602,6 +608,7 @@ module.exports = (env, argv) => {
 
                     setupMiddlewares: (middlewares, devServer) => {
                         if (!devServer) return middlewares;
+                        require("./scripts/dev-stratops-accounts.cjs").mountDevStratOpsAccounts(devServer.app);
                         devServer.app.get("/assets/pdfjs/pdf.worker.min.js", (_req, res) => {
                             res.type("application/javascript").sendFile(path.join(ROOT_DIR, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
                         });

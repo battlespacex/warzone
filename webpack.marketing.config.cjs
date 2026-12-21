@@ -15,8 +15,10 @@ module.exports = (_env = {}, argv = {}) => {
   const isDev = argv.mode === 'development';
   const environment = isDev ? require('./scripts/dev-environment.cjs').getDevelopmentEnvironment(root) : null;
   const siteRoot = path.join(root, 'dev/marketing');
+  const privacyPolicyPartial = path.join(root, 'dev/partials/stratops-privacy-policy.html');
   const output = path.join(root, 'public-site');
   const marketingWebAssets = path.join(siteRoot, 'assets/images/web');
+  const illustrationAssets = path.join(siteRoot, 'assets/images/illustration');
   const portalDomains = isDev ? { ...domains, portalOrigin: 'http://localhost:4173' } : domains;
   const configuredContact = (process.env.STRATOPS_CONTACT_API_URL || contactSettings.contactApiBaseUrl || '').trim().replace(/\/+$/, '');
   if (configuredContact && !/^https:\/\/[\w.-]+(?::\d+)?(?:\/[\w/-]*)?$/.test(configuredContact) &&
@@ -24,7 +26,8 @@ module.exports = (_env = {}, argv = {}) => {
     throw new Error('STRATOPS_CONTACT_API_URL must be a public HTTPS API base URL (localhost HTTP is allowed for dev only).');
   }
   const partials = (name, page) => {
-    if (!['header', 'footer', 'icons'].includes(name)) throw new Error('Unknown marketing partial: ' + name);
+    if (name === 'stratops-privacy-policy') return fs.readFileSync(privacyPolicyPartial, 'utf8');
+    if (!['header', 'footer', 'icons', 'dialogs', 'illustration'].includes(name)) throw new Error('Unknown marketing partial: ' + name);
     const raw = fs.readFileSync(path.join(siteRoot, 'partials', name + '.html'), 'utf8');
     return raw
       .replace("{{STRATOPS_NEWSLETTER_FORM}}", () => fs.readFileSync(path.join(root, 'dev/partials/stratops-newsletter.html'), 'utf8'))
@@ -40,7 +43,11 @@ module.exports = (_env = {}, argv = {}) => {
     filename: 'pages/' + name + '.html',
     inject: 'body',
     scriptLoading: 'defer',
-    templateParameters: () => ({ domains: portalDomains, pageName: name, partials: part => partials(part, name) })
+    templateParameters: compilation => {
+      if (name === 'index') compilation?.fileDependencies.add(path.join(siteRoot, 'partials/illustration.html'));
+      if (name === 'about') compilation?.fileDependencies.add(privacyPolicyPartial);
+      return { domains: portalDomains, pageName: name, partials: part => partials(part, name) };
+    }
   });
   return {
     mode: isDev ? 'development' : 'production',
@@ -53,8 +60,8 @@ module.exports = (_env = {}, argv = {}) => {
       new webpack.DefinePlugin({
         STRATOPS_CONTACT_API_BASE: JSON.stringify(configuredContact),
         STRATOPS_AUDIENCE_ANALYTICS_TOKEN: JSON.stringify(process.env.STRATOPS_MARKETING_ANALYTICS_TOKEN || ""),
-        STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify(!isDev || process.env.STRATOPS_NEWSLETTER_PUBLIC === "true"),
-        STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify(process.env.STRATOPS_ACCOUNTS_PUBLIC === "true"),
+        STRATOPS_NEWSLETTER_PUBLIC: JSON.stringify((process.env.STRATOPS_NEWSLETTER_PUBLIC ?? "true") === "true"),
+        STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify((process.env.STRATOPS_ACCOUNTS_PUBLIC ?? "true") === "true"),
       }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),
       ...['index', 'advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(buildPage),
@@ -82,10 +89,12 @@ module.exports = (_env = {}, argv = {}) => {
           })),
           // Real, user-supplied StratOps screenshots optimized for the marketing website.
           { from: marketingWebAssets, to: 'assets/images/web', noErrorOnMissing: false },
+          { from: illustrationAssets, to: 'assets/images/illustration', noErrorOnMissing: false },
           ...['stratops-full-logo.png', 'header-1.jpg', 'header-2.jpg', 'header-3.jpg'].map(name => ({
             from: path.join(siteRoot, 'assets/images/email', name), to: 'assets/images/email/' + name
           })),
-          { from: 'dev/assets/images/web/mkt-footer-bg-1.jpg', to: 'assets/images/web/mkt-footer-bg-1.jpg'
+          {
+            from: 'dev/assets/images/web/mkt-footer-bg-1.jpg', to: 'assets/images/web/mkt-footer-bg-1.jpg'
           },
         ].map(pattern => ({
           ...pattern,
@@ -101,6 +110,7 @@ module.exports = (_env = {}, argv = {}) => {
       port: 4174, open: { target: ['/'] },
       static: [
         { directory: marketingWebAssets, publicPath: '/assets/images/web', watch: false },
+        { directory: illustrationAssets, publicPath: '/assets/images/illustration', watch: false },
         { directory: path.join(root, 'dev/assets/fonts/stratops'), publicPath: '/assets/fonts/stratops', watch: false }
       ],
       // Friendly URLs resolve to HTML files in one generated pages/ directory.
@@ -118,6 +128,10 @@ module.exports = (_env = {}, argv = {}) => {
         ]
       },
       hot: true, liveReload: true, headers: { 'Cache-Control': 'no-store' },
+      setupMiddlewares(middlewares, devServer) {
+        require('./scripts/dev-stratops-accounts.cjs').mountDevStratOpsAccounts(devServer.app);
+        return middlewares;
+      },
       client: { overlay: { errors: true, warnings: false, runtimeErrors: true } }
     },
     performance: { hints: 'warning' },

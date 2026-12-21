@@ -66,6 +66,8 @@ test("visual inspection controls use the existing operational renderers", async 
   assert.match(panel, /setLayer\("satellite-imagery", true\)/);
   assert.match(panel, /function getDevRadarFixture\(\)[\s\S]*?getDevEventPreviewPlacement\(\)/);
   assert.match(panel, /renderSweepers\(window\.__warzoneViewer, \[getDevRadarFixture\(\)\]\)/);
+  assert.match(panel, /if \(window\.__warzoneViewer && isLayerEnabled\("sweepers"\)\)\s*\{\s*__devRadarForcedVisible = true;/);
+  assert.match(panel, /__devRadarForcedVisible = isLayerEnabled\("sweepers"\);\s*if \(!__devRadarForcedVisible\) \{[\s\S]*?return;\s*\}/);
   assert.match(panel, /initDevPanelSectionFilter\(\);\s*showFullDevPanel\(\);/);
   assert.match(panel, /openSatelliteImageryViewer\(getDevSatelliteObservationDetail\(\)\)/);
   assert.match(panel, /window\.__hotspotLayer/);

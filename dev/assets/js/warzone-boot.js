@@ -450,7 +450,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     Math.ceil(body.scrollHeight || 0),
                     Math.ceil(body.getBoundingClientRect().height || 0),
                 );
-            contentHeight = Math.max(contentHeight, headerHeight + bodyHeight + footerHeight);
+            const introTabs = box.closest("#wz-intro-modal")?.querySelector(".wz-modal__tabs");
+            const tabsHeight = Math.ceil(introTabs?.getBoundingClientRect().height || 0);
+            contentHeight = Math.max(contentHeight, headerHeight + tabsHeight + bodyHeight + footerHeight);
         }
         const computedMaxHeight = parseFloat(window.getComputedStyle(box).maxHeight || "");
         const maxHeight = Number.isFinite(computedMaxHeight) ? computedMaxHeight : Number.POSITIVE_INFINITY;
@@ -794,10 +796,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const target = String(nextTab.dataset.tab || "");
         if (!target) return;
         const tabs = [...box.querySelectorAll(".wz-modal__tab")];
-        const allPanes = [...box.querySelectorAll(".wz-content")];
         const panes = [...box.querySelectorAll(".wz-content[data-pane]")];
         const currentTab = tabs.find((tab) => tab.classList.contains("is-active")) || null;
-        const currentPane = allPanes.find((pane) => pane.classList.contains("is-active")) || null;
+        const currentPane = panes.find((pane) => pane.classList.contains("is-active")) || null;
         const nextPane = box.querySelector(`.wz-content[data-pane="${target}"]`);
         if (!nextPane) return;
         if (currentTab === nextTab && currentPane === nextPane) return;
@@ -845,15 +846,16 @@ document.addEventListener("DOMContentLoaded", () => {
             tab.addEventListener("keydown", (event) => {
                 const key = event.key;
                 if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) return;
+                const availableTabs = modalTabs.filter((item) => !item.hidden);
                 event.preventDefault();
-                const currentIndex = modalTabs.indexOf(tab);
+                const currentIndex = availableTabs.indexOf(tab);
                 if (currentIndex < 0) return;
                 let nextIndex = currentIndex;
-                if (key === "ArrowRight") nextIndex = (currentIndex + 1) % modalTabs.length;
-                if (key === "ArrowLeft") nextIndex = (currentIndex - 1 + modalTabs.length) % modalTabs.length;
+                if (key === "ArrowRight") nextIndex = (currentIndex + 1) % availableTabs.length;
+                if (key === "ArrowLeft") nextIndex = (currentIndex - 1 + availableTabs.length) % availableTabs.length;
                 if (key === "Home") nextIndex = 0;
-                if (key === "End") nextIndex = modalTabs.length - 1;
-                const nextTab = modalTabs[nextIndex];
+                if (key === "End") nextIndex = availableTabs.length - 1;
+                const nextTab = availableTabs[nextIndex];
                 activateAboutTab(nextTab, { animate: true });
                 nextTab?.focus();
             });

@@ -17,6 +17,8 @@ import { StringSession } from "telegram/sessions/index.js";
 import { supabase } from "./supabase.js";
 import { createSourceRegistryCache } from "./source-registry-cache.js";
 import { conflictEscalationLifetime } from "../../shared/conflict-alert-lifecycle.js";
+import { lookupLocalCountry } from "../../shared/country-reference.js";
+import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { linkEventSources } from "./event-source-links.js";
 import { saveRawEvidence } from "./raw-evidence-writer.js";
 import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "./collection-diagnostics.js";
@@ -1675,10 +1677,13 @@ async function insertEventIfValid(event) {
     const existing = await findSimilarEvent(event);
     if (existing) {
         const update = applyEscalation(existing, event);
-        await supabase
+        const { data: saved, error } = await supabase
             .from("events")
             .update(update)
-            .eq("id", existing.id);
+            .eq("id", existing.id)
+            .select("id")
+            .maybeSingle();
+        if (error || !saved) throw new Error("Database event merge failed");
         // 🔥 ESCALATION ALERT
         if (update.status === "verified" || update.confidence >= 85) {
             await upsertActiveAlert({
@@ -1928,6 +1933,22 @@ function rssAttr(xml, tag, attr) {
     const attrMatch = tagMatch[1].match(new RegExp(`${attr}\\s*=\\s*["']([^"']+)["']`, "i"));
     return attrMatch ? attrMatch[1].trim() : "";
 }
+
+function rssArticleUrl(item) {
+    const articleUrl = (value) => {
+        try {
+            const url = new URL(String(value || "").replace(/&amp;/g, "&"));
+            return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : "";
+        } catch { return ""; }
+    };
+    for (const [tag] of item.matchAll(/<link\b[^>]*>/gi)) {
+        const rel = rssAttr(tag, "link", "rel");
+        if (rel && rel !== "alternate") continue;
+        const href = articleUrl(rssAttr(tag, "link", "href"));
+        if (href) return href;
+    }
+    return articleUrl(rssTag(item, "link")) || articleUrl(rssTag(item, "id"));
+}
 // Extract all <item> or <entry> blocks from RSS/Atom XML
 function rssItems(xml) {
     const tag = /<entry[\s>]/.test(xml) ? "entry" : "item";
@@ -2040,7 +2061,7 @@ function rssSeverity(text) {
 async function normalizeRssItem(item, feed) {
     const title = rssTag(item, "title") || rssTag(item, "summary") || "";
     const summary = rssTag(item, "description") || rssTag(item, "content") || rssTag(item, "content:encoded") || rssTag(item, "summary") || "";
-    const link = rssTag(item, "link") || rssTag(item, "id") || "";
+    const link = rssArticleUrl(item);
     const pubDate = rssTag(item, "pubDate") || rssTag(item, "published") || rssTag(item, "dc:date") || "";
     const fullText = `${title} ${summary}`;
     if (!passesMilitaryFilter(fullText)) return null;
@@ -2078,7 +2099,7 @@ async function normalizeRssItem(item, feed) {
         summary: cleanSummary,
         source_name: feed.source_name || feed.name || "RSS",
         source_url: link || feed.url || "",
-        occurred_at: earliestConflictDate(pubDate),
+        occurred_at: parseAbsolutePublicationDate(pubDate),
         lat: mapEligible ? Number(resolvedLocation.lat) : null,
         lon: mapEligible ? Number(resolvedLocation.lon) : null,
         location_label: resolvedLocation?.label || null,
@@ -2087,14 +2108,14 @@ async function normalizeRssItem(item, feed) {
         target_type: "unknown",
         impact_type: "unknown",
         report_type: "news",
-        country_code: feed.country_code || "",
+        country_code: lookupLocalCountry(resolvedLocation?.country)?.alpha2 || "",
         airspace_status: airspaceStatus,
         cyber_status: cyberStatus,
         fir_code: "",
         tags: uniqueTags(["rss", ...(feed.tags || [])]),
         metadata: {
             ...buildWorkerLocationMetadata(resolvedLocation || {}, {
-                country: feed.source_country || feed.publisher_country || null,
+                country: feed.source_country || feed.publisher_country || feed.country_code || null,
                 region: feed.source_region || feed.region || null
             }),
             image_url: /\.(jpe?g|png|gif|webp|avif)(?:\?|#|$)/i.test(imageUrl) ? imageUrl : "",
@@ -2129,7 +2150,7 @@ async function processRssFeed(feed) {
         const event = await normalizeRssItem(item, feed);
         if (!event) continue;
         accepted++;
-        if (!Number.isFinite(event.lat) || !Number.isFinite(event.lon)) {
+        if (!event.occurred_at || !Number.isFinite(event.lat) || !Number.isFinite(event.lon)) {
             const raw = await saveRawItem({
                 source_name: event.source_name,
                 source_type: "rss",

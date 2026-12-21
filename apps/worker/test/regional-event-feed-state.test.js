@@ -9,7 +9,7 @@ const source = readFileSync(new URL("../../../dev/assets/js/essential.js", impor
 function fixture() {
   const values = new Map();
   const defcon = [];
-  const list = { innerHTML: "", textContent: "" };
+  const list = { innerHTML: "", textContent: "", prepend() {} };
   let renders = 0;
   const context = vm.createContext({
     __regionalEventFeed: { state: "loading", lastSuccessAt: null, lastFailureAt: null },
@@ -18,7 +18,7 @@ function fixture() {
     debouncedRenderRaw: () => renders++,
     countBy: () => [],
     isReportedConflictMapEvent: (event) => event.fixtureHistory === true,
-    document: { getElementById: () => list },
+    document: { getElementById: () => list, createElement: () => ({}) },
   });
   for (const name of ["getRegionalEventFeedMessage", "recordRegionalEventRead", "renderEscalation", "renderStrikeCounters"]) {
     const body = source.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0];
@@ -127,8 +127,17 @@ test("retained history remains countable without scoring it as current escalatio
   context.recordRegionalEventRead("ready");
   context.renderEscalation(rows);
   assert.equal(values.get("escalation-score"), "—");
+  context.renderEscalation([...rows, { category: "military", report_type: "signal", severity: "high" }]);
+  assert.equal(values.get("escalation-score"), "—");
+  context.renderEscalation([{ ...rows[0], metadata: { timeline: { timestamp_basis: "source_occurrence" },
+    event_quality: { corroboration_state: "CORROBORATED" } } }]);
+  assert.equal(values.get("escalation-score"), 10);
   context.renderEscalation([...rows, { category: "alert", severity: "critical" }]);
   assert.equal(values.get("escalation-score"), 17);
+  context.recordRegionalEventRead("partial");
+  context.renderEscalation([...rows, { category: "alert", severity: "critical" }]);
+  assert.equal(values.get("escalation-score"), "—");
+  assert.equal(values.get("escalation-label"), "Partial regional data");
 });
 
 test("history windows use the original report time and seven days never extends conflict retention", () => {

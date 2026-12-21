@@ -158,6 +158,7 @@
       
       </main>
       <%= partials("footer") %>
+      <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", () => partials("stratops-privacy-policy")) %>
 </body>
 
 </html>

@@ -27,9 +27,6 @@ const isPosterGeneratorPage = document.documentElement.classList.contains("poste
 if (!isPosterGeneratorPage) markStartupPerformance("stratops-main-module-start");
 if (!isPosterGeneratorPage) startStratOpsAudience("app");
 if (!isPosterGeneratorPage) initStratOpsDecode();
-if (!isPosterGeneratorPage && STRATOPS_ACCOUNTS_PUBLIC) {
-    void import("./stratops-account.js").then(({ bindStratOpsAccount }) => bindStratOpsAccount()).catch(() => {});
-}
 
 const isLocalDevHost =
     window.location.hostname === "localhost" ||
@@ -559,7 +556,7 @@ if (isPosterGeneratorPage) {
         }
         initStartupBackground();
         applyStratOpsFeatureVisibility();
-        if (isStratOpsFeatureEnabled("system.authentication") || isStratOpsFeatureEnabled("header.login")) {
+        if (!STRATOPS_ACCOUNTS_PUBLIC && (isStratOpsFeatureEnabled("system.authentication") || isStratOpsFeatureEnabled("header.login"))) {
             initStratopsAuth();
         }
         if (isStratOpsFeatureEnabled("system.billing")) {
@@ -647,6 +644,7 @@ if (isPosterGeneratorPage) {
             // Open the existing capabilities/consent gate directly; no viewer or auth restart.
             initStratopsIntro({ skipPreEntryShowcase: true });
         } else {
+            if (STRATOPS_ACCOUNTS_PUBLIC) initStratopsIntro({ skipPreEntryShowcase: true, openImmediately: false });
             window.__warzoneShowRegionModal?.();
         }
 

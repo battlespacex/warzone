@@ -1,5 +1,7 @@
 "use strict";
 
+const { readinessPath } = require("./dev-stratops-accounts.cjs");
+
 async function hasLocalPortal() {
     let response;
     try {
@@ -8,8 +10,16 @@ async function hasLocalPortal() {
         if (error.cause?.code === "ECONNREFUSED") return false;
         throw new Error("Cannot verify the app on localhost:4173. Wait for an existing app startup or check the port before retrying.");
     }
-    if (response.status === 200 && (await response.text()).includes("wz-intro-modal")) return true;
-    throw new Error("Port 4173 is occupied by an unrecognized server; it will not be replaced.");
+    if (response.status !== 200 || !(await response.text()).includes("wz-intro-modal")) {
+        throw new Error("Port 4173 is occupied by an unrecognized server; it will not be replaced.");
+    }
+    if ((process.env.STRATOPS_ACCOUNTS_PUBLIC ?? "true") !== "true") return true;
+    const readiness = await fetch(`http://localhost:4173${readinessPath}`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+    const mode = readiness?.headers.get("X-StratOps-Dev-Accounts");
+    if (readiness?.status === 204 && ["fixture", "loopback"].includes(mode)) return true;
+    if (mode === "unconfigured" && process.env.STRATOPS_ACCOUNTS_DEV_FIXTURE === "false" &&
+        !process.env.STRATOPS_ACCOUNTS_DEV_API_URL && !process.env.STRATOPS_ACCOUNTS_DEV_ORIGIN_KEY) return true;
+    throw new Error("The running app on localhost:4173 has no ready account service. Stop the existing dev server and restart with npm run dev.");
 }
 
 async function startSites({ noOpen = false, port = 4174, probe = hasLocalPortal,

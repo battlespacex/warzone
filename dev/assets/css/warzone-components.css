@@ -2810,7 +2810,6 @@ body.is-map-layers-open .wz-map-layers-pane {
     display: flex;
     justify-content: space-between;
     gap: 1rem;
-    cursor: pointer;
     user-select: none;
 }
 
@@ -2887,6 +2886,7 @@ body.is-map-layers-open .wz-map-layers-pane {
     background: var(--color-gray);
     border-radius: 9999px;
     transition: background 0.3s;
+    cursor: pointer;
 }
 
 .wz-layer-toggle::after {
@@ -3743,6 +3743,54 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
     overflow-y: hidden;
 }
 
+#wz-intro-modal [data-stratops-entry-account] [hidden],
+#wz-intro-modal .wz-modal__tab[hidden],
+#wz-intro-modal[data-account-only] .wz-modal__tabs,
+#wz-intro-modal[data-account-only] .wz-content[data-pane]:not([data-stratops-entry-account]),
+#wz-intro-modal[data-account-only] footer {
+    display: none;
+}
+
+#wz-intro-modal:has(#wz-intro-tab-signin:not([hidden])[aria-selected="false"]) footer {
+    display: none;
+}
+
+#wz-intro-modal[data-account-only] [data-stratops-entry-account] {
+    display: flex;
+    opacity: 1;
+}
+
+#wz-intro-modal[data-privacy-open] .wz-modal__tabs,
+#wz-intro-modal[data-privacy-open] .wz-content[data-pane],
+#wz-intro-modal[data-privacy-open] [data-stratops-entry-account],
+#wz-intro-modal[data-privacy-open] footer {
+    display: none;
+}
+
+#wz-intro-privacy [data-entry-privacy-back] {
+    align-self: flex-start;
+    margin-top: 1rem
+}
+
+#wz-intro-modal #intro-auth-form .wz-form-container {
+    display: grid;
+    gap: 1.5rem;
+}
+
+#wz-intro-modal #intro-auth-form .wz-form-fieldbox {
+    margin-bottom: 0;
+}
+
+#wz-intro-modal [data-stratops-entry-account] .wz-btns {
+    margin-top: 2rem;
+    flex-wrap: wrap;
+    justify-content:flex-start
+}
+
+#wz-intro-modal[data-account-managing] {
+    z-index: 11001;
+}
+
 .wz-hint.is-hidden-hint {
     height: 0;
     min-height: 0;
@@ -3834,12 +3882,12 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
 .wz-modal-body form {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 2rem;
 }
 
 .wz-form-fieldbox {
     margin-bottom: 1rem;
-    gap: .5rem;
+    gap: .7rem;
     display: flex;
     flex-direction: column;
 }
@@ -4011,7 +4059,6 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
 
 .wz-intro .wz-content[data-pane] p,
 .wz-about .wz-content[data-pane] p {
-    margin: 0 0 1rem;
     color: var(--color-text-dim);
 }
 
@@ -6758,8 +6805,8 @@ body.is-app-active .wz-support-open-btn {
 
 /* #endregion =========== */
 /* #region =========== SUBSCRIPTION LEVELS LOCK =========== */
-body.is-authenticated .wz-nav-login-btn,
-body.is-authenticated #wz-nav-login-btn,
+body.is-authenticated:not(.has-stratops-membership) .wz-nav-login-btn,
+body.is-authenticated:not(.has-stratops-membership) #wz-nav-login-btn,
 body.is-authenticated [data-mobile-action="login"] {
     display: none !important;
 }
@@ -6869,17 +6916,20 @@ body.is-public-access [data-public-access-only] {
     display: block;
 }
 
-body.is-public-access [data-account-access-only],
-body.is-public-access .wz-lock-overlay,
-body.is-public-access #wz-nav-login-btn,
+body.is-public-access:not(.is-stratops-member) [data-account-access-only],
+body.is-public-access:not(.has-stratops-membership) .wz-lock-overlay,
+body.is-stratops-member .wz-lock-overlay,
 body.is-public-access [data-mobile-action="login"],
 body.is-public-access [data-billing-open-pricing],
-body.is-public-access #wz-intro-modal #wz-hint,
-body.is-public-access #wz-intro-login-view,
 body.is-public-access #wz-login-modal,
 body.is-public-access #wz-pricing-modal,
-body.is-authenticated .wz-lock-overlay {
+body.is-authenticated:not(.has-stratops-membership) .wz-lock-overlay {
     display: none !important;
+}
+
+body.has-stratops-membership:not(.is-stratops-member) .panel-content:has(> .wz-lock-overlay) > :not(.wz-lock-overlay) {
+    visibility: hidden;
+    pointer-events: none;
 }
 
 .warzone-widget .panel-content {
@@ -6954,6 +7004,41 @@ body:not(.is-authenticated):not(.is-public-access) .wz-layer-item.is-premium .wz
     content: "\e908";
     font-size: var(--icon-md);
     color: var(--color-teal-glow)
+}
+
+.wz-layer-guest-notice {
+display: grid;
+    gap: 1rem;
+    padding: 1.5rem;
+    background: var(--color-bg-row);
+    clip-path: var(--clippath-shape-3);
+    margin-bottom: 2rem;
+}
+
+.wz-layer-guest-notice .wz-layer-item {
+    gap: .5rem
+}
+
+.wz-layer-guest-notice h3 {
+    margin: 0;
+    color: var(--color-text-heading);
+    font-size: var(--text-lg);
+    line-height: 1.8rem;
+    text-transform: uppercase;
+    display: block;
+    width: 100%;
+    white-space: break-spaces;
+ }
+
+.wz-layer-guest-notice .wz-inline-action {
+    margin: 0;
+    color: var(--color-teal-glow);
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+}
+
+.wz-layer-guest-notice p {
+    margin: .5rem 0;
 }
 
 body:not(.is-authenticated):not(.is-public-access) .wz-dock__btn[data-dock-widget="aircraft"]:not(.wz-dock--gone) .static-icon,
