@@ -51,7 +51,7 @@ function renderOverview(data) {
     $("overview").replaceChildren();
     for (const [heading, fields] of [
         ["Members", { Total: data.members.total, Verified: data.members.verified, Unverified: data.members.unverified,
-            Active: data.members.active, Disabled: data.members.disabled, "Registered in the last seven days": data.members.recent }],
+            Active: data.members.active, Suspended: data.members.disabled, "Registered in the last seven days": data.members.recent }],
         ["Subscribers", { Total: data.subscribers.total, Confirmed: data.subscribers.active, Pending: data.subscribers.pending,
             Unsubscribed: data.subscribers.unsubscribed, Suppressed: data.subscribers.suppressed, "Consent recorded in the last seven days": data.subscribers.recent }],
         ["Email reservations", { "Campaign and test today": `${data.budget.campaignToday} / 50`,
@@ -84,12 +84,19 @@ function actionButton(parent, label, operation) {
         try { await operation(); } finally { button.disabled = false; }
     }));
 }
-function memberAction(parent, member, label, action) {
+const directoryActions = {
+    disable: ["Suspend", "This revokes the current session and prevents sign-in.", "Account suspended."],
+    reactivate: ["Reactivate", "The member must sign in again and still needs a verified email.", "Account reactivated."],
+    revoke_session: ["Revoke session", "The member must sign in again.", "Session revoked."],
+    suppress: ["Suppress", "This blocks newsletter delivery and future signups for this address.", "Subscriber suppressed."],
+};
+function directoryAction(parent, item, action) {
+    const [label, consequence, confirmation] = directoryActions[action];
     actionButton(parent, label, async () => {
-        if (!window.confirm(`${label} ${member.email}?`)) return;
-        await request(action, { id: member.id, confirm: true });
+        if (!window.confirm(`${label} ${item.email}? ${consequence}`)) return;
+        await request(action, { id: item.id, confirm: true });
         await loadView();
-        status.textContent = "Change saved.";
+        status.textContent = confirmation;
     });
 }
 function renderDirectory(rows) {
@@ -100,19 +107,20 @@ function renderDirectory(rows) {
     for (const item of rows) {
         const row = add($("rows"), "tr");
         if (view === "members") {
+            const accountStatus = item.suspended_at ? "Suspended" : item.verified_at ? "Active" : "Unverified";
             for (const text of [item.display_name, item.email, timestamp(item.created_at), timestamp(item.verified_at),
-                item.administrator ? "Administrator" : item.suspended_at ? "Disabled" : item.verified_at ? "Active" : "Unverified",
+                item.administrator ? `${accountStatus} (Administrator)` : accountStatus,
                 timestamp(item.last_sign_in_at), timestamp(item.session_expires_at)]) cell(row, text);
             const actions = cell(row, "");
             if (!item.administrator) {
-                memberAction(actions, item, item.suspended_at ? "Reactivate" : "Disable", item.suspended_at ? "reactivate" : "disable");
-                if (item.session_expires_at) memberAction(actions, item, "Revoke session", "revoke_session");
+                directoryAction(actions, item, item.suspended_at ? "reactivate" : "disable");
+                if (item.session_expires_at) directoryAction(actions, item, "revoke_session");
             }
         } else if (view === "subscribers") {
             for (const text of [item.email, item.status, item.signup_source, timestamp(item.created_at), timestamp(item.confirmed_at),
                 timestamp(item.unsubscribed_at), `${item.consent_version} · ${timestamp(item.consent_at)}`, timestamp(item.updated_at)]) cell(row, text);
             const actions = cell(row, "");
-            if (item.status !== "suppressed") memberAction(actions, item, "Suppress", "suppress");
+            if (item.status !== "suppressed") directoryAction(actions, item, "suppress");
         } else if (view === "campaign") {
             const outcomes = item.outcomes || {};
             for (const text of [item.subject, item.kind, timestamp(item.created_at), timestamp(item.approved_at), item.state, item.recipient_count,
@@ -210,6 +218,11 @@ async function loadView() {
     $("composer").hidden = selected !== "composer";
     $("directory").hidden = !headings[selected];
     $("search").hidden = !["members", "subscribers"].includes(selected);
+    if (headings[selected]) {
+        $("columns").replaceChildren();
+        $("rows").replaceChildren();
+        $("previous").disabled = $("next").disabled = true;
+    }
     if (selected === "composer" || selected === "campaign") {
         templates ??= await request("templates");
         if (version !== viewVersion) return;
@@ -234,7 +247,11 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
     $("query").value = "";
     $("filter").replaceChildren();
     const filters = view === "members" ? ["active", "disabled", "verified", "pending"] : ["active", "pending", "unsubscribed", "suppressed"];
-    for (const option of ["all", ...filters]) add($("filter"), "option", option[0].toUpperCase() + option.slice(1)).value = option;
+    for (const option of ["all", ...filters]) {
+        const label = view === "members" && option === "pending" ? "Unverified"
+            : option === "disabled" ? "Suspended" : option[0].toUpperCase() + option.slice(1);
+        add($("filter"), "option", label).value = option;
+    }
     document.querySelectorAll("[data-view]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
     await loadView();
 })));

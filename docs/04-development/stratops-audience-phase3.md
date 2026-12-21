@@ -1,19 +1,24 @@
 # StratOps membership, Entry Gateway and audience administration release
 
-The private dashboard is at `https://app.stratops.space/api/stratops/audience-admin/`. Sign in through the existing operational entry flow with an approved StratOps member account. Each dashboard asset and action checks the existing account-origin header and the database allowlist against the current, verified, unsuspended member session. Actions also require the exact application Origin and a JSON POST. Guests, ordinary members and BattlespaceX accounts have no administrative access. The dashboard uses the existing app distribution's uncached API behavior. Cloudflare Analytics continues to provide public traffic analytics.
+The private dashboard is at `https://app.stratops.space/api/stratops/audience-admin/`. Sign in through the existing operational entry flow with an approved StratOps member account, then open the dashboard on the same hostname. Each dashboard asset and action checks the existing account-origin header and the database allowlist against the current, verified, unsuspended member session. Actions also require the exact application Origin and a JSON POST. The dashboard requires the existing app distribution's uncached API behavior.
 
 ## SQL and administrator provisioning
 
-1. Check the [Phase 1 newsletter migration](stratops-newsletter-phase1.sql), [Phase 2 membership migration](stratops-accounts-phase2.sql) and [Entry Gateway nonce migration](stratops-entry-gateway.sql). Confirm existing objects through catalog metadata. Apply only a missing prerequisite after review. The Phase 1 and 2 scripts are initial migrations.
-2. On disposable PostgreSQL with the `anon`, `authenticated` and `service_role` roles, apply Phase 1, Phase 2 and [Phase 3](stratops-audience-phase3.sql) in order, with each command stopping on SQL errors. Apply Phase 3 a second time to check idempotency. Run [the rollback-only SQL fixture](stratops-audience-phase3-test.sql). In two independent connections with the fixture data committed to a disposable database, race two final-quota reservations and two claims for the same campaign. Verify exactly one accepted reservation per remaining budget slot, at most one in-flight claim for that campaign, and unchanged transactional counters.
-3. After SQL acceptance and separate production release approval, run the audited Phase 3 migration as the database owner in the existing Supabase project. Confirm RLS on the four private tables, denied direct access for anonymous, authenticated and service roles, and execution restricted to service role and function owner. Recheck the existing newsletter and membership RPC grants. The migration adds four private tables and four campaign counter columns to the existing budget row.
-4. With an independently verified account owner and approved immutable member UUID, an authorized DBA may provision access with the following SQL. Substitute both approved values inside the private SQL editor and require one returned ID on the first grant. A repeated grant returns zero rows. For offboarding, remove the exact UUID from `public.stratops_audience_administrators` and revoke its existing member session if required. Only the database owner manages administrator roles.
+The production Phase 1, Phase 2 and Phase 3 migrations are already applied. Activation uses the existing tables and RPC. In the private SQL editor of the production Supabase project used by `warzone-api`, an authorized DBA first looks up the existing StratOps account by its normalized verified email. Confirm the account owner independently and check that the query returns exactly one row with `verified_at` populated and `suspended_at` empty.
+
+```sql
+select id, verified_at, suspended_at
+from public.stratops_members
+where email = lower(btrim('<your-existing-StratOps-email>'));
+```
+
+Substitute the returned member UUID and the same email in the grant below. The first grant returns one ID. If a repeated grant returns zero rows, check for that exact UUID in `public.stratops_audience_administrators` and confirm the account remains eligible. Only an authorized database owner manages administrator roles. Access is checked on every dashboard request, so removing the exact allowlist row takes effect for the next request.
 
 ```sql
 insert into public.stratops_audience_administrators(member_id)
 select id from public.stratops_members
 where id = '<approved-member-uuid>'::uuid
-  and email = '<approved-verified-stratops-email>'
+  and email = lower(btrim('<your-existing-StratOps-email>'))
   and verified_at is not null
   and suspended_at is null
 on conflict do nothing
@@ -25,7 +30,7 @@ returning member_id;
 | Name | Purpose |
 | --- | --- |
 | `STRATOPS_AUDIENCE_ADMIN_ENABLED` | API dashboard switch. Defaults off and requires `STRATOPS_ACCOUNTS_ENABLED=true`. |
-| `STRATOPS_AUDIENCE_TEST_RECIPIENT` | Optional, single approved operator-controlled test mailbox. Omitting it prevents test delivery. |
+| `STRATOPS_AUDIENCE_TEST_RECIPIENT` | Leave empty on activation to disable test delivery. A future test requires a separately approved mailbox. |
 | `STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED` | Separately authorizes campaign approval and sending. Defaults off. |
 | `STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED` | Set to `true` only after the sender, valid public mailing address, working contact and unsubscribe process have been verified for the applicable recipients and jurisdictions. |
 
@@ -35,7 +40,7 @@ Reuse `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, `STRATOPS_ACCOUNTS_ORIGIN_
 
 The dashboard is served by the API, including its private JavaScript and CSS. Phase 3 does not require a frontend build or upload. Keep the existing S3-backed entry workflow and public assets. The dashboard email renderer uses the reviewed template sources in `dev/marketing/email-tools/templates` and the existing public marketing email images.
 
-1. Verify the named production Supabase project is the one configured for the running API. In its SQL editor, run the following read-only query. If the Phase 1 and 2 objects exist, do not replay those initial migrations. Apply only the existing [Phase 3 migration](stratops-audience-phase3.sql) as database owner, after approval and disposable database verification. Run the query again and check the Phase 3 grants and RLS described above. Use the provisioning SQL in this document for one verified administrator.
+1. Verify the production Supabase project is the one configured for the running API. Use the provisioning SQL above for the existing verified account. The following optional read-only check confirms the deployed objects.
 
    ```sql
    select to_regclass('public.stratops_members') as members,
@@ -62,7 +67,7 @@ The dashboard is served by the API, including its private JavaScript and CSS. Ph
    ```powershell
    Set-Location 'C:\DX\warzone-recovery'
    if (git diff --cached --name-only) { throw 'Review existing staged changes before continuing.' }
-   git add -- apps/api/src/audience-admin/admin.js apps/api/test/audience-admin.test.js docs/04-development/stratops-audience-phase3.md
+   git add -- apps/api/src/routes.audience-admin.js apps/api/src/audience-admin/admin.js apps/api/test/audience-admin.test.js docs/04-development/stratops-audience-phase3.md
    if ($LASTEXITCODE -ne 0) { throw 'Could not stage the reviewed files.' }
    git diff --cached --stat
    git commit -m 'Prepare StratOps audience dashboard activation'
@@ -84,16 +89,23 @@ The dashboard is served by the API, including its private JavaScript and CSS. Ph
    # STRATOPS_AUDIENCE_ADMIN_ENABLED=true
    # STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED=false
    # STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED=false
+   # STRATOPS_AUDIENCE_TEST_RECIPIENT=
    pm2 restart warzone-api --update-env
    curl.exe -fsS 'https://api.battlespacex.com/health'
    ```
 
-4. **Dashboard acceptance.** Enter StratOps and sign in with the verified StratOps member account. Use the account dialog, which is separate from BattlespaceX sign-in. Open `https://app.stratops.space/api/stratops/audience-admin/` with its trailing slash. Confirm private no-store responses, anonymous denial, ordinary-member denial and approved administrator access. Check Overview, Members, Subscribers, Composer, Campaigns and Audit. Preview and export the existing email variants. Confirm existing newsletter confirmation and unsubscribe still work with a controlled mailbox if approved. If the account dialog is absent from the published frontend, that is a separate Phase 2 publication with `STRATOPS_ACCOUNTS_PUBLIC=true` via the normal [build and desktop S3 upload workflow](stratops-s3-entry-publication.md).
-5. Keep campaigns disabled until a separately authorized controlled-mailbox test passes and the existing sender, consent, unsubscribe and delivery gates have been reviewed. Then enable both campaign flags only if approved. Restart only the API for an environment change. An approval records the eligible audience and does not send. An administrator starts bounded delivery batches from Campaigns.
+4. **Dashboard acceptance.** Enter StratOps and sign in with the approved account. Open `https://app.stratops.space/api/stratops/audience-admin/` with its trailing slash. After activation, expect HTTP 401 for an anonymous request through the protected origin, HTTP 403 for an ordinary member, and HTTP 200 for the administrator on the dashboard and both assets. Check `Cache-Control: private, no-store` and that an ordinary member also receives 403 from the action endpoint. Verify Members, Subscribers and Audit. Use only a separately approved test member or subscriber for production changes.
+5. Keep the campaign flags off and the test recipient empty. Preview and export remain available. Approval, delivery reservations and test sends are disabled. Existing account verification, password recovery and newsletter confirmation use their separate settings.
+
+## Member and subscriber operations
+
+Members can be filtered by verification and account status. Suspending a member revokes the current session and outstanding verification or recovery challenges. Reactivation restores eligibility to sign in once verified and requires a new session. Revoke session signs the member out while retaining the account status. Administrator accounts are protected from these dashboard actions and managed by the database owner.
+
+Subscriber management shows consent and confirmation status. Suppression stops future signups and delivery for the address while preserving the consent record. Account status changes leave newsletter consent independent.
 
 ## Subscription integration boundary
 
-Audience membership sessions are separate from Supabase Auth and billing. Existing Stripe support flows and `stratops_subscriptions` do not prove a subscription belongs to a StratOps member. A future paid membership integration needs an explicit immutable member-to-Stripe identity mapping and a server-verified entitlement lifecycle. Audience administrator permissions come from the database allowlist and never from a subscription.
+Use `public.stratops_members.id` as the membership identity for later Stripe work. Add a server-owned mapping from that immutable UUID to a Stripe customer ID when billing is approved. Resolve paid entitlements from verified billing events and keep them separate from account verification, suspension, newsletter consent and the administrator allowlist. The existing Stripe support flows and `stratops_subscriptions` remain separate from Phase 3. Activation adds no billing schema or payment paths.
 
 ## Delivery, retention and costs
 

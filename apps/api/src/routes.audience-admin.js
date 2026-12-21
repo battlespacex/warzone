@@ -11,7 +11,8 @@ import { audienceTemplates, isCampaignTemplate, readAudienceMessage, renderAudie
 const { portalOrigin } = createRequire(import.meta.url)("../../shared/stratops-domains.json");
 const pages = new Map([["/", "index.html"], ["/admin.js", "admin.js"], ["/admin.css", "admin.css"]]);
 const readable = new Set(["overview", "members", "subscribers", "campaign", "audit"]);
-const mutations = new Set(["disable", "reactivate", "revoke_session", "suppress", "approve", "reserve", "test_send"]);
+const directoryActions = new Set(["disable", "reactivate", "revoke_session", "suppress"]);
+const mutations = new Set([...directoryActions, "approve", "reserve", "test_send"]);
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const emailPattern = /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const validAddress = (value) => typeof value === "string" && value.length <= 254 && value.split("@")[0].length <= 64 && emailPattern.test(value);
@@ -40,7 +41,10 @@ export function audienceAdminRouter({
     send = (message) => sendStratOpsMail(settings.mail, message),
     clock = Date.now,
 } = {}) {
-    const router = express.Router();
+    const router = express.Router({ caseSensitive: true, strict: true });
+    const campaignsReady = settings.campaignsEnabled === true && Boolean(settings.mail?.mailReady &&
+        settings.mail.secret && settings.mail.senderIdentity && settings.mail.mailingAddress);
+    const testDeliveryReady = Boolean(settings.mail?.mailReady && validAddress(settings.testRecipient));
     let db;
     let window = -1;
     let requests = 0;
@@ -52,6 +56,7 @@ export function audienceAdminRouter({
         if (result.error) throw new Error("Audience storage unavailable");
         return result.data;
     };
+    const authorized = async (session) => (await rpc(session, "authorize"))?.authorized === true;
 
     router.use((req, res, next) => {
         res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
@@ -69,9 +74,9 @@ export function audienceAdminRouter({
         return next();
     });
 
-    router.get(["/", "/admin.js", "/admin.css"], async (req, res) => {
+    router.get([...pages.keys()], async (req, res) => {
         try {
-            if (!(await rpc(res.locals.sessionDigest, "authorize"))) return res.sendStatus(403);
+            if (!(await authorized(res.locals.sessionDigest))) return res.sendStatus(403);
             // Relative asset paths require a trailing slash for the document URL.
             if (req.path === "/" && !req.originalUrl.split("?")[0].endsWith("/")) {
                 return res.redirect(302, "/api/stratops/audience-admin/");
@@ -108,10 +113,9 @@ export function audienceAdminRouter({
         const { action, id, confirm } = req.body || {};
         try {
             if (action === "templates" || action === "preview") {
-                if (!(await rpc(session, "authorize"))) return res.sendStatus(403);
+                if (!(await authorized(session))) return res.sendStatus(403);
                 if (action === "templates") return res.json({ templates: audienceTemplates,
-                    campaigns: settings.campaignsEnabled === true,
-                    testDelivery: Boolean(settings.mail?.mailReady && validAddress(settings.testRecipient)) });
+                    campaigns: campaignsReady, testDelivery: testDeliveryReady });
                 const content = readAudienceMessage(req.body.content);
                 if (!content) return res.sendStatus(400);
                 return res.json({ html: renderAudienceMail(content, { preview: true }).html });
@@ -141,10 +145,8 @@ export function audienceAdminRouter({
 
             if (mutations.has(action) && confirm !== true) return res.sendStatus(400);
             if (["review", "approve", "reserve", "test_send"].includes(action)) {
-                if (!(await rpc(session, "authorize"))) return res.sendStatus(403);
-                const campaignsReady = settings.campaignsEnabled && settings.mail?.secret &&
-                    settings.mail?.senderIdentity && settings.mail?.mailingAddress;
-                if (action === "test_send" ? !settings.mail?.mailReady || !validAddress(settings.testRecipient)
+                if (!(await authorized(session))) return res.sendStatus(403);
+                if (action === "test_send" ? !testDeliveryReady
                     : action !== "review" && !campaignsReady) {
                     return res.status(503).json({ error: "delivery_disabled" });
                 }
@@ -156,6 +158,7 @@ export function audienceAdminRouter({
                 try { result = await deliver(session, action, data); } finally { sending--; }
             } else result = await rpc(session, action, data);
             if (result == null) return res.sendStatus(403);
+            if (directoryActions.has(action) && !result.error && result.ok !== true) return res.sendStatus(503);
             return res.status(result.error ? 409 : 200).json(result);
         } catch { return res.sendStatus(503); }
     });

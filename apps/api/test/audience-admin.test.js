@@ -35,6 +35,27 @@ test("pending campaigns show delivery controls only when the API enables campaig
     assert.deepEqual(actions, ["Deliver up to 10"]);
 });
 
+test("directory controls reflect membership status and retain subscriber suppression", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const render = source.slice(source.indexOf("function renderDirectory("), source.indexOf("async function deliverBatch("));
+    const cells = [];
+    const actions = [];
+    const context = {
+        $: () => ({ replaceChildren() {} }), add: () => ({}), cell: (_row, value) => cells.push(value), timestamp: () => "",
+        view: "members", headings: { members: [], subscribers: [] }, offset: 0,
+        directoryAction: (_parent, _record, action) => actions.push(action),
+    };
+    const show = runInNewContext(render + "\nrenderDirectory", context);
+    show([{ suspended_at: "today" }, { verified_at: "today", session_expires_at: "tomorrow" },
+        { administrator: true, verified_at: "today", suspended_at: "today" }]);
+    assert.ok(cells.includes("Suspended (Administrator)"));
+    assert.deepEqual(actions, ["reactivate", "disable", "revoke_session"]);
+    actions.length = 0;
+    context.view = "subscribers";
+    show([{ status: "active" }, { status: "suppressed" }]);
+    assert.deepEqual(actions, ["suppress"]);
+});
+
 async function fixture(t, respond = () => ({ authorized: true }), options = {}) {
     const app = express();
     const calls = [];
@@ -60,6 +81,7 @@ async function fixture(t, respond = () => ({ authorized: true }), options = {}) 
     return {
         calls, mail,
         request: (body, headers = {}, path = body ? "/action" : "/") => fetch(base + path, {
+            redirect: "manual",
             headers: { Cookie: cookie, Origin: origin, "X-StratOps-Account-Origin": originKey,
                 ...(body && { "Content-Type": "application/json" }), ...headers },
             ...(body && { method: "POST", body: JSON.stringify(body) }),
@@ -77,7 +99,9 @@ test("guest, direct origin, cross-origin POST and ordinary member cannot read ad
     assert.deepEqual(calls, []);
     assert.equal((await request(null)).status, 403);
     assert.equal((await request(null, {}, "/admin.js")).status, 403);
-    for (const action of ["overview", "members", "subscribers", "audit", "campaign", "preview", "review", "disable", "suppress", "reserve", "test_send"]) {
+    assert.equal((await request(null, {}, "/admin.css")).status, 403);
+    for (const action of ["overview", "members", "subscribers", "audit", "campaign", "preview", "review", "disable",
+        "reactivate", "revoke_session", "suppress", "reserve", "test_send"]) {
         assert.equal((await request({ action, content, id, confirm: true })).status, 403, action);
     }
     assert.deepEqual(mail, []);
@@ -95,6 +119,14 @@ test("authorized dashboard, scoped member/subscriber queries and sanitized previ
     assert.equal(dashboard.status, 200);
     assert.match(dashboard.headers.get("cache-control"), /no-store/);
     assert.match(dashboard.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    const canonical = await request(null, {}, "");
+    assert.equal(canonical.status, 302);
+    assert.equal(canonical.headers.get("location"), "/api/stratops/audience-admin/");
+    for (const asset of ["/admin.js", "/admin.css"]) {
+        const response = await request(null, {}, asset);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get("cache-control"), /no-store/);
+    }
     for (const action of ["members", "subscribers"]) {
         assert.deepEqual(await (await request({ action, search: " fixture ", filter: "active", offset: 25 })).json(), [{ id }]);
     }
@@ -110,10 +142,43 @@ test("authorized dashboard, scoped member/subscriber queries and sanitized previ
     assert.equal((await request({ action: "disable", id })).status, 400);
 });
 
+test("directory actions require confirmation and a successful database receipt", async (t) => {
+    const seen = [];
+    let receipt = { ok: true };
+    const { request, mail } = await fixture(t, (action, data) => {
+        seen.push({ action, data });
+        return receipt;
+    });
+    for (const action of ["disable", "reactivate", "revoke_session", "suppress"]) {
+        assert.equal((await request({ action, id })).status, 400);
+        assert.equal((await request({ action, id: "invalid", confirm: true })).status, 400);
+        assert.deepEqual(await (await request({ action, id, confirm: true, status: "paid" })).json(), { ok: true });
+        assert.deepEqual(seen.at(-1), { action, data: { id } });
+    }
+    assert.equal(seen.length, 4);
+    receipt = { error: "protected_or_missing" };
+    assert.equal((await request({ action: "disable", id, confirm: true })).status, 409);
+    receipt = { ok: false };
+    assert.equal((await request({ action: "reactivate", id, confirm: true })).status, 503);
+    assert.deepEqual(mail, []);
+});
+
+test("dashboard stays closed when disabled or when authorization is not explicitly granted", async (t) => {
+    const closed = await fixture(t, undefined, { settings: { enabled: false, originKey } });
+    assert.equal((await closed.request(null)).status, 404);
+    assert.equal((await closed.request({ action: "members" })).status, 404);
+    assert.deepEqual(closed.calls, []);
+
+    const denied = await fixture(t, () => ({ authorized: false }));
+    for (const asset of ["/", "/admin.js", "/admin.css"]) assert.equal((await denied.request(null, {}, asset)).status, 403);
+    assert.equal((await denied.request({ action: "templates" })).status, 403);
+});
+
 test("configured test mailbox only, idempotent reservation, and suppressed recipient skipped", async (t) => {
     const digests = new Set();
     const settled = [];
     const { request, mail } = await fixture(t, (action, data) => {
+        if (action === "authorize") return { authorized: true };
         if (action === "test_send") {
             if (digests.has(data.digest)) return { error: "duplicate_test" };
             digests.add(data.digest);
@@ -139,6 +204,7 @@ test("configured test mailbox only, idempotent reservation, and suppressed recip
 test("uncertain SMTP handoff is recorded with no second send and disabled campaigns never reserve", async (t) => {
     let sends = 0;
     const { request } = await fixture(t, (action, data) => {
+        if (action === "authorize") return { authorized: true };
         if (action === "reserve") return { deliveryId: id, content };
         if (action === "recipient") return { id, email: "subscriber@example.test" };
         if (action === "settle") assert.equal(data.outcome, "unconfirmed");
@@ -150,9 +216,18 @@ test("uncertain SMTP handoff is recorded with no second send and disabled campai
     } });
     assert.equal((await (await request({ action: "reserve", id, confirm: true })).json()).outcome, "unconfirmed");
     assert.equal(sends, 1);
-    const disabled = await fixture(t, () => ({ ok: true }), { settings: { enabled: true, originKey, campaignsEnabled: false } });
+    const disabled = await fixture(t, undefined, { settings: { enabled: true, originKey, campaignsEnabled: false } });
+    assert.equal((await (await disabled.request({ action: "templates" })).json()).campaigns, false);
+    assert.equal((await disabled.request({ action: "test_send", content, confirm: true })).status, 503);
     assert.equal((await disabled.request({ action: "reserve", id, confirm: true })).status, 503);
-    assert.deepEqual(disabled.calls, ["authorize"]);
+    assert.deepEqual(disabled.calls, ["authorize", "authorize", "authorize"]);
+    assert.deepEqual(disabled.mail, []);
+
+    const unready = await fixture(t, undefined, { settings: { enabled: true, originKey, campaignsEnabled: true,
+        mail: { mailReady: true, secret: Buffer.alloc(32) } } });
+    assert.equal((await (await unready.request({ action: "templates" })).json()).campaigns, false);
+    assert.equal((await unready.request({ action: "reserve", id, confirm: true })).status, 503);
+    assert.deepEqual(unready.mail, []);
 });
 
 test("campaign SMTP builds multipart email with intact text, HTML and Unicode subject", async () => {
