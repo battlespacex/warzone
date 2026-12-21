@@ -10,6 +10,8 @@ import { createQuotaAxios } from "../../shared/provider-quota-axios.js";
 const axios = createQuotaAxios(axiosBase);
 import fs from "fs";
 import { createWorkerHealth } from "./worker-health.js";
+import { getAllConflictSources } from "./conflict-sources.js";
+import { getStatusSources } from "./status-sources.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import { TelegramClient } from "telegram";
@@ -19,6 +21,7 @@ import { createSourceRegistryCache } from "./source-registry-cache.js";
 import { conflictEscalationLifetime } from "../../shared/conflict-alert-lifecycle.js";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
+import { parseCivilianObservations, storeCivilianObservations } from "./civilian-observations.js";
 import { linkEventSources } from "./event-source-links.js";
 import { saveRawEvidence } from "./raw-evidence-writer.js";
 import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "./collection-diagnostics.js";
@@ -148,6 +151,21 @@ async function syncSourceRegistryFromConfig() {
 }
 const PORT = process.env.PORT || 3000;
 let readNavalDiagnostics = () => ({ status: "starting" });
+function sourceDiagnosticsInventory() {
+    const definitions = [
+        ["general", sources.feeds.filter(feed => feed.parser || feed.type), true],
+        ["conflict", getAllConflictSources({ includeDisabled: true }), CONFLICT_FEED_ENABLED],
+        ["status", getStatusSources(), STATUS_FEED_ENABLED],
+    ];
+    return definitions.flatMap(([job, feeds, enabled]) => feeds.map(feed => ({
+        job, id: feed.id || feed.name, publisher: feed.source_name || feed.name || feed.id,
+        scope: feed.region_scope || feed.collection_scope || feed.region || null,
+        type: feed.parser || feed.type, category: feed.category || null,
+        sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
+        enabled: Boolean(enabled && (job === "conflict" && feed.id === "reliefweb-reports"
+            ? CONFLICT_FEED_INCLUDE_RELIEFWEB : job === "status" ? feed.enabled === true : feed.enabled !== false)),
+    })));
+}
 http.createServer((req, res) => {
     if (req.url === "/diagnostics/health") {
         const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
@@ -162,6 +180,7 @@ http.createServer((req, res) => {
             jobs: { conflictFeed: isConflictFeedRunning, statusFeed: isStatusFeedRunning, copernicus: isCopernicusRunning, reporting: isReportingRunning },
             statusFeed: { enabled: STATUS_FEED_ENABLED, ...getStatusFeedHealth() },
             service: workerHealth.snapshot(),
+            sourceInventory: sourceDiagnosticsInventory(),
             sourceRegistry: sourceRegistryCache.metrics,
         }));
         return;
@@ -181,7 +200,7 @@ const __dirname = path.dirname(__filename);
 const sourcesPath = path.join(__dirname, "sources.json");
 const rawSources = fs.readFileSync(sourcesPath, "utf-8");
 function interpolateEnvPlaceholders(str) {
-    return String(str || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || "");
+    return String(str || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || (key === "FIRMS_BBOX" ? "24,29,48,38" : ""));
 }
 const sources = JSON.parse(interpolateEnvPlaceholders(rawSources));
 sources.feeds = (Array.isArray(sources.feeds) ? sources.feeds : []).map(normalizeSourceDefinition);
@@ -337,6 +356,7 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
                         health: result?.health, error: result?.error,
                         fetched: result?.fetchedCount, evaluated: result?.evaluatedCount,
                         accepted: result?.acceptedCount, stored: result?.storedCount, withoutIncidentTime: result?.withoutIncidentTime,
+                        expired: result?.expiredCount, deferred: result?.deferredCount,
                     }));
                     if (outcome === "fetched" || outcome === "empty") successfulOperations += 1;
                     if (outcome === "failed") failedOperations += 1;
@@ -365,7 +385,8 @@ const CONFLICT_FEED_INTERVAL_MS = Math.max(
     readPositiveIntegerEnv(process.env.CONFLICT_FEED_INTERVAL_MS, DEFAULT_CONFLICT_FEED_INTERVAL_MS),
     MIN_CONFLICT_FEED_INTERVAL_MS
 );
-const CONFLICT_FEED_INCLUDE_RELIEFWEB = readBooleanEnv(process.env.CONFLICT_FEED_INCLUDE_RELIEFWEB, false);
+const CONFLICT_FEED_INCLUDE_RELIEFWEB = readBooleanEnv(process.env.CONFLICT_FEED_INCLUDE_RELIEFWEB, false) &&
+    Boolean(process.env.RELIEFWEB_APPROVED_APPNAME?.trim());
 const CONFLICT_FEED_PROMOTE_EVENTS = readBooleanEnv(process.env.CONFLICT_FEED_PROMOTE_EVENTS, true);
 const STATUS_FEED_ENABLED = readBooleanEnv(process.env.STATUS_FEED_ENABLED, true);
 const STATUS_FEED_INTERVAL_MS = Math.max(
@@ -853,20 +874,6 @@ function normalizeOccurredAt(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return new Date().toISOString();
     return date.toISOString();
-}
-function combineDateAndTime(dateValue, timeValue) {
-    const datePart = String(dateValue || "").trim();
-    const timePart = String(timeValue || "").trim();
-    if (!datePart) return new Date().toISOString();
-    if (!timePart) {
-        const d = new Date(`${datePart}T00:00:00Z`);
-        return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
-    }
-    const padded = timePart.padStart(4, "0");
-    const hh = padded.slice(0, 2);
-    const mm = padded.slice(2, 4);
-    const d = new Date(`${datePart}T${hh}:${mm}:00Z`);
-    return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
 }
 function containsRelevantKeyword(text, extraKeywords = []) {
     const lower = normalizeText(text).toLowerCase();
@@ -1421,10 +1428,13 @@ function shouldPersistStatusEventHistory(event, maxAgeDays = 7) {
 }
 function getNetworkAlertExpiry(event) {
     if (event?.expires_at) return event.expires_at;
-    return new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+    const startedAt = Date.parse(event?.occurred_at || "");
+    return Number.isFinite(startedAt) ? new Date(startedAt + 6 * 60 * 60 * 1000).toISOString() : null;
 }
 async function upsertNetworkStatusAlert(event) {
     if (!event) return;
+    const expiresAt = getNetworkAlertExpiry(event);
+    if (!expiresAt || Date.parse(expiresAt) <= Date.now()) return;
     const region = cleanDisplayText(event.location_label, 120) || "Network region";
     const scopeKey = event.country_code || sanitizeTag(region) || "unknown";
     const reportType = String(event.report_type || "network").toLowerCase();
@@ -1437,8 +1447,8 @@ async function upsertNetworkStatusAlert(event) {
         status: "active",
         source_name: event.source_name,
         source_url: event.source_url,
-        started_at: event.occurred_at || new Date().toISOString(),
-        expires_at: getNetworkAlertExpiry(event)
+        started_at: event.occurred_at,
+        expires_at: expiresAt
     });
 }
 async function clearExpiredAlerts() {
@@ -2424,46 +2434,6 @@ async function processNotamFeed(feed) {
     }
 }
 /* ----------------------------------------
- * EONET
- * -------------------------------------- */
-function normalizeEonetEvent(item, feed) {
-    const geometry = Array.isArray(item.geometry) ? item.geometry[0] : null;
-    const coords = Array.isArray(geometry?.coordinates) ? geometry.coordinates : [];
-    const lon = Number(coords[0]);
-    const lat = Number(coords[1]);
-    return {
-        category: feed.category || "fire",
-        title: item.title || "NASA EONET event",
-        summary: Array.isArray(item.categories) ? item.categories.map((c) => c.title).join(", ") : "NASA EONET event",
-        source_name: "NASA EONET",
-        source_url: item.sources?.[0]?.url || "https://eonet.gsfc.nasa.gov",
-        occurred_at: normalizeOccurredAt(geometry?.date),
-        lat,
-        lon,
-        location_label: item.title || null,
-        confidence: 70,
-        actor_side: "nature",
-        target_side: "unknown",
-        weapon_type: "unknown",
-        target_type: "wildfire",
-        impact_type: "environment",
-        report_type: "hazard",
-        severity: "medium",
-        country_code: "",
-        tags: ["eonet", "wildfire"],
-        airspace_status: "unknown",
-        cyber_status: "unknown",
-        fir_code: "",
-        dedupe_key: [
-            "EONET",
-            item.id || "",
-            geometry?.date || "",
-            lat || "",
-            lon || ""
-        ].join("|")
-    };
-}
-/* ----------------------------------------
  * GDELT
  * -------------------------------------- */
 const paceGdeltRequests = createProviderPacer(5_500);
@@ -3092,9 +3062,7 @@ async function processTelegramFeed(feed) {
                     const isTzeva = /tzevaadom/i.test(channelKey);
                     if (isWarRoom || isTzeva) {
                         const rawText = msg.message || msg.text || "";
-                        await handleIsraelWarRoomMessage(rawText).catch(e =>
-                            console.error("[siren-tg] handler error:", e.message)
-                        );
+                        if (await handleIsraelWarRoomMessage(rawText, event)) continue;
                     }
                     if (!Number.isFinite(Number(event.lat)) || !Number.isFinite(Number(event.lon))) {
                         await saveRawItem({
@@ -3528,139 +3496,26 @@ async function processRedditFeed(feed) {
         }
     }
 }
-/* ----------------------------------------
- * USGS
- * -------------------------------------- */
-function normalizeUsgsEvent(feature, feed) {
-    const coords = Array.isArray(feature?.geometry?.coordinates) ? feature.geometry.coordinates : [];
-    const lon = Number(coords[0]);
-    const lat = Number(coords[1]);
-    const mag = Number(feature?.properties?.mag);
-    const place = cleanDisplayText(feature?.properties?.place, 160) || "";
-    const magLabel = Number.isFinite(mag) ? `M${mag.toFixed(1)}` : "";
-    const placePhrase = place ? ` near ${place}` : "";
-    const time = feature?.properties?.time ? new Date(feature.properties.time).toISOString() : new Date().toISOString();
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    if (!isWithinBBox(lat, lon)) return null;
-    if (Number.isFinite(mag) && mag < 1.5) return null;
-    return {
-        category: feed.category || "signal",
-        title: `Seismic anomaly ${magLabel}${placePhrase}`.replace(/\s+/g, " ").trim(),
-        summary: `USGS seismic event detected${placePhrase}${Number.isFinite(mag) ? ` with magnitude ${mag.toFixed(1)}` : ""}.`,
-        source_name: "USGS",
-        source_url: feature?.properties?.url || feed.url,
-        occurred_at: time,
-        lat,
-        lon,
-        location_label: place || null,
-        confidence: Number.isFinite(mag) ? Math.min(75, Math.max(30, Math.round(mag * 12))) : 35,
-        actor_side: "unknown",
-        target_side: "unknown",
-        weapon_type: "unknown",
-        target_type: "ground anomaly",
-        impact_type: "unknown",
-        report_type: "seismic",
-        severity: Number.isFinite(mag) && mag >= 4.5 ? "high" : "medium",
-        country_code: "",
-        tags: uniqueTags(["usgs", "seismic", "earthquake"]),
-        airspace_status: "unknown",
-        cyber_status: "unknown",
-        fir_code: "",
-        dedupe_key: [
-            "USGS",
-            feature?.id || "",
-            time,
-            lat,
-            lon
-        ].join("|")
-    };
-}
-async function processUsgsFeed(feed) {
+async function processCivilianFeed(feed) {
+    if (feed.parser === "firms" && !process.env.NASA_FIRMS_MAP_KEY) {
+        const error = new Error("FIRMS API access is not configured");
+        error.status = 401;
+        throw error;
+    }
     const response = await axios.get(feed.url, {
         timeout: 15000,
-        headers: {
-            "User-Agent": "warzone-worker/1.0",
-            Accept: "application/json"
-        }
+        headers: { "User-Agent": "warzone-worker/1.0" }
     });
-    const items = Array.isArray(response.data?.features) ? response.data.features : [];
-    for (const item of items) {
-        const event = normalizeUsgsEvent(item, feed);
-        if (!event) continue;
-        await insertEventIfValid(event);
-    }
-}
-/* ----------------------------------------
- * NASA FIRMS
- * -------------------------------------- */
-function normalizeFirmsRow(row, feed) {
-    const lat = Number(row.latitude);
-    const lon = Number(row.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    if (!isWithinBBox(lat, lon)) return null;
-    const confidenceRaw = row.confidence || row.conf || "";
-    const confidenceText = String(confidenceRaw).toLowerCase();
-    let confidence = 45;
-    if (confidenceText === "n" || confidenceText === "nominal") confidence = 52;
-    else if (confidenceText === "h" || confidenceText === "high") confidence = 70;
-    else if (confidenceText === "l" || confidenceText === "low") confidence = 35;
-    else if (Number.isFinite(Number(confidenceRaw))) confidence = Number(confidenceRaw);
-    const bright = Number(row.bright_ti4 || row.brightness || row.bright_t31 || 0);
-    let severity = "medium";
-    if (bright >= 340) severity = "high";
-    if (bright >= 360) severity = "critical";
-    const occurredAt = combineDateAndTime(row.acq_date, row.acq_time);
-    return {
-        category: feed.category || "thermal",
-        title: `Thermal anomaly detected near ${lat.toFixed(3)}, ${lon.toFixed(3)}`,
-        summary: `NASA FIRMS detected a thermal anomaly at ${lat.toFixed(3)}, ${lon.toFixed(3)}. Confidence: ${confidenceRaw || "unknown"}.`,
-        source_name: "NASA FIRMS",
-        source_url: "https://firms.modaps.eosdis.nasa.gov/",
-        occurred_at: occurredAt,
-        lat,
-        lon,
-        location_label: `${lat.toFixed(3)}, ${lon.toFixed(3)}`,
-        confidence: Math.min(95, Math.max(20, Number(confidence) || 45)),
-        actor_side: "unknown",
-        target_side: "unknown",
-        weapon_type: "unknown",
-        target_type: "heat source",
-        impact_type: "unknown",
-        report_type: "thermal_anomaly",
-        severity,
-        country_code: row.country_id || "",
-        tags: uniqueTags(["firms", "thermal", "heat", "viirs"]),
-        airspace_status: "unknown",
-        cyber_status: "unknown",
-        fir_code: "",
-        dedupe_key: [
-            "FIRMS",
-            occurredAt,
-            lat,
-            lon,
-            row.satellite || "",
-            row.instrument || ""
-        ].join("|")
-    };
-}
-async function processFirmsFeed(feed) {
-    if (!process.env.NASA_FIRMS_MAP_KEY) {
-        console.log("FIRMS skipped: NASA_FIRMS_MAP_KEY missing");
-        return;
-    }
-    const response = await axios.get(feed.url, {
-        timeout: 20000,
-        headers: {
-            "User-Agent": "warzone-worker/1.0",
-            Accept: "text/csv"
+    const payload = feed.parser === "firms" ? parseCsv(response.data) : response.data;
+    if (feed.parser === "firms") {
+        const headers = String(response.data || "").trimStart().split(/\r?\n/, 1)[0];
+        const columns = splitCsvLine(headers).map(value => value.trim());
+        if (!["latitude", "longitude", "acq_date", "acq_time"].every(column => columns.includes(column))) {
+            throw new Error("Invalid FIRMS CSV header");
         }
-    });
-    const rows = parseCsv(response.data);
-    for (const row of rows) {
-        const event = normalizeFirmsRow(row, feed);
-        if (!event) continue;
-        await insertEventIfValid(event);
     }
+    const { fetched, rows, expiredCount } = await parseCivilianObservations(feed.parser, payload);
+    return { ...await storeCivilianObservations(supabase, rows, fetched), expiredCount };
 }
 /* ----------------------------------------
  * Manual alerts
@@ -4116,11 +3971,13 @@ async function processMilitaryFlightsFeed(feed) {
  * -------------------------------------- */
 function mapCloudflareOutage(item) {
     if (!item || typeof item !== "object") return null;
+    if (item.eventType && String(item.eventType).toUpperCase() !== "OUTAGE") return null;
     const primaryLocation = Array.isArray(item.locationsDetails) && item.locationsDetails.length
         ? item.locationsDetails[0]
         : null;
     const locationLabel =
         primaryLocation?.name ||
+        (item.locations?.length === 1 ? lookupLocalCountry(item.locations[0])?.name : "") ||
         item.location ||
         item.locationName ||
         item.name ||
@@ -4131,21 +3988,23 @@ function mapCloudflareOutage(item) {
         item.entity ||
         item.title ||
         "";
-    const startedAt =
+    const startedAt = parseAbsolutePublicationDate(
         item.startDate ||
         item.startTime ||
         item.started_at ||
         item.start_date ||
         item.datetime ||
         item.time ||
-        item.since ||
-        new Date().toISOString();
-    const endedAt =
+        item.since
+    );
+    const endValue =
         item.endDate ||
         item.endTime ||
         item.ended_at ||
         item.end_date ||
         null;
+    const endedAt = parseAbsolutePublicationDate(endValue);
+    if (!startedAt || (endValue && (!endedAt || endedAt < startedAt))) return null;
     const scopeText = normalizeText(
         [
             item.description,
@@ -4173,8 +4032,8 @@ function mapCloudflareOutage(item) {
                 item.status
             ].filter(Boolean).join(". ")
         ) || "Cloudflare Radar outage signal.",
-        occurred_at: normalizeOccurredAt(startedAt),
-        expires_at: endedAt ? normalizeOccurredAt(endedAt) : null,
+        occurred_at: startedAt,
+        expires_at: endedAt,
         location_label: locationLabel || null,
         severity,
         tags: uniqueTags(["cloudflare-radar", "internet-outage", scopeText]),
@@ -4201,8 +4060,11 @@ function mapIodaOutage(item) {
         item.started_at ||
         item.start_time ||
         item.timestamp ||
-        item.time ||
-        new Date().toISOString();
+        item.time;
+    const occurredAt = typeof startedAt === "number" && Number.isSafeInteger(startedAt) &&
+        startedAt > 0 && startedAt < 10_000_000_000
+        ? new Date(startedAt * 1000).toISOString() : parseAbsolutePublicationDate(startedAt);
+    if (!occurredAt) return null;
     const valueText = normalizeText(
         [
             item.level,
@@ -4220,7 +4082,7 @@ function mapIodaOutage(item) {
                 item.cause
             ].filter(Boolean).join(". ")
         ) || "IODA outage signal.",
-        occurred_at: normalizeOccurredAt(startedAt),
+        occurred_at: occurredAt,
         location_label: locationLabel || null,
         severity,
         tags: uniqueTags(["ioda", "internet-outage", valueText]),
@@ -4233,6 +4095,9 @@ function mapIodaOutage(item) {
 }
 function mapOoniObservation(item) {
     if (!item || typeof item !== "object") return null;
+    if (item.confirmed !== true && item.anomaly !== true) return null;
+    const occurredAt = parseAbsolutePublicationDate(item.measurement_start_time);
+    if (!occurredAt) return null;
     const locationLabel =
         item.probe_cc_name ||
         item.probe_country ||
@@ -4270,7 +4135,7 @@ function mapOoniObservation(item) {
                 item.confirmed ? `Confirmed: ${item.confirmed}` : ""
             ].filter(Boolean).join(". ")
         ),
-        occurred_at: normalizeOccurredAt(item.measurement_start_time || item.created_at || item.timestamp || new Date().toISOString()),
+        occurred_at: occurredAt,
         location_label: locationLabel || null,
         severity,
         tags: uniqueTags(["ooni", "blocking", "censorship", item.test_name || ""]),
@@ -4284,6 +4149,8 @@ function mapOoniObservation(item) {
 }
 async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
     if (!baseEvent) return null;
+    const startedAt = Date.parse(baseEvent.occurred_at || "");
+    if (!Number.isFinite(startedAt) || startedAt > Date.now()) return null;
     const location =
         await resolveLocationFromText(baseEvent.location_label || "", { requireBBox: false }) ||
         await geocodeLocation(baseEvent.location_label || "");
@@ -4300,7 +4167,8 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
         summary: baseEvent.summary || `${feed.name} detected a network disruption.`,
         source_name: feed.name,
         source_url: extra.source_url || feed.url || "",
-        occurred_at: normalizeOccurredAt(baseEvent.occurred_at),
+        occurred_at: baseEvent.occurred_at,
+        expires_at: baseEvent.expires_at || null,
         lat: Number(location.lat),
         lon: Number(location.lon),
         location_label: baseEvent.location_label || location.label || null,
@@ -4423,13 +4291,8 @@ async function processFeed(feed) {
         await processRedditFeed(feed);
         return;
     }
-    if (feed.parser === "usgs") {
-        await processUsgsFeed(feed);
-        return;
-    }
-    if (feed.parser === "firms") {
-        await processFirmsFeed(feed);
-        return;
+    if (["usgs", "firms", "eonet", "gdacs"].includes(feed.parser)) {
+        return processCivilianFeed(feed);
     }
     if (feed.parser === "alerts-array") {
         await processManualAlertsFeed(feed);
@@ -4513,28 +4376,6 @@ async function processFeed(feed) {
         }
 
         return { fetchedCount: items.length, evaluatedCount: items.length, acceptedCount, storedCount, withoutIncidentTime };
-    }
-    if (feed.parser === "eonet") {
-        try {
-            const response = await axios.get(feed.url, {
-                params: {
-                    status: "open",
-                    limit: 50,
-                    category: "wildfires"
-                },
-                timeout: 20000
-            });
-            if (!Array.isArray(response.data?.events)) throw new Error("Invalid EONET JSON event list");
-            const items = response.data.events;
-            for (const item of items) {
-                const event = normalizeEonetEvent(item, feed);
-                await insertEventIfValid(event);
-            }
-            return { fetchedCount: items.length };
-        } catch (error) {
-            console.error("EONET skipped this cycle:", error.response?.status || error.message);
-            throw error;
-        }
     }
     if (feed.parser === "events-array") {
         let seedEndpoint;
@@ -4757,6 +4598,7 @@ async function runConflictFeedCycle() {
             coverage: {
                 fetched: result.fetched_item_count,
                 acceptedAfterDeduplication: result.filtered_item_count,
+                duplicateReports: result.fetch?.duplicate_report_count,
                 inserted: result.inserted_count,
                 updated: result.write?.updated_count,
                 repaired: result.repair?.updated_count,

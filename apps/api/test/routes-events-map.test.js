@@ -94,28 +94,38 @@ test("map endpoint returns lightweight fields plus available satellite context",
         created_at: "2026-09-14T10:00:00.000Z",
         occurred_at: "2026-09-14T11:00:00.000Z",
         category: "strike",
-        title: "Missile strike reported near port",
+        title: "Missile strike reported near Dubai, United Arab Emirates",
         summary: "Operational incident summary",
         source_name: "Reuters",
         source_url: "https://example.com/private-detail",
-        location_label: "Port area",
+        location_label: "Dubai, United Arab Emirates",
+        country_code: "AE",
         severity: "high",
         confidence: 82,
-        lat: 25,
-        lon: 55,
+        lat: 25.20,
+        lon: 55.27,
         metadata: {
             intelligence_pipeline: "conflict",
-            normalization: { location_precision: "EXACT", location_method: "incident_coordinates" },
+            event_location: { country: "United Arab Emirates", city: "Dubai", precision: "LOCAL", method: "text_near_city" },
             source_provenance: [{ raw: true }],
         },
         media: { images: [{ full_url: "https://example.com/image.jpg" }] },
         raw: { secret: true },
+    }, {
+        id: "unverified-alert",
+        dedupe_key: "OREF|iwr:fixture|unknown",
+        report_type: "siren_alert",
+        occurred_at: "2026-09-14T11:01:00.000Z",
+        lat: 31.5,
+        lon: 35,
+        confidence: 95,
     }]);
     let satelliteCalls = 0;
     const handler = createMapEventsHandler({
         getSupabaseClient: () => recorder.supabase,
         attachSatellite: async (_supabase, events) => {
             satelliteCalls += 1;
+            assert.deepEqual(events.map(event => event.id), ["evt-map"]);
             return events.map((event) => ({
                 ...event,
                 satellite_context: {

@@ -2,6 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extractPlaceMatch, resolveDisplayCoordinates } from "../../../dev/assets/js/warzone-location-resolver.js";
 
+test("cached unverified Telegram alerts and explicit context cannot recover display coordinates", () => {
+  const event = { title: "Alert in Riyadh, Saudi Arabia", category: "alert", lat: 31.5, lon: 35,
+    location_label: "Riyadh, Saudi Arabia", dedupe_key: "OREF|iwr:fixture|Riyadh" };
+  assert.equal(resolveDisplayCoordinates(event).lat, null);
+  assert.equal(resolveDisplayCoordinates({ ...event, dedupe_key: "", map_eligible: false }).lon, null);
+});
+
 test("frontend location matching preserves longest capital and country alias priority", () => {
   const capital = extractPlaceMatch({
     title: "Doha update follows a separate Abu Dhabi security briefing"

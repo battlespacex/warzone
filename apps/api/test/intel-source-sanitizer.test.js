@@ -12,12 +12,33 @@ test("humanitarian registry reports retain the named publisher and public articl
     assert.equal(item.publicUrl, url);
 });
 
+test("Global Voices headline links preserve the publisher and public author credit", () => {
+    const url = "https://globalvoices.org/2026/12/20/kazakhstan-election/";
+    const report = { source_id: "global-voices", source_name: "Global Voices",
+        title: "Kazakhstan elections raise questions about press freedom", url,
+        raw: { _context_only: true, allowPublicUrl: true, author: "A. Reporter" } };
+    const item = toPublicIntelWireItem(report);
+    assert.equal(item.sourceLabel, "Global Voices · A. Reporter");
+    assert.equal(item.publicUrl, url);
+    assert.equal(item.full_content, undefined);
+    assert.equal(toPublicIntelWireItem({ ...report, raw: { ...report.raw, author: "internal@example.test" } }).sourceLabel, "Global Voices");
+});
+
 test("Intel Wire keeps collection time separate when publication time is unknown", () => {
     const fetchedAt = "2026-12-21T07:00:00Z";
     const item = toPublicIntelWireItem({ title: "Fixture report", fetched_at: fetchedAt });
     assert.equal(item.timestamp, null);
     assert.equal(item.published_at, null);
     assert.equal(item.fetched_at, fetchedAt);
+});
+
+test("Intel Wire suppresses publisher geography and unverified geographic confidence", () => {
+    const report = toPublicIntelWireItem({ title: "Public report at an unknown location",
+        country: "Israel", region: "Israel, officials said", source_country: "Israel", confidence_score: 95 });
+    assert.equal(report.country, null);
+    assert.equal(report.region, null);
+    assert.equal(report.location_confidence, null);
+    assert.equal(report.confidence_score, null);
 });
 
 test("public intel wire images use publisher URLs without proxying or duplicating thumbnails", () => {

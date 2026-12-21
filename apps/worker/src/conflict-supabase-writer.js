@@ -42,7 +42,7 @@ function prepareConflictItemForDb(item = {}, alreadyNormalized = false) {
 
 async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.now() } = {}) {
   const cleanItems = items
-    .map(normalizeConflictFeedItemForStorage)
+    .map(item => normalizeConflictFeedItemForStorage(item))
     .filter(item => item.url && item.title)
     .map(item => prepareConflictItemForDb(item, true));
 

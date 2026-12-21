@@ -43,6 +43,7 @@ const DEFAULT_RSS_FETCH_CONCURRENCY = 6;
 const contextFetchWindows = new ExpiringCache({ capacity: 16, ttlMs: 60 * 60_000 });
 const CONTEXT_ARTICLE_LIMIT = 8;
 const HUMANITARIAN_CONTEXT = /\b(?:humanitarian|displaced|displacement|refugees?|civilian protection|food insecurity|food aid|malnutrition|famine|relief aid)\b/i;
+const STRATEGIC_CONTEXT = /\b(?:elections?|governance|diplomac(?:y|tic)|sanctions?|peace talks|peace process|human rights|press freedom|civil society|public health|disaster recovery|earthquakes?|cyclones?|floods?|flooding|climate adaptation|emergency management|migration|regional cooperation)\b/i;
 const TACTICAL_CONTEXT = /\b(?:military|troops?|soldiers?|forces?|fighters?|combatants?|brigades?|battalions?|militias?|patrols?|convoys?|drones?|missiles?|weapons?|airstrikes?|shelling|artillery|deployed|deployments?|maneuvers?|movements?|positions?|coordinates?|checkpoints?|front[- ]?lines?|targets?|bases?|vessels?|aircraft|ships?|routes?)\b|[-+]?\d{1,3}\.\d{2,}\s*[,;/ ]\s*[-+]?\d{1,3}\.\d{2,}|\d+\s*[°º′″]/i;
 
 function readPositiveInteger(value, fallback) {
@@ -229,6 +230,22 @@ function normalizeRssItem(item = {}, source = {}) {
   };
 }
 
+function contextArticleUrl(value, publisher) {
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (url.origin !== publisher.origin || url.username || url.password) return null;
+  const path = url.pathname.replace(/\/$/, "");
+  if (publisher.hostname === "news.un.org") {
+    const story = path.replace(/^\/feed\/view\//, "/");
+    return /^\/en\/story\/\d{4}\/\d{2}\/\d+$/.test(story) ? url.origin + story : null;
+  }
+  if (publisher.hostname === "globalvoices.org" && /^\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9%-]+$/i.test(path)) {
+    return url.origin + path + "/";
+  }
+  if (publisher.hostname === "www.beehive.govt.nz" && /^\/release\/[a-z0-9-]+$/i.test(path)) return url.origin + path;
+  return null;
+}
+
 export async function parseConflictRss(xml, source) {
   const feed = await parser.parseString(xml);
   const parsed = feed.items || [];
@@ -236,29 +253,30 @@ export async function parseConflictRss(xml, source) {
     const seen = new Set();
     const items = [];
     const now = Date.now();
-    const publisherOrigin = new URL(source.url).origin;
+    const publisher = new URL(source.url);
     for (const item of parsed) {
       const title = cleanHtml(extractTextValue(item.title));
+      const humanitarian = HUMANITARIAN_CONTEXT.test(title);
       const narrative = title + " " + cleanHtml([
         item.contentSnippet, item.summary, item.content, item.description, item["content:encoded"]
       ].map(extractTextValue).join(" "));
       const publishedAt = parseAbsolutePublicationDate(item.sourceAtomPublication || item.sourceRssPublication || item.sourceDcPublication);
       const time = Date.parse(publishedAt);
-      if (!title || !HUMANITARIAN_CONTEXT.test(title) || TACTICAL_CONTEXT.test(narrative) ||
+      if (!title || !(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title))) || TACTICAL_CONTEXT.test(narrative) ||
         !Number.isFinite(time) || time <= now - CONFLICT_RETENTION_MS || time > now) continue;
-      let url;
-      try { url = new URL(item.link); } catch { continue; }
-      if (url.origin !== publisherOrigin || url.username || url.password) continue;
-      const path = url.pathname.replace(/^\/feed\/view\//, "/").replace(/\/$/, "");
-      if (!/^\/en\/story\/\d{4}\/\d{2}\/\d+$/.test(path)) continue;
-      const articleUrl = url.origin + path;
-      if (seen.has(articleUrl)) continue;
+      const articleUrl = contextArticleUrl(item.link, publisher);
+      if (!articleUrl || seen.has(articleUrl)) continue;
+      const byline = cleanHtml(extractTextValue(item["dc:creator"] || item.creator || item.author));
+      const author = byline && byline.length <= 120 && !/[@<>{}\x00-\x1f]/.test(byline) && !TACTICAL_CONTEXT.test(byline) ? byline : "";
+      if (publisher.hostname === "globalvoices.org" && !author) continue;
       seen.add(articleUrl);
       items.push({
-        source_id: source.id, source_name: source.name, source_type: source.type, source_category: source.category,
-        title, category: "humanitarian", url: articleUrl, guid: articleUrl, allowPublicUrl: true,
+        source_id: source.context_article_source_id || source.id,
+        source_name: source.context_article_source_name || source.name,
+        source_type: source.type, source_category: source.category,
+        title, category: humanitarian ? "humanitarian" : "strategic", url: articleUrl, guid: articleUrl, allowPublicUrl: true,
         published_at: publishedAt, fetched_at: new Date(now).toISOString(), is_conflict_relevant: true,
-        raw: { _context_only: true, allowPublicUrl: true },
+        raw: { _context_only: true, allowPublicUrl: true, ...(author ? { author } : {}) },
       });
       if (items.length === CONTEXT_ARTICLE_LIMIT) break;
     }

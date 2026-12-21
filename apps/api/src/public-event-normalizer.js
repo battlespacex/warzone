@@ -1,10 +1,16 @@
 import {
     LOCATION_PRECISION,
+    cleanStructuredPlace,
+    getReportedGeography,
     hasFiniteCoordinates,
     hasTrustedMapCoordinates,
+    isPublicNewsReport,
+    isUnverifiedSirenReport,
     readEventLocation,
 } from "../../shared/event-location-policy.js";
 import { getPublicEventQuality } from "./public-event-quality.js";
+import { civilianObservationLayer } from "../../shared/civilian-map-observations.js";
+import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 import { isSatelliteSourcePreviewUrl } from "../../shared/satellite-source-preview.js";
 
 const UNKNOWN_TEXT_RE =
@@ -273,13 +279,23 @@ function buildFallbackTitle(event = {}) {
 function toPublicEvent(event = {}) {
     const lat = Number(event.lat);
     const lon = Number(event.lon);
-    const locationLabel = cleanLocationLabel(event.location_label);
+    const publicNews = isPublicNewsReport(event);
+    const civilian = Boolean(civilianObservationLayer(event));
+    const unverifiedAlert = isUnverifiedSirenReport(event);
+    const locationLabel = publicNews ? cleanStructuredPlace(event.location_label) : cleanLocationLabel(event.location_label);
     const eventLocation = readEventLocation(event);
+    const reported = publicNews ? getReportedGeography(event, eventLocation) : null;
     const coordinatesOk =
         isValidCoordinate(event.lat, event.lon) &&
         !isCoarseCountryCentroid(lat, lon, locationLabel) &&
-        hasTrustedMapCoordinates(event);
-    const sourceName = cleanSourceName(event.source_name);
+        hasTrustedMapCoordinates(event) &&
+        (!reported || isConsistentReportCountry(lat, lon, reported.code));
+    const withholdGeography = unverifiedAlert || (publicNews && !coordinatesOk);
+    const country = withholdGeography ? (!unverifiedAlert && !reported.conflicting && !reported.publisherPoint &&
+        !reported.unsafeMethod && !reported.malformed ? reported.country : null) : eventLocation.event_country;
+    const publicLocationLabel = withholdGeography ? country : locationLabel;
+    const unverifiedTelegram = /^oref\|iwr:/i.test(event.dedupe_key || "");
+    const sourceName = unverifiedTelegram ? "IsraelWarRoom (Telegram)" : cleanSourceName(event.source_name);
     const rawTitle = cleanPublicText(event.title, 240);
     const rawSummary = cleanPublicText(event.summary, 1200);
     const lowInformationSignal = isLowInformationGdeltSignal(event, rawTitle, rawSummary, sourceName);
@@ -287,13 +303,13 @@ function toPublicEvent(event = {}) {
     const summary = lowInformationSignal
         ? null
         : cleanPublicEventSummary(rawSummary, title);
-    const impactLabel = cleanLocationLabel(event.impact_label);
-    const originLabel = cleanLocationLabel(event.origin_label);
+    const impactLabel = publicNews || unverifiedAlert ? null : cleanLocationLabel(event.impact_label);
+    const originLabel = publicNews || unverifiedAlert ? null : cleanLocationLabel(event.origin_label);
     const category = cleanPublicText(event.category, 80) || "military";
     const severity = cleanPublicText(event.severity, 40) || "medium";
     const media = normalizePublicMedia(event.media);
     const feedPrimaryImage = normalizePublicImageEntry(event.primary_image);
-    const satelliteImage = getAvailableSatelliteImageEntry(event, title);
+    const satelliteImage = withholdGeography ? null : getAvailableSatelliteImageEntry(event, title);
     const primaryImage = satelliteImage || feedPrimaryImage;
     const additionalImages = Array.isArray(event.additional_images)
         ? event.additional_images.map(normalizePublicImageEntry).filter(Boolean)
@@ -303,12 +319,18 @@ function toPublicEvent(event = {}) {
         const feedKey = String(feedPrimaryImage.full_url || feedPrimaryImage.preview_url || "").toLowerCase();
         if (feedKey && feedKey !== satelliteKey) additionalImages.unshift(feedPrimaryImage);
     }
-    const satelliteAvailable = String(event?.satellite_context?.status || "").toLowerCase() === "available";
+    const satelliteAvailable = !withholdGeography && String(event?.satellite_context?.status || "").toLowerCase() === "available";
 
     const eventQuality = getPublicEventQuality(event);
     const publicMetadata = event.metadata && typeof event.metadata === "object" && !Array.isArray(event.metadata)
         ? { ...event.metadata, event_quality: { ...eventQuality } }
         : { event_quality: { ...eventQuality } };
+    if (withholdGeography) {
+        delete publicMetadata.event_location;
+        delete publicMetadata.normalization;
+        delete publicMetadata.confidence_score;
+        publicMetadata.map_eligible = false;
+    }
 
     return {
         ...event,
@@ -318,7 +340,11 @@ function toPublicEvent(event = {}) {
         category,
         severity: severity.toLowerCase(),
         source_name: sourceName,
-        location_label: locationLabel,
+        ...(unverifiedTelegram && { source_url: null }),
+        location_label: publicLocationLabel,
+        ...(withholdGeography && { impact_lat: null, impact_lon: null, origin_lat: null, origin_lon: null,
+            latitude: null, longitude: null, confidence: null, confidence_score: null, satellite_context: null,
+            country_code: !unverifiedAlert && country ? reported.code : null }),
         impact_label: impactLabel,
         origin_label: originLabel,
         lat: coordinatesOk ? lat : null,
@@ -326,19 +352,21 @@ function toPublicEvent(event = {}) {
         map_eligible: event.map_eligible !== false && event.mapEligible !== false &&
             event.metadata?.normalization?.map_eligible !== false && coordinatesOk && !lowInformationSignal,
         ...eventQuality,
-        event_country: eventLocation.event_country,
-        event_region: eventLocation.event_region,
-        event_city: eventLocation.event_city,
-        event_place: eventLocation.event_place,
+        ...(civilian && { confidence: null, confidence_score: null }),
+        event_country: country,
+        event_region: withholdGeography ? null : eventLocation.event_region,
+        event_city: withholdGeography ? null : eventLocation.event_city,
+        event_place: withholdGeography ? null : eventLocation.event_place,
         source_country: eventLocation.source_country,
         source_region: eventLocation.source_region,
-        location_precision: eventLocation.precision || (coordinatesOk ? LOCATION_PRECISION.EXACT : LOCATION_PRECISION.UNKNOWN),
-        location_confidence: eventLocation.confidence,
-        location_method: eventLocation.method,
+        location_precision: withholdGeography ? (country ? LOCATION_PRECISION.REGIONAL : LOCATION_PRECISION.UNKNOWN)
+            : eventLocation.precision || (coordinatesOk ? LOCATION_PRECISION.EXACT : LOCATION_PRECISION.UNKNOWN),
+        location_confidence: withholdGeography ? null : eventLocation.confidence,
+        location_method: withholdGeography ? "geography_unverified" : eventLocation.method,
         display_title: title,
         display_summary: summary,
         display_source_name: sourceName,
-        display_location_label: locationLabel || impactLabel || originLabel,
+        display_location_label: publicLocationLabel || impactLabel || originLabel,
         display_category_label: getCategoryLabel(category),
         media,
         primary_image: primaryImage,

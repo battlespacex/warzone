@@ -1,10 +1,14 @@
 import crypto from "crypto";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
+import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 import { isConflictIntelligenceEvent } from "../../shared/conflict-retention.js";
 import { isProcurementHeadline } from "../../shared/map-event-policy.js";
 import {
   LOCATION_PRECISION,
+  cleanStructuredPlace,
+  getReportedGeography,
+  isPublicNewsReport,
   isMapMarkerPrecision,
   isUnsafeLocationMethod,
   normalizeLocationPrecision,
@@ -905,6 +909,22 @@ function getSourceGeography(item = {}) {
   };
 }
 
+function getReportingGeography(item = {}) {
+  const normalization = getNestedObject(getNestedObject(item.metadata).normalization);
+  const raw = getNestedObject(item.raw);
+  const provenance = getNestedObject(raw._geography_provenance);
+  return {
+    publisher_country: lookupLocalCountry(item.publisher_country || raw.publisher_country || normalization.publisher_country ||
+      provenance.publisher_country || getSourceGeography(item).country)?.name || null,
+    publisher_region: cleanStructuredPlace(item.publisher_region || raw.publisher_region || normalization.publisher_region ||
+      provenance.publisher_region || getSourceGeography(item).region),
+    reporting_country: lookupLocalCountry(item.reporting_country || raw.reporting_country || normalization.reporting_country ||
+      provenance.reporting_country)?.name || null,
+    reporting_region: cleanStructuredPlace(item.reporting_region || raw.reporting_region || normalization.reporting_region ||
+      provenance.reporting_region),
+  };
+}
+
 function getEventGeographyHints(item = {}) {
   const raw = getNestedObject(item.raw);
   const metadata = getNestedObject(item.metadata);
@@ -961,8 +981,7 @@ function buildLocationMetadata(event = {}, location = {}) {
       event_place: location.place || null,
       source_country: sourceGeography.country || null,
       source_region: sourceGeography.region || null,
-      publisher_country: sourceGeography.country || null,
-      publisher_region: sourceGeography.region || null
+      ...getReportingGeography(event)
     }
   };
 }
@@ -970,11 +989,12 @@ function buildLocationMetadata(event = {}, location = {}) {
 function normalizeEventRowForStorage(event = {}) {
   if (!event || typeof event !== "object") return null;
   const location = resolveEventLocation(event);
-  const locationLabel = normalizeLocationLabel(location.label || event.location_label);
+  const publicReport = isPublicNewsReport(event);
+  const locationLabel = publicReport ? cleanStructuredPlace(location.label) : normalizeLocationLabel(location.label || event.location_label);
   const title = cleanTitle(event.title) || buildEventTitleFallback(event);
   const summary = cleanDisplayText(event.summary, 1500) || title;
-  const impactLabel = normalizeLocationLabel(event.impact_label);
-  const originLabel = normalizeLocationLabel(event.origin_label);
+  const impactLabel = publicReport ? null : normalizeLocationLabel(event.impact_label);
+  const originLabel = publicReport ? null : normalizeLocationLabel(event.origin_label);
   const sourceName = normalizeSourceName(event.source_name);
 
   const locationMetadata = buildLocationMetadata(event, location);
@@ -999,7 +1019,8 @@ function normalizeEventRowForStorage(event = {}) {
     origin_label: originLabel,
     severity: normalizeSeverity(event.severity, "medium"),
     occurred_at: safeDate(event.occurred_at) || new Date().toISOString(),
-    confidence: Number.isFinite(Number(event.confidence)) ? Number(event.confidence) : null,
+    confidence: (!publicReport || location.mapEligible) && event.confidence != null &&
+      Number.isFinite(Number(event.confidence)) ? Number(event.confidence) : null,
     metadata: {
       ...locationMetadata,
       event_quality: {
@@ -1011,8 +1032,13 @@ function normalizeEventRowForStorage(event = {}) {
 }
 
 function resolveEventLocation(item = {}, options = {}) {
-  const geographyOptions = { conflictIntelligence: options.conflictIntelligence === true || isConflictIntelligenceEvent(item) };
+  const geographyOptions = { conflictIntelligence: options.conflictIntelligence === true || isConflictIntelligenceEvent(item) || isPublicNewsReport(item) };
   const existingLocation = readEventLocation(item);
+  const news = geographyOptions.conflictIntelligence;
+  const geo = news ? getReportedGeography(item, existingLocation) : null;
+  const withheld = { lat: null, lon: null, label: null, country: null, region: null, city: null, place: null,
+    precision: LOCATION_PRECISION.UNKNOWN, confidence: null, method: "geography_unverified", mapEligible: false };
+  if (news && (item.raw?._geography_unverified || geo.conflicting || geo.malformed || geo.publisherPoint || geo.unsafeMethod)) return withheld;
   const trustedStoredPoint = Boolean(
     existingLocation.precision &&
     isMapMarkerPrecision(existingLocation.precision) &&
@@ -1027,7 +1053,7 @@ function resolveEventLocation(item = {}, options = {}) {
     [item.event_lat ?? item.event_latitude, item.event_lon ?? item.event_longitude, "event_coordinates"],
     [item.impact_lat, item.impact_lon, "impact_coordinates"]
   ];
-  for (const [latValue, lonValue, method] of explicitCoordinateCandidates) {
+  for (const [latValue, lonValue, method] of news ? [] : explicitCoordinateCandidates) {
     if (latValue == null || lonValue == null || latValue === "" || lonValue === "") continue;
     if (!isValidCoordinate(latValue, lonValue)) continue;
     if (isCoarseCountryCentroid(latValue, lonValue, item.location_label)) continue;
@@ -1061,9 +1087,11 @@ function resolveEventLocation(item = {}, options = {}) {
     textSources.map(([, value]) => value).join(" "),
     geographyOptions.conflictIntelligence
   );
-  if (textCoordinates) return { ...textCoordinates, score: 110 };
+  if (textCoordinates && !news) return { ...textCoordinates, score: 110 };
 
   const explicitCountries = findExplicitCountryContexts(textSources, geographyOptions);
+  if (news && (explicitCountries.length > 1 || (geo.code && explicitCountries.some(
+    entry => lookupLocalCountry(entry.country)?.alpha2 !== geo.code)))) return withheld;
   const candidates = textSources
     .flatMap(([source, value]) => findTextLocationCandidates(value, source, geographyOptions))
     .filter((candidate) => (
@@ -1073,10 +1101,25 @@ function resolveEventLocation(item = {}, options = {}) {
     ))
     .sort((a, b) => b.score - a.score);
 
-  const best = candidates[0];
+  const referenceCountry = geo?.code || lookupLocalCountry(explicitCountries[0]?.country)?.alpha2;
+  const localCandidates = news ? candidates.filter(candidate => normalizeLocationPrecision(candidate.precision) === LOCATION_PRECISION.LOCAL) : [];
+  const firstLocality = localCandidates[0];
+  const title = cleanDisplayText(item.title, 240) || "";
+  const firstMatch = firstLocality?.matched_alias ? matchAlias(title, firstLocality.matched_alias) : -1;
+  const additionalPlaces = firstMatch < 0 ? [] : title.slice(firstMatch + firstLocality.matched_alias.length)
+    .split(/(?:,|\b(?:and|or)\b)/i).slice(1).map(value => value.trim());
+  const namedAlternative = additionalPlaces.length && EVENT_LOCATION_CATALOG.some(entry =>
+    normalizeLocationPrecision(entry.precision) === LOCATION_PRECISION.LOCAL && entry.label !== firstLocality.label &&
+    entry.aliases.some(alias => additionalPlaces.some(place => matchAlias(place, alias) === 0)));
+  if (news && (localCandidates.some(candidate => referenceCountry &&
+    lookupLocalCountry(candidate.country)?.alpha2 !== referenceCountry) ||
+    namedAlternative || new Set(localCandidates.map(candidate => candidate.label)).size > 1)) return withheld;
+  const best = news ? (localCandidates[0] || candidates.find(candidate =>
+    normalizeLocationPrecision(candidate.precision) === LOCATION_PRECISION.REGIONAL)) : candidates[0];
   if (best) {
     const precision = normalizeLocationPrecision(best.precision);
-    const mapEligible = best.mapEligible !== false && isMapMarkerPrecision(precision) && isValidCoordinate(best.lat, best.lon);
+    const mapEligible = best.mapEligible !== false && isMapMarkerPrecision(precision) && isValidCoordinate(best.lat, best.lon) &&
+      (!news || (Boolean(lookupLocalCountry(best.country)) && isConsistentReportCountry(best.lat, best.lon, lookupLocalCountry(best.country)?.alpha2)));
     const nearLocality = best.proximity_qualified && precision === LOCATION_PRECISION.LOCAL;
     const method = nearLocality
       ? `text_near_${best.precision || "locality"}`
@@ -1115,7 +1158,7 @@ function resolveEventLocation(item = {}, options = {}) {
   // Only reuse an existing stored point after text extraction failed, and
   // reject it when the article explicitly names a different country.
   if (
-    trustedStoredPoint &&
+    !news && trustedStoredPoint &&
     isValidCoordinate(item.lat, item.lon) &&
     !isCoarseCountryCentroid(item.lat, item.lon, item.location_label) &&
     !isSourceDerivedCoordinate(item, item.lat, item.lon)
@@ -1151,6 +1194,7 @@ function resolveEventLocation(item = {}, options = {}) {
     (geographyOptions.conflictIntelligence && !explicitCountries.length ? findQualifiedIncidentCountry(item.title) : null);
   if (countryFallback) return countryFallback;
 
+  if (news) return withheld;
   const hints = getEventGeographyHints(item);
   return {
     lat: null,
@@ -1316,6 +1360,7 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     ? existingQuality
     : aggregateEventQuality([item]);
   const raw = item.raw && typeof item.raw === "object" && !Array.isArray(item.raw) ? item.raw : {};
+  const provenance = getReportingGeography(item);
   return {
     ...item,
     source_name: sourceName || rawSourceName,
@@ -1325,8 +1370,8 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     fetched_at: safeDate(item.fetched_at) || new Date().toISOString(),
     lat: reportLocation.mapEligible ? safeNumber(reportLocation.lat) : null,
     lon: reportLocation.mapEligible ? safeNumber(reportLocation.lon) : null,
-    region: reportLocation.region || (isBlankOrUnknown(item.region) ? null : cleanDisplayText(item.region, 80)),
-    country: reportLocation.country || (isBlankOrUnknown(item.country) ? null : cleanDisplayText(item.country, 80)),
+    region: reportLocation.region || null,
+    country: reportLocation.country || null,
     category: cleanDisplayText(item.category, 80) || "general",
     confidence_score: !hasExistingQuality && Number.isFinite(Number(item.confidence_score))
       ? Number(item.confidence_score)
@@ -1340,6 +1385,7 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     corroboration_state: quality.corroboration_state,
     raw: {
       ...raw,
+      ...(Object.values(provenance).some(Boolean) ? { _geography_provenance: provenance } : {}),
       _original_occurred_at: safeDate(item.occurred_at || raw._original_occurred_at),
       _event_quality: quality,
       _event_location: {
@@ -1356,7 +1402,8 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
           ? safeNumber(reportLocation.anchor_lon)
           : null,
         precision: reportLocation.precision || LOCATION_PRECISION.UNKNOWN,
-        confidence: Number.isFinite(Number(reportLocation.confidence)) ? Number(reportLocation.confidence) : 0,
+        confidence: reportLocation.mapEligible && reportLocation.confidence != null &&
+          Number.isFinite(Number(reportLocation.confidence)) ? Number(reportLocation.confidence) : null,
         method: reportLocation.method || reportLocation.source || "not_found",
         reference: reportLocation.reference || null
       }
@@ -1416,7 +1463,7 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
       lon: mapEligible ? location.lon : null,
       location_label: location.label || null,
       country_code: lookupLocalCountry(location.country)?.alpha2 || null,
-      confidence,
+      confidence: mapEligible ? confidence : null,
       severity,
       weapon_type: weaponType,
       priority_score: derivePriorityScore(category, severity, location),

@@ -33,6 +33,7 @@ returning member_id;
 | `STRATOPS_AUDIENCE_TEST_RECIPIENT` | Leave empty on activation to disable test delivery. A future test requires a separately approved mailbox. |
 | `STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED` | Separately authorizes campaign approval and sending. Defaults off. |
 | `STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED` | Set to `true` only after the sender, valid public mailing address, working contact and unsubscribe process have been verified for the applicable recipients and jurisdictions. |
+| `STRATOPS_ADMIN_WORKER_PORT` | On the API, set this to the existing worker's local HTTP port for the Sources view. On the worker, the existing `STRATOPS_LOCAL_HEALTH_DIAGNOSTICS=true` setting must be enabled. The API reads the existing endpoint at `127.0.0.1` only. |
 
 Reuse `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, `STRATOPS_ACCOUNTS_ORIGIN_KEY`, the existing `STRATOPS_NEWSLETTER_SES_ENABLED`, `STRATOPS_NEWSLETTER_SENDER_VERIFIED`, `STRATOPS_NEWSLETTER_FROM`, `STRATOPS_NEWSLETTER_SMTP_URL`, `STRATOPS_NEWSLETTER_SMTP_USER`, `STRATOPS_NEWSLETTER_SMTP_PASSWORD`, `STRATOPS_NEWSLETTER_SENDER_IDENTITY`, `STRATOPS_NEWSLETTER_MAILING_ADDRESS` and `STRATOPS_NEWSLETTER_TOKEN_KEY`. See the [account settings](stratops-accounts-phase2.md), [newsletter and analytics settings](stratops-audience-phase1.md) and [gateway settings](stratops-entry-gateway.md). Use a valid business mailing address authorized for public disclosure. Keep production values in the existing private API environment and existing CloudFront origin configuration. Keep admin flags off through the backend install. Manage the API environment separately through the approved PM2 service identity. The existing release script disables automated environment patches. [CRTC commercial email requirements](https://crtc.gc.ca/eng/com500/faq500.htm) · [FTC CAN-SPAM compliance guide](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)
 
@@ -102,6 +103,14 @@ The dashboard is served by the API, including its private JavaScript and CSS. Ph
 Members can be filtered by verification and account status. Suspending a member revokes the current session and outstanding verification or recovery challenges. Reactivation restores eligibility to sign in once verified and requires a new session. Revoke session signs the member out while retaining the account status. Administrator accounts are protected from these dashboard actions and managed by the database owner.
 
 Subscriber management shows consent and confirmation status. Suppression stops future signups and delivery for the address while preserving the consent record. Account status changes leave newsletter consent independent.
+
+## Source diagnostics
+
+The Sources tab is served by the existing no-store administrator action. It combines the worker's general, conflict and status registry definitions with its process-local cycle diagnostics. If the loopback worker is unavailable, the existing database registry supplies an inventory of the persisted general definitions. Health evidence and per-source failure history are process-local and may be unavailable after a restart. Freshness shows whether the latest confirmed collection is within 24 hours. A successful empty collection can be healthy.
+
+Report windows show distinct retained Intel Wire rows by original publication time, not lifetime ingestion attempts. The indexed lookup reads at most 1,000 rows over 72 hours and leaves truncated windows unavailable. Sources sharing a stored publisher ID do not each receive the publisher total. Regional coverage groups by the configured source scope and measures collection coverage, not event geography. Rejection counters are operation-level where available. Deduplication totals apply to the latest conflict cycle. Quota consumption currently uses the existing UTC-day Copernicus usage row and does not query external providers.
+
+The API coalesces requests and caches the result for five minutes. This requires the normal API and worker rollout for live diagnostics. The dashboard ships with the API and requires no frontend publication or database migration.
 
 ## Subscription integration boundary
 

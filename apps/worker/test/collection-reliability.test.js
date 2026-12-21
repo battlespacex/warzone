@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { createProviderPacer, describeCollectionOperation, readGdeltArticles } from "../src/collection-diagnostics.js";
 import { enrichConflictItem } from "../src/conflict-filter.js";
-import { areNearDuplicateItems, runConflictFeedFetch } from "../src/conflict-feed-runner.js";
+import { areNearDuplicateItems, dedupeConflictItems, runConflictFeedFetch } from "../src/conflict-feed-runner.js";
+import { fetchReliefWebConflictItems } from "../src/conflict-reliefweb-fetcher.js";
+import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter.js";
 import { normalizeConflictFeedItemForStorage, normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
 import { classifyRssBody, fetchAllRssConflictItems, fetchSingleRssSource, parseConflictRss } from "../src/conflict-rss-fetcher.js";
 import { getRssSources } from "../src/conflict-sources.js";
@@ -53,6 +55,69 @@ test("reviewed UN humanitarian RSS keeps original attribution and excludes tacti
     assert.equal(first.items.length, 1);
     assert.equal(second.items.length, 0);
     assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("regional context feeds retain dated headlines and never contribute incident corroboration", async () => {
+    const sources = getRssSources();
+    const publication = new Date(Date.now() - 60_000).toUTCString();
+    const entry = (link, title, author = "", description = "") =>
+        `<item><title>${title}</title><link>${link}</link><description>${description}</description>
+        <pubDate>${publication}</pubDate>${author ? `<dc:creator>${author}</dc:creator>` : ""}</item>`;
+    const parse = (id, ...entries) => parseConflictRss(
+        `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>${entries.join("")}</channel></rss>`,
+        sources.find(source => source.id === id));
+    const link = "https://globalvoices.org/2026/12/20/kazakhstan-election/";
+    const headline = "Kazakhstan elections raise new questions about press freedom";
+    const { items: voicesItems } = await parse("global-voices",
+        entry(link + "?utm_source=rss", headline, "A. Reporter", "Civil society reporting."),
+        entry(link, headline, "A. Reporter"),
+        entry("https://globalvoices.org/2026/12/20/another-report/", headline),
+        entry("https://globalvoices.org/2026/12/20/context/", headline, "A. Reporter", "Exact positions: 40.22, 61.22"),
+        entry("https://other.example/2026/12/20/kazakhstan-election/", headline, "A. Reporter"));
+    assert.equal(voicesItems.length, 1);
+    const [voices] = voicesItems;
+    assert.equal(voices.url, link);
+    assert.equal(voices.raw.author, "A. Reporter");
+    assert.equal(voices.summary, undefined);
+    assert.equal(voices.category, "strategic");
+    assert.equal(voices.published_at, new Date(publication).toISOString());
+    assert.equal(normalizeConflictItemToEventPayload(voices).map_eligible, false);
+    const promoted = await promoteConflictFeedItemsToEvents([{ ...voices,
+        title: "Explosion reported at Isfahan International Airport", incident_lat: 32.75, incident_lon: 51.86 }],
+    { db: { from() { throw Error("Context should make no incident queries"); } }, logger: { log() {} } });
+    assert.equal(promoted.candidate_count, 0);
+    assert.equal(promoted.rejection_reasons.intel_wire_only_news, 1);
+    assert.equal(areNearDuplicateItems(voices, { ...voices, url: "https://other.example/story" }), false);
+    const regional = await parse("global-voices-central-asia", entry(link, headline, "A. Reporter"));
+    assert.equal(regional.items.length, 1);
+    assert.deepEqual(regional.items[0], { ...voices, fetched_at: regional.items[0].fetched_at });
+    assert.deepEqual(dedupeConflictItems([
+        { url: link, title: headline, summary: "Unapproved copy", confidence_score: 100 }, voices, ...regional.items,
+    ]), [voices]);
+
+    const story = entry("https://news.un.org/feed/view/en/story/2026/12/220?utm_medium=rss", "Brazil regional cooperation supports public health");
+    for (const region of ["asia-pacific", "africa", "americas"]) {
+        const { items } = await parse(`un-news-${region}`, story);
+        assert.equal(items.length, 1);
+        assert.equal(items[0].source_id, "un-news-humanitarian");
+        assert.equal(items[0].url, "https://news.un.org/en/story/2026/12/220");
+        assert.equal(items[0].country, undefined);
+    }
+    const { items } = await parse("beehive-new-zealand",
+        entry("https://www.beehive.govt.nz/release/recovery-plan", "Emergency management and flood recovery plan"),
+        entry("https://www.beehive.govt.nz/assets/map", "Emergency management and flood recovery plan"));
+    assert.equal(items.length, 1);
+    assert.equal(items[0].source_name, "New Zealand Government (Beehive)");
+    assert.equal(normalizeConflictItemToEventPayload(items[0]).map_eligible, false);
+});
+
+test("ReliefWeb stays inactive without an approved application name", async (t) => {
+    const previous = process.env.RELIEFWEB_APPROVED_APPNAME;
+    delete process.env.RELIEFWEB_APPROVED_APPNAME;
+    t.after(() => { if (previous !== undefined) process.env.RELIEFWEB_APPROVED_APPNAME = previous; });
+    const request = t.mock.method(globalThis, "fetch", async () => { throw Error("unexpected provider request"); });
+    assert.equal((await fetchReliefWebConflictItems()).skipped, true);
+    assert.equal(request.mock.callCount(), 0);
 });
 
 test("process-local source health retains real success across failures and empty responses", () => {

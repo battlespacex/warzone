@@ -45,6 +45,7 @@ import {
     hasTrustedMapCoordinates,
     readEventLocation,
 } from "../../../apps/shared/event-location-policy.js";
+import { civilianObservationLayer, isCurrentCivilianObservation } from "../../../apps/shared/civilian-map-observations.js";
 import {
     getAircraftIdentifierAliases,
     getAircraftIdentifierCandidates,
@@ -1212,10 +1213,13 @@ function isIntelWireOnlyEvent(event = {}) {
     return INTEL_WIRE_ONLY_EVENT_RE.test(text) && !LIVE_HAPPENING_MAP_SIGNAL_RE.test(text);
 }
 function isOperationalMapEvent(event = {}) {
-    if (!event || !isMilitaryRelevant(event)) return false;
+    if (!event) return false;
+    const civilianLayer = civilianObservationLayer(event);
+    if (!civilianLayer && !isMilitaryRelevant(event)) return false;
     if (!isMapEventHistoricallyRelevant(event)) return false;
     if (event.map_eligible === false || event.mapEligible === false || event.metadata?.normalization?.map_eligible === false) return false;
     if (!hasTrustedMapCoordinates(event)) return false;
+    if (civilianLayer) return isCurrentCivilianObservation(event);
     if (isLowInformationPublicSignal(event)) return false;
     if (isIntelWireOnlyEvent(event)) return false;
     const category = String(event.category || "").toLowerCase();
@@ -1303,8 +1307,10 @@ function resolveStrikeGeometry(event) {
     };
 }
 function applyAllFilters(events) {
-    const scoped = applyOperationalScopeFilters(events);
-    return scoped.filter((e) => isEventVisible(e));
+    const lens = getActiveLens?.() || "live";
+    return filterEventsToActiveRegion(events).filter(event =>
+        isOperationalMapEvent(event) && (civilianObservationLayer(event) || isEventInLens(event, lens)) && isEventVisible(event)
+    );
 }
 function filterEventsToActiveRegion(events = [], region = getActiveRegion?.()) {
     const source = Array.isArray(events) ? events : [];
@@ -1396,7 +1402,7 @@ function getAircraftLiveSyncIntervalMs() {
 }
 function getHotspotSourceEvents(events = []) {
     return (Array.isArray(events) ? events : []).filter((event) => {
-        if (!event) return false;
+        if (!event || civilianObservationLayer(event)) return false;
         if (isCountryLevelHotspotFallback(event)) return false;
         if (!isOperationalMapEvent(event)) return false;
         if (isAircraftTelemetryEvent(event)) return false;
@@ -3200,7 +3206,7 @@ function bindGlobeEventPopup() {
         const weaponType = sanitizeEventPopupText(detail.weaponType || "");
         const sourceName = sanitizeEventPopupText(detail.sourceName || detail.display_source_name || "", "");
         const sourceUrl = String(detail.sourceUrl || "").trim();
-        const confidenceValue = Number(detail.confidence);
+        const confidenceValue = detail.confidence == null ? NaN : Number(detail.confidence);
         activePopupDetail = { ...detail, clusterCount };
         popup.dataset.devInspectionPreview = detail?.devInspectionPreview === true ? "1" : "0";
         popupMediaIndex = 0;
@@ -3829,6 +3835,7 @@ function syncNavalSignals(events = []) {
     requestNavalWidgetRender(0);
 }
 function normalizeEvent(event = {}) {
+    const civilian = Boolean(civilianObservationLayer(event));
     const eventLocation = readEventLocation(event);
     const report = isReportedConflictMapEvent(event);
     const reportTime = report ? getReportedConflictMapTimestamp(event) : null;
@@ -3858,7 +3865,7 @@ function normalizeEvent(event = {}) {
         impact_label: event.impact_label || event.location_label || eventLocation.event_place || eventLocation.event_city || eventLocation.event_region || eventLocation.event_country || "",
         occurred_at: report
             ? (reportTime === null ? null : new Date(reportTime).toISOString())
-            : (event.occurred_at || new Date().toISOString())
+            : (event.occurred_at || (civilian ? null : new Date().toISOString()))
     };
     const placement = resolveDisplayCoordinates(base);
     const normalized = {
@@ -5827,7 +5834,7 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     const sourceUrl = getIntelWireSafeSourceUrl(event);
     const occurredAt = String(event.occurred_at || event.published_at || "").trim();
     const confidenceValue = event.confidence_score ?? event.confidence ?? event.metadata?.confidence_score;
-    const confidenceText = Number.isFinite(Number(confidenceValue))
+    const confidenceText = confidenceValue != null && Number.isFinite(Number(confidenceValue))
         ? `Confidence ${Math.round(Number(confidenceValue))}`
         : "";
     const contentMarkup = buildIntelWireDetailContentMarkup(fullText);
@@ -9475,6 +9482,7 @@ function catScore(e) {
         (e.severity === "critical" ? 4 : e.severity === "high" ? 2 : 0);
 }
 function isOverlayCircleEvent(event = {}) {
+    if (civilianObservationLayer(event)) return false;
     const category = String(event.category || "").toLowerCase();
     const reportType = String(event.report_type || "").toLowerCase();
     const metadata = getEventMetadata(event);
@@ -10860,10 +10868,11 @@ async function applyIncomingEventBatch(events, shouldContinue = () => true) {
 export function handleIncomingEvent(event) {
     let normalized = normalizeEvent(event);
     if (!retainReportedConflictMapEvent(normalized)) return;
-    normalized = resolveStrikeGeometry(normalized);
+    const civilian = Boolean(civilianObservationLayer(normalized));
+    if (civilian ? !isOperationalMapEvent(normalized) : !isMilitaryRelevant(normalized)) return;
+    if (!civilian) normalized = resolveStrikeGeometry(normalized);
     if (isAircraftTelemetryEvent(normalized)) return;
     if (isTrainerAircraftSignalEvent(normalized)) return;
-    if (!isMilitaryRelevant(normalized)) return;
     api.mergeRealtimeMapEvent?.(normalized);
     const allEventsMatch = __allEventsCache.findIndex((e) => String(e.id) === String(normalized.id));
     if (allEventsMatch >= 0) {
@@ -10911,13 +10920,13 @@ export function handleIncomingEvent(event) {
     } else if (inRegion && layerOk && !isAircraftTelemetryEvent(normalized)) {
         globe?.addEvent?.({ ...normalized, _layerId: getEventLayerId(normalized) });
     }
-    if (isTrackLikeEvent(normalized) && inRegion && layerOk) {
+    if (!civilian && isTrackLikeEvent(normalized) && inRegion && layerOk) {
         globe?.animateMissileTrack?.(normalized);
     }
     if (isLayerEnabled("hotspots") && isHotspotEventEligible(normalized, { respectRegion: true })) {
         __hotspotLayer?.addEvent?.(normalized);
     }
-    if (isSirenEvent(normalized)) {
+    if (!civilian && isSirenEvent(normalized)) {
         sirenAlertFromEvent(normalized);
         if (inRegion && layerOk && !isAircraftFocusModeActive()) {
             globe?.highlightAlertRegion?.(normalized);

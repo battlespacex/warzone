@@ -22,6 +22,7 @@ let previewTimer;
 let previewVersion = 0;
 let viewVersion = 0;
 let deliveryRunning = false;
+let sourceSummary;
 
 async function request(action, data = {}) {
     const response = await fetch("action", {
@@ -211,17 +212,93 @@ function selectTemplate() {
     invalidateReview();
     queuePreview();
 }
+
+function renderSourceRows() {
+    if (!sourceSummary) return;
+    const query = $("source-query").value.trim().toLowerCase();
+    const region = $("source-region").value;
+    const statusFilter = $("source-status").value;
+    const sort = $("source-sort").value;
+    const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports72h"].includes(sort);
+    const rows = sourceSummary.sources.filter(row =>
+        (!region || (row.region || "Unspecified") === region) &&
+        (!statusFilter || row.availability === statusFilter) &&
+        (!query || [row.id, row.publisher, row.region, row.category, row.type].some(value => value?.toLowerCase().includes(query))));
+    rows.sort((a, b) => {
+        const left = a[sort], right = b[sort];
+        if ((left == null) !== (right == null)) return left == null ? 1 : -1;
+        const order = typeof left === "number" ? left - right : String(left ?? "").localeCompare(String(right ?? ""));
+        return order * (descending ? -1 : 1) || a.publisher.localeCompare(b.publisher);
+    });
+    const body = $("source-rows");
+    body.replaceChildren();
+    for (const record of rows) {
+        const row = add(body, "tr");
+        const failure = record.lastFailureAt ? [timestamp(record.lastFailureAt), record.lastFailure?.replaceAll("_", " "),
+            record.httpStatus ? `HTTP ${record.httpStatus}` : null].filter(Boolean).join(" · ") : "—";
+        for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
+            `${record.availability} / ${record.freshness}`, timestamp(record.lastSuccessAt), failure, record.reports24h,
+            record.reports72h, `${record.relevanceRejected ?? "—"} / ${record.invalidItems ?? "—"}`]) cell(row, value);
+    }
+    if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 10;
+}
+
+function renderSourceSummary(data) {
+    sourceSummary = data;
+    const { totals, quota, conflictCycle } = data;
+    $("source-totals").textContent = totals ? `Configured ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy ${data.healthAvailable ? totals.healthy : "unavailable"}`
+        : "Source inventory unavailable.";
+    $("source-snapshot").textContent = [`Snapshot ${timestamp(data.asOf)}`,
+        data.inventory === "database_registry" ? "Database registry only" : "",
+        data.inventoryLimited ? "Inventory incomplete" : "",
+        !data.healthAvailable ? "Worker health unavailable" : "",
+        !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
+    ].filter(Boolean).join(" · ");
+    $("source-deduplication").textContent = conflictCycle ?
+        `Conflict cycle ${timestamp(conflictCycle.at)} · Duplicate reports ${conflictCycle.duplicateReports ?? "unavailable"} · Accepted after deduplication ${conflictCycle.acceptedAfterDeduplication ?? "unavailable"}`
+        : "Deduplication totals unavailable.";
+    $("source-quota").textContent = quota ?
+        `${quota.provider} ${quota.day} UTC · Catalog attempts ${quota.catalogRequests ?? "—"} · Process attempts ${quota.processRequests ?? "—"} · Estimated processing units ${quota.estimatedProcessingUnits ?? "—"}`
+        : "Provider quota consumption unavailable.";
+    const regional = $("source-coverage");
+    regional.replaceChildren();
+    for (const row of [...data.coverage].sort((a, b) => a.region.localeCompare(b.region))) {
+        const reports = row.reports72h == null ? "Report totals unavailable" :
+            `${row.reports72h} retained 72h reports across ${row.reportSources} measured sources`;
+        add(regional, "li", `${row.region} · ${row.configured} configured · ${row.enabled} enabled · ${data.healthAvailable ? row.healthy : "unavailable"} healthy · ${reports}`);
+    }
+    if (!data.coverage.length) add(regional, "li", "Regional source coverage unavailable.");
+    for (const [id, title, values] of [
+        ["source-region", "All regions", data.coverage.map(row => row.region).sort()],
+        ["source-status", "All statuses", [...new Set(data.sources.map(row => row.availability))].sort()],
+    ]) {
+        const input = $(id);
+        const previous = input.value;
+        input.replaceChildren();
+        add(input, "option", title).value = "";
+        for (const value of values) add(input, "option", value).value = value;
+        if (values.includes(previous)) input.value = previous;
+    }
+    renderSourceRows();
+}
+
 async function loadView() {
     const selected = view;
     const version = ++viewVersion;
     $("overview").hidden = selected !== "overview";
     $("composer").hidden = selected !== "composer";
+    $("sources").hidden = selected !== "sources";
     $("directory").hidden = !headings[selected];
     $("search").hidden = !["members", "subscribers"].includes(selected);
     if (headings[selected]) {
         $("columns").replaceChildren();
         $("rows").replaceChildren();
         $("previous").disabled = $("next").disabled = true;
+    }
+    if (selected === "sources") {
+        const data = await request("sources");
+        if (version === viewVersion) renderSourceSummary(data);
+        return;
     }
     if (selected === "composer" || selected === "campaign") {
         templates ??= await request("templates");
@@ -265,6 +342,8 @@ document.querySelectorAll("[data-size]").forEach(button => button.addEventListen
     $("preview").classList.toggle("mobile", button.dataset.size === "mobile");
     document.querySelectorAll("[data-size]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
 }));
+$("source-query").addEventListener("input", renderSourceRows);
+for (const id of ["source-region", "source-status", "source-sort"]) $(id).addEventListener("change", renderSourceRows);
 $("export-html").addEventListener("click", () => {
     if (!previewHtml) return;
     const url = URL.createObjectURL(new Blob([previewHtml], { type: "text/html" }));

@@ -67,6 +67,11 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
                     observedAt: completedAt, outcome: entry.outcome, failure: entry.failure,
                     httpStatus: entry.httpStatus, retryEligibleAt: entry.retryEligibleAt,
                     lastSuccessAt: entry.lastSuccessAt || previous?.lastSuccessAt || null,
+                    lastFailureAt: entry.outcome === "failed" ? completedAt : previous?.lastFailureAt || null,
+                    lastFailure: entry.outcome === "failed" ? entry.failure : previous?.lastFailure || null,
+                    lastFailureHttpStatus: entry.outcome === "failed" ? entry.httpStatus : previous?.lastFailureHttpStatus ?? null,
+                    invalidItems: Number.isSafeInteger(entry.invalid_item_count) ? entry.invalid_item_count : null,
+                    relevanceRejected: Number.isSafeInteger(entry.relevance_rejected_count) ? entry.relevance_rejected_count : null,
                     lastNonEmptyAt: entry.outcome === "fetched" && entry.fetched > 0
                         ? entry.lastSuccessAt || completedAt : previous?.lastNonEmptyAt || null,
                 });

@@ -522,11 +522,7 @@
       "parser": "firms",
       "url": "https://firms.modaps.eosdis.nasa.gov/api/area/csv/${NASA_FIRMS_MAP_KEY}/VIIRS_SNPP_NRT/${FIRMS_BBOX}/1",
       "category": "thermal",
-      "tags": [
-        "thermal",
-        "strike-signal",
-        "military"
-      ]
+      "tags": ["thermal", "civilian-observation"]
     },
     {
       "name": "USGS Seismic Monitor",
@@ -534,11 +530,23 @@
       "enabled": true,
       "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson",
       "category": "seismic",
-      "tags": [
-        "usgs",
-        "seismic",
-        "explosion-signal"
-      ]
+      "tags": ["usgs", "seismic", "civilian-observation"]
+    },
+    {
+      "name": "NASA EONET Wildfire Observations",
+      "parser": "eonet",
+      "enabled": true,
+      "url": "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=3&limit=50&category=wildfires",
+      "category": "thermal",
+      "tags": ["eonet", "wildfire", "civilian-observation"]
+    },
+    {
+      "name": "GDACS Civilian Hazard Bulletins",
+      "parser": "gdacs",
+      "enabled": true,
+      "url": "https://www.gdacs.org/xml/rss.xml",
+      "category": "hazard",
+      "tags": ["gdacs", "natural-hazard", "civilian-observation"]
     },
     {
       "name": "Cloudflare Radar Internet Outages",
@@ -1379,7 +1387,7 @@
     {
       "name": "ReliefWeb Disasters",
       "parser": "rss",
-      "enabled": true,
+      "enabled": false,
       "url": "https://reliefweb.int/disasters/rss.xml",
       "source_name": "ReliefWeb",
       "category": "signal",

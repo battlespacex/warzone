@@ -11,7 +11,7 @@ import { toPublicStatusSignal, evaluateCountryStatuses } from "../../shared/stat
 import { attachEventMediaToEvents } from "./event-media-context.js";
 import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents } from "./satellite-context.js";
 import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
-import { hasTrustedMapCoordinates } from '../../shared/event-location-policy.js';
+import { hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
@@ -255,7 +255,7 @@ export function createMapEventsHandler({
             const hasMore = (data || []).length > options.limit;
             const page = (data || []).slice(0, options.limit);
             const eligibleRows = page.filter((event) => retainReportedConflictMapEvent(event, requestStartedAt) &&
-                !isArchivedNavalSignal(event, requestStartedAt));
+                !isArchivedNavalSignal(event, requestStartedAt) && !isUnverifiedSirenReport(event));
             const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
             const events = eventsWithSatellite.map(toPublicMapEvent);
             const payload = JSON.stringify({
@@ -624,7 +624,7 @@ export function eventsRouter({ broadcast }) {
                 .eq("status", "active")
                 .order("updated_at", { ascending: false });
             if (error) return res.status(500).json({ error: "Failed" });
-            res.json({ alerts: data || [] });
+            res.json({ alerts: (data || []).filter(alert => !isUnverifiedSirenReport(alert)) });
         } catch {
             res.status(500).json({ error: "Failed" });
         }

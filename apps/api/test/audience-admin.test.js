@@ -174,6 +174,41 @@ test("dashboard stays closed when disabled or when authorization is not explicit
     assert.equal((await denied.request({ action: "templates" })).status, 403);
 });
 
+test("source diagnostics are loaded only after explicit administrator authorization", async (t) => {
+    let calls = 0;
+    const sourceSummary = async () => { calls++; return { sources: [] }; };
+    const denied = await fixture(t, () => ({ authorized: false }), { sourceSummary });
+    assert.equal((await denied.request({ action: "sources" })).status, 403);
+    assert.equal((await denied.request({ action: "sources" }, { Cookie: "" })).status, 401);
+    assert.equal(calls, 0);
+    const allowed = await fixture(t, undefined, { sourceSummary });
+    const response = await allowed.request({ action: "sources" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /private, no-store/);
+    assert.deepEqual(await response.json(), { sources: [] });
+    assert.equal(calls, 1);
+});
+
+test("source view filters publishers and regions and sorts available counts first", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const body = source.slice(source.indexOf("function renderSourceRows("), source.indexOf("function renderSourceSummary("));
+    const elements = { "source-query": { value: "alpha" }, "source-region": { value: "Africa" },
+        "source-status": { value: "healthy" }, "source-sort": { value: "reports24h" },
+        "source-rows": { rows: [], replaceChildren() { this.rows = []; } } };
+    runInNewContext(body + "\nrenderSourceRows()", {
+        sourceSummary: { sources: [
+            { publisher: "Alpha unavailable", region: "Africa", availability: "healthy", reports24h: null, freshness: "unknown" },
+            { publisher: "Alpha higher", region: "Africa", availability: "healthy", reports24h: 10, freshness: "within 24h" },
+            { publisher: "Alpha other region", region: "Asia", availability: "healthy", reports24h: 50 },
+            { publisher: "Beta", region: "Africa", availability: "healthy", reports24h: 50 },
+            { publisher: "Alpha failed", region: "Africa", availability: "failed", reports24h: 50 },
+        ] },
+        $: id => elements[id], add: parent => { const row = []; parent.rows.push(row); return row; },
+        cell: (row, value) => row.push(value), timestamp: () => "—",
+    });
+    assert.deepEqual(elements["source-rows"].rows.map(row => row[0]), ["Alpha higher", "Alpha unavailable"]);
+});
+
 test("configured test mailbox only, idempotent reservation, and suppressed recipient skipped", async (t) => {
     const digests = new Set();
     const settled = [];

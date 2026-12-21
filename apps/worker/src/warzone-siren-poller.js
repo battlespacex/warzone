@@ -1,4 +1,4 @@
-﻿// warzone-siren-poller.js
+// warzone-siren-poller.js
 //
 // Real-time siren & red-alert poller for StrikeMap / Warzone backend.
 //
@@ -28,6 +28,9 @@
 import axios from "axios";
 import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import { supabase } from "./supabase.js";
+import { upsertConflictFeedItems } from "./conflict-supabase-writer.js";
+import { cleanStructuredPlace } from "../../shared/event-location-policy.js";
+import { isActiveConflictItem } from "../../shared/conflict-retention.js";
 
 // ─── Pikud HaOref API ──────────────────────────────────────────────────────────
 
@@ -147,37 +150,11 @@ const CITY_COORDS = {
     "Rosh Hanikra": [33.0930, 35.1010],
 };
 
-// Fallback: rough region centroids when city not in the map
-const REGION_CENTROIDS = {
-    "northern israel": [32.9000, 35.2000],
-    "southern israel": [31.0000, 34.8000],
-    "central israel": [32.0000, 34.9000],
-    "tel aviv area": [32.0853, 34.7818],
-    "haifa area": [32.7940, 34.9896],
-    "jerusalem area": [31.7683, 35.2137],
-    "gaza envelope": [31.4600, 34.5100],
-    "israel": [31.5000, 35.0000],
-};
+const CITY_COORDS_BY_LABEL = new Map(Object.entries(CITY_COORDS)
+    .map(([label, coordinates]) => [label.toLowerCase(), coordinates]));
 
 function cityToCoords(cityName) {
-    // Try exact match
-    if (CITY_COORDS[cityName]) return CITY_COORDS[cityName];
-
-    // Try case-insensitive substring match
-    const lower = cityName.toLowerCase();
-    for (const [key, coords] of Object.entries(CITY_COORDS)) {
-        if (key.toLowerCase().includes(lower) || lower.includes(key.toLowerCase())) {
-            return coords;
-        }
-    }
-
-    // Try region centroids
-    for (const [region, coords] of Object.entries(REGION_CENTROIDS)) {
-        if (lower.includes(region)) return coords;
-    }
-
-    // Default: center of Israel
-    return [31.5, 35.0];
+    return CITY_COORDS_BY_LABEL.get(String(cityName || "").trim().toLowerCase()) || null;
 }
 
 // ─── Deduplication ────────────────────────────────────────────────────────────
@@ -244,7 +221,8 @@ async function processOrefAlert(raw) {
     const cat = Number(raw.cat || 1);
     const meta = OREF_CATEGORIES[cat] || OREF_CATEGORIES[0];
     const alertId = String(raw.id || Date.now());
-    const cities = raw.data; // Hebrew city names from the live API
+    const cities = raw.data.map(cleanStructuredPlace).filter(Boolean); // Hebrew city names from the live API
+    if (!cities.length) return;
     const title_he = raw.title || "התראה";
     const desc_he = raw.desc || "";
 
@@ -300,11 +278,8 @@ async function processOrefAlert(raw) {
 
     // ── 3. Insert geo-events for each city onto the map ────────────────────────
     for (const city of citiesEn.slice(0, 20)) { // cap at 20 to avoid Supabase spam
-        const [lat, lon] = cityToCoords(city);
         await insertSirenEventToMap({
             city,
-            lat,
-            lon,
             alertId,
             meta,
             regionLabel,
@@ -331,9 +306,10 @@ async function fetchEnglishCityNames(alertId) {
         });
 
         const history = Array.isArray(res.data) ? res.data : [];
-        // History items: { alertDate, title, data (city name), category }
-        // Find recent items that match our timing
-        const recent = history.slice(0, 30).map(h => h.data).filter(Boolean);
+        // Never attach another alert's locations when the feed lacks an identity.
+        const recent = history.slice(0, 30)
+            .filter(entry => String(entry?.id ?? entry?.alertId ?? "") === alertId)
+            .map(entry => cleanStructuredPlace(entry.data)).filter(Boolean);
         if (recent.length) {
             _englishCityCache.set(alertId, recent);
             return recent;
@@ -347,7 +323,10 @@ async function fetchEnglishCityNames(alertId) {
 
 // ─── Insert a single siren event to the map ───────────────────────────────────
 
-async function insertSirenEventToMap({ city, lat, lon, alertId, meta, regionLabel, citiesEn, now }) {
+async function insertSirenEventToMap({ city, alertId, meta, citiesEn, now }) {
+    const coordinates = cityToCoords(city);
+    if (!coordinates) return;
+    const [lat, lon] = coordinates;
     const dedupeKey = `OREF|${alertId}|${city}`;
 
     // Check if already inserted (avoid duplicate map points on repeated polls)
@@ -370,6 +349,7 @@ async function insertSirenEventToMap({ city, lat, lon, alertId, meta, regionLabe
         lat,
         lon,
         location_label: city,
+        metadata: { event_location: { city, precision: "LOCAL", method: "official_alert_locality" } },
         confidence: 95,
         actor_side: "unknown",
         target_side: "civilian",
@@ -491,72 +471,25 @@ function stopOrefPoller() {
 //   AIR RAID — Central Israel
 //
 const IWR_SIREN_RE = /(?:🚨|🔴|⚠️|red alert|tzeva adom|siren|air raid|rocket|missile|hostile aircraft)/i;
-const IWR_CITY_RE = /(?:in|toward|over|near)\s+([A-Z][a-z\s,'-]+?)(?:\.|$|\n|and)/gi;
 
-export async function handleIsraelWarRoomMessage(text) {
-    if (!IWR_SIREN_RE.test(text)) return; // Not a siren/alert message
-
-    console.log("[IsraelWarRoom] 📢 Alert message:", text.slice(0, 120));
-
-    // Extract mentioned cities
-    const mentionedCities = [];
-    let m;
-    while ((m = IWR_CITY_RE.exec(text)) !== null) {
-        const city = m[1].trim().replace(/,$/, "");
-        if (city.length > 2) mentionedCities.push(city);
+export async function handleIsraelWarRoomMessage(text, report) {
+    if (!IWR_SIREN_RE.test(text)) return false;
+    // This is public reporting, not an official local warning. Keep the source
+    // timestamp and story, with no audible alarm or inferred dispatch location.
+    if (report.source_url && report.title && isActiveConflictItem(report)) {
+        const result = await upsertConflictFeedItems([{
+            title: report.title,
+            source_name: report.source_name,
+            source_type: "telegram",
+            url: report.source_url,
+            published_at: report.occurred_at,
+            category: "strategic",
+            is_conflict_relevant: true,
+            raw: { _context_only: true, _geography_unverified: true, allowPublicUrl: false },
+        }]);
+        if (!result.ok) throw new Error("Could not retain public siren reporting");
     }
-
-    // Also scan for known cities directly in text
-    for (const city of Object.keys(CITY_COORDS)) {
-        if (text.includes(city)) mentionedCities.push(city);
-    }
-
-    const uniqueCities = [...new Set(mentionedCities)];
-
-    // Determine level
-    const level = /🚨|red alert|tzeva adom|rocket|missile/i.test(text) ? "red" : "orange";
-    const regionLabel = uniqueCities.length ? summariseRegion(uniqueCities) : "Israel";
-    const alertKey = `iwr:${Date.now()}`;
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
-
-    // Upsert alert
-    await upsertSirenAlert({
-        alert_key: alertKey,
-        category: "siren",
-        region: regionLabel,
-        title: `ALERT — ${regionLabel}`,
-        summary: text.slice(0, 300),
-        status: "active",
-        source_name: "IsraelWarRoom (Telegram)",
-        source_url: "https://t.me/IsraelWarRoom/",
-        started_at: now.toISOString(),
-        expires_at: expiresAt.toISOString(),
-        meta: { cities_en: uniqueCities, level, source: "telegram" },
-    });
-
-    // Broadcast to frontend
-    await broadcastSirenEvent({
-        title: regionLabel,
-        meta: `via @IsraelWarRoom · ${text.slice(0, 80)}`,
-        level,
-        sound: level === "red",
-        cities: uniqueCities,
-        category: "Telegram Report",
-    });
-
-    // Map events for located cities
-    for (const city of uniqueCities.slice(0, 10)) {
-        const [lat, lon] = cityToCoords(city);
-        await insertSirenEventToMap({
-            city, lat, lon,
-            alertId: alertKey,
-            meta: { level, severity: level === "red" ? "critical" : "high", label: "Alert" },
-            regionLabel,
-            citiesEn: uniqueCities,
-            now,
-        });
-    }
+    return true;
 }
 
 // ─── Tzevaadom.co.il (optional — same data as oref.org.il, use as fallback) ──

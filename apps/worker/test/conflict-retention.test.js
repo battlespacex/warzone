@@ -77,10 +77,9 @@ test("an industry headline stays in Intel Wire even when the summary cites an at
 
 test("an existing eligible conflict report retains its occurrence, source and locality in the map projection", () => {
   const item = report({
-    title: "Shelling damaged buildings in a test locality",
+    title: "Shelling damaged buildings in Riyadh, Saudi Arabia",
     summary: "The published report documents damage from shelling.",
-    occurred_at: date(60), published_at: date(1), incident_lat: 10, incident_lon: 20,
-    location_precision: "LOCAL", location_label: "Test locality",
+    occurred_at: date(60), published_at: date(1),
   });
   const { event, map_eligible } = normalizeConflictItemToEventPayload(item);
   assert.equal(map_eligible, true);

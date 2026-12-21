@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { hasAccountsOriginKey, sessionToken } from "./routes.accounts.js";
 import { newsletterSettings, newsletterUnsubscribeUrl } from "./routes.newsletter.js";
 import { sendStratOpsMail } from "./stratops-mail.js";
+import { createAudienceSourceSummary } from "./audience-source-summary.js";
 import { audienceTemplates, isCampaignTemplate, readAudienceMessage, renderAudienceMail } from "./stratops-audience-mail.js";
 
 const { portalOrigin } = createRequire(import.meta.url)("../../shared/stratops-domains.json");
@@ -40,6 +41,7 @@ export function audienceAdminRouter({
         { auth: { autoRefreshToken: false, persistSession: false } }),
     send = (message) => sendStratOpsMail(settings.mail, message),
     clock = Date.now,
+    sourceSummary = createAudienceSourceSummary({ clock }),
 } = {}) {
     const router = express.Router({ caseSensitive: true, strict: true });
     const campaignsReady = settings.campaignsEnabled === true && Boolean(settings.mail?.mailReady &&
@@ -112,6 +114,10 @@ export function audienceAdminRouter({
         const session = res.locals.sessionDigest;
         const { action, id, confirm } = req.body || {};
         try {
+            if (action === "sources") {
+                if (!(await authorized(session))) return res.sendStatus(403);
+                return res.json(await sourceSummary(db));
+            }
             if (action === "templates" || action === "preview") {
                 if (!(await authorized(session))) return res.sendStatus(403);
                 if (action === "templates") return res.json({ templates: audienceTemplates,

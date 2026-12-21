@@ -4,7 +4,7 @@ import { enrichConflictItem } from "./conflict-filter.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, shouldAttemptSource } from "./source-health.js";
 
 const RELIEFWEB_API_URL =
-  "https://api.reliefweb.int/v2/reports?appname=battlespacex-stratops-conflict-feed";
+  "https://api.reliefweb.int/v2/reports";
 const SOURCE = { id: "reliefweb-reports", name: "ReliefWeb Reports", type: "api" };
 
 function cleanHtml(value = "") {
@@ -50,6 +50,8 @@ function normalizeReliefWebItem(row = {}) {
 }
 
 async function fetchReliefWebConflictItems(options = {}) {
+  const appname = process.env.RELIEFWEB_APPROVED_APPNAME?.trim();
+  if (!appname) return { source: SOURCE, ok: false, skipped: true, items: [], error: "ReliefWeb application approval required" };
   if (!shouldAttemptSource(SOURCE)) {
     return { source: SOURCE, ok: false, skipped: true, items: [], health: getSourceHealth(SOURCE) };
   }
@@ -90,7 +92,9 @@ async function fetchReliefWebConflictItems(options = {}) {
   try {
     console.log("Fetching API: ReliefWeb Reports");
 
-    const response = await fetch(RELIEFWEB_API_URL, {
+    const url = new URL(RELIEFWEB_API_URL);
+    url.searchParams.set("appname", appname);
+    const response = await fetch(url.href, {
       method: "POST",
       signal: AbortSignal.timeout(15000),
       headers: {

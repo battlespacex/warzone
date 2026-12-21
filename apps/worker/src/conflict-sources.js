@@ -25,6 +25,63 @@ const RSS_SOURCES = [
     retry_attempts: 0,
     registry_candidate_id: 144
   },
+  ...[
+    ["asia-pacific", "Asia-Pacific"],
+    ["africa", "Africa"],
+    ["americas", "Americas"]
+  ].map(([region, label]) => ({
+    id: `un-news-${region}`,
+    name: `UN News (${label})`,
+    type: "rss",
+    category: "humanitarian-conflict",
+    region_scope: region,
+    url: `https://news.un.org/feed/subscribe/en/news/region/${region}/feed/rss.xml`,
+    enabled: true,
+    context_only: true,
+    context_news: true,
+    context_article_source_id: "un-news-humanitarian",
+    context_article_source_name: "UN News",
+    retry_attempts: 0,
+    registry_candidate_id: 144
+  })),
+  {
+    id: "global-voices",
+    name: "Global Voices",
+    type: "rss",
+    category: "regional-news",
+    region_scope: "global",
+    url: "https://globalvoices.org/feed/",
+    enabled: true,
+    context_only: true,
+    context_news: true,
+    retry_attempts: 0
+  },
+  {
+    id: "global-voices-central-asia",
+    name: "Global Voices (Central Asia & Caucasus)",
+    type: "rss",
+    category: "regional-news",
+    region_scope: "central-asia-caucasus",
+    url: "https://globalvoices.org/-/world/central-asia-caucasus/feed/",
+    enabled: true,
+    context_only: true,
+    context_news: true,
+    context_article_source_id: "global-voices",
+    context_article_source_name: "Global Voices",
+    retry_attempts: 0
+  },
+  {
+    id: "beehive-new-zealand",
+    name: "New Zealand Government (Beehive)",
+    type: "rss",
+    category: "public-information",
+    region_scope: "oceania",
+    url: "https://www.beehive.govt.nz/rss.xml",
+    enabled: true,
+    context_only: true,
+    context_news: true,
+    retry_attempts: 0
+  },
   // Regional publisher expansion (2026-12-13).
   {
     "id": "pib-india",

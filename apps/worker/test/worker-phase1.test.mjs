@@ -12,6 +12,15 @@ const {parse}=createRequire(import.meta.url)('@babel/parser');
 const old=await variant('before'),current=await variant('after');
 const report=(i)=>({title:`Drone strike site${i}`,summary:'Strike reported in Riyadh, Saudi Arabia.',url:`https://example.org/${i}`,published_at:'2026-12-05T00:00:00Z',source_id:'fixture'});
 const plain=value=>JSON.parse(JSON.stringify(value));
+function withoutGeography(value) {
+ const result=plain(value);
+ for(const key of ['lat','lon','country','region'])delete result[key];
+ if(result.raw) {
+  delete result.raw._event_location;
+  delete result.raw._geography_provenance;
+ }
+ return result;
+}
 test('deduplication preserves exact output and group ordering for corrected URLs, aliases, empty fields and corroborating reports',()=>{
  const rows=Array.from({length:100},(_,i)=>report(i));rows.push({...rows[3],url:rows[3].url+'?utm_source=test'}, {...rows[8],url:'https://example.org/corroboration',source_id:'second'}, {title:'',url:''});
  assert.deepEqual(plain(current.dedupe(rows).rows),plain(old.dedupe(rows).rows));
@@ -21,7 +30,9 @@ test('deduplication preserves exact output and group ordering for corrected URLs
 test('precompiled matchers preserve normalization outputs across repeated calls and source changes',()=>{
  for(let repeat=0;repeat<3;repeat++)for(const title of ['Drone intercepted over Riyadh, Saudi Arabia','Strike in Kharkiv, Ukraine','Officials in Iran discuss a strike in Kuwait','No reliable geographic information']){
   const row={...report(1),title,is_conflict_relevant:true,raw:{},fetched_at:'2026-12-05T00:00:00Z'};
-  assert.deepEqual(current.normalizer.normalizeConflictFeedItemForStorage(row),old.normalizer.normalizeConflictFeedItemForStorage(row));
+  const normalized=current.normalizer.normalizeConflictFeedItemForStorage(row);
+  assert.deepEqual(withoutGeography(normalized),withoutGeography(old.normalizer.normalizeConflictFeedItemForStorage(row)));
+  if(title.includes('Kharkiv'))assert.equal(normalized.lat,null,'Conflicting headline and summary locations are withheld');
  }
 });
 test('writer normalizes each report once while preserving stored payloads',async()=>{
@@ -29,7 +40,7 @@ test('writer normalizes each report once while preserving stored payloads',async
  const rows=Array.from({length:20},(_,i)=>({...report(i),title:titles[i%titles.length],published_at:i%3?report(i).published_at:null,fetched_at:'2026-12-05T00:00:00Z',is_conflict_relevant:true,raw:i%2?{_original_occurred_at:'2026-12-04T23:00:00Z'}:{}}));
  const a=await old.writer(rows),b=await current.writer(rows);
  assert.equal(a.result.ok,true);assert.equal(b.result.ok,true);assert.equal(a.normalizationCount,40);assert.equal(b.normalizationCount,20);
- assert.deepEqual(plain(b.stored),plain(a.stored));
+ assert.deepEqual(b.stored.map(withoutGeography),a.stored.map(withoutGeography));
 });
 test('indexed AIS cache matches legacy TTL and capacity results across mixed position/static messages',()=>{
  const a=new Map(),b=new Map(),base=Date.parse('2026-12-05T00:00:00Z');
@@ -144,10 +155,10 @@ test('OREF startup is idempotent and can restart after an explicit stop',()=>{
 test('English alert cache retains its ten-minute expiry without per-entry timers',async()=>{
  const source=fs.readFileSync(new URL('../src/warzone-siren-poller.js',import.meta.url),'utf8'),ast=parse(source,{sourceType:'module'});
  let now=0,calls=0;const Cache=class extends ExpiringCache{constructor(options){super({...options,now:()=>now});}};
- const context=vm.createContext({ExpiringCache:Cache,axios:{get:async()=>{calls++;return {data:[{data:'Synthetic city'}]};}},OREF_HISTORY:'https://example.org',OREF_HEADERS:{},process:{env:{}}});
+ const context=vm.createContext({ExpiringCache:Cache,cleanStructuredPlace:value=>value,axios:{get:async()=>{calls++;return {data:[{id:'other',data:'Unrelated city'},{id:'fixture',data:'Synthetic city'}]};}},OREF_HISTORY:'https://example.org',OREF_HEADERS:{},process:{env:{}}});
  const nodes=ast.program.body.filter(n=>(n.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name==='_englishCityCache'))||(n.type==='FunctionDeclaration'&&n.id.name==='fetchEnglishCityNames'));
  vm.runInContext(nodes.map(n=>source.slice(n.start,n.end)).join('\n'),context);
- await context.fetchEnglishCityNames('fixture');await context.fetchEnglishCityNames('fixture');assert.equal(calls,1);now=600000;await context.fetchEnglishCityNames('fixture');assert.equal(calls,2);
+ assert.deepEqual(plain(await context.fetchEnglishCityNames('fixture')),['Synthetic city']);await context.fetchEnglishCityNames('fixture');assert.equal(calls,1);now=600000;await context.fetchEnglishCityNames('fixture');assert.equal(calls,2);
 });
 test('worker dependency manifests no longer reference the containing frontend package',()=>{
  for(const name of ['package.json','package-lock.json']){const value=fs.readFileSync(new URL('../'+name,import.meta.url),'utf8');assert.doesNotMatch(value,/"warzone-frontend"/);}

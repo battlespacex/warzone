@@ -34,3 +34,24 @@ UN News (144) is one global humanitarian RSS source through the existing conflic
 The source uses the current conflict cycle with one attempt per hour of worker uptime, no retries and at most eight qualifying records per response. It uses the existing source backoff, URL deduplication and database batching. It does not schedule extra jobs or fetch article pages. The adapter rejects tactical language and coordinates in both the headline and the supplied narrative and accepts only direct UN story links after normalization. Stored context has no map point, cannot become an incident, and does not supply cross-publisher corroboration via near-duplicate headlines. No existing source interval, retention policy or membership check changes.
 
 No additional paid APIs, services or schema changes are required. The maximum added publisher traffic in steady state is 24 attempts per day from the existing single worker. Production resource impact and sustained coverage remain unmeasured. Roll out the reviewed source changes through the normal Git pull and affected-service restart workflow. Both `warzone-worker` and `warzone-api` need the change for ingestion and named attribution respectively. No frontend publication is needed for this change.
+
+## Public-news expansion
+
+Six feeds join the existing hourly context collection. Endpoint evidence came from publisher directories and existing RSS readers because the workstation proxy blocked direct XML checks. These results verify the published feed addresses and independent reader availability, with direct EC2 fetch and coverage measurements still pending.
+
+| Enabled feed | Scope | Endpoint and reuse evidence |
+| --- | --- | --- |
+| UN News Asia-Pacific | South and Southeast Asia, the wider Asia-Pacific and Oceania | [Reader check](https://feeder.co/discover/ffc94cf9d0/news-un-org-en) and [UN News reuse guidance](https://news.un.org/en/content/navigate-news) |
+| UN News Africa | Africa | [Reader check](https://feeder.co/discover/c8932e6e4a/news-un-org-en) and [UN News reuse guidance](https://news.un.org/en/content/navigate-news) |
+| UN News Americas | Americas, including South America | [Reader check](https://feeder.co/discover/fc4791c524/news-un-org-en) and [UN News reuse guidance](https://news.un.org/en/content/navigate-news) |
+| Global Voices | Global English reporting | [Reader check](https://feeder.co/discover/598520d533/globalvoices-org) and [attribution policy](https://globalvoices.org/about/global-voices-attribution-policy/) |
+| Global Voices Central Asia & Caucasus | Central Asia and Caucasus | [Regional feed check](https://atlasflux.saynete.com/atlas_des_flux_rss_ang_territory_central_asia.htm) and [publisher directory](https://globalvoices.org/feeds/) |
+| New Zealand Government (Beehive) | New Zealand and Pacific public information | [Publisher endpoint](https://www.beehive.govt.nz/feeds), [independent feed use](https://www.nzecon.co.nz/sources) and [Crown reuse terms](https://www.beehive.govt.nz/copyright) |
+
+New feeds collect original titles, source publication times, canonical publisher links and available public bylines. Global Voices requires an author credit for every accepted item. Excerpts and media are omitted. Items outside the 72-hour window and feeds' tactical text are rejected. A feed's regional scope describes collection coverage and does not assign an article's country. Context items are excluded from incident promotion and geographic repair. Overlapping editions share a stable publisher ID and deduplicate by canonical URL without counting as corroboration.
+
+The six feeds have a steady-state ceiling of 144 additional attempts per 24 hours in the existing worker process. They make no article-page requests or immediate retries. Existing provider backoff, source cooldowns and batch writes still apply.
+
+ReliefWeb's reports API remains disabled by default and now also requires `RELIEFWEB_APPROVED_APPNAME` before access. The separate disasters RSS definition is disabled pending approval. The Daily Star redirect, Agência Brasil's 404 and SAnews remain unresolved feed or reuse checks. VOA's South and Central Asia feed needs an item-level rights check for third-party material. The Conversation's republication requirements, including its audience counter, do not fit this metadata-only integration. The Canadian directories remain outside this regional expansion. [ReliefWeb](https://apidoc.reliefweb.int/index.html) · [SAnews feed and reuse](https://www.sanews.gov.za/content/sa-news) · [VOA usage guidance](https://www.usagm.gov/work-with-us/content-requests/voa/) · [The Conversation guidelines](https://theconversation.com/uk/republishing-guidelines)
+
+The existing general-feed definitions for Reuters and AP (nonresolving feed hosts), ISW and Janes (404), and Iran International (HTML in place of RSS) remain disabled. The targeted review did not establish a working publisher-approved replacement for those records.

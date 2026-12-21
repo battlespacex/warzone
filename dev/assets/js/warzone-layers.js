@@ -3,6 +3,7 @@ import {
     getStratOpsLayerFeaturePath,
     isStratOpsFeatureEnabled,
 } from "./stratops-feature-config.js";
+import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 
 const ALL_LAYER_DEFS = [
     ...['aviation-notam','airspace-tfr','naval-warnings','military-exercises'].map((id,i)=>({id,label:['Aviation NOTAM','Airspace / TFR','Naval Warnings','Military Exercise Areas'][i],description:'Published notices; coverage depends on approved sources',icon:'AREA',color:'#ff7820',uiOnly:true})),
@@ -385,6 +386,8 @@ function isAircraftTelemetryLayerEvent(event = {}, subcat = "") {
 
 export function getEventLayerId(event) {
     if (!event) return "strikes";
+    const civilianLayer = civilianObservationLayer(event);
+    if (civilianLayer) return civilianLayer;
 
     const cat = String(event.category || "").toLowerCase();
     const weapon = String(event.weapon_type || "").toLowerCase();

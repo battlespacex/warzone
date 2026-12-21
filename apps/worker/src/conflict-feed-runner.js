@@ -136,7 +136,7 @@ function areNearDuplicateItems(a = {}, b = {}) {
   const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeConflictReportUrl(a.url || a.guid || ""));
   const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeConflictReportUrl(b.url || b.guid || ""));
   if (canonicalUrlA && canonicalUrlA === canonicalUrlB) return true;
-  if (Boolean(a.raw?._context_only) !== Boolean(b.raw?._context_only)) return false;
+  if (a.raw?._context_only || b.raw?._context_only) return false;
 
   const titleTokensA = comparisonFeature(a, 'title', () => makeTokenSet(a.title || ""));
   const titleTokensB = comparisonFeature(b, 'title', () => makeTokenSet(b.title || ""));
@@ -177,6 +177,10 @@ function areNearDuplicateItems(a = {}, b = {}) {
 
 function mergeDuplicateGroup(items = []) {
   const ordered = [...items].sort(comparePrimaryItem);
+  // A second feed for the same public headline is neither independent
+  // corroboration nor permission to inherit another feed's media or narrative.
+  const context = ordered.find(item => item.raw?._context_only === true);
+  if (context) return context;
   const quality = aggregateEventQuality(ordered);
   const primary = {
     ...ordered[0],
@@ -311,12 +315,13 @@ async function runConflictFeedFetch(options = {}) {
     reliefWebResult = relief.results[0];
   }
 
-  const items = dedupeConflictItems([
+  const candidates = [
     ...rssResult.items,
     ...liveHtmlResult.items,
     ...telegramResult.items,
     ...(reliefWebResult.items || [])
-  ]);
+  ];
+  const items = dedupeConflictItems(candidates);
   const reliefSummary = includeReliefWeb
     ? { results: [{ ...reliefWebResult, source: reliefWebResult.source || { id: "reliefweb", type: "api" } }] } : null;
   const sourceHealth = summarizeSourceHealth([rssResult, liveHtmlResult, telegramResult, reliefSummary]);
@@ -376,6 +381,7 @@ async function runConflictFeedFetch(options = {}) {
       + (telegramResult.fetched_item_count || 0)
       + (reliefWebResult.fetched_count || 0),
     filtered_item_count: items.length,
+    duplicate_report_count: candidates.length - items.length,
     total_items: items.length,
     source_health: sourceHealth,
     items
@@ -433,7 +439,7 @@ async function runConflictFeedSync(options = {}) {
         memoize = backlogCaches.get(db)(options.backlogMetrics);
       }
       const backlog = await readConflictBackfill(db, { now });
-      const locationRepairs = backlog.filter((item) => item.lat == null || item.lon == null)
+      const locationRepairs = backlog.filter((item) => item.raw?._context_only !== true && (item.lat == null || item.lon == null))
         .map((item) => {
           const repair = () => {
             const normalized = normalizeConflictFeedItemForStorage(item);

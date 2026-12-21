@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { isActiveConflictItem } from "../../shared/conflict-retention.js";
 import { extractMiddleEastEyePublication, parseAbsolutePublicationDate } from "../src/conflict-article-publication.js";
 import { parseLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { buildEnrichedItem } from "../src/conflict-media-enricher.js";
@@ -14,6 +15,61 @@ import { dedupeConflictItems } from "../src/conflict-feed-runner.js";
 import { conflictDatabase } from "./fixtures/conflict-database.js";
 import { haveMatchingConflictEvidence, readEventQuality } from "../src/event-quality.js";
 import { createConflictBacklogCache } from "../src/conflict-backlog-cache.js";
+import { cityToCoords } from "../src/warzone-siren-poller.js";
+
+test("official siren localities require an exact catalog match and never get a country fallback", () => {
+  assert.ok(cityToCoords("tel aviv"));
+  assert.equal(cityToCoords("Jeddah, Saudi Arabia, the Saudi-led coalition says"), null);
+  assert.equal(cityToCoords("Talks about Tel Aviv and other cities"), null);
+  assert.equal(cityToCoords("israel"), null);
+});
+
+test("public siren reports take the Intel Wire path using the original message time", async () => {
+  const source = readFileSync(new URL("../src/warzone-siren-poller.js", import.meta.url), "utf8");
+  const body = source.slice(source.indexOf("const IWR_SIREN_RE"), source.indexOf("// ─── Tzevaadom.co.il"))
+    .replace("export async function", "async function");
+  const stored = [];
+  const handle = new Function("upsertConflictFeedItems", "isActiveConflictItem", `${body}; return handleIsraelWarRoomMessage;`)(
+    async rows => { stored.push(...rows); return { ok: true }; }, isActiveConflictItem);
+  const report = { title: "Jeddah, Saudi Arabia, the Saudi-led coalition says",
+    source_url: "https://t.me/IsraelWarRoom/123", source_name: "Telegram / IsraelWarRoom",
+    occurred_at: new Date(Date.now() - 60_000).toISOString() };
+  assert.equal(await handle(`🚨 ${report.title}`, report), true);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].published_at, report.occurred_at);
+  assert.equal(stored[0].source_name, report.source_name);
+  assert.equal(stored[0].raw._context_only, true);
+  assert.equal(stored[0].raw._geography_unverified, true);
+  assert.equal(stored[0].lat, undefined);
+});
+
+test("public reports with conflicting or ambiguous geography stay off the map", () => {
+  const variants = [
+    { title: "Damage reported in Riyadh, Saudi Arabia", event_country: "Israel" },
+    { title: "Explosion reported near Springfield", source_country: "United States", source_lat: 39.8, source_lon: -89.65,
+      lat: 39.8, lon: -89.65, location_label: "Springfield", location_precision: "LOCAL", location_method: "publisher_coordinates" },
+    { title: "Buildings damaged in Riyadh and Dammam", summary: "The report describes several incidents." },
+    { title: "Damage reported in Riyadh", location_label: "Riyadh, officials said after the announcement" },
+    { title: "Damage reported at an undisclosed location", event_lat: 24.63, event_lon: 46.72, event_country: "Saudi Arabia" },
+  ];
+  for (const fields of variants) {
+    const fixture = item({ summary: "", ...fields });
+    const { event, map_eligible } = normalizeConflictItemToEventPayload(fixture);
+    assert.equal(map_eligible, false, fixture.title);
+    assert.equal(event.lat, null);
+    assert.equal(event.confidence, null);
+    assert.equal(normalizeConflictFeedItemForStorage(fixture).raw._event_location.confidence, null);
+  }
+});
+
+test("publisher and reporting countries remain separate from the reported event country", () => {
+  const fixture = item({ title: "Missile strike damaged buildings in Riyadh, Saudi Arabia",
+    summary: "", publisher_country: "United States", reporting_country: "United Kingdom" });
+  const stored = normalizeConflictFeedItemForStorage(fixture);
+  assert.equal(stored.country, "Saudi Arabia");
+  assert.equal(stored.raw._geography_provenance.publisher_country, "United States");
+  assert.equal(stored.raw._geography_provenance.reporting_country, "United Kingdom");
+});
 
 test("conflict feeds preserve explicit publication time and reject updates or inferred time zones", async () => {
   const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture</title>'
@@ -181,7 +237,7 @@ test("a brief South Asia report survives classification and retains the publishe
   assert.equal(resolveEventLocation({ ...unlocated, incident_lat: null, incident_lon: 71.57849 }).mapEligible, false);
   assert.equal(resolveEventLocation({
     ...unlocated, raw: { content: "The report lists incident coordinates: 34.00800, 71.57849." },
-  }).method, "text_coordinates");
+  }, { conflictIntelligence: true }).mapEligible, false);
   assert.equal(enrichConflictItem({ title: "Police arrested a man in a school shooting" }).is_conflict_relevant, false);
   for (const [city, country, reference] of [
     ["Quetta", "Pakistan", "https://www.geonames.org/1167528/"],

@@ -29,6 +29,7 @@ const PROMOTION_LIMIT = readPositiveInteger(
 );
 
 function getPromotionRejection(item, text) {
+  if (item?.raw?._context_only === true) return "intel_wire_only_news";
   if (item?.is_conflict_relevant === false) return "not_conflict_relevant";
   if (!item?.title || !item?.url) return "missing_title_or_url";
   if (isIntelWireOnlyNewsText(text)) return "intel_wire_only_news";
@@ -202,7 +203,8 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
   for (const item of sourceItems) {
     result.considered_count += 1;
 
-    const narrative = item?.title && item.url && item.is_conflict_relevant !== false ? getEventNarrativeText(item) : "";
+    const narrative = item?.title && item.url && item.is_conflict_relevant !== false && item.raw?._context_only !== true
+      ? getEventNarrativeText(item) : "";
     const rejection = getPromotionRejection(item, narrative);
     if (rejection) {
       result.skipped_non_operational_count += 1;

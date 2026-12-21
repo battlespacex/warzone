@@ -20,10 +20,40 @@
     <button type="button" data-view="composer" aria-pressed="false">Composer</button>
     <button type="button" data-view="campaign" aria-pressed="false">Campaigns</button>
     <button type="button" data-view="audit" aria-pressed="false">Audit</button>
+    <button type="button" data-view="sources" aria-pressed="false">Sources</button>
   </nav>
   <main>
     <p id="status" role="status" aria-live="polite"></p>
     <section id="overview" class="metrics" aria-label="Audience and email budget"></section>
+    <section id="sources" hidden aria-label="Source diagnostics">
+      <p id="source-totals"></p>
+      <p id="source-snapshot"></p>
+      <div class="controls">
+        <label>Search sources <input id="source-query" type="search" maxlength="100"></label>
+        <label>Region <select id="source-region"></select></label>
+        <label>Status <select id="source-status"></select></label>
+        <label>Sort by <select id="source-sort">
+          <option value="publisher">Publisher</option>
+          <option value="region">Region</option>
+          <option value="availability">Status</option>
+          <option value="lastSuccessAt">Latest success</option>
+          <option value="lastFailureAt">Latest failure</option>
+          <option value="reports24h">Most 24h reports</option>
+          <option value="reports72h">Most 72h reports</option>
+        </select></label>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Publisher</th><th>Region</th><th>Category</th><th>Type / cycle</th><th>Availability / freshness</th>
+          <th>Last success</th><th>Last failure / reason</th><th>Reports 24h</th><th>Reports 72h</th><th>Rejected / invalid</th></tr></thead>
+        <tbody id="source-rows"></tbody>
+      </table></div>
+      <p>Report windows count retained Intel Wire records by publication time. Rejection and invalid counts come from the latest recorded operation.</p>
+      <h2>Regional source coverage</h2>
+      <ul id="source-coverage"></ul>
+      <h2>Collection and quota</h2>
+      <p id="source-deduplication"></p>
+      <p id="source-quota"></p>
+    </section>
     <section id="directory" hidden>
       <form id="search" class="controls" hidden>
         <label>Search <input id="query" type="search" maxlength="100"></label>

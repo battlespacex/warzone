@@ -4,6 +4,7 @@ import {
     hasTrustedMapCoordinates,
     isMapMarkerPrecision,
     isUnsafeLocationMethod,
+    isUnverifiedSirenReport,
     readEventLocation,
 } from "../../../apps/shared/event-location-policy.js";
 
@@ -402,7 +403,8 @@ export function resolveDisplayCoordinates(event = {}) {
         precision = LOCATION_PRECISION.REGIONAL;
     }
 
-    if (!hasTrustedMapCoordinates({ ...event, lat, lon }, { lat, lon })) {
+    if (isUnverifiedSirenReport(event) || event.map_eligible === false ||
+        !hasTrustedMapCoordinates(event, { lat, lon })) {
         lat = null;
         lon = null;
         if (!reason.includes("not_marker_eligible") && reason !== "unsafe_location_method") {

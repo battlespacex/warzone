@@ -1,4 +1,6 @@
 import { getPublicEventQuality } from "./public-event-quality.js";
+import { cleanStructuredPlace, getReportedGeography } from "../../shared/event-location-policy.js";
+import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 
 function normalizeToken(value = "") {
     return String(value || "")
@@ -92,6 +94,8 @@ const SAFE_VIDEO_HOST_PATTERNS = [
 
 const NAMED_SOURCE_LABELS = new Map([
     ["un-news-humanitarian", "UN News"],
+    ["global-voices", "Global Voices"],
+    ["beehive-new-zealand", "New Zealand Government (Beehive)"],
     ["gdelt", "GDELT"],
     ["bbc", "BBC"],
     ["bbc world", "BBC"],
@@ -393,8 +397,12 @@ function detectPublicSourceLabel(item = {}) {
     }
 
     if (sourceId && NAMED_SOURCE_LABELS.has(sourceId)) {
+        const label = NAMED_SOURCE_LABELS.get(sourceId);
+        const byline = sourceId === "global-voices" && raw._context_only === true && typeof raw.author === "string"
+            ? raw.author.trim() : "";
         return {
-            sourceLabel: NAMED_SOURCE_LABELS.get(sourceId),
+            sourceLabel: byline && byline.length <= 120 && !/[@<>{}\x00-\x1f]/.test(byline)
+                ? `${label} · ${byline}` : label,
             sourceTypeLabel: null,
             sourceAttributionLevel: "named",
         };
@@ -1619,8 +1627,16 @@ function buildPublicFullContent(item = {}, summary = "") {
 
 function toPublicIntelWireItem(item = {}, options = {}) {
     const incidentLocation = item.raw?._event_location || {};
-    const country = incidentLocation.country || item.country || '';
-    const region = incidentLocation.region || item.region || '';
+    const geo = getReportedGeography(item);
+    const inconsistent = geo.conflicting || geo.publisherPoint || geo.malformed || geo.unsafeMethod ||
+        (incidentLocation.latitude != null && incidentLocation.longitude != null &&
+            !isConsistentReportCountry(incidentLocation.latitude, incidentLocation.longitude, geo.code));
+    const countryEvidence = Boolean(geo.namedCountry || (incidentLocation.country && /^text_/i.test(incidentLocation.method || "")));
+    const country = inconsistent || !countryEvidence || item.raw?._geography_unverified ? "" : geo.country || "";
+    const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : "";
+    const hasLocationConfidence = Boolean(country && incidentLocation.precision === "LOCAL" &&
+        /^text_(?:near_)?(?:city|capital|locality|town)$/i.test(incidentLocation.method || "") &&
+        incidentLocation.latitude != null && incidentLocation.longitude != null && !item.raw?._context_only);
     const source = sanitizeIntelSource(item);
     const eventQuality = getPublicEventQuality(item);
     const timestamp = item.published_at || null;
@@ -1645,10 +1661,10 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         fetched_at: item.fetched_at || null,
         region: stripNonEnglishText(region, "") || null,
         country: stripNonEnglishText(country, "") || null,
-        location_precision: incidentLocation.precision || null,
-        location_confidence: incidentLocation.confidence ?? null,
-        confidence: Number(item.confidence_score || 0),
-        confidence_score: Number(item.confidence_score || 0),
+        location_precision: hasLocationConfidence ? "LOCAL" : country ? "REGIONAL" : null,
+        location_confidence: hasLocationConfidence ? incidentLocation.confidence ?? null : null,
+        confidence: hasLocationConfidence ? item.confidence_score ?? null : null,
+        confidence_score: hasLocationConfidence ? item.confidence_score ?? null : null,
         ...eventQuality,
         is_conflict_relevant: item.is_conflict_relevant === true,
         sourceLabel: source.sourceLabel,

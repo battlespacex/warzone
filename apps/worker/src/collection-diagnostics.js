@@ -26,7 +26,7 @@ export function createProviderPacer(minimumGapMs, { clock = Date.now, wait = (ms
     };
 }
 
-export function describeCollectionOperation(source, outcome, { health, error, fetched, evaluated, accepted, stored, withoutIncidentTime, operation } = {}) {
+export function describeCollectionOperation(source, outcome, { health, error, fetched, evaluated, accepted, stored, withoutIncidentTime, expired, deferred, operation } = {}) {
     const status = Number(error?.status || error?.statusCode || error?.response?.status || health?.last_status_code || 0);
     const detail = [error?.name, error?.code, error?.cause?.code, health?.failure_code, error?.message || health?.reason].filter(Boolean).join(" ");
     let failure = null;
@@ -41,7 +41,7 @@ export function describeCollectionOperation(source, outcome, { health, error, fe
         else if (/timeout|ETIMEDOUT|ECONNABORTED|timed out/i.test(detail)) failure = "timeout";
         else if (/certificate|untrusted|CERT_|self.signed/i.test(detail)) failure = "tls";
         else if (status >= 400) failure = "http";
-        else if (health?.status === "parser_error" || /parse|schema|invalid .*list|unexpected token|expected JSON/i.test(detail)) failure = "parse";
+        else if (health?.status === "parser_error" || /parse|schema|invalid (?:GDACS|USGS|FIRMS|EONET)|invalid .*list|unexpected token|expected JSON/i.test(detail)) failure = "parse";
         else if (/fetch failed|network|ENOTFOUND|ECONNRESET|EAI_AGAIN|ECONNREFUSED/i.test(detail)) failure = "network";
         else failure = "unclassified";
     }
@@ -59,5 +59,7 @@ export function describeCollectionOperation(source, outcome, { health, error, fe
         accepted: Number.isSafeInteger(accepted) ? accepted : null,
         stored: Number.isSafeInteger(stored) ? stored : null,
         withoutIncidentTime: Number.isSafeInteger(withoutIncidentTime) ? withoutIncidentTime : null,
+        ...(Number.isSafeInteger(expired) && { expired }),
+        ...(Number.isSafeInteger(deferred) && { deferred }),
     };
 }
