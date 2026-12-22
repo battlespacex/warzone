@@ -51,3 +51,31 @@ test("HTTP 200 alone does not qualify a feed", async () => {
         fetchImpl: async () => new Response("<rss><channel>"),
     }), /Invalid RSS or Atom document/);
 });
+
+test("Commission context accepts a policy headline while rejecting tactical and non-article entries", async () => {
+    const source = getRssSources().find(row => row.id === "ec-press-corner");
+    assert.equal(source.context_only, true);
+    assert.equal(source.map_eligible, false);
+    const item = (title, id, description = "") => `<item><title>${title}</title>
+        <link>https://ec.europa.eu/commission/presscorner/detail/en/${id}</link>
+        <description>${description}</description><pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate></item>`;
+    const xml = `<rss version="2.0"><channel><title>Fixture</title>
+        ${item("Joint statement by HR/VP on latest executions in Jordan", "statement_26_123")}
+        ${item("Export controls and sanctions", "ip_26_124", "Location of troop positions")}
+        ${item("Export controls and sanctions", "mex_26_125")}
+    </channel></rss>`;
+    const result = await validatePublicInformationFeed(source, { now, fetchImpl: async () => new Response(xml) });
+    assert.equal(result.accepted, 1);
+    assert.deepEqual(result.rejected, { tactical: 1, article_url: 1 });
+    assert.match(result.samples[0].url, /statement_26_123$/);
+});
+
+test("Geneva feed interprets explicitly stamped CET and CEST publication dates", async () => {
+    const source = publicInformationCandidates.find(row => row.id === "un-geneva-press-items");
+    const item = (zone, slug) => `<item><title>Humanitarian aid for refugees</title>
+        <link>https://www.ungeneva.org/en/news-media/press-briefing/2026/12/${slug}</link>
+        <pubDate>Tue, 22 Dec 2026 09:00:00 ${zone}</pubDate></item>`;
+    const xml = `<rss version="2.0"><channel><title>Fixture</title>${item("CET", "cet")}${item("CEST", "cest")}</channel></rss>`;
+    const result = await validatePublicInformationFeed(source, { now, fetchImpl: async () => new Response(xml) });
+    assert.deepEqual(result.samples.map(row => row.published_at), ["2026-12-22T08:00:00.000Z", "2026-12-22T07:00:00.000Z"]);
+});

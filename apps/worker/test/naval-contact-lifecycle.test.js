@@ -68,7 +68,7 @@ test("Cesium admission renders all eligible vessels beyond the former hard ceili
             const id = `naval-${[...vessels].find(([, entry]) => entry.data === data)[0]}`;
             const entity = { id }; rendered.set(id, entity); return entity;
         },
-        updateVesselEntity() {}, unregisterAnimationTask() {}, requestNavalRenderBatched() {},
+        updateVesselEntity() {}, syncNavalWake() {}, unregisterAnimationTask() {}, requestNavalRenderBatched() {},
     });
     vm.runInContext(sourceFunction("cancelNavalRenderReconcile") + "\n" +
         sourceFunction("getNavalRenderAdmission") + "\n" +

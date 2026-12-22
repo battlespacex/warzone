@@ -14,6 +14,7 @@ import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asse
 import { getActiveRegion, flyToRegion } from "./warzone-region-selector.js";
 import { showFocusDriftWarningModal, closeFocusDriftWarningModal } from "./warzone-live-airforce.js";
 import { startLiveAssetHoverPulse, stopLiveAssetHoverPulse } from "./warzone-live-asset-hover-pulse.js";
+import { appendObservedWake, createImmersiveTrailMaterial, immersiveMapEnabled } from "./warzone-immersive-map.js";
 import {
     registerAnimationTask,
     requestSharedSceneRender,
@@ -2743,6 +2744,7 @@ export function focusNavalVessel(trackKey, options = {}) {
         assetId: trackKey,
         mode: "track",
     })) return false;
+    syncNavalWake(viewer, trackKey, entry);
     const mouseHint = focusController.startMouseHint(viewer,
         () => __navalState.overlayRoot?.querySelector(".wz-aircraft-focus-panel"), { floating: true });
     const focusGeneration = focusController.getGeneration();
@@ -3473,6 +3475,9 @@ export function upsertNavalVessel(event, { localFormation = false } = {}) {
     const nextVessel = existing?.data
         ? mergeNavalVesselData(existing.data, vessel)
         : vessel;
+    const wakePoints = immersiveMapEnabled() && !localFormation && !nextVessel.private_history_only &&
+        getNavalContactStatus(vessel.last_seen_at) === "LIVE"
+        ? appendObservedWake(existing?.wakePoints || [], vessel) : [];
     if (!viewer || !__navalState.renderEnabled || !matchesNavalVisibilityFilter(trackKey, nextVessel) ||
         (!__navalState.admittedKeys.has(trackKey) && !isFocusedNavalVessel(nextVessel))) {
         const retainedEntity = existing?.entity || null;
@@ -3502,7 +3507,10 @@ export function upsertNavalVessel(event, { localFormation = false } = {}) {
         }
     }
 
+    const wakeEntry = __navalState.vessels.get(trackKey);
+    if (wakeEntry) wakeEntry.wakePoints = wakePoints;
     if (viewer && __navalState.renderEnabled) {
+        syncNavalWake(viewer, trackKey, wakeEntry);
         bindNavalOverlay(viewer);
         bindNavalPicking(viewer);
         queueNavalRenderReconcile();
@@ -3693,6 +3701,7 @@ function scheduleNavalRenderReconcile() {
             } else {
                 entry.entity = createVesselEntity(viewer, entry.data);
             }
+            syncNavalWake(viewer, trackKey, entry);
             if (index % 8 === 0 || performance.now() - startedAt >= 6) break;
         }
         requestNavalRenderBatched();
@@ -3703,6 +3712,49 @@ function scheduleNavalRenderReconcile() {
     };
     __navalState.reconcileFrame = requestAnimationFrame(processChunk);
     return true;
+}
+
+const navalWakes = new Map();
+const NAVAL_WAKE_LIMIT = 12;
+
+function removeNavalWake(trackKey) {
+    const wake = navalWakes.get(trackKey);
+    if (!wake) return;
+    if (!wake.viewer.isDestroyed?.()) wake.viewer.entities.remove(wake.entity);
+    navalWakes.delete(trackKey);
+}
+
+function syncNavalWake(viewer, trackKey, entry) {
+    const points = entry?.wakePoints;
+    let wake = navalWakes.get(trackKey);
+    if (wake && wake.viewer !== viewer) { removeNavalWake(trackKey); wake = null; }
+    if (!immersiveMapEnabled() || !entry?.entity?.show || !points || points.length < 2 ||
+        getNavalContactStatus(entry.data.last_seen_at) !== "LIVE") {
+        removeNavalWake(trackKey);
+        return;
+    }
+    const selected = __navalState.selectedKey === trackKey;
+    if (!wake && navalWakes.size >= NAVAL_WAKE_LIMIT) {
+        if (!selected) return;
+        removeNavalWake(navalWakes.keys().next().value);
+    }
+    const recent = points.filter(point => point.time >= Date.now() - 20 * 60_000);
+    if (recent.length < 2) { removeNavalWake(trackKey); return; }
+    if (wake?.points === points && wake.length === recent.length && wake.selected === selected) return;
+    const color = Cesium.Color.fromCssColorString(getVesselColor(entry.data.subcategory)).withAlpha(selected ? 0.84 : 0.54);
+    const material = createImmersiveTrailMaterial(color, { selected });
+    const positions = recent.map(point => Cesium.Cartesian3.fromDegrees(point.lon, point.lat, 8));
+    const width = selected ? 5 : 3.5;
+    const entity = wake?.entity || viewer.entities.add({
+        id: `immersive-wake:${trackKey}`,
+        polyline: { positions, material, width, arcType: Cesium.ArcType.GEODESIC },
+    });
+    if (wake) {
+        entity.polyline.positions = positions;
+        entity.polyline.material = material;
+        entity.polyline.width = width;
+    }
+    navalWakes.set(trackKey, { viewer, entity, points, length: recent.length, selected });
 }
 
 export function setNavalVisibilityFilter(predicate = null) {
@@ -3723,6 +3775,7 @@ function hasRenderedNavalVessels() {
 }
 
 function removeNavalRenderEntity(viewer, trackKey, entry) {
+    removeNavalWake(trackKey);
     const entity = entry?.entity;
     if (!entity) return false;
     unregisterAnimationTask(entity.__navalAnimationTaskKey || `naval:${String(trackKey || "")}`);

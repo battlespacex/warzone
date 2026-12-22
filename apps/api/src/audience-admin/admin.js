@@ -224,7 +224,7 @@ function renderSourceRows() {
     const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports48h", "reports72h"].includes(sort);
     const rows = sourceSummary.sources.filter(row =>
         (!region || (row.region || "Unspecified") === region) &&
-        (!statusFilter || row.availability === statusFilter) &&
+        (!statusFilter || row.availability === statusFilter || row.productivity === statusFilter) &&
         (!query || [row.id, row.publisher, row.region, row.category, row.type].some(value => value?.toLowerCase().includes(query))));
     rows.sort((a, b) => {
         const left = sortValue(a), right = sortValue(b);
@@ -262,7 +262,7 @@ function renderSourceRows() {
             return total == null ? "Shared attribution" : `Publisher total ${total}`;
         });
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
-            record.disabledReason ? `${record.availability} · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
+            [record.availability, record.disabledReason || record.freshness, record.productivity].filter(Boolean).join(" · "),
             timestamp(record.lastSuccessAt), failure, ...retained, counts.join(" · ")]) cell(row, value);
     }
     if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 11;
@@ -270,20 +270,21 @@ function renderSourceRows() {
 
 function renderSourceSummary(data) {
     sourceSummary = data;
-    const { totals, quota, conflictCycle } = data;
+    const { totals, quota, conflictCycle, productivity72h } = data;
     $("source-totals").textContent = totals ? `Publishers ${totals.publishers ?? "—"} · Pipelines ${totals.pipelines ?? "—"} · Configured feeds ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy feeds ${data.healthAvailable ? totals.healthy : "unavailable"}`
         : "Source inventory unavailable.";
     $("source-snapshot").textContent = [`Snapshot ${timestamp(data.asOf)}`,
         data.inventory === "database_registry" ? "Database registry only" : "",
         data.inventoryLimited ? "Inventory incomplete" : "",
         !data.healthAvailable ? "Worker health unavailable" : "",
-        data.healthAvailable && data.availability ? ["failed", "cooldown", "approval required", "not configured", "stale", "unobserved", "unconfirmed"]
+        data.healthAvailable && data.availability ? ["failed", "restricted", "cooldown", "approval required", "not configured", "stale", "unobserved", "unconfirmed"]
             .filter(state => data.availability[state]).map(state => `${data.availability[state]} ${state}`).join(" · ") : "",
         !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
     ].filter(Boolean).join(" · ");
-    $("source-deduplication").textContent = conflictCycle ?
-        `Conflict cycle ${timestamp(conflictCycle.at)} · Duplicate reports ${conflictCycle.duplicateReports ?? "unavailable"} · Accepted after deduplication ${conflictCycle.acceptedAfterDeduplication ?? "unavailable"}`
-        : "Deduplication totals unavailable.";
+    $("source-deduplication").textContent = [
+        productivity72h?.complete ? `72h retained: ${productivity72h.retainedReports} reports across ${productivity72h.retainedSourceIds} source IDs · ${productivity72h.productiveEnabledFeeds} productive feeds · ${productivity72h.healthyEnabledFeedsWithZeroReports} healthy feeds with zero retained reports (${productivity72h.independentlyMeasuredEnabledFeeds} independently measured enabled feeds)` : "Complete 72h productivity unavailable.",
+        conflictCycle ? `Conflict cycle ${timestamp(conflictCycle.at)} · Fetched ${conflictCycle.fetched ?? "unavailable"} · Duplicate reports ${conflictCycle.duplicateReports ?? "unavailable"} · Accepted after deduplication ${conflictCycle.acceptedAfterDeduplication ?? "unavailable"}` : "Conflict cycle totals unavailable.",
+    ].join(" · ");
     $("source-quota").textContent = quota ?
         `${quota.provider} ${quota.day} UTC · Catalog attempts ${quota.catalogRequests ?? "—"} · Process attempts ${quota.processRequests ?? "—"} · Estimated processing units ${quota.estimatedProcessingUnits ?? "—"}`
         : "Provider quota consumption unavailable.";
@@ -297,7 +298,7 @@ function renderSourceSummary(data) {
     if (!data.coverage.length) add(regional, "li", "Regional source coverage unavailable.");
     for (const [id, title, values] of [
         ["source-region", "All regions", data.coverage.map(row => row.region).sort()],
-        ["source-status", "All statuses", [...new Set(data.sources.map(row => row.availability))].sort()],
+        ["source-status", "All statuses", [...new Set(data.sources.flatMap(row => [row.availability, row.productivity]).filter(Boolean))].sort()],
     ]) {
         const input = $(id);
         const previous = input.value;

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { isActiveConflictItem } from "../../shared/conflict-retention.js";
 import { extractMiddleEastEyePublication, parseAbsolutePublicationDate } from "../src/conflict-article-publication.js";
 import { parseLiveHtmlSource } from "../src/conflict-live-fetcher.js";
@@ -16,6 +17,24 @@ import { conflictDatabase } from "./fixtures/conflict-database.js";
 import { haveMatchingConflictEvidence, readEventQuality } from "../src/event-quality.js";
 import { createConflictBacklogCache } from "../src/conflict-backlog-cache.js";
 import { cityToCoords } from "../src/warzone-siren-poller.js";
+
+test("article enrichment shares exact URLs without merging feed attribution", async () => {
+  const source = readFileSync(new URL("../src/conflict-media-enricher.js", import.meta.url), "utf8");
+  const implementation = source.slice(source.indexOf("async function enrichConflictItemsWithArticleMetadata("), source.lastIndexOf("export {"));
+  let requests = 0;
+  const enrich = runInNewContext(implementation + "\nenrichConflictItemsWithArticleMetadata", {
+    fetchExistingConflictItemsByUrl: async () => new Map(), hasMedia: () => false, isPublicHttpUrl: () => true,
+    ARTICLE_FETCH_CONCURRENCY: 4, runWithConcurrency: (items, _limit, fn) => Promise.all(items.map(fn)),
+    getArticleHostSource: url => url, runArticleHostTask: (_source, work) => work(), shouldAttemptSource: () => true,
+    fetchArticleHtml: async () => { requests++; return "fixture"; }, recordSourceSuccess() {},
+    buildEnrichedItem: (item, html) => ({ ...item, summary: html }),
+  });
+  const url = "https://example.test/article";
+  const result = await enrich([{ url, source_id: "one" }, { url, source_id: "two" }, { url: url + "?edition=2", source_id: "three" }]);
+  assert.equal(requests, 2);
+  assert.deepEqual(result.map(row => row.source_id), ["one", "two", "three"]);
+  assert.ok(result.every(row => row.summary === "fixture"));
+});
 
 test("official siren localities require an exact catalog match and never get a country fallback", () => {
   assert.ok(cityToCoords("tel aviv"));

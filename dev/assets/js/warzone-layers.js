@@ -1,4 +1,5 @@
 // File Path: /assets/js/warzone-layers.js
+import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import {
     getStratOpsLayerFeaturePath,
     isStratOpsFeatureEnabled,
@@ -385,6 +386,7 @@ function isAircraftTelemetryLayerEvent(event = {}, subcat = "") {
 
 export function getEventLayerId(event) {
     if (!event) return "strikes";
+    if (civilianObservationLayer(event)) return "environmental";
 
     const cat = String(event.category || "").toLowerCase();
     const weapon = String(event.weapon_type || "").toLowerCase();
@@ -401,6 +403,7 @@ export function getEventLayerId(event) {
 
     const reportedIncident = /^(?:news|osint|conflict|reddit|strike)$/i.test(event.report_type || "");
     if (reportedIncident && ["air_activity", "naval_activity"].includes(cat)) return "recon";
+    if (reportedIncident && cat === "airspace") return "recon";
 
     if (cat === "alert" || cat === "hazard") return "alerts";
     if (cat === "cyber") return "cyber";
@@ -438,6 +441,7 @@ export function getEventLayerId(event) {
 
 export function isEventVisible(event) {
     const layerId = getEventLayerId(event);
+    if (layerId === "environmental") return false;
     if (!getLayerDef(layerId)) {
         return getEffectiveLayerState("strikes");
     }

@@ -14,7 +14,7 @@ import { resolveDisplayCoordinates } from "../../../dev/assets/js/warzone-locati
 globalThis.__STRATOPS_DEV_TOOLS__ = false;
 globalThis.window = { location: { hostname: "localhost" } };
 const { REGIONS, filterEventsByRegion } = await import("../../../dev/assets/js/warzone-region-selector.js");
-const { getEventLayerId } = await import("../../../dev/assets/js/warzone-layers.js");
+const { getEventLayerId, isEventVisible, DASHBOARD_DEFAULT_LAYER_STATE } = await import("../../../dev/assets/js/warzone-layers.js");
 delete globalThis.window;
 delete globalThis.__STRATOPS_DEV_TOOLS__;
 
@@ -26,19 +26,45 @@ const earthquake = (id, lon, lat, overrides) => ({
 });
 const usgs = features => ({ type: "FeatureCollection", features });
 
-test("fresh USGS events pass API, region and map filters in every configured region", async t => {
+test("reported airspace incidents use the incident layer independently of the status widget", () => {
+    const incident = { category: "airspace", report_type: "conflict" };
+    assert.equal(getEventLayerId(incident), "recon");
+    assert.equal(isEventVisible(incident), true);
+});
+
+test("activity windows exclude disabled layers, ineligible reports and invalid dates", () => {
+    const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
+    const start = source.indexOf("function selectHotspotActivityEvents(");
+    const end = parseExpressionAt(source, start, { ecmaVersion: "latest" }).end;
+    const select = runInNewContext(source.slice(start, end) + "\nselectHotspotActivityEvents", {
+        getHotspotSourceEvents: events => events.filter(event => event.eligible),
+        isEventVisible: event => event.layerEnabled,
+    });
+    const item = (id, ageHours, overrides = {}) => ({
+        id, occurred_at: new Date(now - ageHours * 3600000).toISOString(),
+        eligible: true, layerEnabled: true, ...overrides,
+    });
+    const records = [item("recent", 9), item("two-days", 36), item("three-days", 62),
+        item("expired", 73), item("future", -1), item("hidden", 4, { layerEnabled: false }),
+        item("ineligible", 4, { eligible: false }), item("undated", 4, { occurred_at: "" })];
+    for (const [hours, ids] of [[24, ["recent"]], [48, ["recent", "two-days"]], [72, ["recent", "two-days", "three-days"]]]) {
+        assert.deepEqual(Array.from(select(records, hours, now), event => event.id), ids);
+    }
+});
+
+test("fresh USGS events retain API geography and stay off the public globe in every region", async () => {
     const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
     const functions = ["isOperationalMapEvent", "applyAllFilters", "getHotspotSourceEvents"].map(name =>
         source.match(new RegExp(`^function ${name}\\([^]*?^\\}`, "m"))[0]
     );
     let region;
-    const enabled = new Set(["seismic"]);
+    const enabled = new Set(["seismic", "thermal", "alerts"]);
     const runtime = runInNewContext(`${functions.join("\n")}\n({ applyAllFilters, getHotspotSourceEvents })`, {
         civilianObservationLayer, isCurrentCivilianObservation: event => isCurrentCivilianObservation(event, now),
         isMapEventHistoricallyRelevant: event => isMapEventHistoricallyRelevant(event, { now }),
         hasTrustedMapCoordinates, isMilitaryRelevant: () => false, getActiveLens: () => "standoff",
         filterEventsToActiveRegion: list => filterEventsByRegion(list, region),
-        isEventInLens: () => false, isEventVisible: event => enabled.has(getEventLayerId(event)),
+        isEventInLens: () => true, isEventVisible: event => enabled.has(getEventLayerId(event)),
         isCountryLevelHotspotFallback: () => false,
     });
     for (region of REGIONS) {
@@ -56,14 +82,13 @@ test("fresh USGS events pass API, region and map filters in every configured reg
         assert.equal(event.source_url, "https://earthquake.usgs.gov/");
         assert.equal(event.occurred_at, recent);
         assert.equal(isReportedConflictMapEvent(event), false);
-        assert.equal(runtime.applyAllFilters([event]).length, 1, region.id);
-        enabled.add("alerts");
-        assert.equal(runtime.applyAllFilters([event]).length, 1, region.id);
-        enabled.delete("seismic");
         assert.equal(runtime.applyAllFilters([event]).length, 0, region.id);
-        enabled.add("seismic");
+        assert.equal(isEventVisible(event), false, region.id);
         assert.equal(runtime.getHotspotSourceEvents([event]).length, 0, region.id);
-        t.diagnostic(`${region.id}: 0 via former military-only map rule, 1 via civilian path`);
+    }
+    assert.equal(Object.hasOwn(DASHBOARD_DEFAULT_LAYER_STATE, "environmental"), false);
+    for (const category of ["thermal", "seismic"]) {
+        assert.equal(getEventLayerId({ category, source_name: "Operational source" }), category);
     }
 });
 
@@ -89,7 +114,7 @@ test("civilian types preserve provider time and geometry and distinguish invalid
     }] }, now);
     assert.equal(wildfire.rows[0].occurred_at, "2026-12-21T09:01:00.000Z");
     assert.equal(wildfire.rows[0].lon, -120);
-    assert.equal(getEventLayerId(wildfire.rows[0]), "thermal");
+    assert.equal(getEventLayerId(wildfire.rows[0]), "environmental");
 
     const firms = await parseCivilianObservations("firms", [
         { acq_date: "2026-12-21", acq_time: "101", latitude: "-31", longitude: "140" },
@@ -98,7 +123,7 @@ test("civilian types preserve provider time and geometry and distinguish invalid
     ], now);
     assert.equal(firms.rows.length, 1);
     assert.equal(firms.rows[0].occurred_at, "2026-12-21T01:01:00.000Z");
-    assert.equal(getEventLayerId(firms.rows[0]), "thermal");
+    assert.equal(getEventLayerId(firms.rows[0]), "environmental");
 });
 
 test("GDACS maps attributed bulletin points and excludes quake duplicates and invented geography", async () => {
@@ -113,7 +138,7 @@ test("GDACS maps attributed bulletin points and excludes quake duplicates and in
     assert.equal(rows.length, 1);
     assert.equal(rows[0].occurred_at, recent);
     assert.equal(rows[0].metadata.timeline.timestamp_basis, "source_publication");
-    assert.equal(getEventLayerId(rows[0]), "alerts");
+    assert.equal(getEventLayerId(rows[0]), "environmental");
     assert.equal(civilianObservationLayer({ ...rows[0], report_type: "news" }), null);
     await assert.rejects(parseCivilianObservations("gdacs", "<html>unavailable</html>", now), /Invalid GDACS/);
 });

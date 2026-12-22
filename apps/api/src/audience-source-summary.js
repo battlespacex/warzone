@@ -89,16 +89,20 @@ function sourceRows(inventory, worker, reports, now) {
                 requestedEnabled && configured === false ? "not configured" : "disabled" : !observedAt ? "unobserved" :
             now - Date.parse(observedAt) > 24 * HOUR ? "stale" :
             (outcome === "failed" || outcome === "cooldown") && latest?.lastFailure === "unavailable_configuration" ? "not configured" :
+            (outcome === "failed" || outcome === "cooldown") && latest?.lastFailure === "access_denied" ? "restricted" :
             outcome === "failed" || outcome === "cooldown" ? outcome :
             lastSuccessAt && freshness === "within 24h" ? "healthy" : "unconfirmed";
         const articleSourceId = source.job === "conflict" ? label(source.articleSourceId) || id : null;
         const shared = Boolean(source.sharedArticleId || sharedIds.has(articleSourceId));
         const reportCounts = bySource.get(articleSourceId);
+        const reports72h = articleSourceId && !shared && complete(72) ? reportCounts?.[72] ?? 0 : null;
+        const productivity = !source.enabled || reports72h == null ? null :
+            reports72h > 0 ? "productive" : availability === "healthy" ? "healthy without retained reports" : null;
         return [{ id, publisher, publisherKey: label(source.publisherKey) || key(publisher) || id, job: label(source.job),
             region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
             disabledReason: source.enabled === false ? label(source.disabledReason) : null,
-            enabled: source.enabled === true, configured, usageApproved, requestedEnabled, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
+            enabled: source.enabled === true, configured, usageApproved, requestedEnabled, freshness, availability, productivity, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             lastFailureStage: COLLECTION_FAILURE_STAGES.has(latest?.lastFailureStage) ? latest.lastFailureStage : null,
             lastFailureMessage: safeCollectionFailureMessage(latest?.lastFailureMessage),
@@ -164,10 +168,21 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             coverage.set(region, row);
         }
         const cycle = worker?.service?.jobs?.conflict?.coverage;
+        const measuredFeeds = sources.filter(source => source.enabled && source.reports72h != null);
+        const retainedSourceIds = new Set((reports || []).map(row => row.source_id).filter(Boolean));
+        const complete72h = Boolean(reports && reports.length < REPORT_LIMIT);
         return { asOf, inventory: workerInventory ? "worker" : registry ? "database_registry" : "unavailable",
             inventoryLimited: inventory.length !== sources.length, healthAvailable: Boolean(worker?.service?.sourceHealth),
             reportsAvailable: Boolean(reports), reportsLimited: reports?.length === REPORT_LIMIT,
             totals: workerInventory || registry ? totals : null, availability, coverage: [...coverage.values()], sources,
+            productivity72h: {
+                complete: complete72h,
+                retainedSourceIds: reports ? retainedSourceIds.size : null,
+                retainedReports: reports?.length ?? null,
+                independentlyMeasuredEnabledFeeds: measuredFeeds.length,
+                productiveEnabledFeeds: complete72h ? measuredFeeds.filter(source => source.reports72h > 0).length : null,
+                healthyEnabledFeedsWithZeroReports: complete72h ? measuredFeeds.filter(source => source.availability === "healthy" && source.reports72h === 0).length : null,
+            },
             conflictCycle: cycle ? { at: date(worker.service.jobs.conflict.completedAt),
                 fetched: count(cycle.fetched), acceptedAfterDeduplication: count(cycle.acceptedAfterDeduplication),
                 duplicateReports: count(cycle.duplicateReports) } : null,

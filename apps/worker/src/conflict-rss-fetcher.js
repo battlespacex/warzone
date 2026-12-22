@@ -223,7 +223,7 @@ function normalizeRssItem(item = {}, source = {}) {
     thumbnail_url: media.thumbnail_url,
 
     // rss-parser can synthesize pubDate from Atom's updated field or assume a zone.
-    published_at: rssPublication(item),
+    published_at: rssPublication(item, source),
     fetched_at: new Date().toISOString(),
 
     raw: {
@@ -243,9 +243,13 @@ function normalizeRssItem(item = {}, source = {}) {
   };
 }
 
-function rssPublication(item) {
+function rssPublication(item, source) {
+  // The Geneva RSS publisher emits explicit Central European zone labels.
+  const rssDate = source?.id === "un-geneva-press-items"
+    ? String(item.sourceRssPublication || "").replace(/\b(CET|CEST)$/, zone => zone === "CET" ? "+0100" : "+0200")
+    : item.sourceRssPublication;
   return parseAbsolutePublicationDate(item.sourceAtomPublication) ||
-    parseAbsolutePublicationDate(item.sourceRssPublication) || parseAbsolutePublicationDate(item.sourceDcPublication);
+    parseAbsolutePublicationDate(rssDate) || parseAbsolutePublicationDate(item.sourceDcPublication);
 }
 
 function publicArticleUrl(link, guid, base) {
@@ -289,7 +293,7 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
         item.contentSnippet, item.summary, item.content, item.description, item["content:encoded"]
       ].map(extractTextValue).join(" "));
       const humanitarian = HUMANITARIAN_CONTEXT.test(narrative);
-      const publishedAt = rssPublication(item);
+      const publishedAt = rssPublication(item, source);
       const time = Date.parse(publishedAt);
       recordPublicationWindow(windows, time, now);
       if (!title) { reject("invalid_item"); continue; }
@@ -297,7 +301,9 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
       if (time > now) { reject("future_publication"); continue; }
       if (time <= now - CONFLICT_RETENTION_MS) { reject("expired"); continue; }
       if (TACTICAL_CONTEXT.test(narrative)) { reject("tactical"); continue; }
-      if (!(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title)))) { reject("below_relevance"); continue; }
+      const institutionalPolicy = source.context_news_profile === "ec-public-policy" &&
+        /\b(?:free trade agreements?|export controls?|restrictive measures|joint statement by (?:hr\/vp|the high representative).{0,110}\bexecutions?)\b/i.test(title);
+      if (!(humanitarian || (source.context_news && (STRATEGIC_CONTEXT.test(title) || institutionalPolicy)))) { reject("below_relevance"); continue; }
       const articleUrl = contextArticleLink(item.sourceLinks, publisher);
       if (!articleUrl) { reject("article_url"); continue; }
       if (seen.has(articleUrl)) { duplicates++; continue; }

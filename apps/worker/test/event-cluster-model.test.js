@@ -52,6 +52,22 @@ test("historical clusters cap their diameter and split on zoom", () => {
   assert.equal(district.length, 3);
 });
 
+test("accepted conflict points cluster at 15 km and separate at 10 km without promoting context", () => {
+  const reports = [
+    event("west", 38, 1, { report_type: "conflict" }),
+    event("east", 38.11, 1, { report_type: "conflict" }),
+    event("context", 38, 1, { report_type: "conflict", metadata: { display_surface: "intel_wire" } }),
+    event("withheld", 38, 1, { report_type: "conflict", metadata: { normalization: { map_eligible: false } } }),
+    event("regional", 38, 1, { report_type: "conflict", location_precision: "REGIONAL" }),
+  ];
+  const local = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "local" });
+  assert.deepEqual(local.map(cluster => cluster.actual_event_count), [2]);
+  const district = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "district" });
+  assert.deepEqual(district.map(cluster => cluster.actual_event_count), [1, 1]);
+  assert.deepEqual(district.map(({ lat, lon }) => ({ lat, lon })).sort((a, b) => a.lat - b.lat),
+    [{ lat: 38, lon: 1 }, { lat: 38.11, lon: 1 }]);
+});
+
 test("three activity centers retain counts across a coarse-to-local zoom and the date line", () => {
   const groups = [[179, 3], [179.95, 2], [-179.05, 3]];
   const rows = groups.flatMap(([lon, count], group) => Array.from({ length: count }, (_, index) =>

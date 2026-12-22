@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 globalThis.window = globalThis.window || {};
+globalThis.__STRATOPS_DEV_TOOLS__ = false;
 
 const {
   applyHotspotNodeAnchorPosition,
@@ -78,6 +79,83 @@ test("invalid or offscreen projections hide all anchored pieces instead of leavi
   assert.equal(node.el.hidden, true);
   assert.equal(node.radiusEl.hidden, true);
   assert.equal(node.uxLabelEl.hidden, true);
+});
+
+test("satellite hover uses only approved thumbnail metadata and clamps to the viewport", async () => {
+  const { showSatelliteHoverPreview, hideSatelliteHoverPreview } =
+    await import("../../../dev/assets/js/warzone-satellite-hover-preview.js");
+  const oldDocument = globalThis.document;
+  const oldWindow = globalThis.window;
+  const oldStyle = globalThis.getComputedStyle;
+  const makeElement = () => ({
+    children: [], style: {}, classList: new Set(),
+    append(...children) { this.children.push(...children); },
+    setAttribute() {}, getAttribute() { return this.src; },
+    getBoundingClientRect() { return { width: 200, height: 140 }; },
+  });
+  const body = makeElement();
+  globalThis.document = { body, createElement: makeElement };
+  globalThis.window = { innerWidth: 300, innerHeight: 200 };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => "12px" });
+  try {
+    const anchor = {};
+    showSatelliteHoverPreview(anchor, { status: "available", imageUrl: "https://example.org/unapproved" }, "Hidden", 290, 190);
+    assert.equal(body.children.length, 0);
+    const imageUrl = "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(12345678-1234-1234-1234-123456789abc)/$value";
+    showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionDate: "2026-12-20", attribution: "Copernicus" }, "Fixture event", 290, 190);
+    const [preview] = body.children;
+    preview.classList.remove = preview.classList.delete.bind(preview.classList);
+    const [header, content] = preview.children[0].children;
+    const [image, credit] = content.children;
+    assert.equal(header.className, "panel-head");
+    assert.equal(header.children[0].textContent, "Fixture event");
+    assert.equal(image.src, imageUrl);
+    assert.equal(credit.textContent, "Copernicus · 20 Dec 2026");
+    showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionTime: "2026-12-20T13:45:00-05:00" }, "Fixture event", 290, 190);
+    assert.match(credit.textContent, /20 Dec 2026.*18:45 UTC/);
+    assert.equal(preview.style.left, "78px");
+    assert.equal(preview.style.top, "48px");
+    hideSatelliteHoverPreview(anchor);
+    assert.equal(preview.classList.has("is-visible"), false);
+  } finally {
+    globalThis.document = oldDocument;
+    globalThis.window = oldWindow;
+    globalThis.getComputedStyle = oldStyle;
+  }
+});
+
+test("a degenerate globe tangent hides only the circle and a tilted projection restores it", () => {
+  const node = { el: elementStub(), radiusEl: elementStub(), uxLabelEl: elementStub(), radiusSize: 80, uxLabelEligible: true };
+  const viewport = { width: 800, height: 600 };
+  applyHotspotNodeAnchorPosition(node, { x: 50, y: 50, matrix: null }, viewport);
+  assert.equal(node.radiusEl.hidden, true);
+  assert.equal(node.uxLabelEl.hidden, false);
+  const matrix = "matrix(0.92, 0.18, -0.3, 0.42, 0, 0)";
+  applyHotspotNodeAnchorPosition(node, { x: 50, y: 50, matrix }, viewport);
+  assert.equal(node.radiusEl.hidden, false);
+  assert.equal(node.radiusEl.style.getPropertyValue("--wzhs-surface-matrix"), matrix);
+});
+
+test("map tuner export groups known variables, honors changes and blocks mounting in a production build", async () => {
+  const { formatMapVisualizationCss, mountMapVisualizationTuner } =
+    await import("../../../dev/assets/js/warzone-map-visualization-tuner.js");
+  const defaults = new Map([
+    ["--activity-air", "#39ff19"],
+    ["--warzone-event-marker-border-alpha", "0.4"],
+    ["--warzone-event-marker-fill-alpha", "0.2"],
+    ["--hotspot-cluster-distance-local-km", "15"],
+  ]);
+  const changes = new Map([["--warzone-event-marker-border-alpha", "0.55"]]);
+  const changed = formatMapVisualizationCss(defaults, changes, true);
+  assert.match(changed, /\/\* Event marker and dot \*\/\n    --warzone-event-marker-border-alpha: 0.55;/);
+  assert.doesNotMatch(changed, /activity-air|cluster-distance/);
+  const full = formatMapVisualizationCss(defaults, new Map());
+  assert.match(full, /\/\* Category colors \*\/\n    --activity-air: #39ff19;/);
+  assert.equal(full.match(/--warzone-event-marker-fill-alpha:/g).length, 1);
+  assert.doesNotMatch(full, /cluster-distance/);
+  assert.equal(formatMapVisualizationCss(defaults, new Map(), true), "");
+  const grid = { querySelector() { assert.fail("production tuner touched the panel"); } };
+  mountMapVisualizationTuner(grid);
 });
 
 test("leader endpoint follows the live cluster anchor while panel geometry stays fixed", () => {

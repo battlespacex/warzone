@@ -361,25 +361,31 @@ async function enrichConflictItemsWithArticleMetadata(items = []) {
 
   if (!toFetch.length) return hydrated;
 
-  const fetched = await runWithConcurrency(toFetch, ARTICLE_FETCH_CONCURRENCY, async ({ item, index }) => {
-    const source = getArticleHostSource(item.url);
+  const byUrl = new Map();
+  for (const entry of toFetch) {
+    const group = byUrl.get(entry.item.url);
+    if (group) group.push(entry);
+    else byUrl.set(entry.item.url, [entry]);
+  }
+  const fetched = await runWithConcurrency([...byUrl], ARTICLE_FETCH_CONCURRENCY, async ([url, group]) => {
+    const source = getArticleHostSource(url);
     return runArticleHostTask(source, async () => {
-      if (!shouldAttemptSource(source)) return { index, item };
+      if (!shouldAttemptSource(source)) return group;
       try {
-        const html = await fetchArticleHtml(item.url);
+        const html = await fetchArticleHtml(url);
         recordSourceSuccess(source, 1);
-        return { index, item: buildEnrichedItem(item, html) };
+        return group.map(({ index, item }) => ({ index, item: buildEnrichedItem(item, html) }));
       } catch (error) {
         const health = recordSourceFailure(source, error);
         if (shouldLogSourceFailure(source, health)) {
           console.warn(`[conflict] ${formatSourceFailure(source, health)} RSS metadata fallback`);
         }
-        return { index, item };
+        return group;
       }
     });
   });
 
-  fetched.forEach((result) => {
+  fetched.flat().forEach((result) => {
     if (!result) return;
     hydrated[result.index] = result.item;
   });

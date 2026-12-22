@@ -5,6 +5,22 @@ import vm from "node:vm";
 
 const readSource = (relativePath) => readFile(new URL(relativePath, import.meta.url), "utf8");
 
+test("realtime map cache keeps unresolved geography out and accepts a genuine zero coordinate", async () => {
+    const source = await readSource("../../../dev/assets/js/supabase.js");
+    const method = source.match(/^    mergeRealtimeMapEvent\([^]*?^    \},/m)[0];
+    const key = "synthetic:-1:1:-1:1:72";
+    const cache = new Map([[key, { rows: [] }]]);
+    const context = vm.createContext({ __mapEventsRegionCache: cache, mergeMapEventRows: (rows, event) => [...rows, event] });
+    const api = vm.runInContext(`({${method}})`, context);
+    api.mergeRealtimeMapEvent({ id: "missing", lat: null, lon: null });
+    api.mergeRealtimeMapEvent({ id: "blank", lat: " ", lon: "" });
+    api.mergeRealtimeMapEvent({ id: "out-of-region", lat: 5, lon: 5 });
+    assert.equal(cache.get(key).rows.length, 0);
+    const observation = { id: "real-zero", lat: 0, lon: 0 };
+    api.mergeRealtimeMapEvent(observation);
+    assert.deepEqual(cache.get(key).rows, [observation]);
+});
+
 test("bootstrap aborts the old region and returns only the current region snapshot", async () => {
     const source = await readSource("../../../dev/assets/js/essential.js");
     const body = source.match(/async function readInitialRegionMapEvents\([^]*?\n}/)[0];

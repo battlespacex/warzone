@@ -66,10 +66,11 @@ test("live html and telegram source registries include requested additions", () 
 });
 
 test("UN Geneva has a single aggregate feed with an explicit context-only publication policy", () => {
-  const url = "https://www.ungeneva.org/news-media/press-items-list/rss.xml";
-  const feeds = getRssSources({ includeDisabled: true }).filter(source => source.url === url);
+  const url = "https://www.ungeneva.org/en/news-media/press-items-list/rss.xml";
+  const feeds = getRssSources({ includeDisabled: true }).filter(source => source.url.includes("ungeneva.org/"));
   assert.equal(feeds.length, 1);
   assert.equal(feeds[0].id, "un-geneva-press-items");
+  assert.equal(feeds[0].url, url);
   assert.equal(feeds[0].context_only, true);
   assert.equal(feeds[0].map_eligible, false);
   assert.equal(feeds[0].context_article_policy.origin, new URL(url).origin);

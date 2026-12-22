@@ -17,15 +17,16 @@ const DEFAULT_CLUSTER_DISTANCE_KM = Object.freeze({
     world: 900,
     theater: 220,
     regional: 90,
-    local: 30,
-    district: 8,
+    local: 15,
+    district: 10,
     street: 0.5,
 });
 const HISTORICAL_CLUSTER_DISTANCE_KM = Object.freeze({
     world: 300,
     theater: 120,
     regional: 60,
-    local: 22,
+    local: 15,
+    district: 10,
 });
 
 const SEVERITY_WEIGHT = Object.freeze({ low: 0.72, medium: 1, high: 1.55, critical: 2.2 });
@@ -146,8 +147,14 @@ function isPointClusterEligible(event = {}) {
     const lat = Number(event.lat);
     const lon = Number(event.lon);
     const precision = getLocationPrecision(event);
+    const surface = String(event.display_surface || event.displaySurface || event.metadata?.display_surface || event.metadata?.displaySurface || "").trim().toLowerCase();
+    const tags = Array.isArray(event.tags) ? event.tags : [];
     return event.map_eligible !== false
         && event.mapEligible !== false
+        && event.metadata?.map_eligible !== false
+        && event.metadata?.normalization?.map_eligible !== false
+        && !["intel_wire", "intel-wire"].includes(surface)
+        && !tags.some(tag => /^intel[-_]wire[-_]only$/i.test(tag.trim?.() || ""))
         && Number.isFinite(lat)
         && Number.isFinite(lon)
         && Math.abs(lat) <= 90

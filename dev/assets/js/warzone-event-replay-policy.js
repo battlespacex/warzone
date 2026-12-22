@@ -1,4 +1,25 @@
-import { hasTrustedMapCoordinates } from "../../../apps/shared/event-location-policy.js";
+import { cleanStructuredPlace, getReportedGeography, hasFiniteCoordinates, hasTrustedMapCoordinates, readEventLocation } from "../../../apps/shared/event-location-policy.js";
+
+export function readReplayLocationEvidence(event) {
+    const location = readEventLocation(event);
+    const geography = getReportedGeography(event, location);
+    const usableName = !geography.conflicting && !geography.publisherPoint && !geography.unsafeMethod;
+    const label = location.precision === 'LOCAL'
+        ? location.event_city || event.location_label || event.locationLabel
+        : location.precision === 'REGIONAL'
+            ? location.event_region || geography.country
+            : event.location_label || event.locationLabel;
+    return {
+        locationPrecision: location.precision,
+        locationMethod: location.method,
+        eventCountry: location.event_country || geography.country,
+        eventRegion: usableName ? location.event_region : null,
+        reportedLocationLabel: usableName ? cleanStructuredPlace(label) : null,
+        reportedPosition: hasTrustedMapCoordinates(event)
+            ? { lat: Number(event.lat ?? event.latitude), lon: Number(event.lon ?? event.longitude) }
+            : null,
+    };
+}
 import { resolveReplayCountryReference } from "./warzone-location-resolver.js";
 import { reportedStrikeOrigin, strikeArcCategory } from './warzone-strike-arc-profile.js';
 
@@ -66,14 +87,16 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
     const references = event.source_references || event.sources;
     const sources = Array.isArray(references) && references.length ? references : (event.source_url || event.sourceUrl ? [{url:event.source_url || event.sourceUrl, name:event.source_name || event.sourceName || null}] : []);
     const eligible = !!kind && Number.isFinite(timestamp) && timestamp <= now && sources.length > 0 && !event.is_simulation && !event.isSimulation;
-    const located = eligible && hasTrustedMapCoordinates(event);
+    const location = Object.hasOwn(event, 'reportedPosition') ? event : readReplayLocationEvidence(event);
+    const located = eligible && hasFiniteCoordinates(location.reportedPosition?.lat, location.reportedPosition?.lon);
     const country=eligible?illustrativeCountry(event,text):null;
     const origin=eligible?originPoint:null;
     const intelligence=classifyStrikeIntelligence(event);
     return {
         id: String(event.id || ""), eligible, available: located, kind,
         category: event.category || null, weapon: weapon || null, date,
-        impact: located ? {lat:Number(event.lat ?? event.latitude),lon:Number(event.lon ?? event.longitude)} : null,
+        impact: located ? location.reportedPosition : null,
+        reportedLocationLabel: location.reportedLocationLabel,
         impactRegion: event.location_label || event.locationLabel || null,
         originRegion: event.reported_origin_region || event.metadata?.reported_origin_region || null,
         responsibleParty: event.reported_responsible_party || event.metadata?.reported_responsible_party || null,

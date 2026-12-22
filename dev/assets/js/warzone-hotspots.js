@@ -3,6 +3,7 @@ import * as Cesium from "cesium";
 import { mountEventReplayAction } from "./warzone-event-replay.js";
 import { requestSharedSceneRender } from "./warzone-animation-scheduler.js";
 import { isEventVisible } from "./warzone-layers.js";
+import { showSatelliteHoverPreview, hideSatelliteHoverPreview } from "./warzone-satellite-hover-preview.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -695,15 +696,15 @@ function createHotspotWorldAnchor(lon, lat) {
     const longitude = Number(lon);
     const latitude = Number(lat);
     if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return null;
-    const metersSample = Math.max(1200, cssNumber("--wzhs-surface-sample-meters", 24000));
-    const latMeters = 111320;
-    const lonMeters = Math.max(1, Math.cos((latitude * Math.PI) / 180) * 111320);
+    const metersSample = Math.max(100, cssNumber("--wzhs-surface-tangent-sample-meters", 1000));
+    const center = Cesium.Cartesian3.fromDegrees(longitude, latitude, 0);
+    const tangent = Cesium.Transforms.eastNorthUpToFixedFrame(center);
     return {
         longitude,
         latitude,
-        center: Cesium.Cartesian3.fromDegrees(longitude, latitude, 0),
-        east: Cesium.Cartesian3.fromDegrees(longitude + (metersSample / lonMeters), latitude, 0),
-        north: Cesium.Cartesian3.fromDegrees(longitude, latitude + (metersSample / latMeters), 0),
+        center,
+        east: Cesium.Matrix4.multiplyByPoint(tangent, new Cesium.Cartesian3(metersSample, 0, 0), new Cesium.Cartesian3()),
+        north: Cesium.Matrix4.multiplyByPoint(tangent, new Cesium.Cartesian3(0, metersSample, 0), new Cesium.Cartesian3()),
     };
 }
 function projectHotspotWorldAnchor(scene, anchor) {
@@ -711,11 +712,11 @@ function projectHotspotWorldAnchor(scene, anchor) {
     if (!center) return null;
     const east = projectWorldPosition(scene, anchor?.east);
     const north = projectWorldPosition(scene, anchor?.north);
-    if (!east || !north) return { ...center, matrix: "" };
+    if (!east || !north) return { ...center, matrix: null };
     const ex = { x: east.x - center.x, y: east.y - center.y };
     const ny = { x: north.x - center.x, y: north.y - center.y };
     const avg = (Math.hypot(ex.x, ex.y) + Math.hypot(ny.x, ny.y)) * 0.5;
-    if (!(avg > 0.0001)) return { ...center, matrix: "" };
+    if (!(avg > 0.0001) || Math.abs(ex.x * ny.y - ex.y * ny.x) < avg * avg * 0.001) return { ...center, matrix: null };
     return {
         ...center,
         matrix: `matrix(${(ex.x / avg).toFixed(5)}, ${(ex.y / avg).toFixed(5)}, ${(ny.x / avg).toFixed(5)}, ${(ny.y / avg).toFixed(5)}, 0, 0)`,
@@ -840,6 +841,12 @@ function createHotspotRadiusEl(cluster) {
     el.setAttribute("aria-hidden", "true");
     return el;
 }
+export function createDevActivityCircle(domain, severity) {
+    if (typeof __STRATOPS_DEV_TOOLS__ === "undefined" || !__STRATOPS_DEV_TOOLS__) return null;
+    const circle = createHotspotRadiusEl({ cat: domain, severity, pulse_eligible: true, pulse_mode: "subtle" });
+    circle.classList.add("wz-dev-visual-sample-ring");
+    return circle;
+}
 function applyHotspotRadiusModel(el, cluster) {
     if (!el) return;
     const domain = String(cluster?.cat || cluster?.dominant_domain || "mixed").toLowerCase();
@@ -848,7 +855,7 @@ function applyHotspotRadiusModel(el, cluster) {
         "wzhs-radius",
         `wzhs-radius--${domain}`,
         `wzhs-radius--sev-${severity}`,
-        cluster?.pulse_eligible ? `wzhs-radius--pulse-${cluster.pulse_mode || "subtle"}` : "",
+        cluster?.pulse_eligible && cluster.pulse_mode === "strong" ? "wzhs-radius--pulse-strong" : "wzhs-radius--pulse-subtle",
     ].filter(Boolean).join(" ");
     if (el.className !== className) el.className = className;
     if (el.dataset.category !== domain) el.dataset.category = domain;
@@ -864,6 +871,7 @@ function applyHotspotRadiusModel(el, cluster) {
 }
 function removeHotspotNode(node) {
     if (!node) return;
+    hideSatelliteHoverPreview(node.satelliteEl);
     node.el?.classList.add("wzhs--leaving");
     node.radiusEl?.classList.add("wzhs-radius--leaving");
     node.satelliteEl?.classList.add("wzhs-satellite-observation--leaving");
@@ -898,9 +906,17 @@ function createHotspotSatelliteObservationEl() {
     el.type = "button";
     el.className = "wzhs-satellite-observation";
     el.innerHTML = `<span class="wzhs-satellite-observation__icon" aria-hidden="true"></span>`;
+    el.addEventListener("pointerenter", () => {
+        const observation = el.__wzSatelliteObservation;
+        const rect = el.getBoundingClientRect();
+        showSatelliteHoverPreview(el, getAvailableSatelliteContext(observation), observation?.display_title || observation?.title,
+            rect.left + rect.width / 2, rect.top + rect.height / 2);
+    });
+    el.addEventListener("pointerleave", () => hideSatelliteHoverPreview(el));
     const activate = (event) => {
         const observation = el.__wzSatelliteObservation;
         if (!observation) return;
+        hideSatelliteHoverPreview(el);
         event.preventDefault();
         event.stopPropagation();
         const screenPosition = Number.isFinite(Number(event.clientX)) && Number.isFinite(Number(event.clientY))
@@ -1342,12 +1358,11 @@ export function applyHotspotNodeAnchorPosition(node, projected, viewport) {
         && x >= -edgePad && x <= width + edgePad
         && y >= -edgePad && y <= height + edgePad;
     node.anchorVisible = visible;
-    setElementHidden(node.radiusEl, !visible);
+    setElementHidden(node.radiusEl, !visible || projected?.matrix === null);
     setElementHidden(node.el, !visible);
-    setElementHidden(
-        node.satelliteEl,
-        !visible || node.satelliteAvailable !== true || node.satelliteLayerVisible === false
-    );
+    const satelliteHidden = !visible || node.satelliteAvailable !== true || node.satelliteLayerVisible === false;
+    setElementHidden(node.satelliteEl, satelliteHidden);
+    if (satelliteHidden && node.satelliteEl) hideSatelliteHoverPreview(node.satelliteEl);
     setElementHidden(node.uxLabelEl, !visible || node.uxLabelEligible === false);
     setElementHidden(node.uxLabelEl?.__wzMapReplay, !visible);
     if (!visible) return false;
@@ -1749,11 +1764,19 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
         }
         updateCurrentAnchorPositions();
     }
+    function renderWithStatus(fromPostRender) {
+        try {
+            render(fromPostRender);
+        } catch (error) {
+            options.onRenderError?.();
+            throw error;
+        }
+    }
     function scheduleRender(delay = 0) {
         if (destroyed || rafPending) return;
         rafPending = true;
         if (delay <= 0) {
-            renderRafId = requestAnimationFrame(() => render());
+            renderRafId = requestAnimationFrame(() => renderWithStatus(false));
         } else {
             renderTimerId = setTimeout(() => {
                 renderTimerId = 0;
@@ -1777,7 +1800,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 getCurrentClusterCacheKey(),
                 lastZoomConfigKey
             )) {
-                render(true);
+                renderWithStatus(true);
                 lastMoveProjectionMs = now;
                 return;
             }

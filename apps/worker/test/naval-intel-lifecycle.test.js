@@ -12,23 +12,37 @@ function harness(){
  const c=vm.createContext({selectNavalActivities,api:{},Cesium:{CustomDataSource:DataSource,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:1},Cartesian3:{fromDegrees:()=>({})},Color:{ORANGE:{},BLACK:{}},Ellipsoid:{WGS84:{}},Math:{toDegrees:value=>value*180/Math.PI}},isLayerEnabled:()=>enabled,onLayerChange:fn=>(layers.add(fn),()=>layers.delete(fn)),onRegionChange:fn=>(regions.add(fn),()=>regions.delete(fn)),getActiveRegion:()=>({bounds:{minLon:0,maxLon:100,minLat:0,maxLat:50}}),isRegionTransitionInFlight:()=>false,window,document:{createElement:tag=>new Element(tag),getElementById:id=>({'wz-naval-reports':panel,'wz-naval-report-list':body})[id],body:{append:()=>assert.fail('Standalone widget mounted')},addEventListener:(name,fn)=>documents.set(name,fn),removeEventListener:name=>documents.delete(name)},AbortController,setTimeout,clearTimeout});
  vm.runInContext(source.replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,''),c);
  const request=async()=>{requests++;return {events:[row],sources:[]};};
- return {c,viewer,request,body,window,get nodes(){return panel.hidden?[]:[panel];},dataSources,layers,regions,documents,clusterCallbacks,get requests(){return requests;},get adds(){return adds;},toggle(value,id='naval'){enabled=value;for(const fn of layers)fn(id);}};
+ return {c,viewer,request,row,body,window,get nodes(){return panel.hidden?[]:[panel];},dataSources,layers,regions,documents,clusterCallbacks,get requests(){return requests;},get adds(){return adds;},toggle(value,id='naval'){enabled=value;for(const fn of layers)fn(id);}};
 }
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-test('restricted and failed naval requests never display a zero source count',async()=>{
- const labels=[[401,/access restricted/],[403,/access restricted/],[503,/intelligence unavailable/],[200,/0 ready sources/]];
- const text=node=>[node.textContent,...node.children.map(text)].join(' ');
- for(const [status,label] of labels){
+test('Reported Naval Activity stays hidden while loading, restricted, unavailable or empty',async()=>{
+ for(const status of [401,403,503,200]){
   const h=harness();const owner=h.c.initNavalIntelligence(h.viewer,{request:async()=>{
    if(status!==200)throw Object.assign(new Error('fixture failure'),{status});
    return {events:[],sources:[]};
   }});
-  h.toggle(true);await flush();
-  assert.match(text(h.nodes[0]),label);
-  if(status!==200)assert.doesNotMatch(text(h.nodes[0]),/0 ready sources|No eligible reports/);
+  h.toggle(true);assert.equal(h.nodes.length,0);await flush();
+  assert.equal(h.nodes.length,0);assert.equal(h.body.children.length,0);
   assert.deepEqual([...h.dataSources],['aircraft','satellites']);
   owner.dispose();
  }
+});
+test('only eligible reports reveal the section, including when Historical sightings is enabled',async()=>{
+ const h=harness();
+ const expired={...h.row,id:'e'.repeat(64),valid_until:new Date(Date.now()-60000).toISOString()};
+ const outside={...h.row,id:'b'.repeat(64),geometry:{type:'Point',coordinates:[-100,25]}};
+ let reports=[expired,outside];
+ const owner=h.c.initNavalIntelligence(h.viewer,{request:async()=>({events:reports,sources:[]})});
+ h.toggle(true);await flush();assert.equal(h.nodes.length,0);
+ reports=[h.row,expired,outside];
+ h.window.__stratopsMember={};
+ h.window.dispatchEvent(new Event('stratops-auth-changed'));await flush();
+ assert.equal(h.nodes.length,1);
+ assert.equal(h.body.children.filter(el=>el.tag==='article').length,1);
+ const historical=h.body.children.find(el=>el.className==='wz-notice-controls').children[0].children[0];
+ historical.checked=true;historical.onchange();await flush();
+ assert.equal(h.body.children.filter(el=>el.tag==='article').length,2);
+ owner.dispose();
 });
 test('naval owns only its resources; repeated OFF/ON reuses cache, preserves AIS/Air/satellites, and disposes listeners',async()=>{
  const h=harness();const owner=h.c.initNavalIntelligence(h.viewer,{request:h.request});assert.equal(h.requests,0);assert.equal(h.c.initNavalIntelligence(h.viewer),owner);
@@ -43,8 +57,8 @@ test('sign-out clears report cards and their map geometry without touching other
  h.toggle(true);await flush();assert.equal(h.dataSources.size,3);
  h.window.dispatchEvent(new Event('stratops-auth-changed'));
  assert.deepEqual([...h.dataSources],['aircraft','satellites']);
- assert.equal(h.body.children.some(el=>el.tag==='article'),false);
- assert.match(h.body.children.at(-1).textContent,/access restricted/);
+ assert.equal(h.nodes.length,0);
+ assert.equal(h.body.children.length,0);
  owner.dispose();
 });
 test('settled viewport filtering and native report clustering release their owned callbacks on OFF',async()=>{

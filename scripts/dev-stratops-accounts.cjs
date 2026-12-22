@@ -8,7 +8,7 @@ const loopbackPeers = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const accountPaths = new Set(["/session", "/register", "/recover", "/verify", "/reset", "/login", "/logout"]);
 const readinessPath = "/__stratops_dev_accounts";
 
-function mountDevStratOpsAccounts(app, env = process.env) {
+function mountDevStratOpsAccounts(app, env = process.env, { allowAutoSession = false } = {}) {
     const target = URL.parse(env.STRATOPS_ACCOUNTS_DEV_API_URL || "");
     const key = env.STRATOPS_ACCOUNTS_DEV_ORIGIN_KEY || "";
     const configured = target && ["http:", "https:"].includes(target.protocol) &&
@@ -38,6 +38,9 @@ function mountDevStratOpsAccounts(app, env = process.env) {
     if (fixture) {
         router.use(async (req, res, next) => {
             try {
+                const proxied = Object.keys(req.headers).some(name => name === "forwarded" || name === "via" || name.startsWith("x-forwarded-"));
+                if (allowAutoSession && !proxied && env.STRATOPS_ACCOUNTS_DEV_AUTO_SESSION === "true" && req.path === "/session"
+                    && fixture.respondWithDevelopmentSession(req, res)) return;
                 fixtureRouter ??= fixture.createMembershipFixture();
                 const handle = await fixtureRouter;
                 req.headers.origin = portalOrigin;

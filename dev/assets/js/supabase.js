@@ -601,6 +601,7 @@ export const api = {
     },
 
     mergeRealtimeMapEvent(event = {}) {
+        if ([event.lat, event.lon].some(value => value == null || (typeof value === "string" && value.trim() === ""))) return;
         const lat = Number(event.lat);
         const lon = Number(event.lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;

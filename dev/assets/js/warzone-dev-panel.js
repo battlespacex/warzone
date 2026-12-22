@@ -2,6 +2,7 @@
 import "../css/warzone-dev-panel.css";
 import * as Cesium from "cesium";
 import { openStrikePreviewTuner } from "./warzone-strike-preview-tuner.js";
+import { mountMapVisualizationTuner } from "./warzone-map-visualization-tuner.js";
 import { openAircraftGallery } from "./warzone-aircraft-gallery.js";
 import {
     openSatelliteImageryViewer,
@@ -2915,6 +2916,7 @@ const DEV_PANEL_SECTIONS = [
     { value: "strikes", label: "Strikes" },
     { value: "alerts", label: "Alerts" },
     { value: "environment", label: "Environment" },
+    { value: "map-visualization", label: "Map Visualization" },
 ];
 const DEV_SECTION_ALIASES = {
     aircraft: ["aircraft", "live-aircraft", "live-asset-tuner"],
@@ -2933,6 +2935,7 @@ const DEV_SECTION_FEATURES = {
     strikes: ["missileStrikes"],
     alerts: ["fictionalAlerts"],
     environment: ["environmentControls"],
+    "map-visualization": ["environmentControls"],
 };
 function isDevSectionEnabled(section) {
     return (DEV_SECTION_FEATURES[section] || []).some(isLocalDeveloperFeatureEnabled);
@@ -3711,6 +3714,7 @@ export function initDevPanel() {
     performance.measure?.("stratops-dev-tuners", { start: tunerStart, end: performance.now() });
     annotateDevPanelSections();
     initDevPanelAccordions();
+    if (isLocalDeveloperFeatureEnabled("environmentControls")) mountMapVisualizationTuner(body?.querySelector(".wz-dev-grid"));
     initDevPanelSectionFilter();
     showFullDevPanel();
     initDevUiVisibilityControls();

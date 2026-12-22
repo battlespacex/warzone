@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "release": "1.143.0-12298e2e1965b06f-standard",
+  "release": "1.143.0-fa8028d4dcbcc9b0-standard",
   "variant": "standard",
   "cesiumVersion": "1.143.0",
-  "baseUrl": "/assets/cesium/releases/1.143.0-12298e2e1965b06f-standard",
+  "baseUrl": "/assets/cesium/releases/1.143.0-fa8028d4dcbcc9b0-standard",
   "files": [
     {
       "path": "Assets/IAU2006_XYS/IAU2006_XYS_0.json",

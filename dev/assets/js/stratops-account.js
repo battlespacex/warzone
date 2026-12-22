@@ -246,6 +246,11 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             const member = await checkSession();
             if (busy || revision !== membershipRevision) return;
             publishMember(member);
+            if (process.env.NODE_ENV === "development" && local && member?.developmentFixture === true &&
+                entry && !entry.hidden && !entry.hasAttribute("data-account-managing") && acknowledgement) {
+                acknowledgement.checked = true;
+                enterAfterSignIn?.();
+            }
             if (member && waitingForVerification && entry?.hasAttribute("data-account-managing")) {
                 finishManagement();
             } else if ((!member && view === "member") || (member && view === "login")) {

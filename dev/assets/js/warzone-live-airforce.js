@@ -9,6 +9,7 @@ import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asse
 import { isLayerEnabled } from "./warzone-layers.js";
 import { createAircraftIdentityIndex } from "./warzone-aircraft-identity-index.js";
 import { startLiveAssetHoverPulse, stopLiveAssetHoverPulse } from "./warzone-live-asset-hover-pulse.js";
+import { immersiveMapEnabled } from "./warzone-immersive-map.js";
 import { flyToRegion, getActiveRegion } from "./warzone-region-selector.js";
 /* ================= STATE ================= */
 let __liveTrackEntities = new Map();
@@ -203,8 +204,6 @@ const LIVE_TRACK_TRAIL_SMOOTH_KEEP_TAIL_POINTS = 2;
 const LIVE_TRACK_TRAIL_SMOOTH_MAX_POINTS = 320;
 const LIVE_TRACK_TRAIL_HEAD_INVALIDATION_METERS = 0.5;
 const LIVE_TRACK_FOCUS_ROUTE_HEAD_INVALIDATION_METERS = 0.5;
-const LIVE_TRACK_FOCUS_ROUTE_CAMERA_INVALIDATION_METERS = 40;
-const LIVE_TRACK_FOCUS_ROUTE_ANGLE_INVALIDATION_RADIANS = 0.35 * Math.PI / 180;
 const LIVE_TRACK_SEED_HISTORY_MAX_POINTS = LIVE_TRACK_FOCUSED_MAX_TRAIL_POINTS;
 const LIVE_TRACK_HISTORY_JUMP_MIN_METERS = 5000;
 const LIVE_TRACK_HISTORY_SPEED_GRACE_FACTOR = 1.5;
@@ -1749,7 +1748,7 @@ function getAircraftModelScaleByZoomBand(track = {}) {
 function getLiveTrackStyleConfig(track = {}) {
     const subtype = resolveLiveTrackSizingSubtype(track);
     return {
-        trailColor: getCssColor("--warzone-live-track-color", "rgba(24,226,219,1)"),
+        trailColor: getCssColor("--warzone-live-track-color", "#0de94f"),
         trailOpacity: getCssNumber("--warzone-live-track-opacity", 0.96),
         trailWidth: getCssNumber("--warzone-live-track-width", 4.2),
         scale: getAircraftModelScaleByZoomBand(track),
@@ -6320,59 +6319,10 @@ function getRouteSegmentBetweenDistances(positions = [], startDistanceMeters = 0
     const end = getRoutePointAtDistance(positions, endDistanceMeters);
     return start && end && getCartesianDistanceMeters(start, end) > 0 ? [start, end] : [];
 }
-function getRouteScreenFadeDistanceMeters(positions = [], targetPixels = 56) {
-    const viewer = window.__warzoneViewer;
-    const sceneToWindow = Cesium.SceneTransforms?.worldToWindowCoordinates ?? Cesium.SceneTransforms?.wgs84ToWindowCoordinates;
-    if (!viewer?.scene || typeof sceneToWindow !== "function" || positions.length < 2) return Number.NaN;
-    let walkedPixels = 0;
-    let walkedMeters = 0;
-    let previousScreen = null;
-    try {
-        previousScreen = sceneToWindow(viewer.scene, positions[0]);
-    } catch {
-        return Number.NaN;
-    }
-    if (!previousScreen || !Number.isFinite(previousScreen.x) || !Number.isFinite(previousScreen.y)) return Number.NaN;
-    for (let index = 1; index < positions.length; index += 1) {
-        let screen = null;
-        try {
-            screen = sceneToWindow(viewer.scene, positions[index]);
-        } catch {
-            return Number.NaN;
-        }
-        if (!screen || !Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return Number.NaN;
-        const dx = screen.x - previousScreen.x;
-        const dy = screen.y - previousScreen.y;
-        const segmentPixels = Math.hypot(dx, dy);
-        const segmentMeters = getCartesianDistanceMeters(positions[index - 1], positions[index]);
-        if (Number.isFinite(segmentPixels) && segmentPixels > 0 && Number.isFinite(segmentMeters) && segmentMeters > 0) {
-            if (walkedPixels + segmentPixels >= targetPixels) {
-                const ratio = clamp((targetPixels - walkedPixels) / segmentPixels, 0, 1);
-                return walkedMeters + segmentMeters * ratio;
-            }
-            walkedPixels += segmentPixels;
-            walkedMeters += segmentMeters;
-        }
-        previousScreen = screen;
-    }
-    return Number.NaN;
-}
-function getFocusedRouteFadeDistanceMeters(positions = [], totalMeters = Number.NaN) {
-    const routeMeters = Number.isFinite(totalMeters) ? totalMeters : getPolylineDistanceMeters(positions);
-    if (!Number.isFinite(routeMeters) || routeMeters <= 0) return 0;
-    const targetPixels = clamp(getCssNumber("--warzone-live-track-route-fade-px", 28), 20, 32);
-    let fadeMeters = getRouteScreenFadeDistanceMeters(positions, targetPixels);
-    if (!Number.isFinite(fadeMeters) || fadeMeters <= 0) {
-        const cameraHeight = getViewerCameraHeightMeters();
-        fadeMeters = Number.isFinite(cameraHeight) ? clamp(cameraHeight * 0.018, 750, 60000) : routeMeters * 0.05;
-    }
-    fadeMeters = clamp(fadeMeters, 0, routeMeters * 0.35);
-    return fadeMeters < routeMeters * 0.6 ? fadeMeters : 0;
-}
 function buildFocusedRouteGeometry(trackKey = "") {
     const positions = getFocusedRoutePositions(trackKey);
     const totalMeters = getPolylineDistanceMeters(positions);
-    const fadeMeters = getFocusedRouteFadeDistanceMeters(positions, totalMeters);
+    const fadeMeters = totalMeters * clamp(getCssNumber("--warzone-live-track-route-fade-fraction", 0.05), 0, 0.35);
     const shouldFade = positions.length >= 2 && fadeMeters > 0 && totalMeters > fadeMeters * 1.15;
     const fadeSegments = [];
     if (shouldFade) {
@@ -6395,19 +6345,14 @@ function getFocusedRouteGeometryInputs(trackKey = "") {
     const trail = __liveTrackTrails.get(trackKey) || [];
     const entity = viewer?.entities?.getById?.(`track-${trackKey}`);
     const headPosition = getPositionCartesian(entity);
-    const cameraPosition = viewer?.camera?.positionWC || viewer?.camera?.position || null;
     return {
         historyLength: trail.length,
         historyLastTs: Number(trail[trail.length - 1]?.ts || 0),
         committedThrough: Number(entity?.__liveTrackLastCommittedSourceTimestamp || 0),
         historyLastPosition: trail[trail.length - 1]?.position,
         headPosition,
-        cameraPosition,
-        cameraHeading: Number(viewer?.camera?.heading || 0),
-        cameraPitch: Number(viewer?.camera?.pitch || 0),
-        cameraRoll: Number(viewer?.camera?.roll || 0),
         terrainActive: isFocusedTerrainModeActive(),
-        fadePixels: clamp(getCssNumber("--warzone-live-track-route-fade-px", 28), 20, 32),
+        fadeFraction: getCssNumber("--warzone-live-track-route-fade-fraction", 0.05),
         smoothing: getLiveTrackTrailSmoothingStrength(),
     };
 }
@@ -6419,7 +6364,7 @@ function canReuseFocusedRouteGeometry(cache, trackKey = "", inputs = {}) {
         cache.committedThrough !== inputs.committedThrough ||
         cache.historyLastPosition !== inputs.historyLastPosition ||
         cache.terrainActive !== inputs.terrainActive ||
-        cache.fadePixels !== inputs.fadePixels ||
+        cache.fadeFraction !== inputs.fadeFraction ||
         cache.smoothing !== inputs.smoothing
     ) {
         return false;
@@ -6430,17 +6375,7 @@ function canReuseFocusedRouteGeometry(cache, trackKey = "", inputs = {}) {
     ) {
         return false;
     }
-    if (
-        getCartesianDistanceMeters(cache.cameraPosition, inputs.cameraPosition) >=
-        LIVE_TRACK_FOCUS_ROUTE_CAMERA_INVALIDATION_METERS
-    ) {
-        return false;
-    }
-    return (
-        Math.abs(Number(cache.cameraHeading || 0) - Number(inputs.cameraHeading || 0)) < LIVE_TRACK_FOCUS_ROUTE_ANGLE_INVALIDATION_RADIANS &&
-        Math.abs(Number(cache.cameraPitch || 0) - Number(inputs.cameraPitch || 0)) < LIVE_TRACK_FOCUS_ROUTE_ANGLE_INVALIDATION_RADIANS &&
-        Math.abs(Number(cache.cameraRoll || 0) - Number(inputs.cameraRoll || 0)) < LIVE_TRACK_FOCUS_ROUTE_ANGLE_INVALIDATION_RADIANS
-    );
+    return true;
 }
 function getFocusedRouteGeometry(trackKey = "") {
     const key = String(trackKey || "");
@@ -6454,9 +6389,6 @@ function getFocusedRouteGeometry(trackKey = "") {
         ...inputs,
         headPosition: inputs.headPosition
             ? Cesium.Cartesian3.clone(inputs.headPosition, new Cesium.Cartesian3())
-            : null,
-        cameraPosition: inputs.cameraPosition
-            ? Cesium.Cartesian3.clone(inputs.cameraPosition, new Cesium.Cartesian3())
             : null,
         geometry,
     };
@@ -6476,11 +6408,46 @@ function getFocusedRouteWidth(track = {}) {
     const focusedWidthFactor = clamp(getCssNumber("--warzone-live-focus-route-width-factor", 1), 0.6, 1.4);
     return clamp(Math.max(focusedWidth, baseWidth * focusedWidthFactor), 1, 8);
 }
+function getAircraftTrailGlow(selected) {
+    return clamp(getCssNumber(selected ? "--warzone-live-track-focus-glow" : "--warzone-live-track-glow", selected ? 0.36 : 0.28), 0, 1);
+}
+function createAircraftTrailMaterial(color, { glow, taper = true } = {}) {
+    if (!immersiveMapEnabled()) return new Cesium.ColorMaterialProperty(color);
+    const type = "StratOpsAircraftTrail";
+    const cache = Cesium.Material._materialCache;
+    if (!cache.getMaterial(type)) {
+        cache.addMaterial(type, {
+            fabric: {
+                type,
+                uniforms: { color: Cesium.Color.GREEN, glow: 0.28, taperPower: 1 },
+                source: `
+                    czm_material czm_getMaterial(czm_materialInput materialInput) {
+                        czm_material material = czm_getDefaultMaterial(materialInput);
+                        float edge = abs(materialInput.st.t - 0.5) * 2.0;
+                        float core = 1.0 - smoothstep(0.49, 0.62, edge);
+                        float halo = glow * (1.0 - smoothstep(0.49, 1.0, edge));
+                        float taper = clamp(taperPower / max(0.001, 0.5 - materialInput.st.s * 0.5) - taperPower / 0.5, 0.0, 1.0);
+                        material.emission = czm_gammaCorrect(color).rgb;
+                        material.alpha = max(core, halo) * color.a * (taperPower < 1.0 ? taper : 1.0);
+                        return material;
+                    }`
+            },
+            translucent: true
+        });
+    }
+    return {
+        isConstant: true,
+        definitionChanged: new Cesium.Event(),
+        getType: () => type,
+        getValue: (_time, result = {}) => Object.assign(result, { color, glow, taperPower: taper ? 0.38 : 1 }),
+        equals(other) { return this === other; }
+    };
+}
 function getFocusedRouteMaterial(alpha = 0.92) {
     const color = Cesium.Color.fromCssColorString(
-        getCssColor("--warzone-live-track-color", "rgba(24,226,219,1)")
-    ).withAlpha(clamp(alpha, 0, 1));
-    return new Cesium.ColorMaterialProperty(color);
+        getCssColor("--warzone-live-track-color", "#0de94f")
+    ).withAlpha(clamp(alpha * getCssNumber("--warzone-live-track-opacity", 0.8) / 0.8, 0, 1));
+    return createAircraftTrailMaterial(color, { glow: getAircraftTrailGlow(true), taper: false });
 }
 function syncFocusedRouteEntity(trackKey = "") {
     const viewer = window.__warzoneViewer;
@@ -7427,7 +7394,8 @@ function getOrCreateTrackTrailEntity(viewer, trackKey, track = {}) {
     if (!shouldRenderLiveTrackTrail(trackKey, track)) return null;
     const trailId = `track-trail-${trackKey}`;
     const style = getLiveTrackStyleConfig(track);
-    const trailWidth = getLiveTrackSubtypeTrailWidth(track, style.trailWidth);
+    const immersive = immersiveMapEnabled();
+    const trailWidth = getLiveTrackSubtypeTrailWidth(track, style.trailWidth) * (immersive ? getCssNumber("--warzone-live-track-glow-width-scale", 1.24) : 1);
     // Every live trail reads the rendered entity head. This keeps the final
     // segment synchronized with interpolation instead of advancing on API time.
     const usesLiveHead = true;
@@ -7436,26 +7404,26 @@ function getOrCreateTrackTrailEntity(viewer, trackKey, track = {}) {
         false
     );
     let entity = viewer.entities.getById(trailId);
+    const glow = getAircraftTrailGlow(isFocusedTrackKey(trackKey));
+    const appearanceKey = `${style.trailColor}|${style.trailOpacity}|${immersive}|${glow}`;
     if (!entity) {
-        const trailMaterial = Cesium.Color.fromCssColorString(style.trailColor)
-            .withAlpha(style.trailOpacity);
+        const trailColor = Cesium.Color.fromCssColorString(style.trailColor).withAlpha(style.trailOpacity);
         entity = viewer.entities.add({
             id: trailId,
             polyline: {
                 show: true,
                 positions: buildPositionsProperty(),
                 width: trailWidth,
-                material: trailMaterial,
-                depthFailMaterial: trailMaterial,
+                material: createAircraftTrailMaterial(trailColor, { glow }),
+                depthFailMaterial: trailColor,
                 clampToGround: false,
                 arcType: Cesium.ArcType.NONE,
             }
         });
         entity.__trackKey = trackKey;
         entity.__usesLiveTrackHead = usesLiveHead;
+        entity.__trailAppearanceKey = appearanceKey;
     } else if (entity.polyline) {
-        const trailMaterial = Cesium.Color.fromCssColorString(style.trailColor)
-            .withAlpha(style.trailOpacity);
         entity.__trackKey = trackKey;
         if (entity.__usesLiveTrackHead !== usesLiveHead || !usesLiveHead) {
             entity.polyline.positions = buildPositionsProperty();
@@ -7463,8 +7431,12 @@ function getOrCreateTrackTrailEntity(viewer, trackKey, track = {}) {
         }
         entity.polyline.show = true;
         entity.polyline.width = trailWidth;
-        entity.polyline.material = trailMaterial;
-        entity.polyline.depthFailMaterial = trailMaterial;
+        if (entity.__trailAppearanceKey !== appearanceKey) {
+            const trailColor = Cesium.Color.fromCssColorString(style.trailColor).withAlpha(style.trailOpacity);
+            entity.polyline.material = createAircraftTrailMaterial(trailColor, { glow });
+            entity.polyline.depthFailMaterial = trailColor;
+            entity.__trailAppearanceKey = appearanceKey;
+        }
         entity.polyline.arcType = Cesium.ArcType.NONE;
     }
     applyLiveTrackFocusVisibility(trackKey);

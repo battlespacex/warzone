@@ -10,23 +10,19 @@ export function initNavalIntelligence(viewer,{request=options=>api.getNavalIntel
     const body=document.getElementById('wz-naval-report-list');
     if(!panel||!body)return;
     let generation=0,controller=null,source=null,handler=null,timer=0,settleTimer=0,cache=null,cachedAt=0,history=false,areas=true,detail=null,disposed=false,mapKey='',viewportOff=null,clusterOff=null;
-    let availability='loading';
     const enabled=()=>!disposed&&isLayerEnabled('naval');
     const close=()=>{panel.hidden=true;body.replaceChildren();detail=null;};
     const clearMap=()=>{mapKey='';handler?.destroy();handler=null;clusterOff?.();clusterOff=null;if(source)viewer.dataSources.remove(source,true);source=null;viewer.scene.requestRender();};
     const clear=()=>{generation++;controller?.abort();controller=null;viewportOff?.();viewportOff=null;clearTimeout(timer);clearTimeout(settleTimer);timer=settleTimer=0;clearMap();close();};
     const element=(tag,text,cls,parent)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;parent?.append(el);return el;};
     function render(message=''){
-        if(!enabled())return;panel.hidden=false;body.replaceChildren();element('p','Public reports · separate from live AIS','wz-notice-summary',body);
+        if(!enabled())return;
+        const rows=visible();
+        if(!rows.length){close();return;}
+        panel.hidden=false;body.replaceChildren();element('p','Public reports · separate from live AIS','wz-notice-summary',body);
         const controls=element('div',undefined,'wz-notice-controls',body);
         for(const [label,value,set]of [['Historical sightings',history,v=>{clear();history=v;cache=null;cachedAt=0;load();}],['Operating areas',areas,v=>{areas=v;draw();render();}]]){const wrapper=element('label',undefined,'',controls),input=element('input',undefined,'',wrapper);input.type='checkbox';input.checked=value;input.onchange=()=>set(input.checked);element('span',label,'',wrapper);}
-        const rows=visible();if(message)element('p',message,'wz-notice-summary',body);
-        if(!cache){
-            const status=availability==='restricted'?'Naval intelligence access restricted.':availability==='unavailable'?'Naval intelligence unavailable.':'Loading naval intelligence.';
-            element('p',status,'wz-notice-summary',body);
-            return;
-        }
-        if(!rows.length)element('p','No eligible reports available. Live AIS remains independent.','wz-notice-summary',body);
+        if(message)element('p',message,'wz-notice-summary',body);
         if(cache?.truncated)element('p','Showing a bounded recent report window.','wz-notice-summary',body);
         const ready=cache.sources.filter(s=>s.access_status==='ready').length;element('p',`${ready} ready sources · ${cache.sources.length} directory references`,'wz-notice-summary',body);
         for(const row of detail?[detail]:rows){const card=element('article',undefined,'wz-notice-card',body);element('h3',row.vessel_name||row.group_name||row.title,'',card);
@@ -58,16 +54,15 @@ export function initNavalIntelligence(viewer,{request=options=>api.getNavalIntel
     async function load(){
         if(!enabled()||isRegionTransitionInFlight())return;
         if(controller)return;if(cache&&Date.now()-cachedAt<60000&&cache.history===history){draw();render();armExpiry();return;}
-        if(!cache){availability='loading';render();}
-        const token=++generation;controller=new AbortController();try{const data=await request({signal:controller.signal,history});if(token!==generation||!enabled())return;cache={...data,history};cachedAt=Date.now();availability='ready';draw();render();
+        const token=++generation;controller=new AbortController();try{const data=await request({signal:controller.signal,history});if(token!==generation||!enabled())return;cache={...data,history};cachedAt=Date.now();draw();render();
             armExpiry();
-        }catch(error){if(token===generation&&error.name!=='AbortError'){availability=[401,403].includes(error.status)?'restricted':'unavailable';cache=null;cachedAt=0;detail=null;draw();render();}}finally{if(token===generation)controller=null;}
+        }catch(error){if(token===generation&&error.name!=='AbortError'){cache=null;cachedAt=0;draw();close();}}finally{if(token===generation)controller=null;}
     }
     function armExpiry(){clearTimeout(timer);const next=Math.min(...(cache?.events||[]).map(r=>Date.parse(r.valid_until)).filter(t=>t>Date.now()));if(Number.isFinite(next))timer=setTimeout(()=>{detail=null;draw();render();armExpiry();},Math.min(2147483647,next-Date.now()+1));}
     const off=onLayerChange(id=>{if(id!=='naval'&&id!=='*')return;if(enabled())load();else clear();});
     const regionOff=onRegionChange(()=>{detail=null;clearTimeout(settleTimer);settleTimer=setTimeout(load,250);});
     const settled=()=>{if(enabled())load();};document.addEventListener('wz:region-camera-settled',settled);
-    const refreshAccess=()=>{clear();cache=null;cachedAt=0;if(window.__stratopsMember){load();}else{availability='restricted';render();}};
+    const refreshAccess=()=>{clear();cache=null;cachedAt=0;if(window.__stratopsMember)load();};
     window.addEventListener('stratops-auth-changed',refreshAccess);
     owner={viewer,dispose(){disposed=true;clear();off();regionOff();document.removeEventListener('wz:region-camera-settled',settled);window.removeEventListener('stratops-auth-changed',refreshAccess);if(owner===this)owner=null;}};if(enabled())load();return owner;
 }

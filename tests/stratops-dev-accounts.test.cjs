@@ -20,6 +20,24 @@ function post(base, action, headers = {}) {
     });
 }
 
+test("only the local app development fixture creates an automatic non-admin session", async t => {
+    const env = { STRATOPS_ACCOUNTS_DEV_FIXTURE: "true", STRATOPS_ACCOUNTS_DEV_AUTO_SESSION: "true" };
+    const app = express();
+    mountDevStratOpsAccounts(app, env, { allowAutoSession: true });
+    const base = await listen(t, app);
+    assert.equal((await post(base, "session", { Origin: "https://app.stratops.space" })).status, 403);
+    assert.equal((await (await post(base, "session", { "X-Forwarded-For": "192.0.2.1" })).json()).member, null);
+    const response = await post(base, "session");
+    const { member } = await response.json();
+    assert.deepEqual(Object.keys(member).sort(), ["developmentFixture", "expiresAt", "name"]);
+    assert.equal(member.developmentFixture, true);
+    const cookie = response.headers.get("Set-Cookie").split(";")[0];
+    assert.deepEqual((await (await post(base, "session", { Cookie: cookie })).json()).member, member);
+    const marketing = express();
+    mountDevStratOpsAccounts(marketing, env);
+    assert.equal((await (await post(await listen(t, marketing), "session")).json()).member, null);
+});
+
 test("the development membership proxy forwards only local account requests and the member cookie", async t => {
     const upstream = express();
     const key = "a".repeat(64);
@@ -96,9 +114,13 @@ test("opt-in loopback fixture uses the membership API for verification, sign-in 
     assert.equal((await request("verify", { token: verify, password })).status, 204);
     assert.equal((await request("verify", { token: verify, password })).status, 400);
     const login = await request("login", { email, password });
-    assert.deepEqual(await login.json(), { name: "Inline fixture" });
+    const loginMember = await login.json();
+    assert.equal(loginMember.name, "Inline fixture");
+    assert.ok(Date.parse(loginMember.expiresAt) > Date.now());
     const cookie = login.headers.get("Set-Cookie").split(";")[0];
-    assert.deepEqual(await (await request("session", {}, cookie)).json(), { member: { name: "Inline fixture" } });
+    const { member } = await (await request("session", {}, cookie)).json();
+    assert.equal(member.name, "Inline fixture");
+    assert.ok(Date.parse(member.expiresAt) > Date.now());
     assert.equal((await request("recover", { email })).status, 202);
     const resetLink = messages.mock.calls[1].arguments[0];
     const reset = resetLink.split("#stratops-account-reset=")[1];

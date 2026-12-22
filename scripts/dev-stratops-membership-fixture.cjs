@@ -1,6 +1,6 @@
 "use strict";
 
-const { randomBytes, scryptSync } = require("node:crypto");
+const { createHash, randomBytes, scryptSync } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 
 const members = new Map();
@@ -9,6 +9,27 @@ const sessions = new Map();
 const salt = randomBytes(16);
 const originKey = randomBytes(32).toString("hex");
 const hashPassword = password => scryptSync(password, salt, 32).toString("hex");
+const cookieName = "__Host-stratops-member";
+
+function respondWithDevelopmentSession(req, res) {
+    const cookies = (req.get("Cookie") || "").split(/;\s*/).filter(cookie => cookie.startsWith(cookieName + "="));
+    if (cookies.length > 1) return false;
+    const digest = token => createHash("sha256").update(token).digest("hex");
+    const existing = cookies.length ? sessions.get(digest(cookies[0].slice(cookieName.length + 1))) : null;
+    if (existing && !existing.developmentFixture) return false;
+    let member = existing;
+    if (!member || Date.parse(member.expiresAt) <= Date.now()) {
+        if (member) revokeSession(member);
+        const token = randomBytes(32).toString("base64url");
+        const maxAge = 8 * 60 * 60_000;
+        member = { name: "Local Developer", expiresAt: new Date(Date.now() + maxAge).toISOString(),
+            session: digest(token), developmentFixture: true };
+        sessions.set(member.session, member);
+        res.cookie(cookieName, token, { httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge });
+    }
+    res.json({ member: { name: member.name, expiresAt: member.expiresAt, developmentFixture: true } });
+    return true;
+}
 
 function revokeSession(member) {
     sessions.delete(member.session);
@@ -80,4 +101,4 @@ async function createMembershipFixture() {
     });
 }
 
-module.exports = { createMembershipFixture, originKey };
+module.exports = { createMembershipFixture, originKey, respondWithDevelopmentSession };

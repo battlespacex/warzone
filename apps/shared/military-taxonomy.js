@@ -732,7 +732,9 @@ export const MILITARY_TAXONOMY = {
     },
     {
       "role": "transport",
-      "family": "C-295"
+      "family": "C-295",
+      "manufacturer": "Airbus",
+      "reference_url": "https://www.airbus.com/sites/g/files/jlcbta136/files/2026-02/airbus_se_report_of_the_board_of_directors_fy_2025.pdf#page=33"
     },
     {
       "role": "transport",
@@ -812,7 +814,9 @@ export const MILITARY_TAXONOMY = {
     },
     {
       "role": "tanker",
-      "family": "A330 MRTT"
+      "family": "A330 MRTT",
+      "manufacturer": "Airbus",
+      "reference_url": "https://flightsafety.airbus.com/defenceandspace/aar-series-article-3the-a330-mrtt-programme-safety-challenges/"
     },
     {
       "role": "tanker",
@@ -844,7 +848,10 @@ export const MILITARY_TAXONOMY = {
     },
     {
       "role": "surveillance",
-      "family": "E-7 Wedgetail"
+      "family": "E-7 Wedgetail",
+      "manufacturer": "Boeing",
+      "wikidata_id": "Q889373",
+      "reference_url": "https://www.airforce.gov.au/aircraft/e-7a-wedgetail"
     },
     {
       "role": "surveillance",
@@ -1243,6 +1250,17 @@ export const MILITARY_TAXONOMY = {
     {
       "country": "Portugal",
       "prefix": "NRP"
+    }
+  ],
+  "naval_classes": [
+    {
+      "class": "Inspiration class",
+      "designation": "Type 31",
+      "type": "frigate",
+      "manufacturer": "Babcock",
+      "country_iso2": "GB",
+      "service": "Royal Navy",
+      "reference_url": "https://www.royalnavy.mod.uk/equipment/ships/inspiration-class"
     }
   ],
   "naval_types": [

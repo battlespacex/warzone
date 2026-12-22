@@ -20,7 +20,7 @@ test("provider activation is distinct from a completed collection or provider ac
     assert.doesNotMatch(JSON.stringify(first), /never expose/);
     const second = await build([{ provider: "otx", operation: "api", outcome: "failed", observedAt: now,
         lastFailureAt: now, lastFailure: "access_denied", lastFailureHttpStatus: 403 }])(db);
-    assert.equal(second.sources[2].availability, "failed");
+    assert.equal(second.sources[2].availability, "restricted");
     assert.equal(second.sources[2].httpStatus, 403);
 });
 
@@ -52,6 +52,10 @@ test("reports publisher totals without assigning shared articles or writes to in
     assert.equal(result.sources[3].availability, "not configured");
     assert.equal(result.coverage.find(row => row.region === "Asia-Pacific").reports72h, null);
     assert.equal(result.coverage.find(row => row.region === "Americas").reports72h, 0);
+    assert.deepEqual(result.productivity72h, {
+        complete: true, retainedSourceIds: 1, retainedReports: 2, independentlyMeasuredEnabledFeeds: 1,
+        productiveEnabledFeeds: 0, healthyEnabledFeedsWithZeroReports: 0,
+    });
     assert.equal(db.calls.filter(([table, method]) => table === "conflict_feed_items" && method === "select").length, 1);
 });
 
@@ -97,6 +101,8 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     assert.equal(first.sources[0].reports24h, 1);
     assert.equal(first.sources[0].reports48h, 2);
     assert.equal(first.sources[0].reports72h, 2);
+    assert.equal(first.sources[0].productivity, "productive");
+    assert.equal(first.productivity72h.productiveEnabledFeeds, 1);
     assert.deepEqual(first.sources[0].publicationWindows, { 24: 2, 48: 4, 72: 5 });
     assert.deepEqual(first.sources[0].rejectionReasons, [{ reason: "Tactical information excluded", count: 1 }]);
     assert.equal(first.sources[0].lastFailure, "timeout");

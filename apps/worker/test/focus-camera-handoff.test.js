@@ -77,6 +77,8 @@ function fixture(assetType) {
         getComputedStyle: () => ({ getPropertyValue: name => name === "--warzone-live-focus-entry-pitch" ? cssPitch : "" }),
         performance: { now: () => 100 }, requestAnimationFrame: noOp,
         getAssetFocusController: () => focusController, clamp: Cesium.Math.clamp,
+        attachImmersiveSelection: noOp, syncNavalWake: noOp,
+        getCssColor: (_name, fallback) => fallback, getVesselColor: () => "#33d9ff",
         getCssNumber: (_name, fallback) => fallback,
         getLiveTrackFocusCameraPitchDeg: () => -58, getLiveTrackFocusCameraRangeMeters: () => 24000,
         getLiveTrackFocusAltitudeOffsetFt: () => 3200, getTrackReportedAltitudeFt: () => 28000,

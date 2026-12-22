@@ -605,7 +605,7 @@ module.exports = (env, argv) => {
 
                     setupMiddlewares: (middlewares, devServer) => {
                         if (!devServer) return middlewares;
-                        require("./scripts/dev-stratops-accounts.cjs").mountDevStratOpsAccounts(devServer.app);
+                        require("./scripts/dev-stratops-accounts.cjs").mountDevStratOpsAccounts(devServer.app, process.env, { allowAutoSession: true });
                         devServer.app.get("/assets/pdfjs/pdf.worker.min.js", (_req, res) => {
                             res.type("application/javascript").sendFile(path.join(ROOT_DIR, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
                         });

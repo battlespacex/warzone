@@ -5,7 +5,7 @@ import { installCountryStatusTooltip } from './warzone-country-status-tooltip.js
 // File Path: /assets/js/essential.js
 import * as Cesium from "cesium";
 import { mountEventReplayAction } from "./warzone-event-replay.js";
-import { classifyStrikeIntelligence } from "./warzone-event-replay-policy.js";
+import { classifyStrikeIntelligence, readReplayLocationEvidence } from "./warzone-event-replay-policy.js";
 import { syncStrikeEventArcs } from "./warzone-strike-arc-layer.js";
 import { cleanReportMarkupFragments } from "./warzone-report-text.js";
 import { aircraftTelemetryNumber, getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
@@ -1203,7 +1203,7 @@ function isIntelWireOnlyEvent(event = {}) {
         getEventMetadataValue(event, "display_surface") ||
         getEventMetadataValue(event, "displaySurface") ||
         ""
-    ).toLowerCase();
+    ).trim().toLowerCase();
     if (displaySurface === "intel_wire" || displaySurface === "intel-wire") return true;
     if (tags.includes("intel-wire-only") || tags.includes("intel_wire_only")) return true;
     if (isProcurementHeadline(event.title)) return true;
@@ -1218,7 +1218,8 @@ function isOperationalMapEvent(event = {}) {
     const civilianLayer = civilianObservationLayer(event);
     if (!civilianLayer && !isMilitaryRelevant(event)) return false;
     if (!isMapEventHistoricallyRelevant(event)) return false;
-    if (event.map_eligible === false || event.mapEligible === false || event.metadata?.normalization?.map_eligible === false) return false;
+    if (event.map_eligible === false || event.mapEligible === false || event.metadata?.map_eligible === false ||
+        event.metadata?.normalization?.map_eligible === false) return false;
     if (!hasTrustedMapCoordinates(event)) return false;
     if (civilianLayer) return isCurrentCivilianObservation(event);
     if (isLowInformationPublicSignal(event)) return false;
@@ -1310,7 +1311,7 @@ function resolveStrikeGeometry(event) {
 function applyAllFilters(events) {
     const lens = getActiveLens?.() || "live";
     return filterEventsToActiveRegion(events).filter(event =>
-        isOperationalMapEvent(event) && (civilianObservationLayer(event) || isEventInLens(event, lens)) && isEventVisible(event)
+        !civilianObservationLayer(event) && isOperationalMapEvent(event) && isEventInLens(event, lens) && isEventVisible(event)
     );
 }
 function filterEventsToActiveRegion(events = [], region = getActiveRegion?.()) {
@@ -1922,6 +1923,7 @@ function recordRegionalEventRead(state, meta) {
     } else if (state === "stale" || state === "unavailable" || state === "failed") {
         __regionalEventFeed.lastFailureAt = new Date().toISOString();
     }
+    updateHotspotActivityStatus(getRegionalEventFeedMessage());
     debouncedRenderRaw();
 }
 function isIntelWirePanelActive() {
@@ -2754,8 +2756,7 @@ function buildPopupRelatedEventDetail(item = {}, parentDetail = {}) {
     return {
         entityId: "",
         civilianObservation: parentDetail.civilianObservation === true,
-        locationPrecision:item.location_precision,
-        locationMethod:item.location_method,
+        ...readReplayLocationEvidence(item),
         verificationState:item.verification_state,
         reported_origin_country:item.reported_origin_country || item.metadata?.reported_origin_country,
         reported_origin_region:item.reported_origin_region || item.metadata?.reported_origin_region,
@@ -2772,7 +2773,7 @@ function buildPopupRelatedEventDetail(item = {}, parentDetail = {}) {
         clusterCount: 1,
         lat: Number(item?.lat),
         lon: Number(item?.lon),
-        locationLabel: String(item?.display_location_label || item?.location_label || parentDetail.locationLabel || ""),
+        locationLabel: String(item?.display_location_label || item?.location_label || ""),
         occurredAt: String(item?.occurred_at || ""),
         timestampBasis: item.metadata?.timeline?.timestamp_basis,
         confidence: item?.confidence ?? null,
@@ -2946,6 +2947,7 @@ function renderEventPopupRelatedEvents(host, detail = {}) {
 function mergeEnrichedEventPopupDetail(detail = {}, event = {}) {
     return {
         ...detail,
+        ...readReplayLocationEvidence(event),
         id: String(event.id || detail.id || ""),
         title: event.display_title || event.title || detail.title || "",
         summary: event.display_summary || event.summary || detail.summary || "",
@@ -3023,6 +3025,7 @@ function bindGlobeEventPopup() {
     const popupScreenScratch = new Cesium.Cartesian2();
     const hidePopup = (options = {}) => {
         if (__eventPopupDevInspectionFrozen && options?.force !== true) return;
+        if (window.__warzoneViewer) window.__warzoneViewer.__warzoneImmersiveSelectedEventId = "";
         activePopupAnchor = null;
         activePopupDetail = null;
         popupDetailRequestSeq += 1;
@@ -3200,7 +3203,8 @@ function bindGlobeEventPopup() {
         const newSelection = popup.hidden || String(activePopupDetail?.id || "") !== String(detail.id || "");
         const clusterCount = Math.max(1, Number(detail.clusterCount || detail.cluster_count || 1));
         const categoryLabel = sanitizeEventPopupText(
-            getPlatformCategoryLabel(detail, { surface: "popup", fallback: "Event" }),
+            detail.civilianObservation ? ({ seismic: "Earthquake", thermal: "Thermal / Wildfire", hazard: "Natural Hazard" }[detail.category] || "Environmental Observation")
+                : getPlatformCategoryLabel(detail, { surface: "popup", fallback: "Event" }),
             "Event"
         );
         const categoryClass = getPlatformCategoryClass(detail, { surface: "popup" });
@@ -3345,10 +3349,6 @@ function bindGlobeEventPopup() {
         showPopup(event?.detail || {});
     });
     document.addEventListener("wz:event-marker-cleared", hidePopup);
-    document.getElementById("wz-civilian-activity-window")?.addEventListener("change", (event) => {
-        window.__warzoneViewer?.__warzone?.setCivilianActivityHours?.(Number(event.target.value));
-        if (activePopupDetail?.civilianObservation) hidePopup();
-    });
     let replayPopupDetail=null;
     document.addEventListener('wz:strike-playback-start',event=>{
         if(String(activePopupDetail?.id)!==String(event.detail.id))return;
@@ -9446,21 +9446,39 @@ function syncStrikeArcLayerEvents(events = []) {
         ? applyHotspotFilters(source, { respectRegion: true }).filter(event => isEventVisible(event))
         : []);
 }
+function updateHotspotActivityStatus(message) {
+    const status = document.getElementById("wz-hotspot-activity-status");
+    if (status && status.textContent !== message) status.textContent = message;
+}
+function selectHotspotActivityEvents(events, hours, now = Date.now()) {
+    const cutoff = now - hours * 3600000;
+    return getHotspotSourceEvents(events).filter(event => {
+        const timestamp = Date.parse(event.occurred_at || "");
+        return Number.isFinite(timestamp) && timestamp >= cutoff && timestamp <= now && isEventVisible(event);
+    });
+}
+function getHotspotActivityWindow() {
+    const hours = Number(document.getElementById("wz-hotspot-activity-window")?.value);
+    return [24, 48, 72].includes(hours) ? hours : 72;
+}
 function syncHotspotLayerEvents(events = []) {
     if (!__hotspotLayer) return;
     if (!isLayerEnabled("hotspots")) {
         __hotspotLayer.setEvents([]);
+        updateHotspotActivityStatus("");
         return;
     }
-    const primary = getHotspotSourceEvents(events);
-    if (primary.length) {
-        __hotspotLayer.setEvents(primary);
-        return;
+    // An empty viewport may still have eligible records elsewhere in the active region.
+    const source = events.length ? events : applyHotspotFilters(__eventsCache, { respectRegion: true });
+    const filtered = selectHotspotActivityEvents(source, getHotspotActivityWindow());
+    const feedMessage = getRegionalEventFeedMessage();
+    try {
+        __hotspotLayer.setEvents(filtered);
+        updateHotspotActivityStatus(feedMessage || (filtered.length ? "" : "No eligible activity in this window with the current layers."));
+    } catch (error) {
+        updateHotspotActivityStatus("Activity clusters could not be rendered.");
+        throw error;
     }
-    // Fallback: viewport-scoped sources can occasionally be empty due bounds
-    // edge cases while theater counters still have valid conflict events.
-    const fallback = applyHotspotFilters(__eventsCache, { respectRegion: true });
-    __hotspotLayer.setEvents(getHotspotSourceEvents(fallback));
 }
 function ensureHotspotLayer(viewer, hotspotRoot) {
     if (!viewer || !hotspotRoot || __hotspotLayer) return __hotspotLayer;
@@ -9473,6 +9491,7 @@ function ensureHotspotLayer(viewer, hotspotRoot) {
         maxVisiblePerHotspot: 6,
         minItemsForCluster: 1,
         throttleMove: 90,
+        onRenderError: () => updateHotspotActivityStatus("Activity clusters could not be rendered."),
     });
     window.__hotspotLayer = __hotspotLayer;
     return __hotspotLayer;
@@ -9978,6 +9997,9 @@ async function initializeWarzoneAppOnce() {
     hydrateLayerStateFromStorage();
     if (isStratOpsFeatureEnabled("widgets.layers") && isStratOpsFeatureEnabled("dock.layers")) {
         initLayerPanel();
+        document.getElementById("wz-hotspot-activity-window")?.addEventListener("change", () => {
+            syncHotspotLayerEvents(applyHotspotFilters(__eventsCache, { respectRegion: true }));
+        });
     }
     bindWidgetLayerToggles();
     if (isAircraftTrackingFeatureEnabled() && isLayerEnabled("aircraft")) {
@@ -10950,7 +10972,8 @@ export function handleIncomingEvent(event) {
     if (!civilian && isTrackLikeEvent(normalized) && inRegion && layerOk) {
         globe?.animateMissileTrack?.(normalized);
     }
-    if (isLayerEnabled("hotspots") && isHotspotEventEligible(normalized, { respectRegion: true })) {
+    if (isLayerEnabled("hotspots") && isHotspotEventEligible(normalized, { respectRegion: true }) &&
+        selectHotspotActivityEvents([normalized], getHotspotActivityWindow()).length) {
         __hotspotLayer?.addEvent?.(normalized);
     }
     if (!civilian && isSirenEvent(normalized)) {

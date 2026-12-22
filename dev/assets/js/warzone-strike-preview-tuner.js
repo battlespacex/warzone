@@ -1,4 +1,4 @@
-import { createEventReplay, readReplayStyle, REPLAY_FIELDS, REPLAY_MODELS, isReplayModelAvailable } from './warzone-event-replay.js';
+import { createEventReplay, currentReplayStage, readReplayStyle, REPLAY_FIELDS, REPLAY_MODELS, isReplayModelAvailable } from './warzone-event-replay.js';
 import {getAssetFocusController} from './warzone-asset-focus-controller.js';
 import {ARC_DEFAULTS,readStrikeArcSetting,setStrikeArcSetting,resetStrikeArcCategory} from './warzone-strike-arc-settings.js';
 import {isRegionTransitionInFlight} from './warzone-region-selector.js';
@@ -7,7 +7,8 @@ let panel,renderer,selected='drone';
 const overrides=new Map();
 const values=()=>overrides.get(selected)||{};
 const name=field=>`${selected}-model-${field}`;
-const presentation=['animation-duration','line-color','line-width','line-opacity','impact-scale','impact-opacity','impact-duration','camera-distance','camera-transition-duration','impact-camera-distance','post-camera-altitude-ft','post-camera-transition-duration'];
+const presentation=['animation-duration','line-color','line-width','line-opacity','line-fade-duration','impact-scale','impact-opacity','impact-duration','camera-distance','camera-transition-duration','impact-camera-distance','post-camera-altitude-ft','post-camera-transition-duration','demo-flight-ms','demo-hold-ms','demo-fade-ms','demo-speed','demo-trail-width','demo-trail-opacity','demo-trail-glow','demo-trail-tail-fade','demo-trail-length','demo-chase-distance','demo-chase-height','demo-completion-radius','demo-completion-color','demo-completion-opacity','demo-completion-glow'];
+const isColorField=field=>field.endsWith('-color');
 function copyCss(all=false){
     const kinds=all?Object.keys(REPLAY_MODELS):[selected];
     const css=kinds.flatMap(kind=>{
@@ -41,7 +42,7 @@ export function openStrikePreviewTuner(viewer=window.__warzoneViewer){
         <label>Loop <input type="checkbox" data-strike-loop></label>
         <label>Timeline <input type="range" min="0" max="100" step="0.1" value="0" data-strike-timeline></label>
         <label>Speed multiplier <input type="number" min="0.01" step="0.1" value="1" data-strike-speed></label>
-        ${[...REPLAY_FIELDS,...presentation].map(field=>`<label class="wz-model-tuner__field"><span>${field}</span><input data-strike-field="${field}" type="${field==='line-color'?'text':'number'}" step="any"></label>`).join('')}
+        ${[...REPLAY_FIELDS,...presentation].map(field=>`<label class="wz-model-tuner__field"><span>${field}</span><input data-strike-field="${field}" type="${isColorField(field)?'text':'number'}" step="any"></label>`).join('')}
         ${['model','line','impact'].map(field=>`<label>Show ${field} <input type="checkbox" checked data-strike-show="${field}"></label>`).join('')}
         <div class="wz-model-tuner__actions">${['Reset Selected Model','Reset All Three Models','Copy Selected Model CSS','Copy All Three Models CSS','Clear Animation Preview'].map((label,i)=>`<button type="button" data-strike-config="${i}">${label}</button>`).join('')}</div>
         <textarea rows="8" readonly data-strike-css></textarea><output data-strike-state>Stopped</output>`;
@@ -69,13 +70,30 @@ export function openStrikePreviewTuner(viewer=window.__warzoneViewer){
     renderer.subscribe(state=>{panel.querySelector('[data-strike-timeline]').value=state.progress*100;status.textContent=state.failed ? state.error : state.completed?'Complete':state.playing?'Playing':'Paused';});
     let loaded=false;
     let generation=0;
-    const load=async()=>{const kind=selected,current=++generation;status.textContent='Loading model…';if(!await isReplayModelAvailable(kind)){if(current===generation)status.textContent=`Missing or unavailable asset: ${REPLAY_MODELS[kind]}`;return false;}if(current!==generation||kind!==selected)return false;renderer.load(kind,null,{preview:true});renderer.configure(values());loaded=true;return true;};
+    const load=async()=>{
+        const kind=selected,current=++generation;
+        status.textContent='Loading model…';
+        if(!await isReplayModelAvailable(kind)){
+            if(current===generation)status.textContent=`Missing or unavailable asset: ${REPLAY_MODELS[kind]}`;
+            return false;
+        }
+        if(current!==generation||kind!==selected)return false;
+        const presentationAnchor=currentReplayStage(viewer);
+        if(!presentationAnchor){status.textContent='Bring the globe into view to start the preview.';return false;}
+        renderer.load(kind,null,{preview:true,presentationAnchor});
+        renderer.configure(values());loaded=true;return true;
+    };
     const frame = () => {
         const controller = getAssetFocusController();
         if (controller.getState().assetType === 'aircraft-preview') controller.exitFocus('strike-preview');
         if (!controller.getState().assetId && !isRegionTransitionInFlight()) renderer.frame();
     };
-    panel.querySelector('[data-strike-kind]').addEventListener('change',e=>{selected=e.target.value;loaded=false;renderer.clear();sync();load();});
+    panel.querySelector('[data-strike-kind]').addEventListener('change',e=>{
+        selected=e.target.value;loaded=false;
+        const change=++generation;
+        renderer.restoreCamera(()=>{if(change===generation)load();});
+        renderer.clear({keepRecovery:true});sync();
+    });
     panel.querySelector('[data-strike-close]').addEventListener('click',()=>{panel.hidden=true;});
     panel.querySelectorAll('[data-strike-action]').forEach(b=>b.addEventListener('click',async()=>{
         const action = b.dataset.strikeAction;
@@ -97,8 +115,8 @@ export function openStrikePreviewTuner(viewer=window.__warzoneViewer){
     panel.querySelector('[data-strike-speed]').addEventListener('input',e=>renderer.presentation({speed:e.target.value}));
     panel.querySelectorAll('[data-strike-show]').forEach(b=>b.addEventListener('change',()=>renderer.presentation({[b.dataset.strikeShow]:b.checked})));
     panel.querySelectorAll('[data-strike-field]').forEach(input=>input.addEventListener('input',()=>{
-        const field=input.dataset.strikeField,value=field==='line-color'?input.value:Number(input.value);
-        if(field!=='line-color'&&!Number.isFinite(value))return;
+        const field=input.dataset.strikeField,value=isColorField(field)?input.value:Number(input.value);
+        if(!isColorField(field)&&!Number.isFinite(value))return;
         overrides.set(selected,{...values(),[REPLAY_FIELDS.includes(field)?name(field):field]:value});renderer.configure(values());
         panel.querySelector('[data-strike-css]').value=copyCss();
     }));

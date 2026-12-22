@@ -27,7 +27,9 @@ test("civilian clusters use observed anchors and enforce the radius without chai
     assert.deepEqual([rows[0].lat, rows[0].lon], [first.lat, first.lon]);
     assert.deepEqual(rows[0]._clusterEvents, [first, nearby]);
     assert.equal(cluster([first, chained], { radiusKm: 100 }).length, 2);
-    assert.equal(cluster([first, observation("E", 12, 60.115)], { radiusKm: 15 }).length, 1);
+    const betweenThresholds = observation("E", 12, 60.115);
+    assert.equal(cluster([first, betweenThresholds], { radiusKm: 10 }).length, 2);
+    assert.deepEqual(cluster([first, betweenThresholds], { radiusKm: 15 }).map(row => row.cluster_count), [2]);
     assert.equal(rows[1].id, "C");
 });
 

@@ -346,3 +346,83 @@ body.is-ui-modal-open.wz-dev-startup-visible .wz-dev-panel[data-startup-visible=
     opacity: 1 !important;
     pointer-events: auto !important;
 }
+.wz-dev-visual-overlay {
+    position: fixed;
+    z-index: 9998;
+    left: 1.5rem;
+    bottom: 1.5rem;
+    width: min(64rem, calc(100vw - 46rem));
+    max-height: 70vh;
+    overflow: auto;
+    padding: 1.5rem;
+    color: var(--color-text-heading);
+    background: var(--color-bg-dark);
+    filter: var(--widget-shadow);
+}
+
+.wz-dev-visual-overlay[hidden],
+body:has(#wz-map-visualization-tuner[hidden]) .wz-dev-visual-overlay,
+body:has(.wz-dev-panel.dev-panel-collapsed) .wz-dev-visual-overlay { display: none; }
+
+.wz-dev-visual-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 1rem;
+}
+
+.wz-dev-visual-card {
+    min-width: 0;
+    padding: 0.5rem;
+    border: 1px solid var(--color-border-gray);
+}
+
+.wz-dev-visual-stage {
+    min-height: 10rem;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    position: relative;
+}
+
+.wz-dev-visual-stage img { max-width: 100%; height: auto; }
+.wz-dev-visual-marker,
+.wz-dev-visual-area { display: grid; place-items: center; }
+.wz-dev-visual-marker > *,
+.wz-dev-visual-area > * { grid-area: 1 / 1; }
+.wz-dev-visual-area span { border-radius: 50%; }
+
+.wz-dev-visual-stage .wz-dev-visual-sample-ring,
+.wz-dev-visual-stage .wz-dev-visual-satellite {
+    position: relative;
+    transform: none;
+    pointer-events: none;
+}
+
+.wz-dev-visual-area img,
+.wz-dev-visual-pulse.is-animated img {
+    animation: wz-dev-visual-breathe var(--wz-dev-sample-duration, 4200ms) ease-in-out infinite;
+}
+
+@keyframes wz-dev-visual-breathe {
+    0%, 100% { opacity: 0.65; transform: scale(1); }
+    50% { opacity: var(--wz-dev-sample-opacity, 0.9); transform: scale(var(--wz-dev-sample-scale, 1)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wz-dev-visual-stage img { animation: none !important; }
+}
+
+.wz-dev-visual-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.wz-dev-visual-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 6rem;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
+}
+.wz-dev-visual-field > input:only-of-type { grid-column: 2 / -1; }
+.wz-dev-visual-field > input { min-width: 0; }
+
+@media (max-width: 850px) {
+    .wz-dev-visual-overlay { top: 1rem; bottom: auto; width: calc(100vw - 3rem); max-height: 35vh; }
+}

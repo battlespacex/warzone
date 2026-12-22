@@ -9,6 +9,7 @@ const segments = new Map([
   [":statcan-daily-release", /^dq\d{6}[a-z]-eng\.htm$/],
   [":wto-news-year", /^news\d{2}_e$/],
   [":wto-news-file", /^[a-z0-9][a-z0-9_-]*_e\.htm$/],
+  [":ec-press-release", /^(?:ip|statement|ac)_[0-9]{2}_[0-9]+$/],
 ]);
 const literal = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 const absoluteOrigin = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
