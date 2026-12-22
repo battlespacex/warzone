@@ -850,7 +850,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         playbackNotice = document.createElement('div');
         playbackNotice.className = 'wz-replay-playback-notice';
         const label = document.createElement('span');
-        label.textContent = 'Illustrative animation · fictional path and model';
+        label.textContent = 'Illustrative Demo · Fictional Path';
         playbackNotice.append(label);
         const addControl = (text, callback) => {
             const control = document.createElement('button');
