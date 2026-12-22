@@ -5,8 +5,12 @@ const segments = new Map([
   [":id", /^\d+$/],
   [":slug", /^[a-z0-9]+(?:-[a-z0-9]+)*$/i],
   [":encoded-slug", /^(?:[a-z0-9-]|%[0-9a-f]{2})+$/i],
+  [":statcan-day", /^\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/],
+  [":statcan-daily-release", /^dq\d{6}[a-z]-eng\.htm$/],
+  [":wto-news-year", /^news\d{2}_e$/],
+  [":wto-news-file", /^[a-z0-9][a-z0-9_-]*_e\.htm$/],
 ]);
-const literal = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const literal = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 const absoluteOrigin = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 const literalPath = /^(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)+$/;
 
