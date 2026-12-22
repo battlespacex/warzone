@@ -725,7 +725,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     return renderer;
 }
 
-let historical, playbackNotice;
+let historical, playbackNotice, replayReportCard;
 let playGeneration = 0, activeEventId = '';
 let unsubscribeAreaRegion, unsubscribeAreaPosition;
 function finishHistoricalReplay(id, aerial = false) {
@@ -736,6 +736,8 @@ function finishHistoricalReplay(id, aerial = false) {
     unsubscribeAreaPosition = null;
     playbackNotice?.remove();
     playbackNotice = null;
+    replayReportCard?.remove();
+    replayReportCard = null;
     unsubscribeAreaRegion?.();
     unsubscribeAreaRegion = null;
     historical.restoreCamera(() => {
@@ -864,15 +866,13 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         header.append(label);
         const body = document.createElement('div');
         body.className = 'panel-content wz-replay-notice-content';
-        const description = document.createElement('p');
-        description.textContent = 'Fictional model and flight sequence. This is not a reconstruction of the reported event.';
         const buttons = document.createElement('div');
         buttons.className = 'wz-replay-notice-controls';
-        body.append(description, buttons);
+        body.append(buttons);
         panel.append(header, body);
         const reportContext = createReplayReportContext(event, info.reportedLocationLabel);
         reportContext.hidden = true;
-        playbackNotice.append(reportContext, panel);
+        playbackNotice.append(panel);
         const addControl = (text, callback) => {
             const control = document.createElement('button');
             control.type = 'button';
@@ -889,9 +889,19 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         addControl('Replay', () => { historical.restart(); historical.frame(); pause.textContent = 'Pause'; });
         addControl('Close', () => finishHistoricalReplay(info.id));
         document.body.append(playbackNotice);
+        document.body.append(reportContext);
+        replayReportCard = reportContext;
         document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: { id: info.id, overlay: false, hidePopup: true } }));
         historical.subscribe(state => {
-            reportContext.hidden = !state.completionVisible;
+            if (state.completionVisible && reportContext.hidden) {
+                reportContext.hidden = false;
+                unsubscribeAreaPosition?.();
+                unsubscribeAreaPosition = trackReportedAreaPanel(viewer, reportContext, historical.getPosition(), { placement: 'above-right' });
+            } else if (!state.completionVisible && !reportContext.hidden) {
+                reportContext.hidden = true;
+                unsubscribeAreaPosition?.();
+                unsubscribeAreaPosition = null;
+            }
             if (state.failed) warn(state.error);
             if (state.failed || state.completed) queueMicrotask(() => {
                 if (generation === playGeneration && (state.failed || historical.getState().progress >= 1)) finishHistoricalReplay(info.id);
