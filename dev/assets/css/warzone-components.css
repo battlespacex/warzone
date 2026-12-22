@@ -675,10 +675,6 @@
 .wz-replay-notice-content {
     padding: var(--warzone-replay-notice-padding);
 }
-.wz-replay-notice-content p {
-    margin: 0 0 .8rem;
-    line-height: 1.35;
-}
 .wz-replay-notice-controls {
     display: flex;
     justify-content: center;
@@ -686,8 +682,31 @@
     flex-wrap: wrap;
 }
 .wz-replay-report-context {
+    position: fixed;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    width: min(var(--warzone-replay-context-width, 36rem), calc(100vw - 3rem));
     max-height: min(40vh, 32rem);
     overflow-y: auto;
+    z-index: 1000;
+    filter: var(--widget-shadow);
+}
+.wz-replay-report-context .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: .8rem;
+    padding-inline: 1.5rem;
+}
+.wz-replay-report-context .panel-head h2 {
+    flex: 1;
+    text-align: left;
+    margin: 0;
+}
+.wz-replay-context-icon {
+    flex: 0 0 auto;
+    color: var(--color-teal);
 }
 .wz-replay-report-context[hidden],
 .wz-replay-report-context [hidden],
