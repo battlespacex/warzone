@@ -143,21 +143,22 @@ test('public actions use the existing viewer and only frame playback inside the 
     const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js', import.meta.url), 'utf8');
     const ast = parse(source, { sourceType: 'module' }), node = ast.program.body.find(n => n.declaration?.id?.name === 'mountEventReplayAction').declaration;
     const loads = [], order = [], panels = [];
+    let replayState, placement, untracked = 0;
     let region = { id: 'external', bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } };
     const viewer = { trackedEntity: { id: 'live-aircraft' } };
     const body = new Element();
     const context = vm.createContext({
         FICTIONAL_DEMO, classifyEventReplay, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
-        isRegionTransitionInFlight: () => false, getActiveRegion: () => region, onRegionChange: () => () => { }, controls: new WeakMap(), playGeneration: 0, activeEventId: '', historical: null, playbackNotice: null, unsubscribeAreaRegion: null, unsubscribeAreaPosition: null,
+        isRegionTransitionInFlight: () => false, getActiveRegion: () => region, onRegionChange: () => () => { }, controls: new WeakMap(), playGeneration: 0, activeEventId: '', historical: null, playbackNotice: null, replayReportCard: null, unsubscribeAreaRegion: null, unsubscribeAreaPosition: null,
         document: { body, createElement: () => new Element(), createTextNode: text => ({ textContent: text }), dispatchEvent() { } }, CustomEvent: class { }, finishHistoricalReplay() { context.activeEventId = ''; }, window: { __warzoneViewer: viewer },
         getAssetFocusController: () => ({ getState: () => ({ assetId: '' }) }), mountReplayInformation() { },
         REPLAY_MODELS: { drone: 'Drone-Kamikazi.glb' }, replayRegionCenter: () => null, currentReplayStage: () => null, isWithinReplayRegion: (point, region) => point.lat >= region.bounds.minLat && point.lat <= region.bounds.maxLat, readReplayStyle: () => ({ areaRadius: 18000 }),
         createReplayReportContext: () => new Element(),
         createReportedAreaPanel: options => { panels.push(options); return new Element(); },
-        trackReportedAreaPanel: (trackedViewer, widget, position) => { assert.equal(trackedViewer, viewer); assert.equal(position, 'area anchor'); return () => { }; },
+        trackReportedAreaPanel: (trackedViewer, widget, position, options) => { assert.equal(trackedViewer, viewer); assert.equal(position, 'area anchor'); placement = options?.placement; return () => { untracked++; }; },
         createEventReplay: actualViewer => {
             assert.equal(actualViewer, viewer); return {
-                load: (...args) => loads.push(args), getPosition: () => 'area anchor', subscribe() { }, frame() { order.push('frame'); }, play() { order.push('play'); }
+                load: (...args) => loads.push(args), getPosition: () => 'area anchor', subscribe(callback) { replayState = callback; }, frame() { order.push('frame'); }, play() { order.push('play'); }
             };
         }
     });
@@ -182,6 +183,16 @@ test('public actions use the existing viewer and only frame playback inside the 
     assert.equal(loads[1][1], null);
     assert.deepEqual({ ...loads[1][2] }, { preview: true, managed: true, presentationAnchor: { lon: 47.98, lat: 29.37 } });
     assert.deepEqual(order.slice(-2), ['frame', 'play']);
+    const [notice, card] = body.children.slice(-2);
+    assert.equal(notice.children.length, 1);
+    assert.equal(notice.children[0].children[1].children.length, 1);
+    assert.equal(card.hidden, true);
+    replayState({ completionVisible: true });
+    assert.equal(card.hidden, false);
+    assert.equal(placement, 'above-right');
+    replayState({ completionVisible: false });
+    assert.equal(card.hidden, true);
+    assert.equal(untracked, 1);
     context.finishHistoricalReplay(report.id);
     const second = context.mountEventReplayAction(new Element(), { ...report, id: 'second', lat: 31, lon: 44 });
     second.children[1].events.click();
@@ -488,6 +499,13 @@ test('Reported Area follows its projected globe anchor and hides offscreen', () 
     assert.equal(widget.style.visibility, 'hidden');
     untrack();
     assert.ok(removed);
+    screen = { x: 300, y: 500 };
+    widget.offsetHeight = 150;
+    const untrackContext = context.trackReportedAreaPanel(viewer, widget, position, { placement: 'above-right' });
+    assert.equal(widget.style.transform, 'translate3d(392px, 354px, 0)');
+    screen = { x: 900, y: 200 }; update();
+    assert.equal(widget.style.transform, 'translate3d(548px, 54px, 0)');
+    untrackContext();
 });
 
 test('reported area details distinguish publication and occurrence and label the radius as illustrative', () => {
