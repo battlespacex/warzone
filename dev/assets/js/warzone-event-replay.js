@@ -199,8 +199,8 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoFade = Math.max(1, overrides['demo-fade-ms'] == null && overrides['impact-duration'] != null ? style['impact-duration'] : read('demo-fade-ms', 750));
     style.demoSpeed = Math.max(0.1, read('demo-speed', 1));
     style.demoChaseDistance = Math.max(100, overrides['demo-chase-distance'] == null && overrides['camera-distance'] != null
-        ? style['camera-distance'] : read('demo-chase-distance', 500));
-    style.demoChaseHeight = Math.max(50, read('demo-chase-height', 250));
+        ? style['camera-distance'] : read('demo-chase-distance', 2400));
+    style.demoChaseHeight = Math.max(50, read('demo-chase-height', 450));
     style.demoScale = Math.max(0.01, read('demo-model-scale', 1));
     style.demoMinPx = Math.max(1, read('demo-model-min-px', 72));
     style.demoRadius = Math.max(1, read('demo-completion-radius', 180) * style['impact-scale']);
