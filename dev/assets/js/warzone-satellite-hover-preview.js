@@ -1,6 +1,6 @@
 import { isSatelliteSourcePreviewUrl } from "../../../apps/shared/satellite-source-preview.js";
 
-let preview, image, title, credit, owner;
+let preview, image, title, credit, owner, media, loading, unavailable;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const dateTimeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
@@ -35,18 +35,49 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y) {
         header.append(title);
         const content = document.createElement("div");
         content.className = "panel-content";
-        image = document.createElement("img");
-        image.className = "wz-satellite-hover-preview__image";
-        image.alt = "";
+        media = document.createElement("div");
+        media.className = "wz-satellite-hover-preview__media";
+        loading = document.createElement("img");
+        loading.className = "wz-satellite-hover-preview__loader";
+        loading.src = "/assets/images/web/bx_minloader.gif";
+        loading.alt = "Loading satellite preview";
+        loading.hidden = true;
+        unavailable = document.createElement("span");
+        unavailable.className = "wz-satellite-hover-preview__unavailable";
+        unavailable.textContent = "Preview unavailable";
+        unavailable.hidden = true;
+        media.append(loading, unavailable);
         credit = document.createElement("small");
         credit.className = "wz-event-popup-satellite__meta wz-satellite-hover-preview__credit";
-        content.append(image, credit);
+        content.append(media, credit);
         panel.append(header, content);
         preview.append(panel);
         document.body.append(preview);
     }
     owner = anchor;
-    if (image.getAttribute("src") !== url) image.src = url;
+    if (!image || image.getAttribute("src") !== url || (image.complete && !image.naturalWidth)) {
+        const next = document.createElement("img");
+        next.className = "wz-satellite-hover-preview__image";
+        next.alt = "";
+        next.style.visibility = "hidden";
+        loading.hidden = false;
+        unavailable.hidden = true;
+        media.setAttribute("aria-busy", "true");
+        const settle = ok => {
+            if (image !== next) return;
+            loading.hidden = true;
+            unavailable.hidden = ok;
+            next.style.visibility = ok ? "" : "hidden";
+            media.setAttribute("aria-busy", "false");
+        };
+        next.addEventListener("load", () => settle(true), { once: true });
+        next.addEventListener("error", () => settle(false), { once: true });
+        image?.remove();
+        image = next;
+        media.prepend(next);
+        next.src = url;
+        if (next.complete) settle(next.naturalWidth > 0);
+    }
     title.textContent = eventTitle || "Satellite Observation";
     const date = formatObservationDate(context.acquisitionTime) || formatObservationDate(context.acquisitionDate) ||
         [context.acquisitionStart, context.acquisitionEnd].map(formatObservationDate).filter(Boolean).join(" – ");
