@@ -671,6 +671,7 @@
 .wz-replay-notice-panel .panel-head h2,
 .wz-replay-report-context .panel-head h2 {
     white-space: normal;
+    text-align: center;
 }
 .wz-replay-notice-content {
     padding: var(--warzone-replay-notice-padding);
@@ -678,6 +679,7 @@
 .wz-replay-notice-content p {
     margin: 0 0 .8rem;
     line-height: 1.35;
+    text-align: center;
 }
 .wz-replay-notice-controls {
     display: flex;

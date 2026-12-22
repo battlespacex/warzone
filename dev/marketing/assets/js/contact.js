@@ -11,7 +11,10 @@
     demo: ['General enquiry', 'Product demonstration: tell us about your team and use case.'],
     commercial: ['General enquiry', 'Commercial evaluation, enterprise licensing or investment: describe your organization and goals.'],
     data: ['Data partnership', 'Data or technology partnership: share the integration or licensing opportunity.'],
-    media: ['Media request', 'Press or research request: share your publication, project or intended use.']
+    media: ['Media request', 'Press or research request: share your publication, project or intended use.'],
+    correction: ['Technical issue', 'Correction: share the relevant record and supporting public source.'],
+    privacy: ['General enquiry', 'Privacy request: identify the service and request. Do not include sensitive identity documents.'],
+    security: ['Technical issue', 'Security report: describe the concern privately without sharing secrets or sensitive data.']
   };
   if (intent && Object.prototype.hasOwnProperty.call(intentChoices, intent)) {
     const [topic, hint] = intentChoices[intent];

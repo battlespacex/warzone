@@ -7,6 +7,7 @@ import '../css/stratops-illustration.css';
 import './stratops-illustration.js';
 import './contact.js';
 import './newsletter-dialog.js';
+import './reference-navigation.js';
 import { startStratOpsAudience } from '../../../assets/js/stratops-audience.js';
 
 startStratOpsAudience("marketing");

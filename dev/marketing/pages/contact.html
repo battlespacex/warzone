@@ -67,6 +67,19 @@
             <div aria-hidden="true"></div>
           </div>
         </section>
+        <div class="shell reference-layout">
+          <aside class="reference-sidebar clipath-1" aria-label="Section navigation">
+            <nav class="reference-nav" aria-label="On this page">
+              <p class="reference-nav-label">ON THIS PAGE</p>
+              <button class="reference-nav-toggle" type="button" aria-expanded="true" aria-controls="reference-nav-links" hidden>On this page <span aria-hidden="true">+</span></button>
+              <ul id="reference-nav-links">
+                <li><a href="#contact-form-section">Contact form</a></li>
+                <li><a href="#contact-guidance">Special requests</a></li>
+              </ul>
+            </nav>
+          </aside>
+          <div class="reference-content">
+
         <section class="section shell" id="contact-form-section">
           <div class="contact-layout">
             <div class="contact-copy" data-reveal>
@@ -146,7 +159,7 @@
                       class="field-error" id="error-captcha"></small></div>
                 </div>
                 <p class="contact-notice">Your information will be used to respond to your enquiry. Do not include
-                  passwords, sensitive or classified information.</p>
+                  passwords, sensitive or classified information. Read our <a href="/about/#privacy-policy">privacy notice</a>.</p>
                 <div class="contact-action"><button class="btn btn-primary" type="submit" id="contact-submit" disabled>SEND MESSAGE</button>
                   <button class="btn btn-secondary" type="button" id="contact-reload">New question</button>
                 </div>
@@ -156,6 +169,19 @@
           </div>
         </section>
       
+        <section class="section shell reference-section" id="contact-guidance" aria-labelledby="contact-guidance-title">
+          <div class="section-heading-row" data-reveal>
+            <div><p class="sec-tag">CONTACT / SPECIAL REQUESTS</p><h2 class="display-heading" id="contact-guidance-title">SEND THE<br><span>RIGHT INFORMATION</span></h2></div>
+            <p class="feature-lead">Use the contact form and choose the enquiry type that best matches your request.</p>
+          </div>
+          <div class="pairs3 reference-cards">
+            <article class="pair clippath-1" data-reveal><div class="tool-top"><span>CORRECTIONS</span></div><div class="content-box"><h3>Report a data or content issue</h3><p>Include the relevant record, date, source link and a short description of what appears incorrect.</p><a class="text-link" href="?intent=correction#contact-form-section">Report a correction</a></div></article>
+            <article class="pair clippath-1" data-reveal><div class="tool-top"><span>PRIVACY</span></div><div class="content-box"><h3>Privacy or rights request</h3><p>Describe the request and the service involved. Avoid sharing identity documents or account secrets in your initial message.</p><a class="text-link" href="?intent=privacy#contact-form-section">Make a privacy request</a></div></article>
+            <article class="pair clippath-1" data-reveal><div class="tool-top"><span>SECURITY</span></div><div class="content-box"><h3>Responsible vulnerability report</h3><p>Describe the issue privately and include only the minimum non-sensitive information necessary to reproduce it.</p><a class="text-link" href="?intent=security#contact-form-section">Report a security concern</a></div></article>
+          </div>
+        </section>
+          </div>
+        </div>
       </main>
       <%= partials("footer") %>
       <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", () => partials("stratops-privacy-policy")) %>

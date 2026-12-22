@@ -876,7 +876,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         const addControl = (text, callback) => {
             const control = document.createElement('button');
             control.type = 'button';
-            control.className = 'btn-secondary';
+            control.className = 'btn-secondary white';
             control.textContent = text;
             control.addEventListener('click', callback);
             buttons.append(control);
