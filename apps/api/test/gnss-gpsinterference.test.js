@@ -9,7 +9,9 @@ const hex = (h, lat, lon, c, affected = 2) => ({
 });
 const payload = { updated: "2026-11-02T08:50:00Z", history_date: "2026-11-01", window_minutes: 1440,
     hexes: [hex("a", 40, -80, "g"), hex("b", 41, -81, "p", 15),
-        hex("b", 41, -81, "p", 15), hex("c", 10, 20, "r")] };
+        hex("b", 41, -81, "p", 15), hex("c", 10, 20, "r"),
+        { ...hex("missing-count", 40, -80, "g"), b: null },
+        { ...hex("no-samples", 40, -80, "g", 0), g: 0 }] };
 
 test("GNSS provider deduplicates source IDs, preserves counts and scopes overlapping region", async () => {
     let calls = 0;
@@ -122,4 +124,52 @@ test("larger UTC windows retain every hexagon from smaller windows at the same r
     assert.ok([...ids[1]].every((id) => ids[2].has(id)));
     assert.deepEqual(snapshots.map((snapshot) => snapshot.coverageHours), [24, 48, 72]);
     assert.deepEqual(snapshots.map((snapshot) => snapshot.sourceHealth), ["Available", "Available", "Available"]);
+});
+
+test("completed UTC requests stay anchored to midnight across a month boundary and label missing or cached days", async () => {
+    const now = () => Date.parse("2026-12-01T12:00:00Z");
+    const getSnapshot = async date => {
+        if (date === "2026-11-29") return null;
+        return { cells: [{ cellId: "same", severity: "low", affectedAircraftCount: 0, sampleCount: 20, observedAt: date,
+            polygon: [{ lat: 40, lon: -80 }] }], observationPeriod: date, windowMinutes: 1440,
+            complete: date === "2026-11-28" ? false : true, stale: date === "2026-11-30" };
+    };
+    const results = await Promise.all(["24h", "48h", "72h"].map(period =>
+        getRollingGpsInterferenceSnapshot(period, { getSnapshot, now, completedDays: true })));
+    assert.deepEqual(results.map(result => result.requestedDates), [
+        ["2026-11-30"], ["2026-11-29", "2026-11-30"], ["2026-11-28", "2026-11-29", "2026-11-30"],
+    ]);
+    const regional = selectGpsInterferenceRegion(results[2]);
+    assert.equal(regional.sourceHealth, "stale");
+    assert.equal(regional.lastSuccessfulDatasetDate, "2026-11-30");
+    assert.deepEqual(regional.observationDates, ["2026-11-30"]);
+    assert.deepEqual(regional.regionalObservationDates, ["2026-11-30"]);
+    assert.equal(regional.measurement, "no_observed_interference");
+    const emptyRegion = selectGpsInterferenceRegion(results[2], { bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } });
+    assert.equal(emptyRegion.measurement, "no_observations");
+    assert.deepEqual(emptyRegion.regionalObservationDates, []);
+    const incomplete = await getRollingGpsInterferenceSnapshot("24h", {
+        now: () => Date.parse("2026-11-29T00:00Z"), getSnapshot, completedDays: true,
+    });
+    assert.equal(incomplete.sourceHealth, "incomplete");
+    assert.equal(selectGpsInterferenceRegion(incomplete).measurement, "unavailable");
+});
+
+test("overlapping completed periods reuse three cached days and reject undated or mismatched history", async () => {
+    const at = () => Date.parse("2026-11-05T12:00Z");
+    const dates = [];
+    const getSnapshot = createGpsInterferenceService({ now: at, fetchImpl: async url => {
+        const date = String(url).split("/").at(-1);
+        dates.push(date);
+        return { ok: true, text: async () => JSON.stringify({ ...payload, history_date: date === "2026-11-01" ? undefined :
+            date === "2026-10-31" ? "2026-11-04" : date }) };
+    } });
+    for (const date of ["2026-11-02", "2026-11-03", "2026-11-04"]) assert.ok(await getSnapshot(date));
+    for (const period of ["72h", "24h", "48h", "72h"]) {
+        await getRollingGpsInterferenceSnapshot(period, { getSnapshot, now: at, completedDays: true });
+    }
+    assert.deepEqual(dates, ["2026-11-02", "2026-11-03", "2026-11-04"]);
+    assert.equal(await getSnapshot("2026-11-01"), null);
+    assert.equal(await getSnapshot("2026-10-31"), null);
+    assert.equal(getSnapshot.lastSuccessfulDatasetDate(), "2026-11-04");
 });

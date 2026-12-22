@@ -21,7 +21,7 @@ body {
     font-family: var(--text-font);
     font-size: var(--text-base);
     color: var(--color-text);
-    line-height: normal;
+    line-height: 1.4;
     background: black;
     overflow: hidden;
     padding-bottom: env(safe-area-inset-bottom);
@@ -192,7 +192,7 @@ h5,
 p, label {
     margin: 0;
     font-size: var(--text-base);
-    line-height: 1.7rem
+    line-height: 1.4
 }
 
 p {
@@ -202,6 +202,7 @@ p {
 small {
     font-size: var(--text-sm);
     color: var(--wz-small-color);
+        line-height: 1.4
 }
 
 strong {
@@ -908,7 +909,7 @@ background-color: var(--color-bg) !important;
 .wz--dropdown {
     color-scheme: dark;
     height: 3rem;
-    line-height: 1;
+    line-height: 1.8;
     width: 100%;
     max-width: 100%;
     min-width: 100%;

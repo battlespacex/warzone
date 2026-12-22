@@ -2579,6 +2579,13 @@ display: grid;
     width: 100%;
 }
 
+.wz-theater-empty {
+    height: 0; 
+    width: 0; 
+    visibility: hidden;
+    opacity: 0;
+}
+
 .wz-theater-card {
     background: var(--color-bg-row);
     padding: 1rem 1rem .7rem;

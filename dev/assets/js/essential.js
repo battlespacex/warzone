@@ -373,6 +373,7 @@ let __lastFeedSignature = null;
 let __lastHeavyWidgetSignature = null;
 let __lastFeedDataSignature = null;
 let __incomingEventUiFrame = 0;
+let __incomingCivilianMapDirty = false;
 let __incomingEventUiBatchDepth = 0;
 const __incomingEventUiIds = new Set();
 let __feedVisibleCount = 12;
@@ -2752,6 +2753,7 @@ function buildPopupRelatedEventDetail(item = {}, parentDetail = {}) {
     const satelliteContext = item?.satellite_context || item?.satelliteContext || null;
     return {
         entityId: "",
+        civilianObservation: parentDetail.civilianObservation === true,
         locationPrecision:item.location_precision,
         locationMethod:item.location_method,
         verificationState:item.verification_state,
@@ -2817,6 +2819,7 @@ function getRelatedTokenOverlapScore(parentTokens, itemTokens) {
     return overlap;
 }
 function getPopupRelatedItems(detail = {}) {
+    if (detail.civilianObservation) return Array.isArray(detail.clusterEvents) ? detail.clusterEvents : [];
     const currentId = String(detail.id || "").trim();
     const parentText = [
         detail.displayTitle || detail.title || "",
@@ -2906,7 +2909,7 @@ function renderEventPopupRelatedEvents(host, detail = {}) {
     }
     host.hidden = false;
     host.innerHTML = `
-        <h4 class="wz-event-popup-related__title">Related Activity</h4>
+        <h4 class="wz-event-popup-related__title">${detail.civilianObservation ? "Civilian Observations" : "Related Activity"}</h4>
         <div class="wz-event-popup-related__list">
             ${items.map((item, index) => {
         const severityClass = getPlatformSeverityClass(item?.severity || "medium");
@@ -2924,7 +2927,9 @@ function renderEventPopupRelatedEvents(host, detail = {}) {
                         </div>
                         <p class="wz-event-popup-related__headline">${escapeHtml(title)}</p>
                         <div class="wz-event-popup-related__meta-row">
-                            ${location ? `<span class="wz-event-popup-related__meta">${escapeHtml(location)}</span>` : `<span></span>`}
+                            ${location || (detail.civilianObservation && source)
+                                ? `<span class="wz-event-popup-related__meta">${escapeHtml(detail.civilianObservation
+                                    ? [source, location].filter(Boolean).join(" · ") : location)}</span>` : `<span></span>`}
                             ${time ? `<span class="wz-event-popup-related__meta">${escapeHtml(formatTime(time))}</span>` : ""}
                         </div>
                     </button>
@@ -3286,7 +3291,7 @@ function bindGlobeEventPopup() {
         positionPopupNearMarker(detail.screenPosition || getPopupAnchorScreenPosition());
         window.__warzoneViewer?.scene?.requestRender?.();
         const detailId = String(detail.id || "").trim();
-        if (options.hydrate !== false && detailId && detail?.devInspectionPreview !== true) {
+        if (options.hydrate !== false && !detail.civilianObservation && detailId && detail?.devInspectionPreview !== true) {
             const requestSeq = ++popupDetailRequestSeq;
             getCachedEventDetail(detailId)
                 .then((event) => {
@@ -3340,6 +3345,10 @@ function bindGlobeEventPopup() {
         showPopup(event?.detail || {});
     });
     document.addEventListener("wz:event-marker-cleared", hidePopup);
+    document.getElementById("wz-civilian-activity-window")?.addEventListener("change", (event) => {
+        window.__warzoneViewer?.__warzone?.setCivilianActivityHours?.(Number(event.target.value));
+        if (activePopupDetail?.civilianObservation) hidePopup();
+    });
     let replayPopupDetail=null;
     document.addEventListener('wz:strike-playback-start',event=>{
         if(String(activePopupDetail?.id)!==String(event.detail.id))return;
@@ -4451,6 +4460,11 @@ function syncGnssInterferenceLayer() {
         sourceLabel: __gnssInterferenceMeta.sourceLabel,
         sourceUrl: __gnssInterferenceMeta.sourceUrl,
         observationPeriod: __gnssInterferenceMeta.observationPeriod,
+        requestedDates: __gnssInterferenceMeta.requestedDates,
+        observationDates: __gnssInterferenceMeta.observationDates,
+        regionalObservationDates: __gnssInterferenceMeta.regionalObservationDates,
+        lastSuccessfulDatasetDate: __gnssInterferenceMeta.lastSuccessfulDatasetDate,
+        measurement: __gnssInterferenceMeta.measurement,
         raster: __gnssInterferenceMeta.raster,
         normalizeCell: normalizeGnssCell,
         onRasterExpired: () => { void refreshGnssInterferenceCells({ force: true }); },
@@ -4464,8 +4478,9 @@ function selectGnssObservationPeriod(period) {
     __gnssInterferenceCellsCache = [];
     __gnssInterferenceMeta = {
         sourceMode: "unavailable", sourceHealth: "Loading", liveAvailable: false,
-        observationPeriod: `Last ${period.slice(0, -1)} hours`,
-        message: `Loading GNSS observations for the last ${period.slice(0, -1)} hours.`,
+        observationPeriod: `${period} of completed UTC days`,
+        lastSuccessfulDatasetDate: __gnssInterferenceMeta?.lastSuccessfulDatasetDate,
+        message: "Loading the requested UTC datasets.",
         totalCells: 0, severityCounts: null,
     };
     syncGnssInterferenceLayer();
@@ -4511,7 +4526,12 @@ async function refreshGnssInterferenceCells({ force = false } = {}) {
                 sourceHealth: meta?.sourceHealth || "unavailable",
                 sourceLabel: meta?.sourceLabel || "",
                 sourceUrl: meta?.sourceUrl || "",
-                observationPeriod: meta?.observationPeriod || `Last ${__gnssObservationPeriod.slice(0, -1)} hours`,
+                observationPeriod: meta?.observationPeriod || `${__gnssObservationPeriod} of completed UTC days`,
+                requestedDates: meta?.requestedDates,
+                observationDates: meta?.observationDates,
+                regionalObservationDates: meta?.regionalObservationDates,
+                lastSuccessfulDatasetDate: meta?.lastSuccessfulDatasetDate || __gnssInterferenceMeta.lastSuccessfulDatasetDate,
+                measurement: meta?.measurement,
                 raster: meta?.raster || null,
             };
             __gnssInterferenceLastLoadedAt = Date.now();
@@ -4527,7 +4547,8 @@ async function refreshGnssInterferenceCells({ force = false } = {}) {
                 liveAvailable: false,
                 tableAvailable: true,
                 message: err?.message || "GNSS Jamming endpoint is unavailable.",
-                observationPeriod: `Last ${__gnssObservationPeriod.slice(0, -1)} hours`,
+                observationPeriod: `${__gnssObservationPeriod} of completed UTC days`,
+                lastSuccessfulDatasetDate: __gnssInterferenceMeta.lastSuccessfulDatasetDate,
             };
             __gnssInterferenceCellsCache = [];
             __gnssInterferenceLastLoadedAt = Date.now();
@@ -9678,7 +9699,9 @@ function syncInitialEventsToGlobe(events, {
     );
     const renderVisible = globeVisible;
     const globeClusterBucket = String(globe.getEventClusterBucket?.() || "default");
-    const visibleSignature = `${makeEventSignature(renderVisible)}|cluster:${globeClusterBucket}`;
+    const civilianPoints = renderVisible.filter(civilianObservationLayer)
+        .map(event => `${event.dedupe_key}:${event.lat}:${event.lon}`).join("|");
+    const visibleSignature = `${makeEventSignature(renderVisible)}|cluster:${globeClusterBucket}|civilian:${civilianPoints}`;
     const rangesEnabled = isLayerEnabled("ranges");
     const sweepersEnabled = isLayerEnabled("sweepers");
     const overlaysEnabled = rangesEnabled || sweepersEnabled;
@@ -10119,10 +10142,7 @@ async function initializeWarzoneAppOnce() {
                         ? applyHotspotFilters(__eventsCache, { respectRegion: true })
                         : []
                 );
-                stopGnssInterferenceRefresh();
-                __gnssInterferenceLastLoadedAt = 0;
-                syncGnssInterferenceLayer();
-                if (isLayerEnabled("gnss")) void refreshGnssInterferenceCells({ force: true });
+                selectGnssObservationPeriod(__gnssObservationPeriod);
                 syncFocusAwareBackgroundLoops();
                 scheduleViewportFetch(60);
                 requestAircraftMovementsWidgetRender(0);
@@ -10827,6 +10847,12 @@ function requestIncomingEventUiRefresh(eventId) {
         __incomingEventUiIds.clear();
         if (isDocumentHidden() || shouldSuspendMapWork()) return;
         renderAll(__eventsCache, { replaceAllCache: false });
+        if (__incomingCivilianMapDirty) {
+            __incomingCivilianMapDirty = false;
+            syncInitialEventsToGlobe(getCurrentMapSourceEvents(), {
+                syncHotspots: false, syncNaval: false, updatePerformance: false,
+            });
+        }
         const cardsById = new Map();
         document.querySelectorAll("[data-event-id]").forEach((card) => {
             const id = String(card.dataset.eventId || "");
@@ -10903,6 +10929,7 @@ export function handleIncomingEvent(event) {
     if (shouldSuspendMapWork()) {
         return;
     }
+    if (civilian) __incomingCivilianMapDirty = true;
     requestIncomingEventUiRefresh(normalized.id);
     const globe = window.__warzoneViewer?.__warzone;
     const layerOk = isOperationalMapEvent(normalized) && isEventVisible(normalized);
@@ -10917,7 +10944,7 @@ export function handleIncomingEvent(event) {
         requestNavalWidgetRender(0);
     } else if (isMilitaryTrackEvent(normalized) && __militaryTracks) {
         if (inRegion && layerOk) __militaryTracks.addTrack(normalized);
-    } else if (inRegion && layerOk && !isAircraftTelemetryEvent(normalized)) {
+    } else if (!civilian && inRegion && layerOk && !isAircraftTelemetryEvent(normalized)) {
         globe?.addEvent?.({ ...normalized, _layerId: getEventLayerId(normalized) });
     }
     if (!civilian && isTrackLikeEvent(normalized) && inRegion && layerOk) {

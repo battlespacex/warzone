@@ -7,6 +7,8 @@ import {
     unregisterAnimationTask,
 } from "./warzone-animation-scheduler.js";
 import { resolveDisplayCoordinates } from "./warzone-location-resolver.js";
+import { buildCivilianObservationMarkers, CIVILIAN_ACTIVITY_HOURS } from "./warzone-civilian-clusters.js";
+import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import { classifyStrikeIntelligence } from "./warzone-event-replay-policy.js";
 import { isStratOpsFeatureEnabled } from "./stratops-feature-config.js";
 import { resetWarzoneCameraReference } from "./warzone-asset-focus-controller.js";
@@ -1445,9 +1447,15 @@ function addClusterParentRings(events = []) {
     return [...events, ...filteredParentRings].slice(0, Math.max(events.length, events.length + filteredParentRings.length));
 }
 function prepareEventsForCurrentZoom(viewer, events = []) {
-    const normalized = normalizeEvents(events);
+    const reportCapture = window.__stratopsReportCaptureMode === true;
+    const civilian = [];
+    const operational = [];
+    for (const event of Array.isArray(events) ? events : []) {
+        (event && civilianObservationLayer(event) ? civilian : operational).push(event);
+    }
+    const normalized = normalizeEvents(reportCapture ? events : operational);
     const maxItems = getMaxRenderableEvents(viewer);
-    if (window.__stratopsReportCaptureMode === true) {
+    if (reportCapture) {
         const reportClusters = normalized.filter((event) => event.is_report_cluster_summary === true);
         const sourceEvents = normalized.filter((event) => event.is_report_cluster_summary !== true);
         return [
@@ -1457,7 +1465,11 @@ function prepareEventsForCurrentZoom(viewer, events = []) {
             .sort((left, right) => Number(right.weighted_activity_score || 0) - Number(left.weighted_activity_score || 0))
             .slice(0, maxItems);
     }
-    return clusterEventsForDisplay(normalized, getEventClusterPrecision(viewer), maxItems, viewer);
+    const civilianMarkers = buildCivilianObservationMarkers(civilian, {
+        radiusKm: numberVar("--warzone-civilian-cluster-radius-km", 10),
+        windowHours: viewer?.__warzoneCivilianActivityHours,
+    });
+    return [...clusterEventsForDisplay(normalized, getEventClusterPrecision(viewer), maxItems, viewer), ...civilianMarkers];
 }
 function eventDistanceDeg(a = {}, b = {}) {
     const alat = Number(a.lat);
@@ -1503,13 +1515,13 @@ function findEventTransitionAnchor(previous = [], event = {}) {
 }
 function applyEventClusterTransitions(viewer, prepared = []) {
     const previous = Array.isArray(viewer?.__warzoneLastPreparedEvents)
-        ? viewer.__warzoneLastPreparedEvents
+        ? viewer.__warzoneLastPreparedEvents.filter(event => !event._civilianObservation)
         : [];
     const duration = getEventTransitionMs();
     if (!previous.length || !(duration > 0)) return prepared;
     const start = getNowMs();
     return prepared.map((event) => {
-        if (event?._isClusterParentRing) return event;
+        if (event?._isClusterParentRing || event?._civilianObservation) return event;
         if (getEventClusterCount(event) <= 1) return event;
         const anchor = findEventTransitionAnchor(previous, event);
         if (!anchor) return event;
@@ -1549,6 +1561,7 @@ function refreshEventClustersForZoom(viewer) {
     });
     viewer.__warzoneLastPreparedEvents = prepared.map((event) => ({
         id: event.id,
+        _civilianObservation: event._civilianObservation === true,
         lat: event.lat,
         lon: event.lon,
         category: event.category,
@@ -1617,6 +1630,14 @@ function applyEventLod(viewer) {
         const isEventMarkerFill = !!entity.properties?.isEventMarkerFill?.getValue?.();
         const isEventCountLabel = !!entity.properties?.isEventCountLabel?.getValue?.();
         const isEventPulse = !!entity.properties?.isEventPulse?.getValue?.();
+        const civilian = !!entity.properties?.civilian_observation?.getValue?.();
+        if (civilian) {
+            const showMarker = allowMarkers && !suppressMarkers;
+            if (entity.billboard) entity.billboard.show = showMarker && (!isEventPulse ||
+                (entity.__wzPulseSettings?.expiresAt > Date.now() && shouldShowEventMarkerPulseAtCurrentZoom(viewer)));
+            if (entity.label) entity.label.show = showMarker;
+            continue;
+        }
         const isEventClusterParentRing = !!entity.properties?.isEventClusterParentRing?.getValue?.();
         const isSatelliteImageryMarker = !!entity.properties?.isSatelliteImageryMarker?.getValue?.();
         const isReportClusterSummary = window.__stratopsReportCaptureMode === true
@@ -1943,7 +1964,8 @@ function buildEventRenderSignature(event = {}) {
     const lonKey = Number.isFinite(lon) ? lon.toFixed(4) : "x";
     const clusterKey = Number.isFinite(clusterCount) ? String(clusterCount) : "1";
     const parentRingKey = Number.isFinite(parentRingRadius) ? parentRingRadius.toFixed(0) : "0";
-    return `${id}|${occurredAt}|${category}|${severity}|${clusterKey}|${activityScore.toFixed(3)}|${dominantDomain}|${pulseMode}|${latKey}|${lonKey}|${isParentRing}|${parentRingKey}|${satelliteStatus}|${satelliteImageUrl}`;
+    const civilianMembers = event._civilianObservation ? event.event_ids.join(",") : "";
+    return `${id}|${occurredAt}|${category}|${severity}|${clusterKey}|${activityScore.toFixed(3)}|${dominantDomain}|${pulseMode}|${latKey}|${lonKey}|${isParentRing}|${parentRingKey}|${satelliteStatus}|${satelliteImageUrl}|${civilianMembers}`;
 }
 function reconcileEventEntities(viewer, events = [], options = {}) {
     if (!viewer) return;
@@ -2306,7 +2328,8 @@ function hashEventPulseSeed(event = {}) {
 function getEventPulseSettings(event = {}) {
     const globalEnabled = boolVar("--warzone-event-ring-pulse-enabled", true);
     const pulseMode = event?.pulse_eligible === true ? String(event?.pulse_mode || "subtle") : "none";
-    const enabled = globalEnabled && pulseMode !== "none";
+    const reducedMotion = event._civilianObservation && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const enabled = globalEnabled && pulseMode !== "none" && !reducedMotion;
     const hash = hashEventPulseSeed(event);
     const group = hash % 3;
     const durationVars = [
@@ -2319,6 +2342,7 @@ function getEventPulseSettings(event = {}) {
     const durationMs = Math.max(1400, baseDuration * (pulseMode === "strong" ? 0.72 : 1));
     return {
         enabled,
+        expiresAt: event._civilianPulseUntil || null,
         pulseMode,
         durationMs,
         offsetMs: ((hash >>> 3) % 1000) / 1000 * durationMs,
@@ -2376,6 +2400,11 @@ function ensureEventEllipse(entity, radius, color, fillAlpha) {
 }
 function applyEventPulseFrame(entity) {
     const settings = entity.__wzPulseSettings || {};
+    if (settings.expiresAt && settings.expiresAt <= Date.now()) {
+        if (entity.billboard) entity.billboard.show = false;
+        clearEventEllipsePulse(entity);
+        return;
+    }
     const ellipse = entity?.ellipse;
     const markerBaseSizePx = Number(entity?.__wzMarkerBaseSizePx);
     if (ellipse && Number.isFinite(markerBaseSizePx) && markerBaseSizePx > 0) {
@@ -2433,7 +2462,8 @@ function applyEventPulseFrame(entity) {
         billboard.height = pulseSize * squash;
         billboard.scale = 1;
         const maxAlpha = Math.max(0.1, Math.min(1, numberVar("--warzone-event-pulse-alpha-max", 0.96)));
-        const alpha = Math.max(0, Math.min(maxAlpha, fade * maxAlpha));
+        const alpha = Math.max(0, Math.min(maxAlpha, fade * maxAlpha))
+            * (settings.expiresAt ? entity.__wzPulseFillAlpha : 1);
         billboard.color = Cesium.Color.WHITE.withAlpha(alpha);
     }
     if (entity?.__wzTransitionOnly && getTransitionProgress(entity.__wzTransitionEvent || {}) >= 1) {
@@ -2543,6 +2573,7 @@ function shouldRunEventPulseRenderLoop(viewer) {
     if (document.hidden || viewer?.__warzoneSuppressEventMarkers === true) return false;
     const hasVisiblePulse = Array.from(__eventPulseEntities).some((entity) => (
         entity?.__wzPulseSettings?.enabled === true &&
+        (!entity.__wzPulseSettings.expiresAt || entity.show !== false) &&
         (isEntityGraphicVisible(entity.ellipse) || isEntityGraphicVisible(entity.billboard))
     ));
     return Boolean(
@@ -3528,13 +3559,14 @@ function createEventMarkerPulseEntity(event, options = {}) {
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
             disableDepthTestDistance: Math.max(0, numberVar("--warzone-event-marker-depth-test-distance", 0)),
             show: !suppressMarkers
-                && count === 1
+                && (count === 1 || event._civilianObservation)
                 && getEventZoomState(window.__warzoneViewer) === ZOOM_UX_STATES.EVENT
                 && shouldShowEventMarkerPulseAtCurrentZoom(window.__warzoneViewer),
         },
         properties: {
             event_id: event.id,
             isEventPulse: true,
+            civilian_observation: event._civilianObservation === true,
             layer_id: event._layerId || event.layer_id || "",
             category: event.category,
             severity: event.severity,
@@ -3550,7 +3582,9 @@ function createEventMarkerPulseEntity(event, options = {}) {
 function createEventEntity(event, options = {}) {
     const count = Number(event?.cluster_count || 1);
     const isCluster = count > 1;
-    const displayLocationLabel = isCluster ? selectClusterLocalityLabel(event) : event.display_location_label;
+    const civilian = event._civilianObservation === true;
+    const displayLocationLabel = isCluster && !civilian ? selectClusterLocalityLabel(event) :
+        event.display_location_label || event.location_label;
     const isParentRing = event?._isClusterParentRing === true;
     const radius = isParentRing
         ? Math.max(1000, Number(event?._parentRingRadius || 0))
@@ -3561,11 +3595,11 @@ function createEventEntity(event, options = {}) {
     const showEventRings = isParentRing;
     // Clusters always show their marker (count badge) regardless of zoom CSS var
     const showMarker = !suppressMarkers && (isCluster || showEventMarkers);
-    const sourceUrl = resolveGlobeEventSourceUrl(event);
+    const sourceUrl = civilian && isCluster ? "" : resolveGlobeEventSourceUrl(event);
     const clusterEvents = Array.isArray(event?._clusterEvents)
         ? event._clusterEvents
             .filter(Boolean)
-            .slice(0, 24)
+            .slice(0, civilian ? undefined : 24)
             .map((item) => ({
                 id: item?.id || "",
                 title: item?.title || "",
@@ -3598,7 +3632,23 @@ function createEventEntity(event, options = {}) {
         id: event.id,
         name: event.title,
         position: createEventPositionProperty(event),
-        label: undefined,
+        billboard: civilian ? {
+            image: isCluster ? createClusterMarkerCanvas(getEventMarkerColorCss(event), count, event.severity)
+                : createMarkerCanvas(getEventMarkerColorCss(event)),
+            width: getEventMarkerSizePx(count),
+            height: getEventMarkerSizePx(count),
+            scaleByDistance: getEventMarkerScaleByDistance(),
+            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+            show: !suppressMarkers && showEventMarkers,
+        } : undefined,
+        label: civilian && isCluster ? {
+            ...createClusterCountLabel(count),
+            text: String(count),
+            scaleByDistance: getEventMarkerScaleByDistance(),
+            eyeOffset: new Cesium.Cartesian3(0, 0, -1),
+            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+            show: !suppressMarkers && showEventMarkers,
+        } : undefined,
         ellipse: showEventRings ? {
             semiMinorAxis: radius,
             semiMajorAxis: radius,
@@ -3612,6 +3662,7 @@ function createEventEntity(event, options = {}) {
         } : undefined,
         properties: {
             event_id: event.id,
+            civilian_observation: civilian,
             isEventClusterParentRing: isParentRing,
             layer_id: event._layerId || event.layer_id || "",
             title: event.title,
@@ -3677,6 +3728,22 @@ function createEventEntity(event, options = {}) {
 function addEventEntity(viewer, event, options = {}) {
     removeExistingEventEntity(viewer, event?.id);
     const entity = viewer.entities.add(createEventEntity(event, options));
+    if (event._civilianObservation) {
+        const pulseConfig = createEventMarkerPulseEntity(event, options);
+        const pulseEntity = pulseConfig ? viewer.entities.add(pulseConfig) : null;
+        const satelliteOptions = { ...options, satelliteImageryVisible: viewer.__warzoneSatelliteImageryLayerVisible !== false };
+        const ring = createEventSatelliteRingEntity(event, satelliteOptions);
+        const badge = createEventSatelliteBadgeEntity(event, satelliteOptions);
+        if (ring) rememberEventEntity(viewer.entities.add(ring));
+        if (badge) rememberEventEntity(viewer.entities.add(badge));
+        if (pulseEntity) {
+            applyEventBillboardPulse(pulseEntity, getEventMarkerSizePx(getEventClusterCount(event)) + 6, 0.32, event);
+            rememberEventEntity(pulseEntity);
+            startEventPulseRenderLoop(viewer);
+        }
+        rememberEventEntity(entity);
+        return { entity, pulseEntity };
+    }
     if (event?._isClusterParentRing === true) {
         rememberEventEntity(entity);
         return { entity, fillEntity: null, countEntity: null, satelliteBadgeEntity: null, ringEntity: entity, pulseEntity: null };
@@ -3783,7 +3850,9 @@ function resolvePickedEventMarkerEntity(viewer, picked) {
         const parentEntity = parentId ? viewer?.entities?.getById?.(parentId) : null;
         return isEventMarkerEntity(parentEntity) ? parentEntity : null;
     }
-    if (isEventSatelliteBadgeEntity(pickedEntity)) {
+    const civilianPulse = getEntityPropertyValue(pickedEntity, "civilian_observation", false) &&
+        getEntityPropertyValue(pickedEntity, "isEventPulse", false);
+    if (isEventSatelliteBadgeEntity(pickedEntity) || civilianPulse) {
         const parentId = String(getEntityPropertyValue(pickedEntity, "event_id", "") || "");
         const parentEntity = parentId ? viewer?.entities?.getById?.(parentId) : null;
         return isEventMarkerEntity(parentEntity) ? parentEntity : null;
@@ -3810,7 +3879,8 @@ function resolvePickedSatelliteImageryMarkerEntity(picked) {
 function buildPickedEventDetail(entity, screenPosition = null, viewer = null) {
     const clusterCount = Math.max(1, Number(getEntityPropertyValue(entity, "cluster_count", 1) || 1));
     const clusterEventsRaw = getEntityPropertyValue(entity, "cluster_events", []);
-    const clusterEvents = Array.isArray(clusterEventsRaw) ? clusterEventsRaw.slice(0, 8) : [];
+    const civilianObservation = getEntityPropertyValue(entity, "civilian_observation", false) === true;
+    const clusterEvents = Array.isArray(clusterEventsRaw) ? clusterEventsRaw.slice(0, civilianObservation ? undefined : 8) : [];
     let anchorCartesian = null;
     let lat = Number(getEntityPropertyValue(entity, "lat", NaN));
     let lon = Number(getEntityPropertyValue(entity, "lon", NaN));
@@ -3878,6 +3948,7 @@ function buildPickedEventDetail(entity, screenPosition = null, viewer = null) {
         imageCredit: String(getEntityPropertyValue(entity, "image_credit", "")),
         imageType: String(getEntityPropertyValue(entity, "image_type", "")),
         clusterEvents,
+        civilianObservation,
         anchorCartesian: anchorCartesian
             && Number.isFinite(anchorCartesian.x)
             && Number.isFinite(anchorCartesian.y)
@@ -8990,6 +9061,7 @@ export async function initWarzoneGlobe(options = {}) {
             });
             viewer.__warzoneLastPreparedEvents = prepared.map((event) => ({
                 id: event.id,
+                _civilianObservation: event._civilianObservation === true,
                 cluster_id: event.cluster_id || event.id,
                 event_ids: Array.isArray(event.event_ids) ? event.event_ids.slice() : [event.id],
                 lat: event.lat,
@@ -9017,6 +9089,11 @@ export async function initWarzoneGlobe(options = {}) {
                 _parentRingRadius: event._parentRingRadius || 0,
             }));
             viewer.scene?.requestRender?.();
+        },
+        setCivilianActivityHours(hours) {
+            if (!CIVILIAN_ACTIVITY_HOURS.includes(hours) || hours === viewer.__warzoneCivilianActivityHours) return;
+            viewer.__warzoneCivilianActivityHours = hours;
+            this.addEvents(viewer.__warzoneLastSourceEvents || []);
         },
         refreshEventMarkerVisuals() {
             clearEventMarkerVisualCaches();

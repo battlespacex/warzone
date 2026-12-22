@@ -331,7 +331,7 @@ export const api = {
 
     async getGnssInterferenceCells({ signal, bounds, date = "latest" } = {}) {
         try {
-            const params = new URLSearchParams({ limit: String(GNSS_CELL_LIMIT), date, format: "raster" });
+            const params = new URLSearchParams({ limit: String(GNSS_CELL_LIMIT), date, format: "raster", window: "utc-days" });
             if (bounds) for (const key of ["minLat", "maxLat", "minLon", "maxLon"]) {
                 if (Number.isFinite(bounds[key])) params.set(key, String(bounds[key]));
             }
@@ -355,6 +355,11 @@ export const api = {
                     sourceLabel: json.sourceLabel || "",
                     sourceUrl: json.sourceUrl || "",
                     observationPeriod: json.observationPeriod || "",
+                    requestedDates: json.requestedDates,
+                    observationDates: json.observationDates,
+                    regionalObservationDates: json.regionalObservationDates,
+                    lastSuccessfulDatasetDate: json.lastSuccessfulDatasetDate,
+                    measurement: json.measurement,
                     raster: json.raster ? {
                         ...json.raster,
                         tileUrl: `${GNSS_API_BASE}${json.raster.tilePath}`,

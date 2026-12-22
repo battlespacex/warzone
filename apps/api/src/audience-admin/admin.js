@@ -219,13 +219,15 @@ function renderSourceRows() {
     const region = $("source-region").value;
     const statusFilter = $("source-status").value;
     const sort = $("source-sort").value;
+    const reportHours = { reports24h: 24, reports48h: 48, reports72h: 72 }[sort];
+    const sortValue = row => row.publisherReports?.[reportHours] ?? row[sort];
     const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports48h", "reports72h"].includes(sort);
     const rows = sourceSummary.sources.filter(row =>
         (!region || (row.region || "Unspecified") === region) &&
         (!statusFilter || row.availability === statusFilter) &&
         (!query || [row.id, row.publisher, row.region, row.category, row.type].some(value => value?.toLowerCase().includes(query))));
     rows.sort((a, b) => {
-        const left = a[sort], right = b[sort];
+        const left = sortValue(a), right = sortValue(b);
         if ((left == null) !== (right == null)) return left == null ? 1 : -1;
         const order = typeof left === "number" ? left - right : String(left ?? "").localeCompare(String(right ?? ""));
         return order * (descending ? -1 : 1) || a.publisher.localeCompare(b.publisher);
@@ -254,12 +256,14 @@ function renderSourceRows() {
             .map(hours => `${hours}h ${record.publicationWindows[hours]}`);
         if (recent.length) counts.push(`Publication windows ${recent.join(" / ")}`);
         for (const rejection of record.rejectionReasons || []) counts.push(`${rejection.reason} ${rejection.count}`);
+        const retained = [24, 48, 72].map(hours => {
+            if (!record.sharedArticleId) return record[`reports${hours}h`];
+            const total = record.publisherReports?.[hours];
+            return total == null ? "Shared attribution" : `Publisher total ${total}`;
+        });
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
             record.disabledReason ? `Disabled · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
-            timestamp(record.lastSuccessAt), failure,
-            record.sharedArticleId ? "Shared totals" : record.reports24h,
-            record.sharedArticleId ? "Shared totals" : record.reports48h,
-            record.sharedArticleId ? "Shared totals" : record.reports72h, counts.join(" · ")]) cell(row, value);
+            timestamp(record.lastSuccessAt), failure, ...retained, counts.join(" · ")]) cell(row, value);
     }
     if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 11;
 }
@@ -273,7 +277,7 @@ function renderSourceSummary(data) {
         data.inventory === "database_registry" ? "Database registry only" : "",
         data.inventoryLimited ? "Inventory incomplete" : "",
         !data.healthAvailable ? "Worker health unavailable" : "",
-        data.healthAvailable && data.availability ? ["failed", "cooldown", "stale", "unobserved", "unconfirmed"]
+        data.healthAvailable && data.availability ? ["failed", "cooldown", "not configured", "stale", "unobserved", "unconfirmed"]
             .filter(state => data.availability[state]).map(state => `${data.availability[state]} ${state}`).join(" · ") : "",
         !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
     ].filter(Boolean).join(" · ");
@@ -287,7 +291,7 @@ function renderSourceSummary(data) {
     regional.replaceChildren();
     for (const row of [...data.coverage].sort((a, b) => a.region.localeCompare(b.region))) {
         const reports = row.reports72h == null ? "Report totals unavailable" :
-            `${row.reports72h} retained 72h reports across ${row.reportSources} measured sources`;
+            `${row.reports72h} retained 72h reports across ${row.reportSources} measured feeds with separate attribution`;
         add(regional, "li", `${row.region} · ${row.configured} configured · ${row.enabled} enabled · ${data.healthAvailable ? row.healthy : "unavailable"} healthy · ${reports}`);
     }
     if (!data.coverage.length) add(regional, "li", "Regional source coverage unavailable.");

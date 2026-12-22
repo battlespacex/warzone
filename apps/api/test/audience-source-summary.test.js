@@ -2,6 +2,37 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAudienceSourceSummary } from "../src/audience-source-summary.js";
 
+test("reports publisher totals without assigning shared articles or writes to individual editions", async () => {
+    const now = "2026-12-21T12:00:00Z";
+    const owner = { id: "un-news-humanitarian", publisher: "UN News", scope: "global" };
+    const editions = ["asia-pacific", "americas"].map(scope => ({
+        id: `un-news-${scope}`, publisher: `UN News (${scope})`, scope, articleSourceId: owner.id, sharedArticleId: true,
+    }));
+    const inventory = [owner, ...editions, { id: "regional", publisher: "Regional", scope: "americas" }]
+        .map(row => ({ ...row, job: "conflict", enabled: true }));
+    const db = database({ conflict_feed_items: [
+        { source_id: owner.id, published_at: "2026-12-21T11:00:00Z" },
+        { source_id: owner.id, published_at: "2026-12-19T11:00:00Z" },
+    ] });
+    const read = createAudienceSourceSummary({ port: "3100", clock: () => Date.parse(now),
+        fetchImpl: async () => Response.json({ sourceInventory: inventory, service: { sourceHealth: { conflict: [
+            { provider: editions[0].id, outcome: "fetched", lastSuccessAt: now, observedAt: now,
+                counts: { accepted: 3, stored: 0, intelWire: 0 } },
+            { provider: "regional", outcome: "failed", lastFailure: "unavailable_configuration", observedAt: now },
+        ] } } }) });
+    const result = await read(db);
+    for (const row of result.sources.slice(0, 3)) {
+        assert.deepEqual(row.publisherReports, { 24: 1, 48: 1, 72: 2 });
+        assert.equal(row.reports72h, null);
+    }
+    assert.equal(result.sources[1].cycleCounts.accepted, 3);
+    assert.equal(result.sources[1].cycleCounts.stored, null);
+    assert.equal(result.sources[3].availability, "not configured");
+    assert.equal(result.coverage.find(row => row.region === "Asia-Pacific").reports72h, null);
+    assert.equal(result.coverage.find(row => row.region === "Americas").reports72h, 0);
+    assert.equal(db.calls.filter(([table, method]) => table === "conflict_feed_items" && method === "select").length, 1);
+});
+
 function database(tables) {
     const calls = [];
     return { calls, from(table) {

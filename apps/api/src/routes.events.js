@@ -476,6 +476,7 @@ export function createGnssInterferenceHandler({
                 : DEFAULT_GNSS_CELL_LIMIT;
             const date = typeof req.query.date === "string" ? req.query.date : "latest";
             const rollingPeriod = ["24h", "48h", "72h"].includes(date);
+            const completedDays = rollingPeriod && req.query.window === "utc-days";
             if (date !== "latest" && !rollingPeriod) {
                 const parsed = new Date(`${date}T00:00:00Z`);
                 if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsed.getTime())
@@ -497,17 +498,18 @@ export function createGnssInterferenceHandler({
                 if (!raster || !payload.cells?.length) return payload;
                 const genuine = payload.cells.filter(cell => cell.isDemo !== true && cell.is_demo !== true)
                     .map(cell => ({ ...cell, polygon: gnssBoundary(cell) }));
-                if (!genuine.length) return { cells: [], totalCells: 0, demoMode: false, sourceMode: "unavailable", sourceHealth: "unavailable",
+                if (!genuine.length) return { ...payload, cells: [], totalCells: 0, severityCounts: null, regionalObservationDates: [],
+                    measurement: "unavailable", demoMode: false, sourceMode: "unavailable", sourceHealth: "unavailable",
                     liveAvailable: false, message: "No genuine GNSS observations are available." };
                 const { cells, totalCells, severityCounts } = selectGpsInterferenceRegion({ cells: genuine }, { bounds, includeAll: true });
                 return rasterStore.publish({ ...payload, cells, totalCells, severityCounts, demoMode: false });
             };
             const snapshot = rollingPeriod
-                ? await getRollingGpsInterferenceSnapshot(date, { getSnapshot })
+                ? await getRollingGpsInterferenceSnapshot(date, { getSnapshot, completedDays })
                 : await getSnapshot(date);
             if (snapshot) {
                 if (!raster) return res.json(selectRegion(snapshot, { bounds, limit }));
-                const key = JSON.stringify([date, bounds]);
+                const key = JSON.stringify([date, completedDays, bounds]);
                 const metadata = JSON.stringify({ ...snapshot, cells: undefined });
                 const cached = rasterDescriptors.get(key);
                 const cachedCells = cached?.cells.deref();

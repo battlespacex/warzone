@@ -7,6 +7,33 @@ import ContextLimits from "../../../node_modules/@cesium/engine/Source/Renderer/
 import { setDataSourceActive } from "../../../dev/assets/js/warzone-data-source-lifecycle.js";
 import { createOperationalGnssReveal } from "../../../dev/assets/js/warzone-gnss-reveal.js";
 const source = fs.readFileSync(new URL("../../../dev/assets/js/warzone-gnss.js", import.meta.url), "utf8");
+
+test("GNSS widget displays dataset dates and differentiates no samples from measured zero", () => {
+  const elements = new Map();
+  const document = { getElementById(id) {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  } };
+  const context = vm.createContext({ Cesium, window: {}, document });
+  vm.runInContext(source.replace(/^import .*;\r?\n/gm, "").replace(/export /g, ""), context);
+  vm.runInContext("bindPicking=()=>{};bindGnssControls=()=>{};bindGnssCamera=()=>{};closeActiveGnssPanel=()=>{};clearHighlight=()=>{};hideTooltip=()=>{};setLegendVisible=(_visible, options)=>globalThis.status=options.statusText;", context);
+  const viewer = { isDestroyed: () => false, scene: { requestRender() {} } };
+  const selected = { visible: true, sourceMode: "gpsinterference", sourceHealth: "Available",
+    requestedDates: ["2026-11-04"], observationDates: ["2026-11-04"], lastSuccessfulDatasetDate: "2026-11-04" };
+  context.renderGnssInterferenceLayer(viewer, [], { ...selected, measurement: "no_observations" });
+  assert.match(context.status, /No sampled cells/);
+  assert.equal(elements.get("wz-gnss-count-low").textContent, "—");
+  assert.equal(elements.get("wz-gnss-last-success").textContent, "2026-11-04");
+  context.renderGnssInterferenceLayer(viewer, [], { ...selected, measurement: "no_observed_interference" });
+  assert.match(context.status, /No interference was observed/);
+  assert.equal(elements.get("wz-gnss-count-high").textContent, "0");
+  assert.equal(elements.get("wz-gnss-dataset-dates").textContent, "2026-11-04");
+  const css = fs.readFileSync(new URL("../../../dev/assets/css/root.css", import.meta.url), "utf8");
+  for (const severity of ["low", "medium", "high", "severe"]) {
+    assert.ok(css.includes(`--gnss-legend-fill-${severity}: var(--gnss-cell-fill-${severity})`));
+    assert.ok(context.getSeverityColors(context.readGnssTokens(), severity).fill.alpha > 0.4);
+  }
+});
 test("GNSS real Cesium entities attach once across ON/OFF, updates and region replacement", async () => {
   const viewer={dataSources:new Cesium.DataSourceCollection(),isDestroyed:()=>false,scene:{requestRender(){}},container:{style:{}}};
   const context=vm.createContext({Cesium,setDataSourceActive,createOperationalGnssReveal,window:{},document:{getElementById:()=>null,querySelector:()=>null}});

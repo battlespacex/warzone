@@ -282,23 +282,23 @@
         --gnss-cell-fill-severe: rgba(151 79 211 / 40%);
     --gnss-cell-fill-unknown: rgba(69 80 94 / 30%);*/
 
-    --gnss-cell-fill-low: rgba(13, 233, 79, 0.2);
-    --gnss-cell-fill-medium: rgba(252, 255, 77, 0.2);
-    --gnss-cell-fill-high: rgba(138, 67, 254, 0.2);
-    --gnss-cell-fill-severe: rgba(14, 127, 255, 0.2);
-    --gnss-cell-fill-unknown: rgba(100, 114, 133, 0.2);
+    --gnss-cell-fill-low: rgba(13, 233, 79, 0.47);
+    --gnss-cell-fill-medium: rgba(252, 255, 77, 0.52);
+    --gnss-cell-fill-high: rgba(195, 112, 255, 0.60);
+    --gnss-cell-fill-severe: rgba(36, 166, 255, 0.70);
+    --gnss-cell-fill-unknown: rgba(100, 114, 133, 0.42);
 
-    --gnss-cell-outline-low: rgba(13, 233, 79, 0.1);
-    --gnss-cell-outline-medium: rgba(252, 255, 77, 0.1);
-    --gnss-cell-outline-high: rgba(138, 67, 254, 0.1);
-    --gnss-cell-outline-severe: rgba(14, 127, 255, 0.1);
-    --gnss-cell-outline-unknown: rgba(100, 114, 133, 0.1);
+    --gnss-cell-outline-low: rgba(13, 233, 79, 0.72);
+    --gnss-cell-outline-medium: rgba(252, 255, 77, 0.76);
+    --gnss-cell-outline-high: rgba(195, 112, 255, 0.84);
+    --gnss-cell-outline-severe: rgba(36, 166, 255, 0.94);
+    --gnss-cell-outline-unknown: rgba(100, 114, 133, 0.65);
 
-    --gnss-legend-fill-low: rgba(13, 233, 79, 0.8);
-    --gnss-legend-fill-medium: rgba(252, 255, 77, 0.8);
-    --gnss-legend-fill-high: rgba(138, 67, 254, 0.8);
-    --gnss-legend-fill-severe: rgba(14, 127, 255, 0.8);
-    --gnss-legend-fill-unknown: rgba(100, 114, 133, 0.8);
+    --gnss-legend-fill-low: var(--gnss-cell-fill-low);
+    --gnss-legend-fill-medium: var(--gnss-cell-fill-medium);
+    --gnss-legend-fill-high: var(--gnss-cell-fill-high);
+    --gnss-legend-fill-severe: var(--gnss-cell-fill-severe);
+    --gnss-legend-fill-unknown: var(--gnss-cell-fill-unknown);
 
     --gnss-cell-outline-width: 1;
     --gnss-cell-hover-opacity-boost: 0.14;
@@ -493,6 +493,7 @@
     --warzone-event-cluster-height: 1700000;
     --warzone-event-ring-max-height: 12000000;
     --warzone-event-cluster-precision: 0.32;
+    --warzone-civilian-cluster-radius-km: 10;
     --warzone-event-ring-budget: 90;
     --warzone-event-outline-budget: 60;
 

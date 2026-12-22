@@ -92,7 +92,7 @@
   --header-logo-initial-height: clamp(34px, 2.8vw, 75px);
   --header-logo-scrolled-height: clamp(28px, 2vw, 39px);
   --main-logo-height: 50px;
-  --header-height: max(76px, calc(var(--main-logo-height) + 16px));
+  --header-height: max(70px, calc(var(--main-logo-height) + 16px));
   --clippath-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 0);
   --clippath-2: polygon(60% 15px, calc(60% + 15px) 0%, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 15px);
   --clippath-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 0);
@@ -322,7 +322,7 @@ svg:not(.icon-library) {
 
 /* Sticky navigation: the surface and small logo fade in after scrolling. */
 .site-header {
-  --header-height: clamp(80px, 4vw, 80px);
+  --header-height: clamp(70px, 4vw, 70px);
   position: fixed;
   z-index: 95;
   inset: 0 0 auto;
@@ -3499,10 +3499,10 @@ body.stratops-public {
 }
 
 .footer-attribution {
-    display: grid;
-    grid-template-columns: 40px 1fr;
-    gap: 3px;
-    align-items: center;
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 3px;
+  align-items: center;
 }
 
 .footer-attribution .font-icon {
@@ -3693,7 +3693,7 @@ body.stratops-public {
 
 @media (min-width: 2200px) {
   .site-header {
-    --header-height: max(80px, calc(var(--main-logo-height) + 16px));
+    --header-height: max(70px, calc(var(--main-logo-height) + 16px));
   }
 
 
@@ -4563,8 +4563,8 @@ body.stratops-public {
 
 
   .footer-attribution {
-    align-items:start
-}
+    align-items: start
+  }
 
   .tool-feature,
   .tool-feature-large {
@@ -5045,8 +5045,8 @@ body.stratops-public dialog.newsletter-dialog[open] {
   max-height: 84dvh;
   overscroll-behavior: contain;
   touch-action: pan-y;
-    padding: clamp(20px, 4vw, 32px);
-    padding-left: clamp(30px, 5vw, 48px);
+  padding: clamp(20px, 4vw, 32px);
+  padding-left: clamp(30px, 5vw, 48px);
   background: var(--panel);
   border: 2px solid var(--border-color);
   clip-path: var(--clippath-1);
@@ -5106,17 +5106,17 @@ body.stratops-public dialog.newsletter-dialog[open] {
 }
 
 .newsletter-dialog .newsletter-dialog-close button {
-background: transparent;
-    border: 0;
-    color: inherit;
-    font-size: var(--fs-l);
-    cursor: pointer;
-    line-height: 1;
-    width: var(--fs-l);
-    height: var(--fs-l);
-    display: flex;
-    justify-content: center;
-    align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: var(--fs-l);
+  cursor: pointer;
+  line-height: 1;
+  width: var(--fs-l);
+  height: var(--fs-l);
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 
 .newsletter-dialog .newsletter-privacy-content {
@@ -5194,20 +5194,60 @@ background: transparent;
   font-size: var(--fs-xsmall);
   line-height: 1.5;
 }
+
 /* Keep desktop navigation readable at all scroll positions and OS scaling levels. */
 @media (min-width: 981px) {
-  :root { --header-height: 80px; }
-  .site-header { background: #101114; --header-height: 80px; }
-  .site-header.is-scrolled { background: #101114; }
-  .site-header .header-inner { align-items: center; }
-  .site-header .header-brand img { margin-top: 0; max-height: 54px; }
-  .site-navigation { padding-top: 0; gap: clamp(10px, 1.5vw, 26px); }
-  .site-navigation a { letter-spacing: clamp(.6px, .11vw, 2px); }
+  :root {
+    --header-height: 70px;
+  }
+
+  .site-header {
+    --header-height: 70px;
+  }
+
+  .site-header.is-scrolled {
+    background: #101114;
+  }
+
+  .site-header .header-inner {
+    align-items: center;
+  }
+
+  .site-header .header-brand img {
+    margin-top: 45px;
+    max-height: 64px;
+  }
+
+  .site-navigation {
+    padding-top: 0;
+    gap: clamp(10px, 1.5vw, 26px);
+  }
+
+  .site-navigation a {
+    letter-spacing: clamp(.6px, .11vw, 2px);
+  }
 }
+
 @media (min-width: 981px) and (max-width: 1250px) {
-  .site-header .header-inner { gap: 10px; width: 94%; }
-  .site-navigation { gap: 10px; }
-  .site-navigation a { font-size: 11px; }
-  .site-header .header-brand img { max-height: 34px; }
-  .site-header .portal-launch { margin-left: 0; padding-inline: 10px; }
+  .site-header .header-inner {
+    gap: 10px;
+    width: 94%;
+  }
+
+  .site-navigation {
+    gap: 10px;
+  }
+
+  .site-navigation a {
+    font-size: 11px;
+  }
+
+  .site-header .header-brand img {
+    max-height: 34px;
+  }
+
+  .site-header .portal-launch {
+    margin-left: 0;
+    padding-inline: 10px;
+  }
 }

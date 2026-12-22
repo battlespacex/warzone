@@ -11,18 +11,18 @@ const GNSS_LEGEND_STATUS_ID = "wz-gnss-legend-status";
 const GNSS_ENTITY_PROP_KEY = "isGnssCell";
 const GNSS_FALLBACK_COLORS = {
     fill: {
-        low: "rgba(13, 233, 79, 0.3)",
-        medium: "rgba(252, 255, 77, 0.3)",
-        high: "rgba(138, 67, 254, 0.3)",
-        severe: "rgba(14, 127, 255, 0.3)",
-        unknown: "rgba(100, 114, 133, 0.3)",
+        low: "rgba(13, 233, 79, 0.47)",
+        medium: "rgba(252, 255, 77, 0.52)",
+        high: "rgba(195, 112, 255, 0.60)",
+        severe: "rgba(36, 166, 255, 0.70)",
+        unknown: "rgba(100, 114, 133, 0.42)",
     },
     outline: {
-        low: "rgba(13, 233, 79, 0.3)",
-        medium: "rgba(252, 255, 77, 0.3)",
-        high: "rgba(138, 67, 254, 0.3)",
-        severe: "rgba(14, 127, 255, 0.3)",
-        unknown: "rgba(100, 114, 133, 0.3)",
+        low: "rgba(13, 233, 79, 0.72)",
+        medium: "rgba(252, 255, 77, 0.76)",
+        high: "rgba(195, 112, 255, 0.84)",
+        severe: "rgba(36, 166, 255, 0.94)",
+        unknown: "rgba(100, 114, 133, 0.65)",
     },
 };
 
@@ -86,21 +86,11 @@ function readGnssTokens() {
         markerScaleNearValue: clamp(cssNumber("--gnss-marker-scale-near-value", 0.82), 0.3, 3),
         markerScaleFarDistance: Math.max(10_000, cssNumber("--gnss-marker-scale-far-distance-m", 8000000)),
         markerScaleFarValue: clamp(cssNumber("--gnss-marker-scale-far-value", 1.65), 0.3, 4),
-        fill: {
-            low: cssColor("--gnss-cell-fill-low", "rgba(13, 233, 79, 0.2)"),
-            medium: cssColor("--gnss-cell-fill-medium", "rgba(252, 255, 77, 0.2)"),
-            high: cssColor("--gnss-cell-fill-high", "rgba(138, 67, 254, 0.2)"),
-            severe: cssColor("--gnss-cell-fill-severe", "rgba(14, 127, 255, 0.2)"),
-            unknown: cssColor("--gnss-cell-fill-unknown", "rgba(100, 114, 133, 0.2)"),
-        },
-        outline: {
-            low: cssColor("--gnss-cell-outline-low", "rgba(13, 233, 79, 0.1)"),
-            medium: cssColor("--gnss-cell-outline-medium", "rgba(252, 255, 77, 0.1)"),
-            high: cssColor("--gnss-cell-outline-high", "rgba(138, 67, 254, 0.1)"),
-            severe: cssColor("--gnss-cell-outline-severe", "rgba(14, 127, 255, 0.1)"),
-            unknown: cssColor("--gnss-cell-outline-unknown", "rgba(100, 114, 133, 0.1)"),
-        },
     };
+    for (const [kind, palette] of Object.entries(GNSS_FALLBACK_COLORS)) {
+        tokens[kind] = Object.fromEntries(Object.entries(palette).map(([severity, color]) =>
+            [severity, cssColor(`--gnss-cell-${kind}-${severity}`, color)]));
+    }
     tokens.signature = JSON.stringify(tokens);
     return tokens;
 }
@@ -275,7 +265,7 @@ function renderTooltipContent(cell = {}) {
         `<div class="wz-gnss-tooltip__row"><span>Samples</span><strong>${samples}</strong></div>`,
         `<div class="wz-gnss-tooltip__row"><span>Confidence</span><strong>${confidenceLabel.charAt(0).toUpperCase()}${confidenceLabel.slice(1)}</strong></div>`,
         `<div class="wz-gnss-tooltip__row"><span>Region</span><strong>${cell.region || "Global"}</strong></div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Updated</span><strong>${formatRelativeTimestamp(cell.updatedAt || cell.observedAt)}</strong></div>`,
+        `<div class="wz-gnss-tooltip__row"><span>Observation Date (UTC)</span><strong>${escapeHtml(cell.observationPeriod || "Not reported")}</strong></div>`,
         //`<div class="wz-gnss-tooltip__source">Source: ${cell.sourceLabel || "GNSS Jamming Monitor"}</div>`,
         cell.isDemo ? `<div class="wz-gnss-tooltip__mode">Staged demo layer</div>` : "",
     ].filter(Boolean).join("");
@@ -517,7 +507,7 @@ function renderPopupContent(cell = {}) {
                     <li><strong>Observed Aircraft</strong><span>${escapeHtml(String(sampleCount))}</span></li>
                     <li><strong>Affected Count</strong><span>${escapeHtml(affectedCount)}</span></li>
                     <li><strong>Observation Period</strong><span>${escapeHtml(cell.observationPeriod || "Not reported")}</span></li>
-                    <li><strong>Freshness</strong><span>${escapeHtml(formatRelativeTimestamp(cell.updatedAt || cell.observedAt))}</span></li>
+                    <li><strong>Dataset Updated</strong><span>${escapeHtml(formatRelativeTimestamp(cell.updatedAt))}</span></li>
                     <li><strong>Coordinates</strong><span>${escapeHtml(formatCoordinate(cell.lat))}, ${escapeHtml(formatCoordinate(cell.lon))}</span></li>
                     <li><strong>Limitations</strong><span>${escapeHtml(cell.detectionLimitations || "Aircraft accuracy reports are indirect evidence; jammer location is unknown.")}</span></li>
                 </ul>
@@ -976,7 +966,9 @@ export function renderGnssInterferenceLayer(viewer, cells = [], options = {}) {
         }
         if (!__gnssState.raster) __gnssState.raster = createGnssRasterLayer(viewer, { onError: error => {
             __gnssState.rasterError = `GNSS imagery unavailable (${error.message || "tile request failed"}); toggle GNSS to retry.`;
-            setLegendVisible(true, { statusText: __gnssState.rasterError, statusTone: "Warning" });
+            setLegendVisible(true, { statusText: __gnssState.rasterError, statusTone: "warning" });
+            const health = document.getElementById("wz-gnss-source-health");
+            if (health) health.textContent = "Map unavailable";
             const input = __gnssState.lastInput?.[1];
             if (Number(error.statusCode || error.error?.statusCode) === 410 && input?.onRasterExpired
                 && __gnssState.expiredRevision !== input.raster?.revision) {
@@ -1024,24 +1016,42 @@ export function renderGnssInterferenceLayer(viewer, cells = [], options = {}) {
     const updated = options.updatedAt ? ` Updated ${formatRelativeTimestamp(options.updatedAt)}.` : "";
     const displayedCount = __gnssState.showHexagons ? selectedCount : 0;
     const filterLabel = __gnssState.severityFilter === "all" ? "all severities" : __gnssState.severityFilter;
-    const statusText = __gnssState.rasterError || options.message || (count
-        ? `${count} regional cells observed; ${displayedCount} displayed (${filterLabel}).${updated}${options.truncated ? " Map display bounded; counts include all cells." : ""}`
-        : sourceMode === "gpsinterference" ? "No observations in this region; coverage may be insufficient."
-            : buildLegendStatus({ cellCount: 0, ...options }));
+    const measurementText = options.measurement === "no_observed_interference"
+        ? "No interference was observed in the available regional samples."
+        : options.measurement === "no_observations"
+            ? "No sampled cells in this region. Interference could not be assessed."
+            : options.measurement === "unavailable"
+                ? "Interference could not be assessed."
+                : "";
+    const mapText = count ? `${count} regional cells; ${displayedCount} displayed (${filterLabel}).${updated}` : "";
+    const statusText = __gnssState.rasterError || [options.message, measurementText, mapText].filter(Boolean).join(" ") ||
+        buildLegendStatus({ cellCount: 0, ...options });
     setLegendVisible(layerEnabled, { demoMode: options.demoMode, statusText,
-        statusTone: options.sourceHealth === "Available" && showCells ? "live" : "Warning" });
+        statusTone: options.sourceHealth === "Available" && options.measurement !== "no_observations" ? "live" : "warning" });
     const counts = options.severityCounts || allCells.reduce((acc, cell) => {
         const key = normalizeSeverity(cell.severity);
         acc[key] = (acc[key] || 0) + 1; return acc;
     }, {});
     for (const key of ["low", "medium", "high", "severe"]) {
         const el = document.getElementById(`wz-gnss-count-${key}`);
-        if (el) el.textContent = String(counts[key] || 0);
+        if (el) el.textContent = options.sourceHealth === "Loading" || options.sourceMode === "unavailable" ||
+            ["unavailable", "no_observations"].includes(options.measurement) ? "—" : String(counts[key] || 0);
     }
     const period = document.getElementById("wz-gnss-observation-period");
-    if (period) period.textContent = options.observationPeriod || "Unknown observation date";
+    if (period) period.textContent = options.requestedDates?.length
+        ? [...new Set([options.requestedDates[0], options.requestedDates.at(-1)])].join(" – ")
+        : options.observationPeriod || "Unknown";
+    const dates = document.getElementById("wz-gnss-dataset-dates");
+    if (dates) {
+        const loaded = options.observationDates || [];
+        const mapped = options.regionalObservationDates || [];
+        dates.textContent = loaded.length ? loaded.join(", ") + (mapped.length && mapped.length !== loaded.length
+            ? ` (regional cells: ${mapped.join(", ")})` : "") : options.sourceHealth === "Loading" ? "Loading" : "None available";
+    }
+    const lastSuccess = document.getElementById("wz-gnss-last-success");
+    if (lastSuccess) lastSuccess.textContent = options.lastSuccessfulDatasetDate || "Unknown";
     const health = document.getElementById("wz-gnss-source-health");
-    if (health) health.textContent = options.sourceHealth || "Unavailable";
+    if (health) health.textContent = __gnssState.rasterError ? "Map unavailable" : titleCase(options.sourceHealth || "unavailable");
     viewer.scene.requestRender?.();
 }
 

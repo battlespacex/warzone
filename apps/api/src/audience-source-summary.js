@@ -54,6 +54,8 @@ async function readRows(query) {
 
 function sourceRows(inventory, worker, reports, now) {
     const windows = [24, 48, 72];
+    const sharedIds = new Set(inventory.filter(source => source.job === "conflict")
+        .map(source => label(source.articleSourceId)).filter(Boolean));
     const complete = hours => reports && (reports.length < REPORT_LIMIT ||
         Date.parse(reports.at(-1).published_at) <= now - hours * HOUR);
     const bySource = new Map();
@@ -81,10 +83,12 @@ function sourceRows(inventory, worker, reports, now) {
         const freshness = !lastSuccessAt ? "unknown" : now - Date.parse(lastSuccessAt) <= 24 * HOUR ? "within 24h" : "older than 24h";
         const availability = !source.enabled ? "disabled" : !observedAt ? "unobserved" :
             now - Date.parse(observedAt) > 24 * HOUR ? "stale" :
+            (outcome === "failed" || outcome === "cooldown") && latest?.lastFailure === "unavailable_configuration" ? "not configured" :
             outcome === "failed" || outcome === "cooldown" ? outcome :
             lastSuccessAt && freshness === "within 24h" ? "healthy" : "unconfirmed";
-        const identified = source.job === "conflict" && !source.sharedArticleId;
-        const reportCounts = bySource.get(id);
+        const articleSourceId = source.job === "conflict" ? label(source.articleSourceId) || id : null;
+        const shared = Boolean(source.sharedArticleId || sharedIds.has(articleSourceId));
+        const reportCounts = bySource.get(articleSourceId);
         return [{ id, publisher, publisherKey: label(source.publisherKey) || key(publisher) || id, job: label(source.job),
             region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
@@ -97,12 +101,15 @@ function sourceRows(inventory, worker, reports, now) {
             lastDownloadAt: date(latest?.lastDownloadAt),
             httpStatus: count(latest?.lastFailureHttpStatus),
             dependencyStatus: count(latest?.lastFailureDependencyStatus),
-            ...Object.fromEntries(windows.map(hours => [`reports${hours}h`, identified && complete(hours) ? reportCounts?.[hours] ?? 0 : null])),
+            ...Object.fromEntries(windows.map(hours => [`reports${hours}h`, articleSourceId && !shared && complete(hours) ? reportCounts?.[hours] ?? 0 : null])),
+            publisherReports: shared && sharedIds.has(articleSourceId) ?
+                Object.fromEntries(windows.map(hours => [hours, complete(hours) ? reportCounts?.[hours] ?? 0 : null])) : null,
             publicationWindows: Object.fromEntries(windows.map(hours => [hours, count(latest?.windows?.[hours])])),
             rejectionReasons: Object.entries(SOURCE_REJECTION_LABELS).flatMap(([key, reason]) =>
                 count(latest?.rejections?.[key]) > 0 ? [{ reason, count: latest.rejections[key] }] : []),
-            sharedArticleId: source.sharedArticleId === true, reused: latest?.reused === true,
-            cycleCounts: Object.fromEntries(metricFields.map(field => [field, count(latest?.counts?.[field])])),
+            sharedArticleId: shared, reused: latest?.reused === true,
+            cycleCounts: Object.fromEntries(metricFields.map(field => [field,
+                shared && ["stored", "intelWire"].includes(field) ? null : count(latest?.counts?.[field])])),
             invalidItems: count(latest?.invalidItems), relevanceRejected: count(latest?.relevanceRejected) }];
     });
 }

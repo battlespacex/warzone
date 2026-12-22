@@ -24,6 +24,16 @@
                             Account</button>
                     </section>
                     <div id="wz-layer-panel" class="wz-layer-panel" aria-live="polite"></div>
+                    <div class="wz-form-fieldbox">
+                        <label for="wz-civilian-activity-window">Civilian observation window</label>
+                        <span class="wz-selector">
+                            <select id="wz-civilian-activity-window" class="wz--dropdown">
+                                <option value="24">Last 24 Hours</option>
+                                <option value="48">Last 48 Hours</option>
+                                <option value="72" selected>Last 72 Hours</option>
+                            </select>
+                        </span>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -469,12 +479,12 @@
 
                         <!-- GNSS Observation Period Filter -->
                         <div class="wz-form-fieldbox">
-                            <label for="wz-gnss-period">Observation Period</label>
+                            <label for="wz-gnss-period">Completed UTC Days</label>
                             <span class="wz-selector">
                                 <select id="wz-gnss-period" class="wz--dropdown">
-                                    <option value="24h">Last 24 Hours</option>
-                                    <option value="48h">Last 48 Hours</option>
-                                    <option value="72h" selected>Last 72 Hours</option>
+                                    <option value="24h">24 Hours (1 Day)</option>
+                                    <option value="48h">48 Hours (2 Days)</option>
+                                    <option value="72h" selected>72 Hours (3 Days)</option>
                                 </select>
                             </span>
                         </div>
@@ -489,10 +499,18 @@
                         <section class="wz-gnss-legend-box"
                             aria-label="GNSS observation period and source availability">
                             <div class="wz-gnss-legend__row">
-                                <span>Observation Period</span>
+                                <span>Requested Window (UTC)</span>
                                 <strong id="wz-gnss-observation-period">Unknown</strong>
                             </div>
 
+                            <div class="wz-gnss-legend__row">
+                                <span>Dataset Dates (UTC)</span>
+                                <strong id="wz-gnss-dataset-dates">Pending</strong>
+                            </div>
+                            <div class="wz-gnss-legend__row">
+                                <span>Latest Successful Dataset (UTC)</span>
+                                <strong id="wz-gnss-last-success">Unknown</strong>
+                            </div>
                             <div class="wz-gnss-legend__row">
                                 <span>Source Health</span>
                                 <strong id="wz-gnss-source-health">Unavailable</strong>

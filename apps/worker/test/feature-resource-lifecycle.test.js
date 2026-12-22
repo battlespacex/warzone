@@ -592,6 +592,7 @@ test("GNSS period change cancels stale requests and reloads the selected window"
   let stopped = 0, synced = 0, requested = 0;
   const c = await functions("essential.js", ["selectGnssObservationPeriod"], {
     __gnssObservationPeriod: "72h", __gnssInterferenceLastLoadedAt: 100,
+    __gnssInterferenceMeta: { lastSuccessfulDatasetDate: "2026-11-04" },
     __gnssInterferenceCellsCache: [{ id: "old" }],
     stopGnssInterferenceRefresh: () => { stopped++; },
     syncGnssInterferenceLayer: () => { synced++; },
@@ -602,6 +603,8 @@ test("GNSS period change cancels stale requests and reloads the selected window"
   assert.equal(c.__gnssObservationPeriod, "24h");
   assert.equal(c.__gnssInterferenceLastLoadedAt, 0);
   assert.equal(c.__gnssInterferenceCellsCache.length, 0);
+  assert.equal(c.__gnssInterferenceMeta.lastSuccessfulDatasetDate, "2026-11-04");
+  assert.equal(c.__gnssInterferenceMeta.sourceHealth, "Loading");
   assert.deepEqual([stopped, synced, requested], [1, 1, 1]);
   c.selectGnssObservationPeriod("invalid");
   assert.deepEqual([stopped, synced, requested], [1, 1, 1]);
@@ -639,6 +642,26 @@ test("GNSS 24h to 48h to 72h to 24h replaces the map without accepting stale res
   assert.deepEqual(rendered.at(-1), []);
   assert.equal(c.__gnssInterferenceMeta.observationPeriod, "Last 24h / 0 UTC days");
   assert.ok(!rendered.some((cells) => cells.includes("old-24") || cells.includes("old-48")));
+});
+
+test("GNSS adapter requests completed days and forwards dataset metadata and cancellation", async () => {
+  const text = await source("supabase.js");
+  const controller = new AbortController();
+  const start = text.indexOf("async getGnssInterferenceCells(");
+  const observationDates = ["2026-11-04"];
+  const context = vm.createContext({ GNSS_API_BASE: "/api", GNSS_CELL_LIMIT: 100, URLSearchParams,
+    readJsonResponse: async () => ({ observationDates, measurement: "no_observations" }),
+    fetch: async (url, { signal }) => {
+      assert.match(url, /window=utc-days/);
+      assert.match(url, /date=24h/);
+      assert.equal(signal, controller.signal);
+      return {};
+    },
+  });
+  const adapter = vm.runInContext(`({${text.slice(start, text.indexOf("\n    },", start) + 7)}})`, context);
+  const result = await adapter.getGnssInterferenceCells({ date: "24h", signal: controller.signal });
+  assert.deepEqual(result.meta.observationDates, observationDates);
+  assert.equal(result.meta.measurement, "no_observations");
 });
 
 async function dataSourceRuntime() {
