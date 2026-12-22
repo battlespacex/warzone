@@ -97,3 +97,33 @@ test("database fallback distinguishes unavailable health and capped report total
     assert.equal(result.reportsLimited, true);
     assert.equal(result.quota, null);
 });
+
+test("combines Asia-Pacific aliases and exposes safe downstream failure details", async () => {
+    const now = "2026-12-21T12:00:00.000Z";
+    const summary = createAudienceSourceSummary({ port: "3100", clock: () => Date.parse(now),
+        fetchImpl: async () => Response.json({
+            sourceInventory: [
+                { id: "North edition", publisher: "Daily", scope: "Asia Indo Pacific", job: "general", type: "rss", enabled: true },
+                { id: "South edition", publisher: "Daily", scope: "Asia-Pacific", job: "general", type: "rss", enabled: true },
+            ],
+            service: { sourceHealth: { general: [
+                { provider: "North edition", operation: "rss", scope: "asia-pacific", outcome: "failed", observedAt: now,
+                    lastFailureAt: now, lastDownloadAt: now, download: "fetched",
+                    lastFailure: "parse", lastFailureStage: "parse", lastFailureMessage: "Invalid RSS or Atom document" },
+                { provider: "South edition", operation: "rss", scope: "Asia Indo Pacific", outcome: "failed", observedAt: now,
+                    lastFailureAt: now, lastFailure: "worker_error", lastFailureStage: "Bearer secret-value",
+                    lastFailureMessage: "https://example.test/?token=secret-value" },
+            ] } },
+        }) });
+    const result = await summary(database({ conflict_feed_items: [] }));
+    assert.deepEqual(result.coverage.map(({ region }) => region), ["Asia-Pacific"]);
+    const [first, second] = result.sources;
+    assert.equal(first.download, "fetched");
+    assert.equal(first.lastDownloadAt, now);
+    assert.equal(first.lastFailureStage, "parse");
+    assert.equal(first.lastFailureMessage, "Invalid RSS or Atom document");
+    assert.equal(first.lastSuccessAt, null);
+    assert.equal(second.lastFailureStage, null);
+    assert.equal(second.lastFailureMessage, null);
+    assert.doesNotMatch(JSON.stringify(result), /secret-value/);
+});

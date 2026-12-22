@@ -13,6 +13,7 @@ import { getRssSources } from "../src/conflict-sources.js";
 import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
+import * as sourceHealth from "../src/source-health.js";
 import { createWorkerHealth } from "../src/worker-health.js";
 import { parseAbsolutePublicationDate } from "../src/conflict-article-publication.js";
 import { readSharedRss, registerSharedRssUrls } from "../src/shared-rss-download.js";
@@ -69,6 +70,74 @@ test("source diagnostics retain attempt timestamps and classify local worker fai
     assert.equal(dependency.dependencyStatus, 403);
 });
 
+test("general RSS and civilian handlers record successful, downstream-failed and throttled attempts separately", async () => {
+    const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+    const healthImports = source.match(/import\s*\{([^{}]+)\}\s*from "\.\/source-health\.js"/)[1].split(",")
+        .map(name => name.trim()).filter(Boolean);
+    const start = source.indexOf("function feedHealthSource(");
+    const end = source.indexOf("const CONFLICT_FEED_ENABLED", start);
+    const rssTextHelpers = source.slice(source.indexOf("function rssTag("), source.indexOf("function passesMilitaryFilter("));
+    const rss = source.slice(source.indexOf("async function downloadGeneralRss("), source.indexOf("async function processNotamFeed("));
+    const civilian = source.slice(source.indexOf("async function processCivilianFeed("), source.indexOf("async function processManualAlertsFeed("));
+    const dispatch = `async function processFeed(feed, progress) {
+        return feed.parser === "rss" ? processRssFeed(feed, progress) : processCivilianFeed(feed, progress);
+    }`;
+    const xml = `<rss><channel><item><title> <![CDATA[Fixture headline]]> </title>
+      <pubDate> <![CDATA[Sun, 20 Dec 2026 10:00:00 GMT]]> </pubDate>
+      <link rel="alternate" data-href="https://wrong.test/ignored" href="https://publisher.test/story"/>
+    </item></channel></rss>`;
+    const generalItem = runInNewContext(rssTextHelpers + `\n[rssTag(xml, "title"), rssTag(xml, "pubDate"), rssArticleUrl(xml)]`,
+        { xml, URL });
+    assert.deepEqual([...generalItem], ["Fixture headline", "Sun, 20 Dec 2026 10:00:00 GMT", "https://publisher.test/story"]);
+    const log = [];
+    const run = runInNewContext([source.slice(start, end), rssTextHelpers, rss, civilian, dispatch, "runFeedGroup"].join("\n"), {
+        ...Object.fromEntries(healthImports.map(name => [name, sourceHealth[name]])),
+        WORKER_FEED_TIMEOUT_MS: 60_000, activeWorkerFeeds: new Map(),
+        workerFeedKey: feed => feed.id, withWorkerTimeout: task => task,
+        runLockedWorkerJob: (_name, work) => work(), describeCollectionOperation, readSharedRss,
+        console: { log() {}, warn: message => log.push(message) },
+        axios: { get: async url => {
+            if (url.endsWith("/restricted")) throw Object.assign(new Error("private argument https://example.test/?key=secret"), { status: 403 });
+            if (url.endsWith("/html")) return { data: "<html/>", headers: { "content-type": "text/html" } };
+            return { data: xml, headers: {} };
+        } },
+        normalizeRssItem: async () => null, getSourceConfig: async () => null,
+        parseCivilianObservations: async () => ({ fetched: 1, rows: [{}], windows: { 24: 1, 48: 1, 72: 1 } }),
+        storeCivilianObservations: async () => { throw new Error("Civilian observation database write failed"); },
+        supabase: {}, storedCivilianObservationKeys: new Map(),
+    });
+    const feed = (id, parser) => ({ id, name: id, parser, url: `https://example.test/${id}` });
+    const fixtures = [feed("news", "rss"), feed("html", "rss"), feed("disasters", "gdacs"), feed("restricted", "rss")];
+    const cycle = await run("test-general", fixtures);
+    assert.equal(cycle.successfulOperations, 1);
+    assert.equal(cycle.failedOperations, 3);
+    const [ok, html, storage, restriction] = cycle.operations;
+    assert.ok(ok.lastSuccessAt);
+    assert.equal(ok.lastFailureAt, null);
+    assert.equal(ok.download, "fetched");
+    assert.ok(html.downloadedAt);
+    assert.equal(html.failureStage, "parse");
+    assert.equal(html.failure, "parse");
+    assert.equal(storage.failureStage, "storage");
+    assert.equal(storage.failure, "storage");
+    assert.ok(storage.downloadedAt);
+    assert.equal(storage.lastSuccessAt, null);
+    assert.equal(restriction.failure, "access_denied");
+    assert.equal(restriction.httpStatus, 403);
+    assert.equal(restriction.downloadedAt, undefined);
+    assert.doesNotMatch(JSON.stringify([cycle, log]), /private argument|key=secret/);
+    const cooldown = await run("test-general", [fixtures[3]]);
+    assert.equal(cooldown.cooldownOperations, 1);
+    assert.equal(cooldown.failedOperations, 0);
+    const health = createWorkerHealth({ logger: { log() {}, warn() {} } });
+    health.complete("general", cycle);
+    health.complete("general", cooldown);
+    const records = health.snapshot().sourceHealth.general;
+    assert.equal(records.find(record => record.provider === "disasters").lastDownloadAt, storage.downloadedAt);
+    assert.equal(records.find(record => record.provider === "html").lastFailureMessage, "RSS endpoint returned HTML instead of XML");
+    assert.equal(records.find(record => record.provider === "restricted").lastFailure, "access_denied");
+});
+
 test("humanitarian context can be established by feed text with an explicit publication date", async () => {
     const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
     const now = new Date().toUTCString();
@@ -80,6 +149,20 @@ test("humanitarian context can be established by feed text with an explicit publ
     assert.equal(result.items.length, 1);
     assert.equal(result.items[0].category, "humanitarian");
     assert.equal(result.items[0].raw._context_only, true);
+});
+
+test("a bad Atom date does not discard other entries or make an update a publication", async () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <entry><title>Undated article</title><published>invalid</published><updated>invalid</updated>
+        <link href="https://publisher.test/undated"/></entry>
+      <entry><title>Original publication</title><published>invalid</published><updated>2026-12-21T11:00:00Z</updated>
+        <dc:date>2026-12-20T16:00:00Z</dc:date><link href="https://publisher.test/original"/></entry>
+      <entry><title>Valid article</title><published>2026-12-21T10:00:00Z</published>
+        <link href="https://publisher.test/valid"/></entry>
+    </feed>`;
+    const result = await parseConflictRss(xml, {}, Date.parse("2026-12-21T12:00:00Z"));
+    assert.equal(result.parsedCount, 3);
+    assert.deepEqual(result.items.map(item => item.published_at), [null, "2026-12-20T16:00:00.000Z", "2026-12-21T10:00:00.000Z"]);
 });
 
 test("a first context pass evaluates the entire feed with separate 24, 48 and 72 hour coverage", async () => {

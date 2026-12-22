@@ -235,6 +235,8 @@ function renderSourceRows() {
     for (const record of rows) {
         const row = add(body, "tr");
         const failure = record.lastFailureAt ? [timestamp(record.lastFailureAt), record.lastFailure?.replaceAll("_", " "),
+            record.lastFailureStage ? `Stage: ${record.lastFailureStage}` : null,
+            record.lastFailureMessage,
             record.httpStatus ? `HTTP ${record.httpStatus}` : null,
             record.dependencyStatus ? `Quota store HTTP ${record.dependencyStatus}` : null].filter(Boolean).join(" · ") : "—";
         const metrics = record.cycleCounts || {};
@@ -245,7 +247,8 @@ function renderSourceRows() {
             ["Written", metrics.stored], ["Intel Wire retained", metrics.intelWire],
             ["Deferred", metrics.deferred], ["Map eligible", metrics.mapEligible],
         ].filter(([, value]) => value != null).map(([name, value]) => `${name} ${value}`);
-        if (record.reused) counts.unshift("Shared download");
+        if (record.lastDownloadAt) counts.unshift(`Last download ${timestamp(record.lastDownloadAt)}`);
+        if (record.reused || record.download === "shared") counts.unshift("Shared download");
         if (record.outcome === "completed") counts.unshift("Fetch unmeasured");
         const recent = [24, 48, 72].filter(hours => record.publicationWindows?.[hours] != null)
             .map(hours => `${hours}h ${record.publicationWindows[hours]}`);

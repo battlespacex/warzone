@@ -1,4 +1,5 @@
 import { SOURCE_REJECTION_LABELS } from "../../shared/source-coverage-metrics.js";
+import { COLLECTION_FAILURE_STAGES, safeCollectionFailureMessage } from "../../shared/collection-failure-details.js";
 
 const TTL_MS = 5 * 60_000;
 const HOUR = 3_600_000;
@@ -7,7 +8,7 @@ const INVENTORY_LIMIT = 400;
 const WORKER_BODY_LIMIT = 1_048_576;
 const failures = new Set(["quota_hold", "rate_limit", "access_denied", "unavailable_configuration", "endpoint_unavailable", "storage",
     "not_acceptable", "unprocessable_request", "timeout", "tls", "http", "parse", "network", "unclassified",
-    "quota_configuration", "quota_storage", "local_io", "worker_error"]);
+    "quota_configuration", "quota_storage", "local_io", "worker_error", "normalization"]);
 const outcomes = new Set(["fetched", "empty", "completed", "cached", "failed", "cooldown"]);
 const label = (value) => typeof value === "string" && /^[\p{L}\p{N} ._&()/'’-]{1,100}$/u.test(value) &&
     !value.includes("//") ? value : null;
@@ -20,7 +21,7 @@ const regionNames = new Map(Object.entries({
     southernasia: "South Asia", southeastasia: "Southeast Asia", southeasternasia: "Southeast Asia",
     eastasia: "East Asia", easternasia: "East Asia", centralasia: "Central Asia", northamerica: "North America",
     latinamerica: "Latin America", southamerica: "South America", oceania: "Oceania",
-    asiapacific: "Asia-Pacific", indopacific: "Indo-Pacific",
+    asiapacific: "Asia-Pacific", asiaindopacific: "Asia-Pacific", indopacific: "Indo-Pacific",
 }));
 const metricFields = ["fetched", "parsed", "evaluated", "duplicates", "rejected", "accepted", "stored", "expired", "deferred", "mapEligible", "intelWire"];
 
@@ -90,6 +91,10 @@ function sourceRows(inventory, worker, reports, now) {
             disabledReason: source.enabled === false ? label(source.disabledReason) : null,
             enabled: source.enabled === true, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
+            lastFailureStage: COLLECTION_FAILURE_STAGES.has(latest?.lastFailureStage) ? latest.lastFailureStage : null,
+            lastFailureMessage: safeCollectionFailureMessage(latest?.lastFailureMessage),
+            download: ["fetched", "shared"].includes(latest?.download) ? latest.download : null,
+            lastDownloadAt: date(latest?.lastDownloadAt),
             httpStatus: count(latest?.lastFailureHttpStatus),
             dependencyStatus: count(latest?.lastFailureDependencyStatus),
             ...Object.fromEntries(windows.map(hours => [`reports${hours}h`, identified && complete(hours) ? reportCounts?.[hours] ?? 0 : null])),

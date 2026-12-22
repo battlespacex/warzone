@@ -25,6 +25,12 @@ const parser = new Parser({
   headers: {
     "User-Agent": "StratOps Conflict Feed Worker/1.0"
   },
+  xml2js: {
+    // rss-parser calls toISOString on Atom dates before item validation.
+    // Ignore malformed dates so other date fields and entries still get evaluated.
+    valueProcessors: [(value, tag) =>
+      (tag === "published" || tag === "updated") && !parseAbsolutePublicationDate(value) ? "" : value],
+  },
   customFields: {
     item: [
       ["pubDate", "sourceRssPublication"],
@@ -268,7 +274,9 @@ function contextArticleUrl(value, publisher) {
 }
 
 export async function parseConflictRss(xml, source, now = Date.now()) {
-  const feed = await parser.parseString(xml);
+  const feed = await parser.parseString(xml).catch(() => {
+    throw new Error("Invalid RSS or Atom document");
+  });
   const parsed = feed.items || [];
   const windows = { 24: 0, 48: 0, 72: 0 };
   const rejections = {};

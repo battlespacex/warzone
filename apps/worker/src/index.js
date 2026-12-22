@@ -90,6 +90,7 @@ import { runConflictFeedSync } from "./conflict-feed-runner.js";
 import { getStatusFeedHealth, runStatusFeedSync } from "./status-feed-runner.js";
 import {
     formatSourceFailure,
+    getSourceHealth,
     recordSourceFailure,
     recordSourceSuccess,
     shouldAttemptSource,
@@ -323,7 +324,8 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         return { skipped: true };
     }
 
-    const task = Promise.resolve().then(() => processFeed(feed));
+    const progress = {};
+    const task = Promise.resolve().then(() => processFeed(feed, progress));
     activeWorkerFeeds.set(key, task);
     task.then(
         () => {
@@ -336,11 +338,12 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
 
     try {
         const result = await withWorkerTimeout(task, timeoutMs, feed.name || key);
-        if (result?.ok === false || result?.skipped) return result;
-        if (!Number.isSafeInteger(result?.fetchedCount)) return { ...result, ok: true, unmeasured: true };
-        recordSourceSuccess(healthSource, result.fetchedCount);
-        const health = healthSource === feed ? getSourceHealth(feed) : recordSourceSuccess(feed, result.fetchedCount);
-        return { ...result, ok: true, empty: result?.fetchedCount === 0, health };
+        if (result?.ok === false || result?.skipped) return { ...result, progress: { ...progress } };
+        if (!Number.isSafeInteger(result?.fetchedCount)) return { ...result, ok: true, unmeasured: true, progress: { ...progress } };
+        progress.stage = "diagnostics";
+        const providerHealth = recordSourceSuccess(healthSource, result.fetchedCount);
+        const health = healthSource === feed ? providerHealth : recordSourceSuccess(feed, result.fetchedCount);
+        return { ...result, ok: true, empty: result.fetchedCount === 0, health, progress: { ...progress } };
     } catch (error) {
         const status = Number(error?.status || error?.statusCode || error?.response?.status || 0);
         // Share explicit provider-wide failures only. One query's parser or database
@@ -349,10 +352,13 @@ async function processFeedSafely(feed, timeoutMs = WORKER_FEED_TIMEOUT_MS) {
         const failedSource = providerWide ? healthSource : feed;
         const health = recordSourceFailure(failedSource, error);
         if (shouldLogSourceFailure(failedSource, health)) {
-            console.warn(formatSourceFailure(failedSource, health));
+            const diagnostic = describeCollectionOperation(feed, "failed", { health, error, progress });
+            const reason = [diagnostic.failureStage, diagnostic.failure, diagnostic.failureMessage].filter(Boolean).join(": ");
+            console.warn(formatSourceFailure(failedSource, { ...health, last_status_code: diagnostic.httpStatus, reason }));
         }
         return { ok: false, timedOut: error?.code === "ETIMEDOUT",
-            health: failedSource === feed ? health : { ...health, last_success: getSourceHealth(feed).last_success }, error };
+            health: failedSource === feed ? health : { ...health, last_success: getSourceHealth(feed).last_success },
+            error, progress: { ...progress } };
     }
 }
 
@@ -374,7 +380,7 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
                         : result?.empty ? "empty" : result?.ok === false ? "failed"
                             : result?.unmeasured ? "completed" : "fetched";
                     operations.push(describeCollectionOperation(feed, outcome, {
-                        health: result?.health, error: result?.error,
+                        health: result?.health, error: result?.error, progress: result?.progress,
                         observedAt: result?.health?.last_failure && outcome === "failed" ?
                             result.health.last_failure : new Date().toISOString(),
                         fetched: result?.fetchedCount, evaluated: result?.evaluatedCount,
@@ -1969,16 +1975,15 @@ async function processUcdpFeed(feed) {
  * -------------------------------------- */
 // Extract text content between an XML tag
 function rssTag(xml, tag) {
-    const m = xml.match(new RegExp(`<${tag}(?:[^>]*)><!\\[CDATA\\[([\\s\\S]*?)\\]\\]><\\/${tag}>|<${tag}(?:[^>]*)>([\\s\\S]*?)<\\/${tag}>`, "i"));
-    if (!m) return "";
-    return (m[1] || m[2] || "").trim();
+    const m = xml.match(new RegExp(`<${tag}(?=[\\s>])[^>]*>([\\s\\S]*?)<\\/${tag}\\s*>`, "i"));
+    return (m?.[1] || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim();
 }
 function rssAttr(xml, tag, attr) {
     const re = new RegExp(`<${tag}\\b([^>]*)>`, "i");
     const tagMatch = String(xml || "").match(re);
     if (!tagMatch) return "";
-    const attrMatch = tagMatch[1].match(new RegExp(`${attr}\\s*=\\s*["']([^"']+)["']`, "i"));
-    return attrMatch ? attrMatch[1].trim() : "";
+    const attrMatch = tagMatch[1].match(new RegExp(`\\s${attr}\\s*=\\s*(["'])(.*?)\\1`, "i"));
+    return attrMatch ? attrMatch[2].trim() : "";
 }
 
 function rssArticleUrl(item) {
@@ -2172,7 +2177,7 @@ async function normalizeRssItem(item, feed) {
         dedupe_key: dedupeKey,
     };
 }
-async function downloadGeneralRss(feed) {
+async function downloadGeneralRss(feed, progress) {
     const response = await axios.get(feed.url, {
         timeout: 18000,
         headers: {
@@ -2182,27 +2187,31 @@ async function downloadGeneralRss(feed) {
         },
         responseType: "text"
     });
+    progress.downloadedAt = new Date().toISOString();
+    progress.download = "fetched";
+    progress.stage = "parse";
     const contentType = String(response.headers?.["content-type"] || "").toLowerCase();
-    if (contentType.includes("text/html")) {
-        const error = new Error(`RSS endpoint returned ${contentType || "text/html"}`);
-        error.status = response.status;
-        throw error;
-    }
+    if (contentType.includes("text/html")) throw new Error("RSS endpoint returned HTML instead of XML");
     const xml = typeof response.data === "string" ? response.data : String(response.data);
     if (!/<(?:rss|feed|rdf:RDF)(?=[\s>])/i.test(xml)) throw new Error("RSS feed not recognized");
     return xml;
 }
-async function processRssFeed(feed) {
-    const { xml, reused } = await readSharedRss(feed.url, () => downloadGeneralRss(feed));
+async function processRssFeed(feed, progress) {
+    progress.stage = "download";
+    const { xml, reused } = await readSharedRss(feed.url, () => downloadGeneralRss(feed, progress));
+    if (reused) progress.download = "shared";
+    progress.stage = "parse";
     const items = rssItems(xml);
     console.log(`[RSS] ${feed.name}: ${items.length} items fetched`);
     let saved = 0;
     let accepted = 0;
     let duplicates = 0;
     for (const item of items.slice(0, 30)) {
+        progress.stage = "normalize";
         const event = await normalizeRssItem(item, feed);
         if (!event) continue;
         accepted++;
+        progress.stage = "storage";
         if (!event.occurred_at || !Number.isFinite(event.lat) || !Number.isFinite(event.lon)) {
             const raw = await saveRawItem({
                 source_name: event.source_name,
@@ -3544,7 +3553,8 @@ async function processRedditFeed(feed) {
     }
 }
 const storedCivilianObservationKeys = new ExpiringCache({ capacity: 6000 });
-async function processCivilianFeed(feed) {
+async function processCivilianFeed(feed, progress) {
+    progress.stage = "configuration";
     const config = await getSourceConfig(feed.name);
     if (config?.enabled === false || config?.promotion_mode === "restricted") {
         return { skipped: true };
@@ -3554,10 +3564,14 @@ async function processCivilianFeed(feed) {
         error.code = "SOURCE_NOT_CONFIGURED";
         throw error;
     }
+    progress.stage = "download";
     const response = await axios.get(feed.url, {
         timeout: 15000,
         headers: { "User-Agent": "warzone-worker/1.0" }
     });
+    progress.downloadedAt = new Date().toISOString();
+    progress.download = "fetched";
+    progress.stage = "parse";
     const payload = feed.parser === "firms" ? parseCsv(response.data) : response.data;
     if (feed.parser === "firms") {
         const headers = String(response.data || "").trimStart().split(/\r?\n/, 1)[0];
@@ -3567,6 +3581,7 @@ async function processCivilianFeed(feed) {
         }
     }
     const { fetched, rows, expiredCount, windows, rejections } = await parseCivilianObservations(feed.parser, payload);
+    progress.stage = "storage";
     const result = await storeCivilianObservations(supabase, rows, fetched, storedCivilianObservationKeys);
     return { ...result, parsedCount: fetched, rejectedCount: fetched - rows.length,
         mapEligibleCount: result.acceptedCount, expiredCount, windows, rejections };
@@ -4337,7 +4352,7 @@ async function processOoniFeed(feed) {
 /* ----------------------------------------
  * Main feed processor
  * -------------------------------------- */
-async function processFeed(feed) {
+async function processFeed(feed, progress) {
     console.log("Fetching:", feed.name);
     if (feed.parser === "telegram") {
         await processTelegramFeed(feed);
@@ -4352,7 +4367,7 @@ async function processFeed(feed) {
         return;
     }
     if (["usgs", "firms", "eonet", "gdacs"].includes(feed.parser)) {
-        return processCivilianFeed(feed);
+        return processCivilianFeed(feed, progress);
     }
     if (feed.parser === "alerts-array") {
         await processManualAlertsFeed(feed);
@@ -4486,7 +4501,7 @@ async function processFeed(feed) {
         return;
     }
     if (feed.parser === "rss") {
-        return processRssFeed(feed);
+        return processRssFeed(feed, progress);
     }
     console.log("Skipped unsupported parser:", feed.parser);
     return { skipped: true };
@@ -4579,8 +4594,10 @@ async function runWorkerCycle() {
     cycleResults.forEach((result, index) => {
         if (result.status === "rejected") {
             failedOperations += 1;
-            operations.push(describeCollectionOperation({ id: groupNames[index] }, "failed", { error: result.reason, operation: "group" }));
-            logWorkerOnce(`worker-group:${index}:${result.reason?.message}`, `[worker] ingestion group failed: ${result.reason?.message || result.reason}`);
+            const operation = describeCollectionOperation({ id: groupNames[index] }, "failed", { error: result.reason, operation: "group" });
+            operations.push(operation);
+            const reason = [operation.failure, operation.failureMessage].filter(Boolean).join(": ");
+            logWorkerOnce(`worker-group:${index}:${reason}`, `[worker] ingestion group ${groupNames[index]} failed: ${reason}`);
         } else {
             successfulOperations += result.value?.successfulOperations || 0;
             failedOperations += result.value?.failedOperations || 0;
