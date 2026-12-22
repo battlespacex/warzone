@@ -190,6 +190,11 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoTrailOpacity = opacity(overrides['demo-trail-opacity'] == null && overrides['line-opacity'] != null ? 'line-opacity' : 'demo-trail-opacity', 0.85);
     style.demoFlight = Math.max(1, overrides['demo-flight-ms'] == null && overrides['animation-duration'] != null ? style['animation-duration'] : read('demo-flight-ms', 4000));
     style.demoHold = Math.max(0, read('demo-hold-ms', 5000));
+    style.demoPulseDuration = Math.max(1, read('demo-pulse-duration-ms', 8000));
+    style.demoPulseCount = Math.max(1, Math.min(6, Math.round(read('demo-pulse-count', 3))));
+    style.demoPulseReveal = Math.max(1, read('demo-pulse-reveal-ms', 850));
+    style.demoPulseWidth = Math.max(0.01, Math.min(0.4, read('demo-pulse-width', 0.07)));
+    style.demoPulseOpacity = opacity('demo-pulse-opacity', 0.65);
     style.demoFade = Math.max(1, overrides['demo-fade-ms'] == null && overrides['impact-duration'] != null ? style['impact-duration'] : read('demo-fade-ms', 750));
     style.demoSpeed = Math.max(0.1, read('demo-speed', 1));
     style.demoChaseDistance = Math.max(1000, overrides['demo-chase-distance'] == null && overrides['camera-distance'] != null
@@ -269,7 +274,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     let overrides = {}, loop = false, speed = 1, showModel = true, showLine = true, showImpact = true;
     let listener = () => { };
     let route = null, routeSamples = [], locationOnly = false, incidentLabel = '', failure = null, loadingSince = null;
-    let stageTransform = null;
+    let stageTransform = null, completionPulse = null;
     const stageOffset = t => {
         const curve = replayPresentationPoint(route.start, route.end, t, route.peak);
         return new Cesium.Cartesian3((t - 0.5) * 2200, 320 + 450 * Math.sin(Math.PI * t),
@@ -347,7 +352,14 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     const task = `event-replay:${key}`;
     const isDemo = () => synthetic && (managedPlayback || stageTransform);
     const flightDuration = () => isDemo() ? style.demoFlight / style.demoSpeed : style['animation-duration'];
-    const playbackDuration = () => route ? flightDuration() + (isDemo() ? style.demoHold + style.demoFade : style['impact-duration']) : style['impact-duration'];
+    const demoHoldDuration = () => stageTransform ? Math.max(style.demoHold, style.demoPulseDuration) : style.demoHold;
+    const playbackDuration = () => route ? flightDuration() + (isDemo() ? demoHoldDuration() + style.demoFade : style['impact-duration']) : style['impact-duration'];
+    const pulseMaterial = () => createReportedAreaMaterial(false, {
+        ...style.demoCompletion,
+        areaFill: style.demoCompletion.areaColor.withAlpha(0),
+        areaGlowWidth: style.demoPulseWidth,
+        areaBoundary: 1
+    });
     const demoObject = () => ({ radii: new Cesium.Cartesian3(style.demoObjectSize * 2, style.demoObjectSize, style.demoObjectSize * 0.5), material: style.demoColor });
     const color = () => Cesium.Color.fromCssColorString(style['line-color'] || '#ff0753').withAlpha(Math.max(0, Math.min(1, style['line-opacity'])));
     const updateDemoLabel = () => Object.assign(model.label, {
@@ -369,7 +381,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         }
         const elapsed = progress * (route ? playbackDuration() : style['animation-duration'] + style['impact-duration']);
         const flight = route ? Math.min(1, elapsed / flightDuration()) : 1;
-        const impactProgress = route ? Math.max(0, (elapsed - flightDuration() - (isDemo() ? style.demoHold : 0)) / (isDemo() ? style.demoFade : style['impact-duration'])) : progress;
+        const impactProgress = route ? Math.max(0, (elapsed - flightDuration() - (isDemo() ? demoHoldDuration() : 0)) / (isDemo() ? style.demoFade : style['impact-duration'])) : progress;
         if (route && flight >= 1 && !isDemo()) { const height = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(route.end.lon, route.end.lat)); if (Number.isFinite(height)) route.endHeight = height; }
         position = route ? samplePosition(flight) : Cesium.Cartesian3.fromDegrees(impact.lon, impact.lat,
             Number(viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(impact.lon, impact.lat)) || 0) + 20);
@@ -387,6 +399,21 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (isDemo()) {
             ring.ellipse.material.color = Cesium.Color.WHITE.withAlpha(Math.max(0, 1 - impactProgress));
             ring.billboard.color = Cesium.Color.WHITE.withAlpha(Math.max(0, 1 - impactProgress));
+            if (completionPulse) {
+                const after = Math.max(0, elapsed - flightDuration());
+                const revealMs = Math.min(style.demoPulseReveal, style.demoPulseDuration * 0.5);
+                const reveal = Math.min(1, after / revealMs);
+                const ease = reveal * reveal * (3 - 2 * reveal);
+                ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = Math.max(1, radius * ease);
+                const waveMs = (style.demoPulseDuration - revealMs) / style.demoPulseCount;
+                const waveTime = after - revealMs;
+                const phase = Math.max(0, waveTime % waveMs / waveMs);
+                const waveEase = phase * phase * (3 - 2 * phase);
+                completionPulse.show = ring.show && waveTime >= 0 && waveTime < waveMs * style.demoPulseCount;
+                completionPulse.ellipse.semiMajorAxis = completionPulse.ellipse.semiMinorAxis = Math.max(1, radius * waveEase);
+                completionPulse.ellipse.material.color = Cesium.Color.WHITE.withAlpha(
+                    style.demoPulseOpacity * Math.sin(Math.PI * phase) * Math.max(0, 1 - impactProgress));
+            }
         } else if (ring.ellipse) {
             if (!ring.__replayImpactAnchor) { ring.ellipse.semiMajorAxis = radius; ring.ellipse.semiMinorAxis = radius; }
             ring.ellipse.material = color().withAlpha(style['impact-fill-opacity'] * (1 - impactProgress));
@@ -444,7 +471,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         listener({ progress, playing, completed: progress >= 1, trailPositions });
     };
     const pause = () => { playing = false; last = 0; unregisterAnimationTask(task); };
-    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
+    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = completionPulse = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
     const play = () => {
         if (!model) { if (!lastLoad) return false; load(...lastLoad); }
         if (progress >= 1) progress = 0;
@@ -556,6 +583,17 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 : color();
             line = viewer.entities.add({ id: `${task}:line`, polyline: { positions: new Cesium.CallbackProperty(() => trailPositions, false), width: style['line-width'], material, clampToGround: false } }); entities.push(line);
         }
+        if (isDemo() && stageTransform) {
+            completionPulse = viewer.entities.add({
+                id: `${task}:completion-pulse`,
+                position: routeSamples.at(-1),
+                show: false,
+                ellipse: { semiMajorAxis: 1, semiMinorAxis: 1,
+                    height: Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height,
+                    granularity: style.areaGranularity, material: pulseMaterial() }
+            });
+            entities.push(completionPulse);
+        }
         draw();
     };
     const refresh = () => {
@@ -568,6 +606,11 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             if (stageTransform) {
                 ring.position = routeSamples.at(-1);
                 ring.ellipse.height = Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height;
+                if (completionPulse) {
+                    completionPulse.position = ring.position;
+                    completionPulse.ellipse.height = ring.ellipse.height;
+                    completionPulse.ellipse.material = pulseMaterial();
+                }
             }
         }
         draw();
