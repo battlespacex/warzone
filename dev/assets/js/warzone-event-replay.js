@@ -195,11 +195,12 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoPulseReveal = Math.max(1, read('demo-pulse-reveal-ms', 850));
     style.demoPulseWidth = Math.max(0.01, Math.min(0.4, read('demo-pulse-width', 0.07)));
     style.demoPulseOpacity = opacity('demo-pulse-opacity', 0.65);
+    style.demoPulseStagger = Math.max(0.1, Math.min(1, read('demo-pulse-stagger', 0.5)));
     style.demoFade = Math.max(1, overrides['demo-fade-ms'] == null && overrides['impact-duration'] != null ? style['impact-duration'] : read('demo-fade-ms', 750));
     style.demoSpeed = Math.max(0.1, read('demo-speed', 1));
-    style.demoChaseDistance = Math.max(1000, overrides['demo-chase-distance'] == null && overrides['camera-distance'] != null
-        ? style['camera-distance'] : read('demo-chase-distance', 2400));
-    style.demoChaseHeight = Math.max(250, read('demo-chase-height', 450));
+    style.demoChaseDistance = Math.max(100, overrides['demo-chase-distance'] == null && overrides['camera-distance'] != null
+        ? style['camera-distance'] : read('demo-chase-distance', 500));
+    style.demoChaseHeight = Math.max(50, read('demo-chase-height', 250));
     style.demoScale = Math.max(0.01, read('demo-model-scale', 1));
     style.demoMinPx = Math.max(1, read('demo-model-min-px', 72));
     style.demoRadius = Math.max(1, read('demo-completion-radius', 180) * style['impact-scale']);
@@ -210,6 +211,7 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoCompletion = { ...style, areaColor: completion, areaInterior: completionOpacity,
         areaFill: completion.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55) };
     Object.assign(style, {
+        "demo-pulse-stagger": style.demoPulseStagger,
         "demo-flight-ms": style.demoFlight, "demo-hold-ms": style.demoHold, "demo-fade-ms": style.demoFade,
         "demo-speed": style.demoSpeed, "demo-trail-width": style.demoTrailWidth,
         "demo-trail-opacity": style.demoTrailOpacity, "demo-trail-glow": style.demoTrailGlow,
@@ -357,13 +359,15 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     // Animate the decorative texture instead of rebuilding ellipse geometry.
     // One material avoids coplanar translucent primitives competing for depth.
     const pulseMaterial = () => {
-        const type = 'StratOpsDecorativeCompletion';
+        const type = 'StratOpsDecorativeCompletionOverlap';
+        const waveKeys = Array.from({ length: 6 }, (_, i) => [`waveRadius${i}`, `waveOpacity${i}`]).flat();
+        const waves = Object.fromEntries(waveKeys.map(k => [k, 0]));
         const cache = Cesium.Material._materialCache;
         if (!cache.getMaterial(type)) cache.addMaterial(type, {
             fabric: {
                 type,
                 uniforms: { color: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
-                    glowWidth: 0.25, reveal: 1.0, waveRadius: 0.0, waveOpacity: 0.0, waveWidth: 0.07 },
+                    glowWidth: 0.25, reveal: 1.0, waveWidth: 0.07, ...waves },
                 source: `
                     czm_material czm_getMaterial(czm_materialInput materialInput) {
                         czm_material material = czm_getDefaultMaterial(materialInput);
@@ -374,7 +378,9 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                         float softEdge = 1.0 - smoothstep(outer - edge * reveal * 0.28, outer, r);
                         float body = fillOpacity * softEdge;
                         float rim = boundaryOpacity * smoothstep(inner, outer - edge * reveal * 0.28, r) * softEdge;
-                        float wave = waveOpacity * (1.0 - smoothstep(0.0, max(0.005, waveWidth), abs(r - waveRadius)));
+                        float wave = 0.0;
+                        ${Array.from({ length: 6 }, (_, i) => `wave = max(wave, waveOpacity${i} * (1.0 - smoothstep(0.0, max(0.005, waveWidth), abs(r - waveRadius${i}))));`).join('\n')}
+                        wave *= 1.0 - smoothstep(0.99, 1.0, r);
                         material.emission = czm_gammaCorrect(color).rgb;
                         material.alpha = clamp(max(body, rim) + wave * (1.0 - max(body, rim)), 0.0, 1.0) * color.a;
                         return material;
@@ -387,10 +393,10 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             fillOpacity: style.demoCompletion.areaInterior,
             boundaryOpacity: style.demoCompletion.areaBoundary,
             glowWidth: Math.max(0.01, style.demoCompletion.areaGlowWidth),
-            reveal: 1, waveRadius: 0, waveOpacity: 0, waveWidth: style.demoPulseWidth,
+            reveal: 1, waveWidth: style.demoPulseWidth, ...waves,
             getType: () => type,
             getValue(_time, result = {}) {
-                for (const k of ['color','fillOpacity','boundaryOpacity','glowWidth','reveal','waveRadius','waveOpacity','waveWidth']) result[k] = this[k];
+                for (const k of ['color','fillOpacity','boundaryOpacity','glowWidth','reveal','waveWidth', ...waveKeys]) result[k] = this[k];
                 return result;
             },
             equals(other) { return this === other; }
@@ -441,15 +447,18 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 const revealMs = Math.min(style.demoPulseReveal, style.demoPulseDuration * 0.5);
                 const reveal = Math.min(1, after / revealMs);
                 const ease = reveal * reveal * (3 - 2 * reveal);
-                const waveMs = (style.demoPulseDuration - revealMs) / style.demoPulseCount;
+                const waveMs = (style.demoPulseDuration - revealMs) / (1 + (style.demoPulseCount - 1) * style.demoPulseStagger);
                 const waveTime = after - revealMs;
-                const phase = Math.max(0, waveTime % waveMs / waveMs);
                 material.color = style.demoCompletion.areaColor.withAlpha(fade);
                 // A visible initial reveal also survives the arrival camera transition.
                 material.reveal = 0.2 + 0.8 * ease;
-                material.waveRadius = phase * phase * (3 - 2 * phase);
-                material.waveOpacity = ring.show && waveTime >= 0 && waveTime < waveMs * style.demoPulseCount
-                    ? style.demoPulseOpacity * Math.sin(Math.PI * phase) : 0;
+                for (let i = 0; i < 6; i++) {
+                    const t = (waveTime - i * waveMs * style.demoPulseStagger) / waveMs;
+                    const phase = Math.max(0, Math.min(1, t));
+                    material[`waveRadius${i}`] = phase * phase * (3 - 2 * phase);
+                    material[`waveOpacity${i}`] = ring.show && i < style.demoPulseCount && t >= 0 && t < 1
+                        ? style.demoPulseOpacity * Math.sin(Math.PI * phase) : 0;
+                }
             } else material.color = Cesium.Color.WHITE.withAlpha(fade);
         } else if (ring.ellipse) {
             if (!ring.__replayImpactAnchor) { ring.ellipse.semiMajorAxis = radius; ring.ellipse.semiMinorAxis = radius; }
@@ -692,6 +701,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 });
                 return;
             }
+            if (stageTransform) { viewer.camera.lookAt(position, stageCameraOffset(Math.min(1, progress * playbackDuration() / flightDuration()))); following = true; return; }
             const clearance = Math.max(2000, Math.min(4000, style['camera-clearance-ft'])) * .3048;
             const flight = Math.min(1, progress * (style['animation-duration'] + style['impact-duration']) / style['animation-duration']);
             const heading = route ? replayPresentationAttitude(route.start, route.end, flight, route.baseHeight, route.endHeight, route.peak).heading * Math.PI / 180 : 0;
