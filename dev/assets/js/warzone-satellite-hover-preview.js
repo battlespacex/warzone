@@ -115,7 +115,10 @@ export function createReplayReportContext(report = {}, reportedLocationLabel) {
     header.className = "panel-head";
     const heading = document.createElement("h2");
     heading.textContent = "REPORTED EVENT CONTEXT";
-    header.append(heading);
+    const icon = document.createElement("span");
+    icon.className = "static-icon stratops-ico-assets-alert-1 wz-replay-context-icon";
+    icon.setAttribute("aria-hidden", "true");
+    header.append(icon, heading);
     const body = document.createElement("div");
     body.className = "panel-content";
     const description = document.createElement("div");
