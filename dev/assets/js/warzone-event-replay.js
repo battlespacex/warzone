@@ -365,9 +365,9 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 uniforms: { color: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
                     glowWidth: 0.25, reveal: 1.0, waveRadius: 0.0, waveOpacity: 0.0, waveWidth: 0.07 },
                 source: `
-                    czm_material czm_getMaterial(czm_materialInput input) {
-                        czm_material material = czm_getDefaultMaterial(input);
-                        float r = length(input.st - vec2(0.5)) * 2.0;
+                    czm_material czm_getMaterial(czm_materialInput materialInput) {
+                        czm_material material = czm_getDefaultMaterial(materialInput);
+                        float r = length(materialInput.st - vec2(0.5)) * 2.0;
                         float edge = max(0.01, glowWidth);
                         float inner = max(0.0, reveal - edge * reveal);
                         float outer = reveal;
