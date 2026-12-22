@@ -36,6 +36,11 @@ Write-Fixture 'production/assets/cesium/releases/retained/Worker.js' 'old releas
 Write-Fixture 'public-site/pages/index.html' '<main>marketing</main>'
 Write-Fixture 'public-site/assets/site.12345678.css' 'main {}'
 Write-Fixture 'public-site/assets/site.12345678.js' 'console.log(2);'
+foreach ($build in 'production','public-site') {
+    Write-Fixture "$build/assets/fonts/fixture.woff2" 'font-a'
+    Write-Fixture "$build/assets/images/fixture.webp" 'image-a'
+    Write-Fixture "$build/assets/images/models/fixture.glb" 'model-a'
+}
 
 $global:mockApp = 'warzone.battlespacex.com'
 $global:mockMarketing = 'stratops-space-marketing'
@@ -243,6 +248,7 @@ function Test-ParallelPublication {
 try {
     $existingWorker = "$release/Workers/example.js"
     $null = Set-MockObject $global:mockApp $existingWorker ([Text.Encoding]::UTF8.GetBytes('worker file')) ''
+    $null = Set-MockObject $global:mockMarketing 'assets/images/fixture.webp' ([Text.Encoding]::UTF8.GetBytes('image-a')) '"0123456789abcdef0123456789abcdef"'
     Run-Deploy -Preview
     Assert-True (!@($global:mockEvents | Where-Object Operation -In 'put-object','delete-object','create-invalidation').Count) 'Dry run attempted a mutation.'
 
@@ -266,17 +272,31 @@ try {
     Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey($missing) -and
         !$global:mockBuckets[$global:mockApp].ContainsKey('pages/index.html')) 'The failed release did not leave a resumable asset upload.'
     $global:mockReject = ''
-    Run-Deploy
+    $summary = (Run-Deploy 6>&1) -join "`n"
     $uploads = @($global:mockEvents | Where-Object { $_.Operation -eq 'put-object' -and $_.Key -ne $global:mockStateKey })
     $keys = @($uploads | Where-Object Bucket -EQ $global:mockApp | Select-Object -ExpandProperty Key)
     Assert-True ($existingWorker -notin $keys -and $missing -notin $keys -and $keys[-1] -eq 'pages/index.html') 'App asset reuse, repair or order was wrong.'
     Assert-True (!@($keys | Where-Object { $_ -like '*retained/Worker.js' }).Count) 'An old Cesium release was uploaded.'
     Assert-True (@($global:mockEvents | Where-Object Operation -EQ create-invalidation).Count -eq 2) 'Expected one invalidation per changed site.'
     Assert-True (@($global:mockEvents | Where-Object Operation -EQ verify-entry).Count -eq 1) 'Protected entry smoke was skipped.'
+    Assert-True ($summary -match 'app\.stratops\.space Models: 1 uploaded, 0 skipped' -and
+        $summary -match '(?m)^stratops\.space Images: 0 uploaded, 1 skipped') 'Per-site category summary was incorrect.'
+    Assert-True (!@($uploads | Where-Object { $_.Bucket -eq $global:mockMarketing -and $_.Key -eq 'assets/images/fixture.webp' }).Count) 'A matching object with an opaque ETag was reuploaded.'
+    $appInvalidation = @($global:mockEvents | Where-Object { $_.Operation -eq 'create-invalidation' -and $_.Arguments -contains 'E2EFV9935XX3MV' })[0]
+    Assert-True ($appInvalidation.Arguments -contains "/$missing" -and
+        $appInvalidation.Arguments -notcontains "/$existingWorker" -and
+        $appInvalidation.Arguments -notcontains "/$release/*") 'A Cesium repair invalidated unchanged objects.'
 
     Run-Deploy
     Assert-True (!@($global:mockEvents | Where-Object Operation -In 'put-object','delete-object','create-invalidation').Count) 'An unchanged repeat wrote to AWS.'
     Assert-True (!@($global:mockEvents | Where-Object { $_.Operation -eq 'get-object' -and $_.Key -ne $global:mockStateKey }).Count) 'An unchanged asset was downloaded.'
+
+    foreach ($build in 'production','public-site') { Write-Fixture "$build/assets/fonts/fixture.woff2" 'font-b' }
+    $global:mockBuckets[$global:mockMarketing].Remove('assets/images/fixture.webp')
+    Run-Deploy
+    $staticUploads = @($global:mockEvents | Where-Object { $_.Operation -eq 'put-object' -and $_.Key -ne $global:mockStateKey })
+    Assert-True ($staticUploads.Count -eq 3 -and @($staticUploads | Where-Object Key -EQ 'assets/fonts/fixture.woff2').Count -eq 2 -and
+        @($staticUploads | Where-Object Key -EQ 'assets/images/fixture.webp').Count -eq 1) 'Same-size font changes or the missing image were not published incrementally.'
 
     Write-Fixture 'production/pages/index.html' '<main>protected replacement</main>'
     $global:mockEntryChanged = $true
@@ -310,9 +330,10 @@ try {
     Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey($obsolete)) 'Cleanup ran with unverified published HTML.'
     $global:mockBuckets[$global:mockApp].Remove('pages/unknown.html')
     Run-Deploy
-    Assert-True (!$global:mockBuckets[$global:mockApp].ContainsKey($obsolete)) 'Verified, grace-expired obsolete object was retained.'
-    Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey('assets/css/main.23456789.css')) 'Cleanup removed the previous CSS.'
-    Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey($existingWorker)) 'Cleanup removed a Cesium object.'
+    Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey($obsolete)) 'Publication deleted a retired object.'
+    Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey('assets/css/main.23456789.css')) 'Publication deleted the previous CSS.'
+    Assert-True ($global:mockBuckets[$global:mockApp].ContainsKey($existingWorker)) 'Publication deleted a Cesium object.'
+    Assert-True (!@($global:mockEvents | Where-Object Operation -EQ delete-object).Count) 'Publication attempted to delete an S3 asset.'
     Test-ParallelPublication
     Write-Host 'Passed frontend deployment integration checks (mocked AWS).'
 } finally {

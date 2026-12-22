@@ -36,17 +36,17 @@
 
     --warzone-replay-label-show: 0;
     --warzone-replay-line-fade-duration: 600;
-    --warzone-replay-camera-clearance-ft: 3000;
+    --warzone-replay-camera-clearance-ft: 2200;
     --warzone-replay-camera-back-multiplier: 2;
     --warzone-replay-camera-right-multiplier: 1;
-    --warzone-replay-label-font: 500 11px var(--heading-font), sans-serif;
+    --warzone-replay-label-font: 500 var(--text-base) var(--heading-font), sans-serif;
     --warzone-environment-marker: var(--color-teal-slate);
     --warzone-environment-seismic: var(--color-yellow-slate);
     --warzone-environment-thermal: var(--color-orange-slate);
     --warzone-environment-marker-radius: 1700;
     --warzone-environment-cluster-radius-scale: 1.65;
     --warzone-environment-opacity: 0.66;
-    --warzone-environment-count-font: 600 13px var(--heading-font), sans-serif;
+    --warzone-environment-count-font: 500 var(--text-base) var(--heading-font), sans-serif;
     --warzone-environment-count-color: var(--color-teal);
     --warzone-replay-area-color: var(--color-teal-slate);
     --warzone-replay-area-fill-color: var(--color-teal-slate);
@@ -80,24 +80,34 @@
     --warzone-replay-demo-object-size: 50;
     --warzone-replay-demo-color: var(--color-teal-glow);
     --warzone-replay-demo-trail-width: var(--warzone-replay-line-width);
-    --warzone-replay-demo-trail-glow: 0.12;
+    --warzone-replay-demo-trail-glow: 0.2;
     --warzone-replay-demo-trail-tail-fade: 0.42;
     --warzone-replay-demo-trail-length: 1;
-    --warzone-replay-demo-label-suffix: DEMO;
+    --warzone-replay-demo-label-suffix: '[DEMO]';
     --warzone-replay-demo-trail-opacity: 0.85;
-    --warzone-replay-demo-flight-ms: 4000;
+    --warzone-replay-demo-flight-ms: 7000;
     --warzone-replay-demo-hold-ms: 5000;
     --warzone-replay-demo-fade-ms: 750;
-    --warzone-replay-demo-speed: 1;
-    --warzone-replay-demo-chase-distance: 2400;
-    --warzone-replay-demo-chase-height: 450;
-    --warzone-replay-demo-model-scale: 1;
-    --warzone-replay-demo-model-min-px: 72;
+    --warzone-replay-demo-speed: 0.8;
+    --warzone-replay-demo-chase-distance: 500;
+    --warzone-replay-demo-chase-height: 250;
+    --warzone-replay-demo-model-scale: 1.5;
+    --warzone-replay-demo-model-min-px: 120;
     --warzone-replay-demo-completion-radius: 180;
-    --warzone-replay-demo-completion-color: #91c6bf;
+    --warzone-replay-demo-completion-color: var(--color-teal-glow);
     --warzone-replay-demo-completion-opacity: 0.22;
     --warzone-replay-demo-completion-glow: 0.55;
     --warzone-replay-demo-aerial-range: 12500;
+
+
+    /* Completion Pulse Animation */
+    --warzone-replay-demo-pulse-duration-ms: 8000;
+    --warzone-replay-demo-pulse-count: 3;
+    --warzone-replay-demo-pulse-reveal-ms: 850;
+    --warzone-replay-demo-pulse-width: 0.07;
+    --warzone-replay-demo-pulse-opacity: 0.65;
+
+
     --warzone-reported-area-widget-width: 32rem;
     --wz-satellite-hover-width: 32rem;
     --wz-satellite-hover-image-height: 18rem;
@@ -674,11 +684,11 @@
     --hotspot-opacity: 0.14;
     --wzhs-activity-boundary: var(--hotspot-severity-medium-color);
     --wzhs-activity-boundary-high: var(--hotspot-severity-high-color);
-    --wzhs-activity-boundary-width: 1.5px;
-    --wzhs-activity-glow: 8px;
+    --wzhs-activity-boundary-width: 2.5px;
+    --wzhs-activity-glow: 10px;
     --wzhs-activity-glow-color: currentColor;
     --wzhs-activity-glow-opacity: 42%;
-    --wzhs-activity-opacity: 0.55;
+    --wzhs-activity-opacity: 0.85;
     --wzhs-activity-pulse-opacity: var(--wzhs-activity-opacity);
     --wzhs-activity-pulse-scale: 1.04;
     --hotspot-border-width: 4px;
@@ -794,7 +804,7 @@
     --warzone-event-marker-max-size: 80;
     --warzone-event-marker-disc-scale: 0.70;
     --warzone-event-marker-fill-alpha: var(--hotspot-opacity);
-    --warzone-event-marker-border-width: 9;
+    --warzone-event-marker-border-width: 4.5;
     --warzone-event-marker-ring-width-scale: 0.5;
     --warzone-event-marker-border-alpha: 0.4;
     --warzone-event-marker-border-color: currentColor;
@@ -805,7 +815,7 @@
     --event-marker-label-font-family: var(--text-font);
     --event-marker-label-background: var(--color-bg-dark);
     --event-marker-label-background-opacity: 1;
-    --wzhs-activity-fill-opacity: 0%;
+    --wzhs-activity-fill-opacity: 15%;
     --warzone-event-marker-text-color: var(--color-white);
     --warzone-event-unified-color: var(--warzone-strike-color);
     --warzone-event-marker-color-strike: var(--warzone-event-unified-color);

@@ -22,7 +22,6 @@ $posterOutputs = @(
     (Join-Path $production 'pages\poster.html')
 )
 $stateKey = 'assets/.stratops-frontend-state.json'
-$grace = [TimeSpan]::FromDays(365)
 
 
 function Get-PosterAssetReferences {
@@ -309,10 +308,13 @@ function Get-PublicationFiles($Site) {
 
 function Test-PublicationBytes($Site, $File, $Object, $Prior) {
     if (!$Object -or $Object.Size -ne $File.Size) { return $false }
-    if ((Test-ListedObject $Object $Prior) -and $File.SHA256 -ceq $Prior.SHA256) { return $true }
+    if (Test-ListedObject $Object $Prior) { return $File.SHA256 -ceq $Prior.SHA256 }
     if ($Object.ETag -cmatch '^"[a-f0-9]{32}"$') {
-        return ('"' + (Get-FileHash -LiteralPath $File.File -Algorithm MD5).Hash.ToLowerInvariant() + '"' -ceq $Object.ETag)
+        if ('"' + (Get-FileHash -LiteralPath $File.File -Algorithm MD5).Hash.ToLowerInvariant() + '"' -ceq $Object.ETag) {
+            return $true
+        }
     }
+    # Some ETags are opaque even when formatted like an MD5. Verify bytes before rewriting.
     # The workstation is deliberately unable to read the entry document.
     if ($Site.Protected -and $File.Key -ceq 'pages/index.html') { return $false }
     $path = Join-Path $temp 'object-download'
@@ -355,7 +357,6 @@ function Assert-EntryIsPrivate($Site) {
 function Get-InvalidationPaths($Site, $Changed) {
     foreach ($item in $Changed) {
         $key = $item.Key
-        if ($item.Cesium) { $cesiumManifest.baseUrl + '/*'; continue }
         '/' + $key
         if ($key -ceq 'pages/index.html') { '/'; '/index.html' }
         if ($Site.App -and $key -cin @('poster/index.html','pages/poster.html')) { '/poster'; '/poster/' }
@@ -367,45 +368,33 @@ function Get-InvalidationPaths($Site, $Changed) {
     }
 }
 
+function Get-AssetCategory($File) {
+    if ($File.Cesium -or $File.Key -ceq 'cesium-assets.json') { return 'Cesium' }
+    if ($File.Key -match '(^|/)models/|\.(?:glb|gltf|gltfpack|obj)$') { return 'Models' }
+    if ($File.Key -match '(^|/)fonts/|\.(?:woff2?|ttf|otf|eot)$') { return 'Fonts' }
+    if ($File.Key -match '(^|/)images/|\.(?:avif|webp|png|jpe?g|gif|svg|ico|bmp)$') { return 'Images' }
+    if ($File.Key -match '\.m?js$') { return 'JavaScript' }
+    if ($File.Key -match '\.css$') { return 'CSS' }
+    if ($File.Key -match '\.html$') { return 'HTML' }
+    return 'Other'
+}
+
+function Write-AssetCounts($Plan, [switch]$Preview) {
+    $changesByCategory = @{}
+    foreach ($file in $Plan.Changed) {
+        $category = Get-AssetCategory $file
+        $changesByCategory[$category]++
+    }
+    $uploadLabel = if ($Preview) { 'to upload' } else { 'uploaded' }
+    foreach ($group in ($Plan.Files | Group-Object { Get-AssetCategory $_ } | Sort-Object Name)) {
+        $uploads = [int]$changesByCategory[$group.Name]
+        Write-Host "$($Plan.Site.Domain) $($group.Name): $uploads $uploadLabel, $($group.Count - $uploads) skipped."
+    }
+}
+
 function Test-RetirableKey($Site, [string]$Key) {
     if ($Site.App) { return $Key -cmatch '^assets/(?:css|js)/[^/]+\.[0-9a-f]{8,}\.(?:css|js)$' }
     return $Key -cmatch '^assets/(?:\d+\.)?site\.[0-9a-f]{8,}\.(?:css|js)$'
-}
-
-function Clear-ObsoleteAssets($Site, $State, $Objects) {
-    $removed = 0
-    if (!$State.Previous.Count) { Write-Host 'Cleanup skipped: no verified previous deployment.'; return $removed }
-    $retained = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($entry in @($State.Active) + @($State.Previous)) { $null = $retained.Add($entry.Key) }
-    $knownHtml = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-    foreach ($entry in $State.Active) { if ($entry.Key -match '\.html$') { $knownHtml.Add($entry.Key,$entry) } }
-    foreach ($key in $Objects.Keys) {
-        if ($key -match '\.html$' -and !$key.StartsWith('assets/cesium/',[StringComparison]::Ordinal) -and
-            (!$knownHtml.ContainsKey($key) -or !(Test-ListedObject $Objects[$key] $knownHtml[$key]))) {
-            Write-Host "Cleanup skipped: published HTML outside the verified active manifest ($key)."
-            return $removed
-        }
-    }
-    $cutoff = [DateTimeOffset]::UtcNow.Subtract($grace)
-    foreach ($entry in @($State.Retired)) {
-        if ($removed -ge 25) { Write-Host 'Cleanup stopped at the 25-object per-run limit.'; break }
-        $key = $entry.Key
-        if (!$entry.Owned -or !(Test-RetirableKey $Site $key) -or $retained.Contains($key) -or
-            [DateTimeOffset]::Parse($entry.Since) -ge $cutoff -or !$Objects.ContainsKey($key) -or
-            !(Test-ListedObject $Objects[$key] $entry)) { continue }
-        try {
-            $null = Invoke-ConditionalObjectWrite $Site 'delete-object' @{
-                Bucket=$Site.Bucket; Key=$key; ExpectedBucketOwner=$Site.Config.ExpectedAccountId; IfMatch=$entry.ETag
-            }
-        } catch {
-            Write-Host 'Cleanup stopped: the exact conditional delete was refused. Remaining objects were retained.'
-            break
-        }
-        $State.Retired = @($State.Retired | Where-Object Key -CNE $key)
-        $removed++
-    }
-    if (!$removed) { Write-Host 'Cleanup skipped: no verified obsolete assets past the retention period.' }
-    return $removed
 }
 
 function Assert-FrontendTarget($Site, $Files) {
@@ -482,21 +471,15 @@ function Complete-SitePublication($Plan) {
         !$Plan.Prior.ContainsKey($_.Key) -or $Plan.Prior[$_.Key].SHA256 -cne $_.SHA256 -or
         !$previousKeys.Contains($_.Key)
     }).Count -gt 0
-    $cleanupDue = @($state.Retired | Where-Object {
-        [DateTimeOffset]::Parse($_.Since) -lt [DateTimeOffset]::UtcNow.Subtract($grace)
-    }).Count -gt 0
-    $cesiumCount = @($Plan.Files | Where-Object Cesium).Count
-    $cesiumWrites = @($changed | Where-Object Cesium).Count
-    if ($cesiumCount) {
-        Write-Host "$($site.Domain) Cesium: $($cesiumCount - $cesiumWrites) matched S3, $cesiumWrites require upload."
-    }
     if (!$apply) {
-        Write-Host "$($site.Domain) preview: $($changed.Count) uploads, $($Plan.Files.Count - $changed.Count) skipped, $($paths.Count) invalidation paths. Cleanup is evaluated after publication verification."
+        Write-Host "$($site.Domain) preview: $($changed.Count) uploads, $($Plan.Files.Count - $changed.Count) skipped, $($paths.Count) invalidation paths."
+        Write-AssetCounts $Plan -Preview
         foreach ($file in $changed | Sort-Object Order,Key) { Write-Host "  Upload: $($site.Domain)/$($file.Key)" }
         return
     }
-    if (!$manifestChanged -and !$paths.Count -and !$cleanupDue) {
+    if (!$manifestChanged -and !$paths.Count) {
         Write-Host "$($site.Domain): uploaded 0, skipped $($Plan.Files.Count), retained $($Plan.Objects.Count - $Plan.Files.Count - 1) other objects, removed 0. No invalidation required."
+        Write-AssetCounts $Plan
         return
     }
     if ($paths.Count -gt 3000) { throw "Too many CloudFront paths to invalidate for $($site.Domain)." }
@@ -504,11 +487,10 @@ function Complete-SitePublication($Plan) {
     $state.Pending = $paths
     Write-Host "Acquiring publication lock: $($site.Domain)/$stateKey"
     Save-SiteState $site $state
-    $removed = 0
     $publicationFailed = $false
     try {
         $written = Publish-SiteFiles $Plan -Parallel:((Get-Command aws).CommandType -eq 'Application')
-        $objects = if ($changed.Count -or $cleanupDue) { Get-ObjectListing $site } else { $Plan.Objects }
+        $objects = if ($changed.Count) { Get-ObjectListing $site } else { $Plan.Objects }
         $active = @(foreach ($file in $Plan.Files) {
             if (!$objects.ContainsKey($file.Key)) { throw "Object missing after publication: $($site.Domain)/$($file.Key)" }
             $item = $objects[$file.Key]
@@ -569,9 +551,9 @@ function Complete-SitePublication($Plan) {
         }
         $state.Active = $active
         $state.Pending = @()
-        $removed = Clear-ObsoleteAssets $site $state $objects
-        $otherCount = $objects.Count - $Plan.Files.Count - $removed - [int]$objects.ContainsKey($stateKey)
-        Write-Host "$($site.Domain): uploaded $($changed.Count), skipped $($Plan.Files.Count - $changed.Count), retained $otherCount other objects, removed $removed."
+        $otherCount = $objects.Count - $Plan.Files.Count - [int]$objects.ContainsKey($stateKey)
+        Write-Host "$($site.Domain): uploaded $($changed.Count), skipped $($Plan.Files.Count - $changed.Count), retained $otherCount other objects, removed 0."
+        Write-AssetCounts $Plan
     } catch {
         $publicationFailed = $true
         throw
