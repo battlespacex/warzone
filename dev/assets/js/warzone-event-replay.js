@@ -274,7 +274,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     let overrides = {}, loop = false, speed = 1, showModel = true, showLine = true, showImpact = true;
     let listener = () => { };
     let route = null, routeSamples = [], locationOnly = false, incidentLabel = '', failure = null, loadingSince = null;
-    let stageTransform = null, completionPulse = null;
+    let stageTransform = null;
     const stageOffset = t => {
         const curve = replayPresentationPoint(route.start, route.end, t, route.peak);
         return new Cesium.Cartesian3((t - 0.5) * 2200, 320 + 450 * Math.sin(Math.PI * t),
@@ -354,12 +354,48 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     const flightDuration = () => isDemo() ? style.demoFlight / style.demoSpeed : style['animation-duration'];
     const demoHoldDuration = () => stageTransform ? Math.max(style.demoHold, style.demoPulseDuration) : style.demoHold;
     const playbackDuration = () => route ? flightDuration() + (isDemo() ? demoHoldDuration() + style.demoFade : style['impact-duration']) : style['impact-duration'];
-    const pulseMaterial = () => createReportedAreaMaterial(false, {
-        ...style.demoCompletion,
-        areaFill: style.demoCompletion.areaColor.withAlpha(0),
-        areaGlowWidth: style.demoPulseWidth,
-        areaBoundary: 1
-    });
+    // Animate the decorative texture instead of rebuilding ellipse geometry.
+    // One material avoids coplanar translucent primitives competing for depth.
+    const pulseMaterial = () => {
+        const type = 'StratOpsDecorativeCompletion';
+        const cache = Cesium.Material._materialCache;
+        if (!cache.getMaterial(type)) cache.addMaterial(type, {
+            fabric: {
+                type,
+                uniforms: { color: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
+                    glowWidth: 0.25, reveal: 1.0, waveRadius: 0.0, waveOpacity: 0.0, waveWidth: 0.07 },
+                source: `
+                    czm_material czm_getMaterial(czm_materialInput input) {
+                        czm_material material = czm_getDefaultMaterial(input);
+                        float r = length(input.st - vec2(0.5)) * 2.0;
+                        float edge = max(0.01, glowWidth);
+                        float inner = max(0.0, reveal - edge * reveal);
+                        float outer = reveal;
+                        float softEdge = 1.0 - smoothstep(outer - edge * reveal * 0.28, outer, r);
+                        float body = fillOpacity * softEdge;
+                        float rim = boundaryOpacity * smoothstep(inner, outer - edge * reveal * 0.28, r) * softEdge;
+                        float wave = waveOpacity * (1.0 - smoothstep(0.0, max(0.005, waveWidth), abs(r - waveRadius)));
+                        material.emission = czm_gammaCorrect(color).rgb;
+                        material.alpha = clamp(max(body, rim) + wave * (1.0 - max(body, rim)), 0.0, 1.0) * color.a;
+                        return material;
+                    }`
+            }, translucent: true
+        });
+        return {
+            isConstant: false, definitionChanged: new Cesium.Event(),
+            color: style.demoCompletion.areaColor.withAlpha(1),
+            fillOpacity: style.demoCompletion.areaInterior,
+            boundaryOpacity: style.demoCompletion.areaBoundary,
+            glowWidth: Math.max(0.01, style.demoCompletion.areaGlowWidth),
+            reveal: 1, waveRadius: 0, waveOpacity: 0, waveWidth: style.demoPulseWidth,
+            getType: () => type,
+            getValue(_time, result = {}) {
+                for (const k of ['color','fillOpacity','boundaryOpacity','glowWidth','reveal','waveRadius','waveOpacity','waveWidth']) result[k] = this[k];
+                return result;
+            },
+            equals(other) { return this === other; }
+        };
+    };
     const demoObject = () => ({ radii: new Cesium.Cartesian3(style.demoObjectSize * 2, style.demoObjectSize, style.demoObjectSize * 0.5), material: style.demoColor });
     const color = () => Cesium.Color.fromCssColorString(style['line-color'] || '#ff0753').withAlpha(Math.max(0, Math.min(1, style['line-opacity'])));
     const updateDemoLabel = () => Object.assign(model.label, {
@@ -397,23 +433,24 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         ring.show = !locationOnly && showImpact && (!route || flight >= 1);
         const radius = isDemo() ? style.demoRadius : Math.max(1, style['impact-radius'] * style['impact-scale'] * (0.2 + impactProgress));
         if (isDemo()) {
-            ring.ellipse.material.color = Cesium.Color.WHITE.withAlpha(Math.max(0, 1 - impactProgress));
-            ring.billboard.color = Cesium.Color.WHITE.withAlpha(Math.max(0, 1 - impactProgress));
-            if (completionPulse) {
+            const fade = Math.max(0, 1 - impactProgress);
+            ring.billboard.color = Cesium.Color.WHITE.withAlpha(fade);
+            const material = ring.ellipse.material;
+            if (stageTransform) {
                 const after = Math.max(0, elapsed - flightDuration());
                 const revealMs = Math.min(style.demoPulseReveal, style.demoPulseDuration * 0.5);
                 const reveal = Math.min(1, after / revealMs);
                 const ease = reveal * reveal * (3 - 2 * reveal);
-                ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = Math.max(1, radius * ease);
                 const waveMs = (style.demoPulseDuration - revealMs) / style.demoPulseCount;
                 const waveTime = after - revealMs;
                 const phase = Math.max(0, waveTime % waveMs / waveMs);
-                const waveEase = phase * phase * (3 - 2 * phase);
-                completionPulse.show = ring.show && waveTime >= 0 && waveTime < waveMs * style.demoPulseCount;
-                completionPulse.ellipse.semiMajorAxis = completionPulse.ellipse.semiMinorAxis = Math.max(1, radius * waveEase);
-                completionPulse.ellipse.material.color = Cesium.Color.WHITE.withAlpha(
-                    style.demoPulseOpacity * Math.sin(Math.PI * phase) * Math.max(0, 1 - impactProgress));
-            }
+                material.color = style.demoCompletion.areaColor.withAlpha(fade);
+                // A visible initial reveal also survives the arrival camera transition.
+                material.reveal = 0.2 + 0.8 * ease;
+                material.waveRadius = phase * phase * (3 - 2 * phase);
+                material.waveOpacity = ring.show && waveTime >= 0 && waveTime < waveMs * style.demoPulseCount
+                    ? style.demoPulseOpacity * Math.sin(Math.PI * phase) : 0;
+            } else material.color = Cesium.Color.WHITE.withAlpha(fade);
         } else if (ring.ellipse) {
             if (!ring.__replayImpactAnchor) { ring.ellipse.semiMajorAxis = radius; ring.ellipse.semiMinorAxis = radius; }
             ring.ellipse.material = color().withAlpha(style['impact-fill-opacity'] * (1 - impactProgress));
@@ -471,7 +508,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         listener({ progress, playing, completed: progress >= 1, trailPositions });
     };
     const pause = () => { playing = false; last = 0; unregisterAnimationTask(task); };
-    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = completionPulse = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
+    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
     const play = () => {
         if (!model) { if (!lastLoad) return false; load(...lastLoad); }
         if (progress >= 1) progress = 0;
@@ -572,7 +609,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             id: `${task}:impact`, position: stageTransform ? routeSamples.at(-1) : anchor,
             ellipse: isDemo() ? { semiMajorAxis: style.demoRadius, semiMinorAxis: style.demoRadius, granularity: style.areaGranularity,
                 ...(stageTransform && { height: Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height }),
-                material: createReportedAreaMaterial(false, style.demoCompletion) }
+                material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion) }
                 : { height: ground, semiMajorAxis: 1, semiMinorAxis: 1, material: color() },
             ...(isDemo() && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
         });
@@ -583,17 +620,6 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 : color();
             line = viewer.entities.add({ id: `${task}:line`, polyline: { positions: new Cesium.CallbackProperty(() => trailPositions, false), width: style['line-width'], material, clampToGround: false } }); entities.push(line);
         }
-        if (isDemo() && stageTransform) {
-            completionPulse = viewer.entities.add({
-                id: `${task}:completion-pulse`,
-                position: routeSamples.at(-1),
-                show: false,
-                ellipse: { semiMajorAxis: 1, semiMinorAxis: 1,
-                    height: Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height,
-                    granularity: style.areaGranularity, material: pulseMaterial() }
-            });
-            entities.push(completionPulse);
-        }
         draw();
     };
     const refresh = () => {
@@ -602,15 +628,10 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (isDemo() && ring?.ellipse) {
             updateDemoLabel();
             ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = style.demoRadius;
-            ring.ellipse.material = createReportedAreaMaterial(false, style.demoCompletion);
+            ring.ellipse.material = stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion);
             if (stageTransform) {
                 ring.position = routeSamples.at(-1);
                 ring.ellipse.height = Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height;
-                if (completionPulse) {
-                    completionPulse.position = ring.position;
-                    completionPulse.ellipse.height = ring.ellipse.height;
-                    completionPulse.ellipse.material = pulseMaterial();
-                }
             }
         }
         draw();
