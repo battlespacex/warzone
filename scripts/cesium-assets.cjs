@@ -3,6 +3,11 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 
 const MANIFEST = "cesium-assets.json";
+const CESIUM_MINIMIZER_OPTIONS = { javascript: { extractComments: false }, css: {} };
+// This exact input fingerprint already shipped under the original build-wide identifier.
+const LEGACY_STANDARD_RELEASES = new Map([
+    ["1.143.0:26ba737446929bb4234b5b304ad09c505b2508c04299661680ebecfbc94c309a", "12298e2e1965b06f"],
+]);
 const sha256 = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
 function listFiles(directory, prefix = "") {
     return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -28,7 +33,7 @@ function dependencyLocks(root) {
             }
         }
     }
-    for (const name of ["cesium", "webpack", "copy-webpack-plugin", "terser-webpack-plugin", "css-minimizer-webpack-plugin"]) {
+    for (const name of ["webpack", "copy-webpack-plugin", "terser-webpack-plugin", "css-minimizer-webpack-plugin"]) {
         visit(`node_modules/${name}`);
     }
     return [...inputs.keys()].sort().map((key) => [key, inputs.get(key)]);
@@ -41,24 +46,30 @@ function getCesiumRelease(root, variant = "standard") {
     const sourceFiles = listFiles(source);
     const customFiles = fs.existsSync(custom) ? listFiles(custom) : [];
     const hash = crypto.createHash("sha256").update(variant);
-    // Include inputs that can change the emitted vendor bytes, not app source or machine paths.
-    for (const [label, directory, files] of [["vendor", source, sourceFiles], ["custom", custom, customFiles]]) {
-        for (const relative of files) {
-            hash.update(label + "\0" + relative + "\0" + sha256(fs.readFileSync(path.join(directory, relative))) + "\0");
+    const customPaths = new Set(customFiles);
+    const expectedPaths = [...new Set([...sourceFiles, ...customFiles])].sort();
+    // Hash the effective copy inputs. A custom file replaces its vendor counterpart.
+    for (const relative of expectedPaths) {
+        const directory = customPaths.has(relative) ? custom : source;
+        hash.update(relative + "\0" + sha256(fs.readFileSync(path.join(directory, relative))) + "\0");
+    }
+    hash.update(JSON.stringify(CESIUM_MINIMIZER_OPTIONS));
+    hash.update(JSON.stringify(dependencyLocks(root)));
+    if (variant === "compact") {
+        // The compact pass compiles the vendor workers directly, even if the copy pass overlays one.
+        for (const relative of sourceFiles.filter(file => file.startsWith("Workers/") && customPaths.has(file))) {
+            hash.update("compact-vendor\0" + relative + "\0" + sha256(fs.readFileSync(path.join(source, relative))) + "\0");
+        }
+        for (const relative of ["scripts/build-cesium-compact.cjs", "scripts/cesium-worker-dynamic-import-loader.cjs"]) {
+            hash.update(relative + "\0" + fs.readFileSync(path.join(root, relative), "utf8").replace(/\r\n/g, "\n") + "\0");
         }
     }
-    hash.update(JSON.stringify(dependencyLocks(root)));
-    const configFiles = ["webpack.config.js", "scripts/cesium-assets.cjs"];
-    if (variant === "compact") {
-        configFiles.push("scripts/build-cesium-compact.cjs", "scripts/cesium-worker-dynamic-import-loader.cjs");
-    }
-    for (const relative of configFiles) {
-        hash.update(relative + "\0" + fs.readFileSync(path.join(root, relative), "utf8").replace(/\r\n/g, "\n") + "\0");
-    }
-    const release = `${version}-${hash.digest("hex").slice(0, 16)}-${variant}`;
+    const fingerprint = hash.digest("hex");
+    const legacyId = variant === "standard" && LEGACY_STANDARD_RELEASES.get(`${version}:${fingerprint}`);
+    const release = `${version}-${legacyId || fingerprint.slice(0, 16)}-${variant}`;
     return { schemaVersion: 1, release, variant, cesiumVersion: version,
         baseUrl: `/assets/cesium/releases/${release}`, source, custom: customFiles.length ? custom : null,
-        expectedPaths: [...new Set([...sourceFiles, ...customFiles])].sort(),
+        expectedPaths,
         receipt: path.join(root, "node_modules/.cache/stratops-cesium", release + ".json") };
 }
 
@@ -199,7 +210,7 @@ async function verifyLive(buildDirectory, baseUrl) {
     return manifest;
 }
 
-module.exports = { MANIFEST, sha256, listFiles, getCesiumRelease, CesiumAssetManifestPlugin, readManifest, verifyBuild, verifyLive };
+module.exports = { MANIFEST, CESIUM_MINIMIZER_OPTIONS, sha256, listFiles, getCesiumRelease, CesiumAssetManifestPlugin, readManifest, verifyBuild, verifyLive };
 if (require.main === module) {
     const [command, directory, origin, ...extra] = process.argv.slice(2);
     (async () => {

@@ -53,16 +53,23 @@ test("release identity is deterministic, independent of checkout path, and chang
     const lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
     lock.packages["node_modules/unrelated"] = { version: "1.0.0" };
     fs.writeFileSync(lockFile, JSON.stringify(lock));
-    fs.mkdirSync(path.join(first, "dev/assets"), { recursive: true });
-    fs.writeFileSync(path.join(first, "dev/assets/app.js"), "application change");
+    for (const relative of ["dev/assets/app.js", "dev/assets/root.css", "dev/assets/aircraft.glb",
+        "dev/pages/index.html", "dev/marketing/index.html", "webpack.config.js", "scripts/cesium-assets.cjs"]) {
+        const filename = path.join(first, relative);
+        fs.mkdirSync(path.dirname(filename), { recursive: true });
+        fs.appendFileSync(filename, "unrelated change");
+    }
     assert.equal(initial, getCesiumRelease(first).release);
     lock.packages["node_modules/webpack"].version = "5.0.1";
     fs.writeFileSync(lockFile, JSON.stringify(lock));
     assert.notEqual(initial, getCesiumRelease(first).release);
     lock.packages["node_modules/webpack"].version = "5.0.0";
     fs.writeFileSync(lockFile, JSON.stringify(lock));
-    fs.appendFileSync(path.join(first, "webpack.config.js"), "changed");
-    assert.notEqual(initial, getCesiumRelease(first).release);
+    assert.equal(initial, getCesiumRelease(first).release);
+    const compact = getCesiumRelease(first, "compact").release;
+    fs.appendFileSync(path.join(first, "scripts/cesium-worker-dynamic-import-loader.cjs"), "changed");
+    assert.notEqual(compact, getCesiumRelease(first, "compact").release);
+    assert.equal(initial, getCesiumRelease(first).release);
     const custom = path.join(second, "dev/public/assets/cesium");
     fs.mkdirSync(custom, { recursive: true });
     fs.writeFileSync(path.join(custom, "custom.json"), "{}");

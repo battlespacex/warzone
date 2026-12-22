@@ -539,10 +539,8 @@ module.exports = (env, argv) => {
                 } } } : {}),
             minimize: !isDev,
             minimizer: isDev ? [] : [
-                new TerserPlugin({
-                    extractComments: false,
-                }),
-                new CssMinimizerPlugin(),
+                new TerserPlugin(cesiumAssets.CESIUM_MINIMIZER_OPTIONS.javascript),
+                new CssMinimizerPlugin(cesiumAssets.CESIUM_MINIMIZER_OPTIONS.css),
             ],
         },
 
