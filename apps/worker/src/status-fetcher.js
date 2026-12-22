@@ -156,7 +156,10 @@ async function fetchRssSource(source) {
 
 async function fetchOoniIncidentsSource(source) {
   const payload = await fetchJson(source.url);
-  const incidents = Array.isArray(payload?.incidents) ? payload.incidents : [];
+  // An empty valid incidents array is a successful collection; an unexpected
+  // response must use the normal source-failure/backoff path instead.
+  if (!Array.isArray(payload?.incidents)) throw new Error("Invalid OONI incidents response");
+  const incidents = payload.incidents;
   const items = incidents
     .map((incident) => normalizeOoniIncident(incident, source))
     .filter((item) => item.title && (item.url || item.guid));
