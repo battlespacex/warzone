@@ -8,6 +8,7 @@ import { getAssetFocusController } from './warzone-asset-focus-controller.js';
 import { readEventLocation, isUnsafeLocationMethod } from '../../../apps/shared/event-location-policy.js';
 import { REGIONS, getActiveRegion, isRegionTransitionInFlight, onRegionChange } from './warzone-region-selector.js';
 import { createReportedAreaPanel, trackReportedAreaPanel } from "./warzone-replay-presentation.js";
+import { createReplayReportContext } from "./warzone-satellite-hover-preview.js";
 
 export const REPLAY_MODELS = Object.freeze({ drone: "Drone-Kamikazi.glb", cruise: "Missile-Tomahawk.glb", missile: "Missile-ICBM.glb" });
 export const REPLAY_FIELDS = ["scale", "scale-min", "scale-max", "min-pixel-size", "heading", "pitch", "roll"];
@@ -195,7 +196,8 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoPulseReveal = Math.max(1, read('demo-pulse-reveal-ms', 850));
     style.demoPulseWidth = Math.max(0.01, Math.min(0.4, read('demo-pulse-width', 0.07)));
     style.demoPulseOpacity = opacity('demo-pulse-opacity', 0.65);
-    style.demoPulseStagger = Math.max(0.1, Math.min(1, read('demo-pulse-stagger', 0.5)));
+    style.demoPulseStagger = Math.max(0.1, Math.min(1, read('demo-pulse-stagger', 0.4)));
+    style.demoPulseStart = Math.max(0.2, Math.min(1, read('demo-pulse-start', 0.4)));
     style.demoFade = Math.max(1, overrides['demo-fade-ms'] == null && overrides['impact-duration'] != null ? style['impact-duration'] : read('demo-fade-ms', 750));
     style.demoSpeed = Math.max(0.1, read('demo-speed', 1));
     style.demoChaseDistance = Math.max(100, overrides['demo-chase-distance'] == null && overrides['camera-distance'] != null
@@ -211,7 +213,7 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoCompletion = { ...style, areaColor: completion, areaInterior: completionOpacity,
         areaFill: completion.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55) };
     Object.assign(style, {
-        "demo-pulse-stagger": style.demoPulseStagger,
+        "demo-pulse-stagger": style.demoPulseStagger, "demo-pulse-start": style.demoPulseStart,
         "demo-flight-ms": style.demoFlight, "demo-hold-ms": style.demoHold, "demo-fade-ms": style.demoFade,
         "demo-speed": style.demoSpeed, "demo-trail-width": style.demoTrailWidth,
         "demo-trail-opacity": style.demoTrailOpacity, "demo-trail-glow": style.demoTrailGlow,
@@ -434,26 +436,30 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (model.model) Object.assign(model.model, { scale: isDemo() && !stageTransform ? style.demoScale : style.scale,
             minimumPixelSize: isDemo() && !stageTransform ? style.demoMinPx : style['min-pixel-size'], maximumScale: style['scale-max'] });
         model.show = locationOnly || showModel && !!route && flight < 1;
-        model.label.show = locationOnly || synthetic && (isDemo() || style['label-show'] >= 0.5);
+        model.label.show = locationOnly || synthetic && !stageTransform && (isDemo() || style['label-show'] >= 0.5);
         model.label.font = style.labelFont;
         ring.show = !locationOnly && showImpact && (!route || flight >= 1);
         const radius = isDemo() ? style.demoRadius : Math.max(1, style['impact-radius'] * style['impact-scale'] * (0.2 + impactProgress));
         if (isDemo()) {
             const fade = Math.max(0, 1 - impactProgress);
-            ring.billboard.color = Cesium.Color.WHITE.withAlpha(fade);
+            if (ring.billboard) ring.billboard.color = Cesium.Color.WHITE.withAlpha(fade);
             const material = ring.ellipse.material;
             if (stageTransform) {
                 const after = Math.max(0, elapsed - flightDuration());
                 const revealMs = Math.min(style.demoPulseReveal, style.demoPulseDuration * 0.5);
                 const reveal = Math.min(1, after / revealMs);
                 const ease = reveal * reveal * (3 - 2 * reveal);
-                const waveMs = (style.demoPulseDuration - revealMs) / (1 + (style.demoPulseCount - 1) * style.demoPulseStagger);
-                const waveTime = after - revealMs;
+                // Invert smoothstep so the stagger refers to the visible radius, not elapsed time.
+                const inverseEase = x => 0.5 - Math.sin(Math.asin(1 - 2 * x) / 3);
+                const firstWaveAt = revealMs * inverseEase((style.demoPulseStart - 0.2) / 0.8);
+                const stagger = inverseEase(style.demoPulseStagger);
+                const waveMs = (style.demoPulseDuration - firstWaveAt) / (1 + (style.demoPulseCount - 1) * stagger);
+                const waveTime = after - firstWaveAt;
                 material.color = style.demoCompletion.areaColor.withAlpha(fade);
                 // A visible initial reveal also survives the arrival camera transition.
                 material.reveal = 0.2 + 0.8 * ease;
                 for (let i = 0; i < 6; i++) {
-                    const t = (waveTime - i * waveMs * style.demoPulseStagger) / waveMs;
+                    const t = (waveTime - i * waveMs * stagger) / waveMs;
                     const phase = Math.max(0, Math.min(1, t));
                     material[`waveRadius${i}`] = phase * phase * (3 - 2 * phase);
                     material[`waveOpacity${i}`] = ring.show && i < style.demoPulseCount && t >= 0 && t < 1
@@ -514,7 +520,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             }
         }
         viewer.scene.requestRender();
-        listener({ progress, playing, completed: progress >= 1, trailPositions });
+        listener({ progress, playing, completed: progress >= 1, completionVisible: Boolean(stageTransform && ring.show && impactProgress < 1), trailPositions });
     };
     const pause = () => { playing = false; last = 0; unregisterAnimationTask(task); };
     const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
@@ -620,7 +626,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 ...(stageTransform && { height: Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height }),
                 material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion) }
                 : { height: ground, semiMajorAxis: 1, semiMinorAxis: 1, material: color() },
-            ...(isDemo() && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
+            ...(isDemo() && !stageTransform && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
         });
         entities = [model, ...(locationOnly ? [] : rings.length ? rings : [ring])];
         if (route) {
@@ -849,16 +855,31 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         activeEventId = info.id;
         playbackNotice = document.createElement('div');
         playbackNotice.className = 'wz-replay-playback-notice';
-        const label = document.createElement('span');
-        label.textContent = 'Illustrative animation · fictional path and model';
-        playbackNotice.append(label);
+        const panel = document.createElement('div');
+        panel.className = 'panel-container wz-replay-notice-panel';
+        const header = document.createElement('div');
+        header.className = 'panel-head';
+        const label = document.createElement('h2');
+        label.textContent = 'ILLUSTRATIVE DEMO - FICTIONAL PATH';
+        header.append(label);
+        const body = document.createElement('div');
+        body.className = 'panel-content wz-replay-notice-content';
+        const description = document.createElement('p');
+        description.textContent = 'Fictional model and flight sequence. This is not a reconstruction of the reported event.';
+        const buttons = document.createElement('div');
+        buttons.className = 'wz-replay-notice-controls';
+        body.append(description, buttons);
+        panel.append(header, body);
+        const reportContext = createReplayReportContext(event, info.reportedLocationLabel);
+        reportContext.hidden = true;
+        playbackNotice.append(reportContext, panel);
         const addControl = (text, callback) => {
             const control = document.createElement('button');
             control.type = 'button';
             control.className = 'btn-secondary';
             control.textContent = text;
             control.addEventListener('click', callback);
-            playbackNotice.append(control);
+            buttons.append(control);
             return control;
         };
         const pause = addControl('Pause', () => {
@@ -870,6 +891,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         document.body.append(playbackNotice);
         document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: { id: info.id, overlay: false, hidePopup: true } }));
         historical.subscribe(state => {
+            reportContext.hidden = !state.completionVisible;
             if (state.failed) warn(state.error);
             if (state.failed || state.completed) queueMicrotask(() => {
                 if (generation === playGeneration && (state.failed || historical.getState().progress >= 1)) finishHistoricalReplay(info.id);
