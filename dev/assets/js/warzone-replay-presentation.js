@@ -39,7 +39,7 @@ function panel(title, onClose) {
     return { container, content };
 }
 
-export function trackReportedAreaPanel(viewer, widget, position) {
+export function trackReportedAreaPanel(viewer, widget, position, options = {}) {
     const { scene, camera } = viewer;
     const project = Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates;
     const pixel = new Cesium.Cartesian2();
@@ -55,9 +55,11 @@ export function trackReportedAreaPanel(viewer, widget, position) {
         const width = widget.offsetWidth, height = widget.offsetHeight;
         const viewportWidth = document.documentElement.clientWidth, viewportHeight = document.documentElement.clientHeight;
         const x = screen.x + canvas.left, y = screen.y + canvas.top;
-        const side = x + width + 24 <= viewportWidth ? x + 16 : x - width - 16;
+        const aboveRight = options.placement === "above-right";
+        const gap = aboveRight ? 72 : 16;
+        const side = x + width + gap + 8 <= viewportWidth ? x + gap : x - width - gap;
         const left = Math.max(8, Math.min(side, viewportWidth - width - 8));
-        const top = Math.max(8, Math.min(y - 16, viewportHeight - height - 8));
+        const top = Math.max(8, Math.min(aboveRight ? y - height - 16 : y - 16, viewportHeight - height - 8));
         widget.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
     };
     const unsubscribe = scene.postRender.addEventListener(update);
