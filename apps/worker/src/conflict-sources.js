@@ -644,6 +644,23 @@ const RSS_SOURCES = [
         "/en/news-media/meeting-summary/:year/:month/:slug"],
     },
   },
+  {
+    id: "fao-newsroom-releases",
+    name: "Food and Agriculture Organization of the United Nations (FAO)",
+    type: "rss",
+    category: "public-information",
+    region_scope: "global",
+    url: "https://www.fao.org/feeds/fao-newsroom-rss",
+    reuseDocumentation: "https://www.fao.org/contact-us/terms/en/",
+    enabled: true,
+    context_only: true,
+    map_eligible: false,
+    retry_attempts: 0,
+    context_article_policy: {
+      origin: "https://www.fao.org",
+      paths: ["/newsroom/detail/:slug/en"],
+    },
+  },
   // Regional publisher expansion (2026-12-13).
   {
     "id": "pib-india",
