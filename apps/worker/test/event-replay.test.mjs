@@ -591,26 +591,27 @@ test('existing synthetic demonstration GLBs are present and valid binary glTF as
     }
 });
 
-test('synthetic completion expands once and repeats outline-only pulses within its existing radius', () => {
+test('synthetic completion reveals and repeats three outline waves without rebuilding geometry', () => {
     const h = harness();
     h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
-    h.replay.load('drone', null, { preview: true, managed: true, presentationAnchor: { lon: 40, lat: 25 } });
-    const [model, completion, trail, pulse] = h.entities;
+    h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
+    const [model, completion, trail] = h.entities;
     const total = 4000 + 8000 + 750;
     const at = ms => h.replay.seek(ms / total);
-    at(3000); assert.equal(completion.show, false); assert.equal(pulse.show, false);
-    at(4200); const small = completion.ellipse.semiMajorAxis;
-    at(4850); assert.ok(completion.ellipse.semiMajorAxis > small);
+    const material = completion.ellipse.material;
     const radius = completion.ellipse.semiMajorAxis;
+    at(3000); assert.equal(completion.show,false); assert.equal(material.waveOpacity,0);
+    at(4200); const small = material.reveal;
+    at(4851); assert.ok(material.reveal > small); assert.equal(material.reveal,1);
     const wave = (8000 - 850) / 3;
     for (let i = 0; i < 3; i++) {
-        at(4850 + wave * (i + 0.25)); const start = pulse.ellipse.semiMajorAxis;
-        assert.equal(pulse.show, true);
+        at(4850 + wave * (i + 0.25)); const start = material.waveRadius;
+        assert.ok(material.waveOpacity > 0);
         at(4850 + wave * (i + 0.75));
-        assert.ok(pulse.ellipse.semiMajorAxis > start);
-        assert.ok(pulse.ellipse.semiMajorAxis <= radius);
-        assert.equal(completion.ellipse.semiMajorAxis, radius);
+        assert.ok(material.waveRadius > start && material.waveRadius <= 1);
+        assert.equal(completion.ellipse.semiMajorAxis,radius);
+        assert.equal(completion.ellipse.material,material);
     }
-    at(12100); assert.equal(pulse.show, false); assert.ok(completion.billboard.color.alpha < 1);
-    h.replay.clear(); assert.equal(h.entities.size, 0);
+    at(12100); assert.equal(material.waveOpacity,0); assert.ok(completion.billboard.color.alpha < 1);
+    h.replay.clear(); assert.equal(h.entities.size,0);
 });
