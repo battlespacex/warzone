@@ -77,8 +77,10 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
                     invalidItems: Number.isSafeInteger(entry.invalid_item_count) ? entry.invalid_item_count : null,
                     relevanceRejected: Number.isSafeInteger(entry.relevance_rejected_count) ? entry.relevance_rejected_count : null,
                     counts: Object.fromEntries(["fetched", "parsed", "evaluated", "rejected", "duplicates",
-                        "accepted", "stored", "expired", "deferred", "mapEligible"]
+                        "accepted", "stored", "expired", "deferred", "mapEligible", "intelWire"]
                         .filter(field => Number.isSafeInteger(entry[field])).map(field => [field, entry[field]])),
+                    windows: entry.windows,
+                    rejections: entry.rejections,
                     lastNonEmptyAt: entry.outcome === "fetched" && entry.fetched > 0
                         ? entry.lastSuccessAt || completedAt : previous?.lastNonEmptyAt || null,
                 });

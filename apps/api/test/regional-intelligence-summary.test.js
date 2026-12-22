@@ -74,3 +74,17 @@ test("shared cache coalesces requests and storage failure is unavailable, not a 
     await handler({}, response());
     assert.equal(reads, 2);
 });
+
+test("retained stories with the same headline remain distinct and contribute broad context at 48 hours", () => {
+    const rows = [
+        row("Food aid reaches Myanmar and Pakistan", null, 27, { id: "a", category: "humanitarian" }),
+        row("Food aid reaches Myanmar and Pakistan", null, 32, { id: "b", category: "humanitarian" }),
+        row("Regional cooperation in Central Asia", null, 51, { id: "c", category: "strategic", region: "Central Asia" }),
+    ];
+    const periods = summarizeRegionalIntelligence([...rows, rows[0]], NOW);
+    assert.equal(periods[24].global.reports, 0);
+    assert.equal(periods[48].southeast_asia.subjectContext, 2);
+    assert.equal(periods[48].south_asia.subjectContext, 2);
+    assert.equal(periods[48].east_asia_core, undefined);
+    assert.equal(periods[72].central_asia.regionLevel, 1);
+});

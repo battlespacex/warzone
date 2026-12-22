@@ -39,15 +39,16 @@
           <option value="lastSuccessAt">Latest success</option>
           <option value="lastFailureAt">Latest failure</option>
           <option value="reports24h">Most 24h reports</option>
+          <option value="reports48h">Most 48h reports</option>
           <option value="reports72h">Most 72h reports</option>
         </select></label>
       </div>
       <div class="table-wrap"><table>
         <thead><tr><th>Publisher</th><th>Region</th><th>Category</th><th>Type / cycle</th><th>Availability / freshness</th>
-          <th>Last success</th><th>Last failure / reason</th><th>Reports 24h</th><th>Reports 72h</th><th>Latest collection</th></tr></thead>
+          <th>Last success</th><th>Last failure / reason</th><th>Reports 24h</th><th>Reports 48h</th><th>Reports 72h</th><th>Latest collection</th></tr></thead>
         <tbody id="source-rows"></tbody>
       </table></div>
-      <p>Report windows count retained Intel Wire records by publication time. Shared regional feeds may store reports under one publisher identity. Map eligibility is measured at collection. Actual display also depends on the selected region and layers.</p>
+      <p>Report columns count retained Intel Wire records by publication time. The latest collection shows publication windows from the feed itself and why records were rejected. Shared regional feeds may store reports under one publisher identity. Map eligibility is measured at collection.</p>
       <h2>Regional source coverage</h2>
       <ul id="source-coverage"></ul>
       <h2>Collection and quota</h2>

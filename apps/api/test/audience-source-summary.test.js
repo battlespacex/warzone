@@ -6,7 +6,7 @@ function database(tables) {
     const calls = [];
     return { calls, from(table) {
         const builder = {};
-        for (const method of ["select", "gte", "lte", "order", "limit", "eq"]) {
+        for (const method of ["select", "gte", "gt", "lte", "order", "limit", "eq"]) {
             builder[method] = (...args) => { calls.push([table, method, ...args]); return builder; };
         }
         builder.abortSignal = async () => ({ data: tables[table] ?? null });
@@ -33,6 +33,7 @@ test("source summary joins bounded cached records without exposing diagnostic pa
                 disabledReason: "Publisher approval required." }],
             service: { sourceHealth: { conflict: [{ provider: "publisher", outcome: "empty", observedAt: "2026-12-21T11:00:00Z",
                 lastSuccessAt: "2026-12-21T11:00:00Z", lastFailureAt: "2026-12-21T10:00:00Z", lastFailure: "timeout",
+                windows: { 24: 2, 48: 4, 72: 5 }, rejections: { tactical: 1, privateDiagnostic: 8 },
                 invalidItems: 0, relevanceRejected: 2, error: "sensitive provider error" }] },
             jobs: { conflict: { coverage: { duplicateReports: 3 } } } },
         });
@@ -41,7 +42,10 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     assert.deepEqual(first, second);
     assert.deepEqual(first.totals, { configured: 2, enabled: 1, disabled: 1, healthy: 1, publishers: 2, pipelines: 2 });
     assert.equal(first.sources[0].reports24h, 1);
+    assert.equal(first.sources[0].reports48h, 2);
     assert.equal(first.sources[0].reports72h, 2);
+    assert.deepEqual(first.sources[0].publicationWindows, { 24: 2, 48: 4, 72: 5 });
+    assert.deepEqual(first.sources[0].rejectionReasons, [{ reason: "Tactical information excluded", count: 1 }]);
     assert.equal(first.sources[0].lastFailure, "timeout");
     assert.equal(first.sources[0].invalidItems, 0);
     assert.equal(first.sources[1].reports72h, null);

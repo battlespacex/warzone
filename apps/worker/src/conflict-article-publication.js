@@ -5,6 +5,11 @@ export function parseAbsolutePublicationDate(value = "") {
   const text = String(value || "").trim();
   // Require an explicit zone for timestamps. Date-only values are not exact times.
   if (!/(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(text)) return null;
+  const isoDay = text.match(/^\d{4}-\d{2}-\d{2}(?=[T ])/i)?.[0];
+  if (isoDay) {
+    const calendarDate = new Date(`${isoDay}T00:00:00Z`);
+    if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== isoDay) return null;
+  }
   const timestamp = Date.parse(text);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }

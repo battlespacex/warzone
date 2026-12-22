@@ -10,7 +10,8 @@ export function isConflictIntelligenceEvent(event = {}) {
 }
 
 export function originalConflictTimestamp(item = {}) {
-  const timestamp = Date.parse(item.occurred_at || item.raw?._original_occurred_at || item.published_at || "");
+  const timestamp = Date.parse(item.occurred_at || item.raw?._original_occurred_at ||
+    item.raw?._earliest_supporting_publication_at || item.published_at || "");
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 

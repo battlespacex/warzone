@@ -1,3 +1,5 @@
+import { SOURCE_REJECTION_LABELS } from "../../shared/source-coverage-metrics.js";
+
 const TTL_MS = 5 * 60_000;
 const HOUR = 3_600_000;
 const REPORT_LIMIT = 1000;
@@ -20,7 +22,7 @@ const regionNames = new Map(Object.entries({
     latinamerica: "Latin America", southamerica: "South America", oceania: "Oceania",
     asiapacific: "Asia-Pacific", indopacific: "Indo-Pacific",
 }));
-const metricFields = ["fetched", "parsed", "evaluated", "duplicates", "rejected", "accepted", "stored", "expired", "deferred", "mapEligible"];
+const metricFields = ["fetched", "parsed", "evaluated", "duplicates", "rejected", "accepted", "stored", "expired", "deferred", "mapEligible", "intelWire"];
 
 function regionName(value) {
     const valid = label(value);
@@ -50,14 +52,15 @@ async function readRows(query) {
 }
 
 function sourceRows(inventory, worker, reports, now) {
-    const complete24 = reports && (reports.length < REPORT_LIMIT || Date.parse(reports.at(-1).published_at) < now - 24 * HOUR);
-    const complete72 = reports && reports.length < REPORT_LIMIT;
+    const windows = [24, 48, 72];
+    const complete = hours => reports && (reports.length < REPORT_LIMIT ||
+        Date.parse(reports.at(-1).published_at) <= now - hours * HOUR);
     const bySource = new Map();
     for (const row of reports || []) {
         if (!row.source_id) continue;
-        const counts = bySource.get(row.source_id) || { day: 0, threeDays: 0 };
-        counts.threeDays++;
-        if (Date.parse(row.published_at) >= now - 24 * HOUR) counts.day++;
+        const counts = bySource.get(row.source_id) || { 24: 0, 48: 0, 72: 0 };
+        const publishedAt = Date.parse(row.published_at);
+        for (const hours of windows) if (publishedAt > now - hours * HOUR) counts[hours]++;
         bySource.set(row.source_id, counts);
     }
     return inventory.slice(0, INVENTORY_LIMIT).flatMap((source) => {
@@ -89,8 +92,10 @@ function sourceRows(inventory, worker, reports, now) {
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             httpStatus: count(latest?.lastFailureHttpStatus),
             dependencyStatus: count(latest?.lastFailureDependencyStatus),
-            reports24h: identified && complete24 ? reportCounts?.day ?? 0 : null,
-            reports72h: identified && complete72 ? reportCounts?.threeDays ?? 0 : null,
+            ...Object.fromEntries(windows.map(hours => [`reports${hours}h`, identified && complete(hours) ? reportCounts?.[hours] ?? 0 : null])),
+            publicationWindows: Object.fromEntries(windows.map(hours => [hours, count(latest?.windows?.[hours])])),
+            rejectionReasons: Object.entries(SOURCE_REJECTION_LABELS).flatMap(([key, reason]) =>
+                count(latest?.rejections?.[key]) > 0 ? [{ reason, count: latest.rejections[key] }] : []),
             sharedArticleId: source.sharedArticleId === true, reused: latest?.reused === true,
             cycleCounts: Object.fromEntries(metricFields.map(field => [field, count(latest?.counts?.[field])])),
             invalidItems: count(latest?.invalidItems), relevanceRejected: count(latest?.relevanceRejected) }];
@@ -107,7 +112,8 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         const [worker, reports, usage] = await Promise.all([
             attempt(() => readWorkerSnapshot(port, fetchImpl)),
             attempt(() => readRows(db.from("conflict_feed_items").select("source_id,published_at")
-                .gte("published_at", new Date(now - 72 * HOUR).toISOString()).lte("published_at", asOf)
+                .eq("is_conflict_relevant", true)
+                .gt("published_at", new Date(now - 72 * HOUR).toISOString()).lte("published_at", asOf)
                 .order("published_at", { ascending: false }).limit(REPORT_LIMIT))),
             attempt(() => readRows(db.from("copernicus_usage_daily")
                 .select("catalog_requests_attempted,process_requests_attempted,estimated_processing_units")

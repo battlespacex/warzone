@@ -7,7 +7,8 @@ const ERROR_RETRY_MS = 30_000;
 const emptyCounts = () => ({ reports: 0, strategic: 0, countryLevel: 0, regionLevel: 0, subjectContext: 0, unresolved: 0, latestPublishedAt: null });
 
 export function summarizeRegionalIntelligence(rows, now) {
-    const periods = { 24: { global: emptyCounts() }, 72: { global: emptyCounts() } };
+    const periods = { 24: { global: emptyCounts() }, 48: { global: emptyCounts() }, 72: { global: emptyCounts() } };
+    const seenIds = new Set();
     const seenTitles = new Map();
     for (const row of rows) {
         const time = Date.parse(row.published_at || "");
@@ -17,16 +18,20 @@ export function summarizeRegionalIntelligence(rows, now) {
         if (!title) continue;
         const code = String(row.country || "").trim().toLowerCase();
         const key = code + "|" + title;
-        // Same headline and assigned country in one publishing interval is syndicated coverage.
-        if (Math.abs(time - (seenTitles.get(key) ?? Infinity)) <= 12 * 3600_000) continue;
-        seenTitles.set(key, time);
+        if (row.id) {
+            if (seenIds.has(row.id)) continue;
+            seenIds.add(row.id);
+        } else {
+            if (Math.abs(time - (seenTitles.get(key) ?? Infinity)) <= 12 * 3600_000) continue;
+            seenTitles.set(key, time);
+        }
         const { scopes, basis } = getReportScopes(row);
         const publishedAt = new Date(time).toISOString();
         const topic = summarizeIntelligenceTopic(row.title);
         const strategic = isStrategicIntelligence(topic) || isStrategicIntelligence(row.category);
         const coordinates = row.lat != null && row.lon != null && (Number(row.lat) !== 0 || Number(row.lon) !== 0)
             && Math.abs(Number(row.lat)) <= 90 && Math.abs(Number(row.lon)) <= 180;
-        for (const hours of [24, 72]) {
+        for (const hours of [24, 48, 72]) {
             if (time <= now - hours * 3600_000) continue;
             for (const scope of ["global", ...scopes]) {
                 const counts = periods[hours][scope] ||= emptyCounts();
@@ -36,7 +41,7 @@ export function summarizeRegionalIntelligence(rows, now) {
                 if (!coordinates) {
                     if (basis === "country") counts.countryLevel++;
                     else if (basis === "region") counts.regionLevel++;
-                    else if (strategic) counts.subjectContext++;
+                    else if (basis === "subject") counts.subjectContext++;
                     else counts.unresolved++;
                 }
             }
@@ -57,7 +62,7 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
             if (expiresAt <= now) {
                 inFlight ||= (async () => {
                     const { data, error } = await getSupabase().from("conflict_feed_items")
-                        .select("title,country,region,published_at,fetched_at,category,lat,lon")
+                        .select("id,title,country,region,published_at,fetched_at,category,lat,lon")
                         .eq("is_conflict_relevant", true)
                         .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
                         .lte("published_at", new Date(now).toISOString())

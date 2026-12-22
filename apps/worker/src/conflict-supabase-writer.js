@@ -55,6 +55,7 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
   }
 
   const data = [];
+  const writtenBySource = Object.create(null);
   let insertedCount = 0;
   let updatedCount = 0;
   let unchangedCount = 0;
@@ -78,6 +79,10 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
           raw: {
             ...old.raw, ...item.raw,
             _original_occurred_at: earliestConflictDate(old.raw?._original_occurred_at, item.raw?._original_occurred_at),
+            ...(old.raw?._earliest_supporting_publication_at || item.raw?._earliest_supporting_publication_at
+              ? { _earliest_supporting_publication_at: earliestConflictDate(
+                old.raw?._earliest_supporting_publication_at, item.raw?._earliest_supporting_publication_at) }
+              : {}),
             _event_quality: mergeEventQuality(old, item),
             ...(historicalRecovery ? { _historical_publication_recovery: { published_at: publication, review_required: true } } : {}),
           },
@@ -97,6 +102,7 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
         .upsert(changed, { onConflict: "url", ignoreDuplicates: false }).select("*") : { data: [] };
       if (result.error) throw result.error;
       for (const item of result.data || []) {
+        if (item.source_id) writtenBySource[item.source_id] = (writtenBySource[item.source_id] || 0) + 1;
         if (existing.has(item.url)) updatedCount += 1;
         else insertedCount += 1;
       }
@@ -110,7 +116,7 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
     return {
       ok: true, inserted_count: insertedCount, updated_count: updatedCount,
       duplicate_count: cleanItems.length - uniqueItems.length, items: data,
-      unchanged_count: unchangedCount, freshness_count: freshnessCount,
+      unchanged_count: unchangedCount, freshness_count: freshnessCount, writtenBySource,
     };
   } catch (err) {
     console.error("[conflict] Supabase upsert failed:", err.message || err);

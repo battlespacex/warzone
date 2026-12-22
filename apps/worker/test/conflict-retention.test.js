@@ -196,10 +196,14 @@ test("expired, future and undated reports never become active map events", async
   assert.equal(db.tables.events.length, 0);
 });
 
-test("deduplication retains earliest report time independently of primary source ranking", () => {
+test("deduplication keeps the primary publication while retaining the operational evidence time", () => {
   const merged = mergeDuplicateGroup([report({ published_at: date(1) }), report({ source_name: "Other", published_at: date(60), url: "https://example.test/other" })]);
-  assert.equal(merged.published_at, date(60));
+  assert.equal(merged.published_at, date(1));
+  assert.equal(merged.raw._earliest_supporting_publication_at, date(60));
+  assert.equal(normalizeConflictItemToEventPayload(merged).event.occurred_at, date(60));
   assert.equal(merged.raw._dedupe.supporting_sources.length, 1);
+  const replay = mergeDuplicateGroup([report({ published_at: date(1) }), report({ published_at: date(60) })]);
+  assert.equal(replay.published_at, date(60));
 });
 
 test("client consumes every page and deduplicates page overlaps by stable id", async () => {

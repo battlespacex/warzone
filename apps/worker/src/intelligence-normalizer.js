@@ -1328,7 +1328,8 @@ function getIncidentActionSignature(item = {}, category = "") {
 
 function makeEventFingerprint(item = {}, fields = {}) {
   const strictTimestamp = fields.conflictIntelligence === true || isConflictIntelligenceEvent(item);
-  const occurredAtMs = Date.parse(item.occurred_at || item.raw?._original_occurred_at || item.published_at || (!strictTimestamp && item.fetched_at) || "");
+  const occurredAtMs = Date.parse(item.occurred_at || item.raw?._original_occurred_at ||
+    item.raw?._earliest_supporting_publication_at || item.published_at || (!strictTimestamp && item.fetched_at) || "");
   const sixHourBucket = Number.isFinite(occurredAtMs) ? Math.floor(occurredAtMs / (6 * 60 * 60 * 1000)) : "unknown";
   const location = fields.location || resolveEventLocation(item);
   const locationKey = normalizeForHash([
@@ -1429,7 +1430,8 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
   const hasIncidentSignal = Boolean(title && !backgroundHeadline && hasOperationalEventSignal(narrativeText));
   const intelWireOnly = item.raw?._context_only === true || isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
     || isStrategicIntelligence(summarizeIntelligenceTopic(title));
-  const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at || normalizedItem.published_at);
+  const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at ||
+    normalizedItem.raw?._earliest_supporting_publication_at || normalizedItem.published_at);
   const mapEligible = Boolean(location.mapEligible && hasIncidentSignal && !intelWireOnly);
   const locationMetadata = buildLocationMetadata(normalizedItem, { ...location, mapEligible });
   const eventFingerprint = makeEventFingerprint(normalizedItem, { category, location, conflictIntelligence: true });

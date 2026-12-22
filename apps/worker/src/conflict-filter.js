@@ -1394,6 +1394,11 @@ function isConflictRelevant(item = {}, minimumScore = 30) {
   return scoreConflictNews(item) >= minimumScore;
 }
 
+function conflictRejectionReason(item) {
+  return item.confidence_score === -100 && isNonOperationalMilitaryNews(getItemText(item))
+    ? "non_operational" : "below_relevance";
+}
+
 function enrichConflictItem(item = {}, options = {}) {
   const minimumScore = options.minimumScore || 30;
   const confidenceScore = scoreConflictNews(item);
@@ -1418,6 +1423,7 @@ function filterConflictItems(items = [], options = {}) {
 export {
   scoreConflictNews,
   detectCategory,
+  conflictRejectionReason,
   isConflictRelevant,
   enrichConflictItem,
   filterConflictItems

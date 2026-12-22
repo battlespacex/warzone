@@ -219,7 +219,7 @@ function renderSourceRows() {
     const region = $("source-region").value;
     const statusFilter = $("source-status").value;
     const sort = $("source-sort").value;
-    const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports72h"].includes(sort);
+    const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports48h", "reports72h"].includes(sort);
     const rows = sourceSummary.sources.filter(row =>
         (!region || (row.region || "Unspecified") === region) &&
         (!statusFilter || row.availability === statusFilter) &&
@@ -242,17 +242,23 @@ function renderSourceRows() {
             ["Fetched", metrics.fetched], ["Parsed", metrics.parsed], ["Evaluated", metrics.evaluated],
             ["Duplicates", metrics.duplicates], ["Rejected", metrics.rejected ?? record.relevanceRejected],
             ["Invalid", record.invalidItems], ["Expired", metrics.expired], ["Accepted", metrics.accepted],
-            ["Stored", metrics.stored], ["Deferred", metrics.deferred], ["Map eligible", metrics.mapEligible],
+            ["Written", metrics.stored], ["Intel Wire retained", metrics.intelWire],
+            ["Deferred", metrics.deferred], ["Map eligible", metrics.mapEligible],
         ].filter(([, value]) => value != null).map(([name, value]) => `${name} ${value}`);
         if (record.reused) counts.unshift("Shared download");
         if (record.outcome === "completed") counts.unshift("Fetch unmeasured");
+        const recent = [24, 48, 72].filter(hours => record.publicationWindows?.[hours] != null)
+            .map(hours => `${hours}h ${record.publicationWindows[hours]}`);
+        if (recent.length) counts.push(`Publication windows ${recent.join(" / ")}`);
+        for (const rejection of record.rejectionReasons || []) counts.push(`${rejection.reason} ${rejection.count}`);
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
             record.disabledReason ? `Disabled · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
             timestamp(record.lastSuccessAt), failure,
             record.sharedArticleId ? "Shared totals" : record.reports24h,
+            record.sharedArticleId ? "Shared totals" : record.reports48h,
             record.sharedArticleId ? "Shared totals" : record.reports72h, counts.join(" · ")]) cell(row, value);
     }
-    if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 10;
+    if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 11;
 }
 
 function renderSourceSummary(data) {

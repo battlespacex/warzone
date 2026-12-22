@@ -383,6 +383,8 @@ async function runFeedGroup(name, feeds, { concurrency = 1, timeoutMs = WORKER_F
                         accepted: result?.acceptedCount, stored: result?.storedCount, withoutIncidentTime: result?.withoutIncidentTime,
                         expired: result?.expiredCount, deferred: result?.deferredCount,
                     }));
+                    if (result?.windows) operations.at(-1).windows = result.windows;
+                    if (result?.rejections) operations.at(-1).rejections = result.rejections;
                     if (["fetched", "empty", "completed"].includes(outcome)) successfulOperations += 1;
                     if (outcome === "failed") failedOperations += 1;
                     if (outcome === "empty") emptyOperations += 1;
@@ -3564,10 +3566,10 @@ async function processCivilianFeed(feed) {
             throw new Error("Invalid FIRMS CSV header");
         }
     }
-    const { fetched, rows, expiredCount } = await parseCivilianObservations(feed.parser, payload);
+    const { fetched, rows, expiredCount, windows, rejections } = await parseCivilianObservations(feed.parser, payload);
     const result = await storeCivilianObservations(supabase, rows, fetched, storedCivilianObservationKeys);
-    return { ...result, parsedCount: fetched, rejectedCount: fetched - rows.length - expiredCount,
-        mapEligibleCount: result.acceptedCount, expiredCount };
+    return { ...result, parsedCount: fetched, rejectedCount: fetched - rows.length,
+        mapEligibleCount: result.acceptedCount, expiredCount, windows, rejections };
 }
 /* ----------------------------------------
  * Manual alerts

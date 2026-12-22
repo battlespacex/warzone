@@ -30,7 +30,7 @@ const regionNames = {
     africa: /\b(?:africa|sahel|horn of africa)\b/i,
     oceania: /\boceania\b/i,
     north_america: /\bnorth america\b/i,
-    latin_america: /\b(?:central america|caribbean)\b/i,
+    latin_america: /\b(?:central america|latin america|caribbean)\b/i,
     south_america: /\bsouth america\b/i,
 };
 const subjectAliases = {
@@ -38,7 +38,7 @@ const subjectAliases = {
     PK: ["Pakistani", "Pakistan Army"], AF: ["Afghan"], BD: ["Bangladeshi"],
     LK: ["Sri Lankan"], NP: ["Nepali"], BT: ["Bhutanese"], MV: ["Maldivian"],
     TW: ["Taiwanese"], CN: ["Chinese"], JP: ["Japanese"], KR: ["South Korean"], KP: ["North Korean"],
-    MM: ["Burmese"], PH: ["Philippine"], VN: ["Vietnamese"], TH: ["Thai"], ID: ["Indonesian"],
+    MM: ["Myanmar", "Burma", "Burmese"], PH: ["Philippine"], VN: ["Vietnamese"], TH: ["Thai"], ID: ["Indonesian"],
     UA: ["Ukrainian"], RU: ["Russian"], TR: ["Turkish", "Turkey"], PS: ["Palestine", "Palestinian"],
     CD: ["DR Congo", "Democratic Republic of the Congo"], IR: ["Iranian"], IL: ["Israeli"],
 };
@@ -78,7 +78,7 @@ export function isStrategicIntelligence(topic) {
     return summaryCategories.some(([category]) => category === topic);
 }
 
-export function getReportScopes({ country, region, title, summary } = {}) {
+export function getReportScopes({ country, region, title, summary, category } = {}) {
     const countryCode = lookupLocalCountry(country)?.alpha2;
     const directScopes = scopeByCountry.get(countryCode);
     if (countryCode) return { scopes: directScopes || [], basis: "country" };
@@ -86,10 +86,11 @@ export function getReportScopes({ country, region, title, summary } = {}) {
     const regional = Object.entries(regionNames).filter(([, pattern]) => pattern.test(region || "")).map(([id]) => id);
     if (regional.length) return { scopes: regional, basis: "region" };
     // Political references elsewhere in a combat report cannot establish its region.
-    if (!isStrategicIntelligence(summarizeIntelligenceTopic(title, summary))) return { scopes: [], basis: "unresolved" };
+    if (!["humanitarian", "strategic"].includes(category) &&
+        !isStrategicIntelligence(summarizeIntelligenceTopic(title, summary))) return { scopes: [], basis: "unresolved" };
     const text = String(title || "").replace(/[‘’]/g, "'").slice(0, 350);
     const matched = [...text.matchAll(subjectPattern)]
         .filter((match) => !/^[- ]made\b/i.test(text.slice(match.index + match[0].length)))
         .flatMap(([alias]) => scopeByCountry.get(byAlias.get(alias.toLowerCase())) || []);
-    return { scopes: [...new Set(matched)], basis: "subject" };
+    return { scopes: [...new Set(matched)], basis: matched.length ? "subject" : "unresolved" };
 }

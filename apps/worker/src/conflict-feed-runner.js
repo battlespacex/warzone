@@ -7,7 +7,7 @@ import { fetchReliefWebConflictItems } from "./conflict-reliefweb-fetcher.js";
 import { canonicalizeConflictReportUrl, hasOperationalEventSignal, resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
 import { aggregateEventQuality } from "./event-quality.js";
 import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
-import { earliestConflictDate } from "../../shared/conflict-retention.js";
+import { earliestConflictDate, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import { readConflictBackfill, maintainConflictRetention } from "./conflict-retention.js";
 import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
 import { describeCollectionOperation } from "./collection-diagnostics.js";
@@ -182,9 +182,11 @@ function mergeDuplicateGroup(items = []) {
   const context = ordered.find(item => item.raw?._context_only === true);
   if (context) return context;
   const quality = aggregateEventQuality(ordered);
+  const primaryUrl = canonicalizeConflictReportUrl(ordered[0].url || ordered[0].guid || "");
   const primary = {
     ...ordered[0],
-    published_at: earliestConflictDate(...ordered.map((item) => item.published_at)),
+    published_at: earliestConflictDate(...ordered.filter(item => item === ordered[0] || (primaryUrl &&
+      canonicalizeConflictReportUrl(item.url || item.guid || "") === primaryUrl)).map(item => item.published_at)),
   };
   const supporting = ordered.slice(1).map((item) => ({
     source_id: item.source_id || null,
@@ -201,6 +203,9 @@ function mergeDuplicateGroup(items = []) {
     : {};
   primary.raw = {
     ...existingRaw,
+    ...(supporting.length > 0 && { _earliest_supporting_publication_at: earliestConflictDate(
+      ...ordered.flatMap(item => [item.published_at, item.raw?._earliest_supporting_publication_at])
+    ) }),
     _event_quality: quality,
     _dedupe: {
       merged: supporting.length > 0,
@@ -269,17 +274,21 @@ function summarizeSourceHealth(resultGroups = []) {
     parsed_count: result.parsed_count ?? null,
     invalid_item_count: result.invalid_item_count ?? null,
     relevance_rejected_count: result.relevance_rejected_count ?? null,
-    accepted_count: result.items?.length || 0,
+    accepted_count: result.count ?? result.items?.length ?? 0,
     last_success: result.health?.last_success || null,
     retry_after: result.health?.retry_after || null,
     ...describeCollectionOperation(result.source,
       result.skipped ? "cooldown" : !result.ok ? "failed" : result.fetched_count ? "fetched" : "empty", {
         health: result.health, error: typeof result.error === "string" ? { message: result.error } : result.error,
-        fetched: result.fetched_count, parsed: result.parsed_count, accepted: result.items?.length,
-        rejected: Number.isSafeInteger(result.parsed_count) && result.ok ?
+        fetched: result.fetched_count, parsed: result.parsed_count, accepted: result.count ?? result.items?.length,
+        duplicates: result.duplicates,
+        rejected: result.rejections ? Object.values(result.rejections).reduce((sum, count) => sum + count, 0) :
+          Number.isSafeInteger(result.parsed_count) && result.ok ?
           result.parsed_count - (result.items?.length || 0) : null,
         reused: result.reused,
       }),
+    windows: result.windows,
+    rejections: result.rejections,
   }));
   const counts = entries.reduce((out, entry) => {
     out[entry.status] = (out[entry.status] || 0) + 1;
@@ -417,6 +426,19 @@ async function runConflictFeedSync(options = {}) {
     const db = options.db || supabase;
     const writeResult = await upsertConflictFeedItems(fetchResult.items, { db });
     const insertedCount = writeResult.inserted_count || 0;
+    const reportedStorage = new Map();
+    const measuredAt = Date.now();
+    for (const item of writeResult.items || []) {
+      const publication = Date.parse(item.published_at || "");
+      if (item.is_conflict_relevant && publication > measuredAt - CONFLICT_RETENTION_MS && publication <= measuredAt) {
+        reportedStorage.set(item.source_id, (reportedStorage.get(item.source_id) || 0) + 1);
+      }
+    }
+    for (const entry of fetchResult.source_health?.entries || []) {
+      if (!["fetched", "empty"].includes(entry.outcome)) continue;
+      entry.stored = writeResult.ok ? writeResult.writtenBySource?.[entry.source_id] || 0 : null;
+      entry.intelWire = writeResult.ok ? reportedStorage.get(entry.source_id) || 0 : null;
+    }
 
     logger.log(`[conflict] raw inserted=${insertedCount} updated=${writeResult.updated_count || 0} duplicates=${writeResult.duplicate_count || 0} unchanged=${writeResult.unchanged_count || 0} freshness=${writeResult.freshness_count || 0}`);
     logger.log(`[conflict] per-source diagnostics: ${JSON.stringify(fetchResult.source_health?.entries || [])}`);

@@ -14,6 +14,7 @@ import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
 import { createWorkerHealth } from "../src/worker-health.js";
+import { parseAbsolutePublicationDate } from "../src/conflict-article-publication.js";
 import { readSharedRss, registerSharedRssUrls } from "../src/shared-rss-download.js";
 
 test("editorial candidates blocked by review are absent from active collection", () => {
@@ -79,6 +80,49 @@ test("humanitarian context can be established by feed text with an explicit publ
     assert.equal(result.items.length, 1);
     assert.equal(result.items[0].category, "humanitarian");
     assert.equal(result.items[0].raw._context_only, true);
+});
+
+test("a first context pass evaluates the entire feed with separate 24, 48 and 72 hour coverage", async () => {
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    const item = (id, age, title = "Food aid reaches refugees") =>
+        `<item><title>${title}</title><pubDate>${new Date(now - age * 3_600_000).toUTCString()}</pubDate>
+         <link>https://news.un.org/en/story/2026/12/${id}</link></item>`;
+    const good = Array.from({ length: 12 }, (_, i) => item(1000 + i, i < 4 ? 1 : i < 8 ? 30 : 53));
+    const xml = `<rss version="2.0"><channel><title>UN</title>${good.join("")}
+      ${item(1000, 1)}${item(2000, 73)}${item(2001, -1)}${item(2002, 48, "Food aid and troop positions")}
+      ${item(2003, 2, "A film wins a prize")}</channel></rss>`;
+    const result = await parseConflictRss(xml, source, now);
+    assert.equal(result.parsedCount, 17);
+    assert.equal(result.items.length, 12);
+    assert.equal(result.duplicates, 1);
+    assert.deepEqual(result.windows, { 24: 6, 48: 10, 72: 15 });
+    assert.deepEqual(result.rejections, { expired: 1, future_publication: 1, tactical: 1, below_relevance: 1 });
+    assert.equal(result.items[11].published_at, new Date(now - 53 * 3_600_000).toISOString());
+});
+
+test("explicit defense cooperation uses the existing threshold with feed body evidence for Intel Wire only", () => {
+    const published_at = new Date(Date.now() - 3_600_000).toISOString();
+    const item = { title: "Japan weighs a new defense cooperation agreement", summary: "Officials briefed lawmakers.",
+        published_at, url: "https://publisher.test/security-agreement", allowPublicUrl: true,
+        raw: { content: "Japan and Australia signed a defense cooperation agreement covering a naval procurement contract. The ministry of defense awarded a contract for weapons and missile defense." } };
+    assert.equal(enrichConflictItem(item, { minimumScore: 34 }).is_conflict_relevant, false);
+    const recovered = classifyRssBody(item, 34);
+    assert.equal(recovered.published_at, published_at);
+    assert.equal(recovered.raw._context_only, true);
+    assert.equal(normalizeConflictItemToEventPayload(recovered).map_eligible, false);
+    assert.equal(classifyRssBody({ ...item, title: "Japan defense cooperation agreement lists troop positions" }, 34), null);
+    assert.equal(classifyRssBody({ ...item, title: "A shareholder vote changes company ownership" }, 34), null);
+});
+
+test("invalid calendar dates and opaque RSS GUIDs cannot masquerade as current public articles", async () => {
+    assert.equal(parseAbsolutePublicationDate("2026-02-30T12:00:00+02:00"), null);
+    assert.equal(parseAbsolutePublicationDate("2026-12-21T12:00:00+02:00"), "2026-12-21T10:00:00.000Z");
+    const result = await parseConflictRss(
+        '<rss version="2.0"><channel><title>Fixture</title><item><title>A plausible headline</title><guid isPermaLink="false">opaque-id</guid></item></channel></rss>',
+        { url: "https://publisher.test/rss" });
+    assert.deepEqual(result.rejections, { invalid_item: 1 });
+    assert.equal(result.items.length, 0);
 });
 
 test("reviewed UN humanitarian RSS keeps original attribution and excludes tactical and undated material", async (t) => {

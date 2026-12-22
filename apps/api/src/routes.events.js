@@ -16,7 +16,7 @@ import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { civilianObservationLayer, isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
-import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS } from "../../shared/conflict-retention.js";
+import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
     applyGeneralEventDeliveryFilters,
@@ -802,10 +802,13 @@ export function eventsRouter({ broadcast }) {
                 ? clamp(Math.floor(requestedLimit), 25, MAX_INTEL_FEED_LIMIT)
                 : DEFAULT_INTEL_FEED_LIMIT;
             const supabase = getSupabase();
+            const now = Date.now();
             const { data, error } = await supabase
                 .from("conflict_feed_items")
                 .select("id, source_id, source_name, source_type, source_category, title, summary, url, published_at, fetched_at, region, country, category, confidence_score, is_conflict_relevant, raw")
                 .eq("is_conflict_relevant", true)
+                .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
+                .lte("published_at", new Date(now).toISOString())
                 .order("published_at", { ascending: false, nullsFirst: false })
                 .order("fetched_at", { ascending: false })
                 .limit(limit);

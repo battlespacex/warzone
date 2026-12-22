@@ -1,6 +1,7 @@
 import Parser from "rss-parser";
 import { hasFiniteCoordinates } from "../../shared/event-location-policy.js";
 import { isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
+import { recordPublicationWindow } from "../../shared/source-coverage-metrics.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 
 const gdacsParser = new Parser({ customFields: { item: ["georss:point", "gdacs:eventtype", "gdacs:eventid", "gdacs:episodeid"] } });
@@ -62,6 +63,8 @@ export async function parseCivilianObservations(provider, response, now = Date.n
     }
     const rows = [];
     let expiredCount = 0;
+    const windows = { 24: 0, 48: 0, 72: 0 };
+    const rejections = { expired: 0, future_publication: 0, invalid_observation: 0 };
     for (const item of inputs) {
         if (!item) continue;
         let row;
@@ -107,10 +110,15 @@ export async function parseCivilianObservations(provider, response, now = Date.n
                     title: text(item.title, 220) || `GDACS ${GDACS_TYPES[type]} bulletin`, basis: "source_publication" });
             }
         }
+        const timestamp = Date.parse(row?.occurred_at || "");
+        recordPublicationWindow(windows, timestamp, now);
         if (row && isCurrentCivilianObservation(row, now)) rows.push(row);
-        else if (row && Date.parse(row.occurred_at) <= now) expiredCount++;
+        else if (timestamp > now) rejections.future_publication++;
+        else if (row) expiredCount++;
     }
-    return { fetched: inputs.length, rows, expiredCount };
+    rejections.expired = expiredCount;
+    rejections.invalid_observation = inputs.length - rows.length - expiredCount - rejections.future_publication;
+    return { fetched: inputs.length, rows, expiredCount, windows, rejections };
 }
 
 export async function storeCivilianObservations(db, rows, fetched, writtenKeys) {

@@ -75,7 +75,8 @@ test("civilian types preserve provider time and geometry and distinguish invalid
         earthquake("bad-point", 999, 20),
         earthquake("explosion", 80, 20, { type: "explosion" }),
     ]), now);
-    assert.deepEqual(seismic, { fetched: 5, rows: [], expiredCount: 1 });
+    assert.deepEqual(seismic, { fetched: 5, rows: [], expiredCount: 1, windows: { 24: 0, 48: 0, 72: 0 },
+        rejections: { expired: 1, future_publication: 1, invalid_observation: 3 } });
     await assert.rejects(parseCivilianObservations("usgs", { error: "unavailable" }, now), /Invalid USGS/);
 
     const wildfire = await parseCivilianObservations("eonet", { events: [{

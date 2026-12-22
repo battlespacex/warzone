@@ -1,6 +1,8 @@
 // apps/worker/src/conflict-rss-fetcher.js
 import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
-import { resolveEventLocation } from "./intelligence-normalizer.js";
+import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { recordPublicationWindow } from "../../shared/source-coverage-metrics.js";
+import { canonicalizeConflictReportUrl, resolveEventLocation } from "./intelligence-normalizer.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 import { ExpiringCache } from "./runtime-bounds.js";
@@ -8,7 +10,7 @@ import { readSharedRss } from "./shared-rss-download.js";
 
 import Parser from "rss-parser";
 import { getRssSources } from "./conflict-sources.js";
-import { enrichConflictItem } from "./conflict-filter.js";
+import { conflictRejectionReason, enrichConflictItem } from "./conflict-filter.js";
 import { enrichConflictItemsWithArticleMetadata } from "./conflict-media-enricher.js";
 import {
   formatSourceFailure,
@@ -42,7 +44,6 @@ const RSS_USER_AGENT = "StratOps Conflict Feed Worker/1.0";
 const DEFAULT_RSS_FETCH_TIMEOUT_MS = 15000;
 const DEFAULT_RSS_FETCH_CONCURRENCY = 6;
 const contextFetchWindows = new ExpiringCache({ capacity: 16, ttlMs: 60 * 60_000 });
-const CONTEXT_ARTICLE_LIMIT = 8;
 const HUMANITARIAN_CONTEXT = /\b(?:humanitarian|displaced|displacement|refugees?|civilian protection|food insecurity|food aid|malnutrition|famine|relief aid)\b/i;
 const STRATEGIC_CONTEXT = /\b(?:elections?|governance|diplomac(?:y|tic)|sanctions?|peace talks|peace process|human rights|press freedom|civil society|public health|disaster recovery|earthquakes?|cyclones?|floods?|flooding|climate adaptation|emergency management|migration|regional cooperation)\b/i;
 const TACTICAL_CONTEXT = /\b(?:military|troops?|soldiers?|forces?|fighters?|combatants?|brigades?|battalions?|militias?|patrols?|convoys?|drones?|missiles?|weapons?|airstrikes?|shelling|artillery|deployed|deployments?|maneuvers?|movements?|positions?|coordinates?|checkpoints?|front[- ]?lines?|targets?|bases?|vessels?|aircraft|ships?|routes?)\b|[-+]?\d{1,3}\.\d{2,}\s*[,;/ ]\s*[-+]?\d{1,3}\.\d{2,}|\d+\s*[°º′″]/i;
@@ -239,6 +240,17 @@ function rssPublication(item) {
     parseAbsolutePublicationDate(item.sourceRssPublication) || parseAbsolutePublicationDate(item.sourceDcPublication);
 }
 
+function publicArticleUrl(link, guid, base) {
+  for (const [value, origin] of [[link, base], [guid, undefined]]) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    try {
+      const url = new URL(value, origin);
+      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password) return url.href;
+    } catch {}
+  }
+  return null;
+}
+
 function contextArticleUrl(value, publisher) {
   let url;
   try { url = new URL(value); } catch { return null; }
@@ -255,13 +267,16 @@ function contextArticleUrl(value, publisher) {
   return null;
 }
 
-export async function parseConflictRss(xml, source) {
+export async function parseConflictRss(xml, source, now = Date.now()) {
   const feed = await parser.parseString(xml);
   const parsed = feed.items || [];
+  const windows = { 24: 0, 48: 0, 72: 0 };
+  const rejections = {};
+  const reject = reason => { rejections[reason] = (rejections[reason] || 0) + 1; };
+  const accepted = [];
+  const seen = new Set();
+  let duplicates = 0;
   if (source?.context_only) {
-    const seen = new Set();
-    const items = [];
-    const now = Date.now();
     const publisher = new URL(source.url);
     for (const item of parsed) {
       const title = cleanHtml(extractTextValue(item.title));
@@ -271,15 +286,21 @@ export async function parseConflictRss(xml, source) {
       const humanitarian = HUMANITARIAN_CONTEXT.test(narrative);
       const publishedAt = rssPublication(item);
       const time = Date.parse(publishedAt);
-      if (!title || !(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title))) || TACTICAL_CONTEXT.test(narrative) ||
-        !Number.isFinite(time) || time <= now - CONFLICT_RETENTION_MS || time > now) continue;
+      recordPublicationWindow(windows, time, now);
+      if (!title) { reject("invalid_item"); continue; }
+      if (!Number.isFinite(time)) { reject("missing_publication"); continue; }
+      if (time > now) { reject("future_publication"); continue; }
+      if (time <= now - CONFLICT_RETENTION_MS) { reject("expired"); continue; }
+      if (TACTICAL_CONTEXT.test(narrative)) { reject("tactical"); continue; }
+      if (!(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title)))) { reject("below_relevance"); continue; }
       const articleUrl = contextArticleUrl(item.link, publisher);
-      if (!articleUrl || seen.has(articleUrl)) continue;
+      if (!articleUrl) { reject("article_url"); continue; }
+      if (seen.has(articleUrl)) { duplicates++; continue; }
       const byline = cleanHtml(extractTextValue(item["dc:creator"] || item.creator || item.author));
       const author = byline && byline.length <= 120 && !/[@<>{}\x00-\x1f]/.test(byline) && !TACTICAL_CONTEXT.test(byline) ? byline : "";
-      if (publisher.hostname === "globalvoices.org" && !author) continue;
+      if (publisher.hostname === "globalvoices.org" && !author) { reject("missing_attribution"); continue; }
       seen.add(articleUrl);
-      items.push({
+      accepted.push({
         source_id: source.context_article_source_id || source.id,
         source_name: source.context_article_source_name || source.name,
         source_type: source.type, source_category: source.category,
@@ -287,11 +308,21 @@ export async function parseConflictRss(xml, source) {
         published_at: publishedAt, fetched_at: new Date(now).toISOString(), is_conflict_relevant: true,
         raw: { _context_only: true, allowPublicUrl: true, ...(author ? { author } : {}) },
       });
-      if (items.length === CONTEXT_ARTICLE_LIMIT) break;
     }
-    return { parsedCount: parsed.length, items };
+  } else {
+    for (const item of parsed) {
+      const normalized = normalizeRssItem(item, source);
+      const time = Date.parse(normalized.published_at || "");
+      recordPublicationWindow(windows, time, now);
+      const url = publicArticleUrl(item.link, item.guid, source.base_url || source.url);
+      if (!url || !normalized.title || normalized.title === "Untitled") { reject("invalid_item"); continue; }
+      if (time > now) { reject("future_publication"); continue; }
+      if (time <= now - CONFLICT_RETENTION_MS) { reject("expired"); continue; }
+      // An undated feed entry can still obtain its original date from the existing publisher metadata adapter.
+      accepted.push({ ...normalized, url, canonical_url: url });
+    }
   }
-  return { parsedCount: parsed.length, items: parsed.map(item => normalizeRssItem(item, source)).filter(item => item.url) };
+  return { parsedCount: parsed.length, items: accepted, windows, rejections, duplicates };
 }
 
 async function fetchSingleRssSource(source) {
@@ -317,41 +348,55 @@ async function fetchSingleRssSource(source) {
       const { xml, reused } = source.context_only
         ? { xml: await fetchRssXml(source.url, true), reused: false }
         : await readSharedRss(source.url, () => fetchRssXml(source.url, false));
-      const { parsedCount, items: normalizedItems } = await parseConflictRss(xml, source);
+      const now = Date.now();
+      const { parsedCount, items: normalizedItems, windows, rejections, duplicates } = await parseConflictRss(xml, source, now);
 
       if (source.context_only) {
         return {
           source, ok: true, reused, fetched_count: parsedCount, parsed_count: parsedCount,
           count: normalizedItems.length, items: normalizedItems,
-          health: recordSourceSuccess(source, normalizedItems.length),
+          windows, rejections, duplicates, health: recordSourceSuccess(source, parsedCount),
         };
       }
-      const items = await enrichConflictItemsWithArticleMetadata(
-        normalizedItems.map(item => enrichConflictItem(item, { minimumScore })).filter(item => item.is_conflict_relevant)
-      );
+      const assessed = normalizedItems.map(item => enrichConflictItem(item, { minimumScore }));
+      const items = await enrichConflictItemsWithArticleMetadata(assessed.filter(item => item.is_conflict_relevant));
       // A number of publishers provide a terse teaser and longer context in the same feed entry.
       // Re-evaluate only plausible security headlines, using the RSS payload already received.
       const accepted = new Set(items.map((item) => item.url));
-      for (const item of normalizedItems) {
-        if (accepted.has(item.url)) continue;
-        const recovered = classifyRssBody(item, minimumScore);
+      let duplicateEntries = 0;
+      for (const item of assessed) {
+        if (item.is_conflict_relevant) continue;
+        if (accepted.has(item.url)) { duplicateEntries++; continue; }
+        const recovered = classifyRssBody(item, minimumScore, now);
         if (recovered) {
           items.push(recovered);
           accepted.add(item.url);
+        } else {
+          const reason = conflictRejectionReason(item);
+          rejections[reason] = (rejections[reason] || 0) + 1;
         }
       }
+      const datedItems = items.filter(item => {
+        const time = Date.parse(item.published_at || "");
+        const reason = !Number.isFinite(time) ? "missing_publication" : time > now ? "future_publication" :
+          time <= now - CONFLICT_RETENTION_MS ? "expired" : null;
+        if (reason) rejections[reason] = (rejections[reason] || 0) + 1;
+        return !reason;
+      });
+      const uniqueArticleCount = new Set(datedItems.map(item => canonicalizeConflictReportUrl(item.url) || item.url)).size;
 
-      const health = recordSourceSuccess(source, normalizedItems.length);
+      const health = recordSourceSuccess(source, parsedCount);
       return {
         source,
         ok: true,
         reused,
         fetched_count: parsedCount,
         parsed_count: parsedCount,
-        invalid_item_count: parsedCount - normalizedItems.length,
-        relevance_rejected_count: Math.max(0, normalizedItems.length - items.length),
-        count: items.length,
-        items,
+        invalid_item_count: rejections.invalid_item || 0,
+        relevance_rejected_count: (rejections.below_relevance || 0) + (rejections.non_operational || 0),
+        windows, rejections, duplicates: duplicateEntries + datedItems.length - uniqueArticleCount,
+        count: uniqueArticleCount,
+        items: datedItems,
         health
       };
     } catch (error) {
@@ -397,11 +442,16 @@ async function fetchSingleRssSource(source) {
 function classifyRssBody(item, minimumScore, now = Date.now()) {
   const publishedAt = Date.parse(parseAbsolutePublicationDate(item.published_at) || "");
   if (!Number.isFinite(publishedAt) || publishedAt > now || publishedAt <= now - CONFLICT_RETENTION_MS) return null;
-  if (!/\b(?:ambush|army|air force|navy|military|airspace|border|insurgent|insurgency|militants?|coast guard|attack)\b/i.test(item.title)) return null;
+  const topic = summarizeIntelligenceTopic(item.title);
+  const strategicHeadline = isStrategicIntelligence(topic) && topic !== "exercises";
+  if (strategicHeadline && /\b(?:deploy(?:ed|ment)?|position(?:ed|s)?|patrols?|convoys?|movements?|coordinates?)\b|[-+]?\d{1,3}\.\d{2,}\s*[,;/ ]\s*[-+]?\d{1,3}\.\d{2,}/i.test(item.title)) return null;
+  if (!strategicHeadline && !/\b(?:ambush|army|air force|navy|military|airspace|border|insurgent|insurgency|militants?|coast guard|attack)\b/i.test(item.title)) return null;
   const body = cleanHtml(extractTextValue(item.raw?.["content:encoded"] || item.raw?.content)).slice(0, 900);
   if (!body || body === item.summary) return null;
   const classified = enrichConflictItem({ ...item, summary: body }, { minimumScore });
   if (!classified.is_conflict_relevant) return null;
+  if (strategicHeadline) return { ...classified, summary: "", country: null, region: null, lat: null, lon: null,
+    raw: { _context_only: true, allowPublicUrl: item.allowPublicUrl === true } };
   const { country, region } = resolveEventLocation(classified, { conflictIntelligence: true });
   // Keep the teaser for display and the bounded publisher text for downstream evidence checks.
   return { ...classified, country, region, summary: item.summary,
