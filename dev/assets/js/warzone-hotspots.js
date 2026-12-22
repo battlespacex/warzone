@@ -910,7 +910,7 @@ function createHotspotSatelliteObservationEl() {
         const observation = el.__wzSatelliteObservation;
         const rect = el.getBoundingClientRect();
         showSatelliteHoverPreview(el, getAvailableSatelliteContext(observation), observation?.display_title || observation?.title,
-            rect.left + rect.width / 2, rect.top + rect.height / 2);
+            rect.left + rect.width / 2, rect.top + rect.height / 2, observation);
     });
     el.addEventListener("pointerleave", () => hideSatelliteHoverPreview(el));
     const activate = (event) => {
