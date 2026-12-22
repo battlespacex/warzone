@@ -873,9 +873,6 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         const reportContext = createReplayReportContext(event, info.reportedLocationLabel);
         reportContext.hidden = true;
         playbackNotice.append(reportContext, panel);
-        const label = document.createElement('span');
-        label.textContent = 'Illustrative Demo · Fictional Path';
-        playbackNotice.append(label);
         const addControl = (text, callback) => {
             const control = document.createElement('button');
             control.type = 'button';
