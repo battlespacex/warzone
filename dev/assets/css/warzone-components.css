@@ -652,17 +652,63 @@
 .wz-replay-playback-notice {
     position: fixed;
     inset-inline-start: 50%;
-    inset-block-end: 12%;
+    inset-block-end: var(--warzone-replay-notice-bottom, 7rem);
     transform: translateX(-50%);
     display: flex;
-    align-items: center;
-    gap: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .8rem;
+    width: min(var(--warzone-replay-notice-width, 36rem), calc(100vw - 3rem));
     z-index: 1000;
-    padding: var(--warzone-replay-notice-padding);
-    border-radius: var(--warzone-replay-notice-radius);
-    background: var(--warzone-replay-label-background);
     color: var(--warzone-replay-label-text);
-    font: var(--warzone-replay-notice-font);
+    filter: var(--widget-shadow);
+}
+.wz-replay-notice-panel .panel-head,
+.wz-replay-report-context .panel-head {
+    height: auto;
+    padding-block: var(--wz-satellite-hover-header-padding-block);
+}
+.wz-replay-notice-panel .panel-head h2,
+.wz-replay-report-context .panel-head h2 {
+    white-space: normal;
+}
+.wz-replay-notice-content {
+    padding: var(--warzone-replay-notice-padding);
+}
+.wz-replay-notice-content p {
+    margin: 0 0 .8rem;
+    line-height: 1.35;
+}
+.wz-replay-notice-controls {
+    display: flex;
+    justify-content: center;
+    gap: .6rem;
+    flex-wrap: wrap;
+}
+.wz-replay-report-context {
+    max-height: min(40vh, 32rem);
+    overflow-y: auto;
+}
+.wz-replay-report-context[hidden],
+.wz-replay-report-context [hidden],
+.wz-satellite-hover-preview__details[hidden] {
+    display: none;
+}
+.wz-replay-report-context .wz-satellite-hover-preview__image {
+    height: var(--warzone-replay-context-image-height, 10rem);
+}
+.wz-replay-report-context .wz-satellite-hover-preview__media {
+    min-height: var(--warzone-replay-context-image-height, 10rem);
+}
+.wz-replay-report-context .wz-satellite-hover-preview__credit {
+    display: block;
+}
+.wz-satellite-hover-preview__details {
+    white-space: pre-line;
+    padding: var(--wz-satellite-hover-details-padding, .8rem 1.5rem);
+    font: var(--wz-satellite-hover-details-font, 400 var(--text-base) var(--heading-font), sans-serif);
+    color: var(--color-text);
+    line-height: 1.4;
 }
 
 .wz-reported-area-widget {
