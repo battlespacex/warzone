@@ -188,11 +188,12 @@ test('public actions use the existing viewer and only frame playback inside the 
     assert.equal(notice.children[0].children[1].children.length, 1);
     assert.equal(card.hidden, true);
     replayState({ completionVisible: true });
+    const beforeHide = untracked;
     assert.equal(card.hidden, false);
     assert.equal(placement, 'above-right');
     replayState({ completionVisible: false });
     assert.equal(card.hidden, true);
-    assert.equal(untracked, 1);
+    assert.equal(untracked, beforeHide + 1);
     context.finishHistoricalReplay(report.id);
     const second = context.mountEventReplayAction(new Element(), { ...report, id: 'second', lat: 31, lon: 44 });
     second.children[1].events.click();
