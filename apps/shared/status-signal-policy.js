@@ -173,6 +173,28 @@ export function evaluateCountryStatuses(items, countries = listLocalCountries(),
   return countries.flatMap(country => ['airspace', 'cyber'].map(domain => classify(items, country.name || country, domain, now)));
 }
 export function countryStatusTooltip(assessment, collection = 'available') {
-  const sources = [...new Set((assessment.evidence || []).map(e => e.source).filter(Boolean))].join(', ') || 'No supporting country-specific source';
-  return `${assessment.reason}; Source: ${sources}; Last successful evaluation (UTC): ${assessment.lastSuccessfulEvaluation || 'Not available'}; Publication (UTC): ${assessment.sourcePublicationTime || 'Not available'}; Coverage: ${assessment.coverage}; Confidence: ${assessment.confidence}; Source availability: ${collection === 'unavailable' ? 'unavailable' : assessment.sourceAvailability}; ${assessment.domain === 'airspace' ? 'General situational awareness only; not flight planning.' : 'Connectivity anomalies do not establish a cyberattack.'}`;
+  const a = assessment || {};
+  const evidence = Array.isArray(a.evidence) ? a.evidence : [];
+  const supporting = evidence.filter(e => e.status && e.status !== 'unknown');
+  const sources = [...new Set((supporting.length ? supporting : evidence).map(e => e.source).filter(Boolean))];
+  const limited = a.status === 'limited_data' || a.status === 'unknown';
+  const date = value => {
+    const ms = Date.parse(value || '');
+    return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : null;
+  };
+  const parts = [limited ? 'Insufficient country-specific monitoring evidence.' : a.reason || 'Current assessment.'];
+  if (sources.length) parts.push('Source: ' + sources.slice(0, 3).join(', ') + (sources.length > 3 ? ' (+' + (sources.length - 3) + ' more)' : '') + '.');
+  else parts.push('Source: no supporting country-specific source.');
+  const updated = date(a.lastSuccessfulEvaluation);
+  const published = date(a.sourcePublicationTime);
+  if (updated) parts.push('Last update: ' + updated + '.');
+  if (published && published !== updated) parts.push('Publication: ' + published + '.');
+  if (!limited && a.coverage) parts.push('Coverage: ' + a.coverage + '.');
+  if (a.confidence && a.confidence !== 'unknown') parts.push('Confidence: ' + a.confidence + '.');
+  if (collection === 'unavailable' || a.sourceAvailability === 'unavailable') parts.push('Collection unavailable.');
+  else if (collection === 'loading') parts.push('Collection loading.');
+  else if (a.status === 'stale_data') parts.push('Previously retrieved data.');
+  parts.push(a.domain === 'airspace' ? 'Not for flight planning.' : 'Connectivity anomalies do not establish a cyberattack.');
+  if (limited) parts.push('No reports does not mean normal operations.');
+  return parts.join(' ');
 }
