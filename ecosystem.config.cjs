@@ -13,6 +13,7 @@
       cwd: "C:\\websites\\warzone-worker\\warzone\\apps\\worker",
       script: "cmd.exe",
       args: "/c npm start",
+      env: { NODE_ENV: "production" },
       autorestart: true
     },
 

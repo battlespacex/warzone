@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getOptionalStatusSources,fetchOptionalStatusSource,lookupStatusCountry} from '../src/official-status-adapters.js';
+import {getOptionalStatusSources,fetchOptionalStatusSource,lookupStatusCountry,readRadarToken} from '../src/official-status-adapters.js';
+import {getStatusSources} from '../src/status-sources.js';
+import {getSourceHealth} from '../src/source-health.js';
 import {enrichStatusItem} from '../src/status-filter.js';
 import {toPublicStatusSignal} from '../../shared/status-signal-policy.js';
 import {fetchSingleStatusSource} from '../src/status-fetcher.js';
@@ -9,6 +11,30 @@ const at=Date.now();
 const env={OTX_ENABLED:'true',OTX_USAGE_APPROVED:'true',OTX_API_KEY:'fixture-private-key',CLOUDFLARE_RADAR_ENABLED:'true',CLOUDFLARE_RADAR_USAGE_APPROVED:'true',CLOUDFLARE_API_TOKEN:'fixture-private-key'};
 const otx=getOptionalStatusSources(env).find(s=>s.id==='alienvault-otx'),radar=getOptionalStatusSources(env).find(s=>s.id==='cloudflare-radar');
 const pulse={id:'0123456789abcdef01234567',name:'Threat report fixture',description:'Not evidence of an active incident',created:new Date(at-86400000).toISOString(),modified:new Date(at).toISOString(),targeted_countries:['US'],indicators:[{type:'domain',indicator:'example.org'}],references:['https://example.org/report']};
+test('Radar resolves supported token names and the status registry lists the actual adapters only', async()=>{
+  for (const name of ['CLOUDFLARE_RADAR_API_TOKEN','CLOUDFLARE_API_TOKEN','CLOUDFLARE_RADAR_TOKEN']) {
+    const settings = { CLOUDFLARE_RADAR_ENABLED:' true ', CLOUDFLARE_RADAR_USAGE_APPROVED:'TRUE', [name]:'fixture' };
+    const source = getStatusSources(settings).find(row=>row.id==='cloudflare-radar');
+    assert.equal(source.enabled,true);
+    assert.equal(readRadarToken(settings),'fixture');
+    await fetchOptionalStatusSource(source,async (url,options)=>{
+      assert.equal(options.headers.Authorization,'Bearer fixture');
+      return {success:true,result:{annotations:[]}};
+    },settings,at);
+  }
+  const sources=getStatusSources({IODA_ENABLED:'true', IODA_USAGE_APPROVED:'true'});
+  assert.ok(!sources.some(row=>['cloudflare-radar-candidate','ioda-caida-candidate'].includes(row.id)));
+  const ioda=sources.find(row=>row.id==='ioda-summary');
+  assert.equal(ioda.enabled,true);
+  assert.deepEqual(ioda.activation,{requested:true,approved:true,configured:true});
+});
+
+test('an OTX skip cannot register a successful collection',async()=>{
+  resetSourceHealth();
+  const result=await fetchSingleStatusSource({...otx,id:'alienvault-otx'}, {env:{...env,OTX_USAGE_APPROVED:'false'}});
+  assert.equal(result.skipped,true);
+  assert.equal(getSourceHealth(otx).last_success,null);
+});
 test('optional source credentials and usage gates prevent requests and never expose keys',async()=>{
   let calls=0;for(const e of [{},{...env,OTX_USAGE_APPROVED:'false',CLOUDFLARE_RADAR_USAGE_APPROVED:'false'}]){
     assert.ok(getOptionalStatusSources(e).every(s=>!s.enabled));await fetchOptionalStatusSource(otx,async()=>{calls++;},e,at);
@@ -63,11 +89,12 @@ test('country alpha-3 aliases resolve locally',async()=>{
   assert.equal(result.alpha2,'CA');assert.equal(result.alpha3,'CAN');
 });
 test('existing worker health isolates forbidden optional sources and respects Retry-After',async()=>{
-  const original=globalThis.fetch,saved={...process.env};resetSourceHealth();Object.assign(process.env,env);let calls=0;
+  const original=globalThis.fetch;resetSourceHealth();let calls=0;
+  const settings={...env,CLOUDFLARE_RADAR_API_TOKEN:'fixture-radar-403-account'};
   try{globalThis.fetch=async()=>{calls++;return new Response('',{status:403});};
-    const source={...radar,id:radar.id};await fetchSingleStatusSource(source);await fetchSingleStatusSource(source);assert.equal(calls,1);
+    const source={...radar,id:radar.id};await fetchSingleStatusSource(source,{env:settings});await fetchSingleStatusSource(source,{env:settings});assert.equal(calls,1);
     // A different fixture account isolates the 429 scenario from the durable 403 hold.
-    resetSourceHealth();process.env.CLOUDFLARE_API_TOKEN='fixture-independent-429-account';globalThis.fetch=async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'120'}});};
-    const failed=await fetchSingleStatusSource(source);await fetchSingleStatusSource(source);assert.equal(calls,2);assert.equal(failed.health.last_status_code,429);assert.ok(Date.parse(failed.health.retry_after)>=at+110000);
-  }finally{globalThis.fetch=original;for(const key of Object.keys(env))if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];resetSourceHealth();}
+    resetSourceHealth();const rateLimited={env:{...settings,CLOUDFLARE_RADAR_API_TOKEN:'fixture-independent-429-account'}};globalThis.fetch=async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'120'}});};
+    const failed=await fetchSingleStatusSource(source,rateLimited);await fetchSingleStatusSource(source,rateLimited);assert.equal(calls,2);assert.equal(failed.health.last_status_code,429);assert.ok(Date.parse(failed.health.retry_after)>=at+110000);
+  }finally{globalThis.fetch=original;resetSourceHealth();}
 });

@@ -757,16 +757,6 @@ const RSS_SOURCES = [
     "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
   },
   {
-    "id": "un-geneva-press",
-    "name": "UN Geneva Press Items",
-    "type": "rss",
-    "category": "defense-news",
-    "region_scope": "global",
-    "url": "https://www.ungeneva.org/news-media/press-items-list/rss.xml",
-    "enabled": false,
-    "note": "Pending endpoint/rights review; Publisher-listed endpoint; XML inaccessible to web tool; local validation required"
-  },
-  {
     "id": "sanews-south-africa",
     "name": "SAnews",
     "type": "rss",

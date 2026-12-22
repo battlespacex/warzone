@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAudienceSourceSummary } from "../src/audience-source-summary.js";
 
+test("provider activation is distinct from a completed collection or provider access failure", async () => {
+    const now = "2026-12-21T12:00:00.000Z";
+    const inventory = [
+        { id: "radar", enabled: false, activation: { requested: true, approved: true, configured: false } },
+        { id: "ioda", enabled: false, activation: { requested: true, approved: false, configured: true } },
+        { id: "otx", enabled: true, activation: { requested: true, approved: true, configured: true, token: "never expose" } },
+    ].map(row => ({ ...row, publisher: row.id, type: "api", job: "status" }));
+    const build = operations => createAudienceSourceSummary({
+        port: "3100", clock: () => Date.parse(now),
+        fetchImpl: async () => Response.json({ sourceInventory: inventory, service: { sourceHealth: { status: operations } } }),
+    });
+    const db = database({ conflict_feed_items: [] });
+    const first = await build([])(db);
+    assert.deepEqual(first.sources.map(row => row.availability), ["not configured", "approval required", "unobserved"]);
+    assert.equal(first.sources[2].usageApproved, true);
+    assert.doesNotMatch(JSON.stringify(first), /never expose/);
+    const second = await build([{ provider: "otx", operation: "api", outcome: "failed", observedAt: now,
+        lastFailureAt: now, lastFailure: "access_denied", lastFailureHttpStatus: 403 }])(db);
+    assert.equal(second.sources[2].availability, "failed");
+    assert.equal(second.sources[2].httpStatus, 403);
+});
+
 test("reports publisher totals without assigning shared articles or writes to individual editions", async () => {
     const now = "2026-12-21T12:00:00Z";
     const owner = { id: "un-news-humanitarian", publisher: "UN News", scope: "global" };

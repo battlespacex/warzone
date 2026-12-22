@@ -81,7 +81,12 @@ function sourceRows(inventory, worker, reports, now) {
         const outcome = outcomes.has(latest?.outcome) ? latest.outcome : null;
         const observedAt = date(latest?.observedAt);
         const freshness = !lastSuccessAt ? "unknown" : now - Date.parse(lastSuccessAt) <= 24 * HOUR ? "within 24h" : "older than 24h";
-        const availability = !source.enabled ? "disabled" : !observedAt ? "unobserved" :
+        const configured = typeof source.activation?.configured === "boolean" ? source.activation.configured : null;
+        const usageApproved = typeof source.activation?.approved === "boolean" ? source.activation.approved : null;
+        const requestedEnabled = typeof source.activation?.requested === "boolean" ? source.activation.requested : null;
+        const availability = !source.enabled ?
+            requestedEnabled && usageApproved === false ? "approval required" :
+                requestedEnabled && configured === false ? "not configured" : "disabled" : !observedAt ? "unobserved" :
             now - Date.parse(observedAt) > 24 * HOUR ? "stale" :
             (outcome === "failed" || outcome === "cooldown") && latest?.lastFailure === "unavailable_configuration" ? "not configured" :
             outcome === "failed" || outcome === "cooldown" ? outcome :
@@ -93,7 +98,7 @@ function sourceRows(inventory, worker, reports, now) {
             region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
             disabledReason: source.enabled === false ? label(source.disabledReason) : null,
-            enabled: source.enabled === true, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
+            enabled: source.enabled === true, configured, usageApproved, requestedEnabled, freshness, availability, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             lastFailureStage: COLLECTION_FAILURE_STAGES.has(latest?.lastFailureStage) ? latest.lastFailureStage : null,
             lastFailureMessage: safeCollectionFailureMessage(latest?.lastFailureMessage),

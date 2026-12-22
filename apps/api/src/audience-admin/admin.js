@@ -262,7 +262,7 @@ function renderSourceRows() {
             return total == null ? "Shared attribution" : `Publisher total ${total}`;
         });
         for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
-            record.disabledReason ? `Disabled · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
+            record.disabledReason ? `${record.availability} · ${record.disabledReason}` : `${record.availability} / ${record.freshness}`,
             timestamp(record.lastSuccessAt), failure, ...retained, counts.join(" · ")]) cell(row, value);
     }
     if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 11;
@@ -277,7 +277,7 @@ function renderSourceSummary(data) {
         data.inventory === "database_registry" ? "Database registry only" : "",
         data.inventoryLimited ? "Inventory incomplete" : "",
         !data.healthAvailable ? "Worker health unavailable" : "",
-        data.healthAvailable && data.availability ? ["failed", "cooldown", "not configured", "stale", "unobserved", "unconfirmed"]
+        data.healthAvailable && data.availability ? ["failed", "cooldown", "approval required", "not configured", "stale", "unobserved", "unconfirmed"]
             .filter(state => data.availability[state]).map(state => `${data.availability[state]} ${state}`).join(" · ") : "",
         !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
     ].filter(Boolean).join(" · ");

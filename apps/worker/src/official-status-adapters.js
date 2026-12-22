@@ -84,18 +84,37 @@ export function parseIodaSummary(payload,source,now=Date.now()){
       raw:{status_signal:{domain:'cyber',kind:'network_activity',status:'reported',confidence:'medium',scope_level:'country',observed_at:new Date(published).toISOString(),coverage:'IODA aggregate connectivity indicators; not comprehensive cyber monitoring',publication_precision:'aggregate_response_time'},window_from:payload.requestParameters?.from||null,window_until:payload.requestParameters?.until||null}}];
   });
 }
+export function readRadarToken(env = process.env) {
+  return [env.CLOUDFLARE_RADAR_API_TOKEN, env.CLOUDFLARE_RADAR_TOKEN, env.CLOUDFLARE_API_TOKEN]
+    .find(value => typeof value === "string" && value.trim())?.trim() || "";
+}
+
+function activation(requested, approved, configured) {
+  const state = { requested: /^true$/i.test(String(requested || "").trim()),
+    approved: /^true$/i.test(String(approved || "").trim()), configured };
+  return {
+    activation: state,
+    enabled: state.requested && state.approved && state.configured,
+    disabled_reason: !state.requested ? "Provider enable flag is off." :
+      !state.approved ? "Explicit usage approval required." :
+      !state.configured ? "Provider credential is missing." : null,
+  };
+}
+
 export function getOptionalStatusSources(env = process.env) {
-  const radarEnabled=env.CLOUDFLARE_RADAR_ENABLED==='true' && env.CLOUDFLARE_RADAR_USAGE_APPROVED==='true' && Boolean(env.CLOUDFLARE_API_TOKEN || env.CLOUDFLARE_RADAR_API_TOKEN);
+  const radar = activation(env.CLOUDFLARE_RADAR_ENABLED, env.CLOUDFLARE_RADAR_USAGE_APPROVED, Boolean(readRadarToken(env)));
+  const ioda = activation(env.IODA_ENABLED, env.IODA_USAGE_APPROVED, true);
+  const otx = activation(env.OTX_ENABLED, env.OTX_USAGE_APPROVED, Boolean(env.OTX_API_KEY?.trim()));
   return [
-    {id:'ioda-summary',name:'IODA aggregate connectivity',adapter:'ioda_summary',url:'https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary',enabled:env.IODA_ENABLED==='true'&&env.IODA_USAGE_APPROVED==='true'},
+    {id:'ioda-summary',name:'IODA aggregate connectivity',adapter:'ioda_summary',url:'https://api.ioda.inetintel.cc.gatech.edu/v2/outages/summary',...ioda},
     {id:'cloudflare-radar',name:'Cloudflare Radar',adapter:'cloudflare_radar',url:'https://api.cloudflare.com/client/v4/radar/annotations/outages',
-      enabled:radarEnabled},
+      ...radar},
     ...[3,7].map(layer=>({id:'cloudflare-radar-l'+layer,name:'Cloudflare Radar Layer '+layer,adapter:'cloudflare_radar_aggregate',layer,
-      url:`https://api.cloudflare.com/client/v4/radar/attacks/layer${layer}/top/locations/target?dateRange=1d&limit=10`,enabled:radarEnabled})),
+      url:`https://api.cloudflare.com/client/v4/radar/attacks/layer${layer}/top/locations/target?dateRange=1d&limit=10`,...radar})),
     {id:'alienvault-otx',name:'AlienVault OTX',adapter:'otx_pulses',url:'https://otx.alienvault.com/api/v1/pulses/subscribed',
-      enabled:env.OTX_ENABLED==='true' && env.OTX_USAGE_APPROVED==='true' && Boolean(env.OTX_API_KEY)},
+      ...otx},
   ].map(source=>({...source,type:'api',category:'cyber_disruption',region_scope:'global',cache_ttl_ms:900000,
-    note:'Requires configured backend credentials and explicit authorized use; reports are not national threat ratings.'}));
+    note:'Requires explicit usage approval; reports are not national threat ratings.'}));
 }
 export function fetchOptionalStatusSource(source, fetchJson, env = process.env, now = Date.now()) {
   const configured=getOptionalStatusSources(env).find(s=>s.id===source.id);
@@ -107,7 +126,7 @@ export function fetchOptionalStatusSource(source, fetchJson, env = process.env, 
       const items=parseIodaSummary(await fetchJson(url.href,{redirect:'error'}),source,now);return {items,fetched_count:items.length};
     }
     if(source.adapter==='cloudflare_radar_aggregate'){
-      const payload=await fetchJson(configured.url,{redirect:'error',headers:{Authorization:'Bearer '+(env.CLOUDFLARE_API_TOKEN || env.CLOUDFLARE_RADAR_API_TOKEN)}});
+      const payload=await fetchJson(configured.url,{redirect:'error',headers:{Authorization:'Bearer '+readRadarToken(env)}});
       if(payload.success!==true||!Array.isArray(payload.result?.top_0))throw Error('Invalid Radar aggregate JSON');
       const stamp=payload.result.meta?.dateRange?.[0]?.endTime || payload.result.meta?.lastUpdated;
       if(!Number.isFinite(Date.parse(stamp)))throw Error('Invalid Radar observation timestamp');
@@ -120,7 +139,7 @@ export function fetchOptionalStatusSource(source, fetchJson, env = process.env, 
       }));return {items,fetched_count:items.length};
     }
     if(source.adapter==='cloudflare_radar'){
-      const payload=await fetchJson(configured.url,{redirect:'error',headers:{Authorization:'Bearer '+(env.CLOUDFLARE_API_TOKEN || env.CLOUDFLARE_RADAR_API_TOKEN)}});
+      const payload=await fetchJson(configured.url,{redirect:'error',headers:{Authorization:'Bearer '+readRadarToken(env)}});
       if(payload.success!==true || !Array.isArray(payload.result?.annotations))throw Error('Invalid Radar JSON');
       const items=[];
       for(const row of payload.result.annotations.slice(0,500)){
@@ -143,7 +162,7 @@ export function fetchOptionalStatusSource(source, fetchJson, env = process.env, 
     const updated=new Map(state.rows),started=state.next?state.started:new Date(now).toISOString();let next=null,count=0;
     for(let page=0;page<3;page++){
       if(url.origin!=='https://otx.alienvault.com' || url.pathname!=='/api/v1/pulses/subscribed' && url.pathname!=='/api/v1/pulses/subscribed/')throw Error('Invalid OTX pagination');
-      const payload=await fetchJson(url.href,{redirect:'error',headers:{'X-OTX-API-KEY':env.OTX_API_KEY}});
+      const payload=await fetchJson(url.href,{redirect:'error',headers:{'X-OTX-API-KEY':env.OTX_API_KEY.trim()}});
       if(!Array.isArray(payload.results))throw Error('Invalid OTX JSON');
       let valid=0;
       for(const pulse of payload.results){

@@ -1,3 +1,5 @@
+import { normalizeStratOpsAssetOrigin, readStratOpsAssetOrigin } from "./stratops-asset-origin.js";
+
 const DEFAULT_PUBLIC_REPORT_HISTORY_DAYS = 30;
 const DEFAULT_PUBLISHED_REPORT_RETENTION_DAYS = 30;
 
@@ -87,7 +89,7 @@ function readReportingConfig(env = process.env) {
     publishedRetentionDays: Number(env.REPORTING_PUBLISHED_RETENTION_DAYS) === 14 ? 14 : 30,
     pdfExpiryHours: readNumberEnv(env.REPORTING_PDF_EXPIRY_HOURS, 72, { min: 1, max: 24 * 30 }),
     s3Prefix: String(env.REPORTING_S3_PREFIX || "reports").trim().replace(/^\/+|\/+$/g, "") || "reports",
-    publicAssetBaseUrl: trimTrailingSlash(env.REPORTING_PUBLIC_ASSET_BASE_URL || ""),
+    publicAssetBaseUrl: normalizeStratOpsAssetOrigin(env.REPORTING_PUBLIC_ASSET_BASE_URL),
     pdf: {
       readinessTimeoutMs: Math.round(readNumberEnv(env.REPORTING_PDF_READY_TIMEOUT_MS, 45000, { min: 10000, max: 180000 })),
       minimumSizeBytes: Math.round(readNumberEnv(env.REPORTING_PDF_MIN_SIZE_BYTES, 10000, { min: 1000, max: 10 * 1024 * 1024 })),
@@ -124,7 +126,7 @@ function readReportingConfig(env = process.env) {
       secretAccessKey: String(env.AWS_SECRET_ACCESS_KEY || env.S3_SECRET_ACCESS_KEY || "").trim(),
       sessionToken: String(env.AWS_SESSION_TOKEN || env.S3_SESSION_TOKEN || "").trim(),
       roleCredentialSourceAvailable: hasAwsRoleCredentialSource(env),
-      cloudFrontUrl: trimTrailingSlash(env.CLOUDFRONT_URL || env.AWS_CLOUDFRONT_URL || env.CLOUDFRONT_DOMAIN || ""),
+      cloudFrontUrl: readStratOpsAssetOrigin(env),
     },
   };
 }

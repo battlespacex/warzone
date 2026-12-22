@@ -5,8 +5,7 @@
 //
 // Important:
 // - Do not enable sources that require scraping hidden/private endpoints.
-// - Cloudflare Radar, IODA, GPSJam, and aviation/NOTAM candidates remain disabled
-//   until explicit public endpoint contracts are approved for this worker.
+// - Optional providers use their approved adapters and require explicit opt-in.
 // - Cloudflare Radar should use documented API access, not radar.cloudflare.com scraping.
 
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
@@ -117,31 +116,6 @@ const STATUS_SOURCES = [
 
   // Candidate only: official service exists, but production use should wait for
   // explicit public endpoint approval and/or API key handling.
-  {
-    id: "cloudflare-radar-candidate",
-    name: "Cloudflare Radar",
-    type: "api",
-    adapter: "cloudflare_radar_stub",
-    category: "internet_outage",
-    region_scope: "global",
-    url: "https://radar.cloudflare.com/",
-    docs_url: "https://developers.cloudflare.com/radar/",
-    enabled: false,
-    requires_env: ["CLOUDFLARE_RADAR_API_KEY"],
-    note: "Use documented Cloudflare Radar API with token/API contract; do not scrape the public dashboard because it can return browser-challenge HTML."
-  },
-  {
-    id: "ioda-caida-candidate",
-    name: "IODA / CAIDA",
-    type: "api",
-    adapter: "ioda_stub",
-    category: "internet_outage",
-    region_scope: "global",
-    url: "https://api.ioda.inetintel.cc.gatech.edu/v2/",
-    docs_url: "https://api.ioda.inetintel.cc.gatech.edu/v2/",
-    enabled: false,
-    note: "API root and datasources endpoint tested reachable. Outage alerts require parameters; enable after implementing a parameterized adapter."
-  },
   {
     id: "gpsjam-candidate",
     name: "GPSJam.org",

@@ -562,19 +562,6 @@
       ]
     },
     {
-      "name": "IODA Internet Outages",
-      "parser": "network-ioda",
-      "enabled": true,
-      "url": "https://api.ioda.inetintel.cc.gatech.edu/v2/",
-      "category": "network",
-      "tags": [
-        "network",
-        "internet-outage",
-        "ioda",
-        "critical-infra"
-      ]
-    },
-    {
       "name": "OONI Network Blocking",
       "parser": "network-ooni",
       "enabled": true,

@@ -1,3 +1,5 @@
+import { readStratOpsAssetOrigin } from "../../shared/stratops-asset-origin.js";
+
 function readBooleanEnv(value, fallback = false) {
   if (value === undefined || value === null || value === "") return fallback;
   return /^(1|true|yes|on)$/i.test(String(value).trim());
@@ -77,7 +79,7 @@ function readCopernicusConfig(env = process.env) {
       secretAccessKey: String(env.AWS_SECRET_ACCESS_KEY || env.S3_SECRET_ACCESS_KEY || "").trim(),
       sessionToken: String(env.AWS_SESSION_TOKEN || env.S3_SESSION_TOKEN || "").trim(),
       roleCredentialSourceAvailable: hasAwsRoleCredentialSource(env),
-      cloudFrontUrl: trimTrailingSlash(env.CLOUDFRONT_URL || env.AWS_CLOUDFRONT_URL || env.CLOUDFRONT_DOMAIN || ""),
+      cloudFrontUrl: readStratOpsAssetOrigin(env),
     },
   };
 }

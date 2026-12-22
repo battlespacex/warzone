@@ -235,6 +235,7 @@ async function fetchSingleStatusSource(source,options={}) {
         throw new Error(`Unsupported source adapter: ${source.adapter || source.type}`);
     }
 
+    if (result?.skipped) return { source, ok: true, skipped: true, items: [], fetched_count: 0, count: 0 };
     recordSourceSuccess(source, result?.items?.length || 0);
     lastValidBySource.set(source.id, { at: Date.now(), items: result?.items || [] });
     return {

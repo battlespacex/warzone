@@ -10,12 +10,14 @@ import { createNavalProviders } from "./tracking/naval/registry.js";
 import { createPlaneAlertMilitaryDatabase } from "./tracking/aircraft/providers/plane-alert-db.js";
 import { getAllConflictSources } from "./conflict-sources.js";
 import { getStatusSources } from "./status-sources.js";
+import { getOptionalStatusSources, readRadarToken } from "./official-status-adapters.js";
 import { enrichConflictItem } from "./conflict-filter.js";
 import { readCopernicusConfig } from "./copernicus-config.js";
+import { isProductionSeedEndpoint } from "./env.js";
 
 const workerRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const environment = process.argv[3] === "production" ? "production" : "local";
-const env = dotenv.parse(fs.readFileSync(path.join(workerRoot, `.env.${environment}`)));
+const env = { ...dotenv.parse(fs.readFileSync(path.join(workerRoot, `.env.${environment}`))), ...process.env };
 const report = { checked_at: new Date().toISOString(), environment, results: [] };
 const quiet = { log() {}, warn() {}, error() {} };
 const flags = {
@@ -80,7 +82,7 @@ async function providers() {
 }
 async function feeds() {
     const definitions = JSON.parse(fs.readFileSync(path.join(workerRoot, "src/sources.json"), "utf8")).feeds;
-    const all = [...definitions.map(s => ({ ...s, registry: "sources.json" })), ...getAllConflictSources({ includeDisabled: true }).map(s => ({ ...s, registry: "conflict-sources.js" })), ...getStatusSources().map(s => ({ ...s, registry: "status-sources.js" }))];
+    const all = [...definitions.map(s => ({ ...s, registry: "sources.json" })), ...getAllConflictSources({ includeDisabled: true }).map(s => ({ ...s, registry: "conflict-sources.js" })), ...getStatusSources(env).map(s => ({ ...s, registry: "status-sources.js" }))];
     const rssParser = new Parser();
     const requests = new Map();
     await pool(all.filter(source => source.id || source.name), 5, async source => {
@@ -122,6 +124,9 @@ async function services() {
     const check = async source => {
         const row = { group: "api", id: source.name, enabled: source.enabled !== false };
         let url = (source.url || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, k) => env[k] || "");
+        if (source.parser === "events-array" && environment === "production" && !isProductionSeedEndpoint(url)) {
+            return record({ ...row, enabled: false, result: "NOT_ENABLED" });
+        }
         let headers = { Accept: "application/json", "User-Agent": "warzone-worker/1.0" };
         try {
             let data;
@@ -142,8 +147,9 @@ async function services() {
                 if (!env.UCDP_ACCESS_TOKEN) return record({ ...row, result: "MISSING_CONFIGURATION" });
                 headers[ source.auth_header || "x-ucdp-access-token" ] = env.UCDP_ACCESS_TOKEN;
             } else if (source.parser === "network-cloudflare") {
-                if (!env.CLOUDFLARE_RADAR_TOKEN) return record({ ...row, result: "MISSING_CONFIGURATION" });
-                headers.Authorization = `Bearer ${env.CLOUDFLARE_RADAR_TOKEN}`;
+                const radar = getOptionalStatusSources(env).find(source => source.id === "cloudflare-radar");
+                if (!radar.enabled) return record({ ...row, result: "NOT_ENABLED", reason: radar.disabled_reason });
+                headers.Authorization = `Bearer ${readRadarToken(env)}`;
                 url += "?limit=50&dateRange=1d";
             } else if (source.parser === "notam-api") {
                 if (env.SKYLINK_RAPIDAPI_KEY) {
@@ -201,10 +207,10 @@ async function services() {
             record({ group: "database", id, result: "READ_OK", count: response.headers.get("content-range"), latest: id === "source_registry" ? undefined : data[0], enabled: id === "source_registry" ? data.filter(r => r.enabled).length : undefined });
         } catch (error) { record({ group: "database", id, result: "FAILED", ...errorSummary(error) }); }
     }
-    for (const source of [...getAllConflictSources({ includeDisabled: true }), ...getStatusSources()].filter(s => s.enabled === false && !["rss", "telegram-preview", "live-html"].includes(s.parser || s.type))) {
+    for (const source of [...getAllConflictSources({ includeDisabled: true }), ...getStatusSources(env)].filter(s => s.enabled === false && !["rss", "telegram-preview", "live-html"].includes(s.parser || s.type))) {
         record({ group: "candidate_adapter", id: source.id, enabled: source.enabled, result: /stub$/.test(source.adapter || "") || source.type === "candidate" ? "ADAPTER_NOT_IMPLEMENTED" : "SEPARATE_API_ADAPTER_REQUIRED", note: source.note || null });
     }
-    const ooni = getStatusSources().find(s => s.adapter === "ooni_incidents");
+    const ooni = getStatusSources(env).find(s => s.adapter === "ooni_incidents");
     try { const data = await requestJson(ooni.url); record({ group: "api", id: ooni.id, result: "HTTP_200_JSON", records: data.results?.length || data.incidents?.length || 0, response_keys: Object.keys(data) }); }
     catch (error) { record({ group: "api", id: ooni.id, result: "FAILED", ...errorSummary(error) }); }
 }

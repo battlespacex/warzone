@@ -1,7 +1,7 @@
-import { isExcludedTrainerAircraftText } from "../../shared/aircraft-trainer-exclusions.js";
 // apps/worker/src/index.js
-import { loadWorkerEnv } from "./env.js";
-loadWorkerEnv();
+import "./env-bootstrap.js";
+import { isProductionSeedEndpoint } from "./env.js";
+import { isExcludedTrainerAircraftText } from "../../shared/aircraft-trainer-exclusions.js";
 import http from "http";
 import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import cron from "node-cron";
@@ -13,6 +13,7 @@ import { createWorkerHealth } from "./worker-health.js";
 import { getAllConflictSources } from "./conflict-sources.js";
 import { readSharedRss, registerSharedRssUrls } from "./shared-rss-download.js";
 import { getStatusSources } from "./status-sources.js";
+import { getOptionalStatusSources, readRadarToken } from "./official-status-adapters.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import { TelegramClient } from "telegram";
@@ -167,6 +168,7 @@ function sourceDiagnosticsInventory() {
         scope: feed.region_scope || feed.collection_scope || feed.region || null,
         type: feed.parser || feed.type, category: feed.category || null,
         publisherKey: diagnosticPublisherKey(feed),
+        ...(feed.activation && { activation: feed.activation }),
         ...(feed.enabled === false && feed.disabled_reason ? { disabledReason: feed.disabled_reason } : {}),
         ...(feed.context_article_source_id && { articleSourceId: feed.context_article_source_id }),
         sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
@@ -221,8 +223,21 @@ function interpolateEnvPlaceholders(str) {
     return String(str || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || (key === "FIRMS_BBOX" ? "24,29,48,38" : ""));
 }
 const sources = JSON.parse(interpolateEnvPlaceholders(rawSources));
-sources.feeds = (Array.isArray(sources.feeds) ? sources.feeds : []).map(feed =>
-    normalizeSourceDefinition({ ...feed, healthScope: "general" }));
+const radarSource = getOptionalStatusSources().find(source => source.id === "cloudflare-radar");
+sources.feeds = (Array.isArray(sources.feeds) ? sources.feeds : []).map(feed => {
+    if (feed.parser === "network-cloudflare" && feed.enabled !== false) {
+        feed = { ...feed, enabled: radarSource.enabled, activation: radarSource.activation, disabled_reason: radarSource.disabled_reason };
+    }
+    if (feed.parser === "firms" && feed.enabled !== false) {
+        const configured = Boolean(process.env.NASA_FIRMS_MAP_KEY?.trim());
+        feed = { ...feed, enabled: configured, activation: { requested: true, configured },
+            disabled_reason: configured ? null : "FIRMS API credential is missing." };
+    }
+    if (feed.parser === "events-array" && process.env.NODE_ENV === "production" && !isProductionSeedEndpoint(feed.url)) {
+        feed = { ...feed, enabled: false, disabled_reason: "Production seed feed requires a non-loopback HTTPS endpoint." };
+    }
+    return normalizeSourceDefinition({ ...feed, healthScope: "general" });
+});
 let isConflictFeedRunning = false;
 let isStatusFeedRunning = false;
 let isCopernicusRunning = false;
@@ -4259,7 +4274,8 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
     };
 }
 async function processCloudflareRadarFeed(feed) {
-    if (!process.env.CLOUDFLARE_RADAR_TOKEN) {
+    const token = readRadarToken();
+    if (!token || !getOptionalStatusSources().find(source => source.id === "cloudflare-radar")?.enabled) {
         throw Object.assign(new Error("Cloudflare Radar API access is not configured"), { code: "SOURCE_NOT_CONFIGURED" });
     }
     const response = await axios.get(feed.url, {
@@ -4269,7 +4285,7 @@ async function processCloudflareRadarFeed(feed) {
             dateRange: "1d"
         },
         headers: {
-            Authorization: `Bearer ${process.env.CLOUDFLARE_RADAR_TOKEN}`,
+            Authorization: `Bearer ${token}`,
             Accept: "application/json",
             "User-Agent": "warzone-worker/1.0"
         }
@@ -4712,7 +4728,9 @@ async function runStatusFeedCycle() {
                     : entry.note === "source_backoff" ? "cooldown" : !entry.ok || entry.cached ? "failed"
                     : entry.fetched_count > 0 ? "fetched" : "empty";
                 return describeCollectionOperation(entry.source, outcome, {
-                    health: entry.health, error: typeof entry.error === "string" ? { message: entry.error } : entry.error,
+                    health: entry.health, error: typeof entry.error === "string"
+                        ? { message: entry.error, status: entry.health?.last_status_code }
+                        : entry.error || (outcome === "failed" ? { status: entry.health?.last_status_code } : null),
                     fetched: entry.fetched_count,
                 });
             }),

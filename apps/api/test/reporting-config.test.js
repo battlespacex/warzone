@@ -106,3 +106,11 @@ test("report storage readiness accepts an explicitly configured EC2 IAM role", (
   assert.equal(status.reportStorageReady, true);
   assert.deepEqual(status.missing, []);
 });
+
+test("retired StratOps asset host uses the current app origin while local capture and other distributions are preserved", () => {
+  const retired = "https://stratops.battlespacex.com/";
+  const config = readReportingConfig({ CLOUDFRONT_URL: retired, REPORTING_PUBLIC_ASSET_BASE_URL: retired });
+  assert.equal(config.aws.cloudFrontUrl, "https://app.stratops.space");
+  assert.equal(config.publicAssetBaseUrl, "https://app.stratops.space");
+  assert.equal(readReportingConfig({ CLOUDFRONT_URL: "https://assets.example.test/" }).aws.cloudFrontUrl, "https://assets.example.test");
+});
