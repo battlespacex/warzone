@@ -152,6 +152,7 @@ test('public actions use the existing viewer and only frame playback inside the 
         document: { body, createElement: () => new Element(), createTextNode: text => ({ textContent: text }), dispatchEvent() { } }, CustomEvent: class { }, finishHistoricalReplay() { context.activeEventId = ''; }, window: { __warzoneViewer: viewer },
         getAssetFocusController: () => ({ getState: () => ({ assetId: '' }) }), mountReplayInformation() { },
         REPLAY_MODELS: { drone: 'Drone-Kamikazi.glb' }, replayRegionCenter: () => null, currentReplayStage: () => null, isWithinReplayRegion: (point, region) => point.lat >= region.bounds.minLat && point.lat <= region.bounds.maxLat, readReplayStyle: () => ({ areaRadius: 18000 }),
+        createReplayReportContext: () => new Element(),
         createReportedAreaPanel: options => { panels.push(options); return new Element(); },
         trackReportedAreaPanel: (trackedViewer, widget, position) => { assert.equal(trackedViewer, viewer); assert.equal(position, 'area anchor'); return () => { }; },
         createEventReplay: actualViewer => {
@@ -379,6 +380,8 @@ test('public fictional playback uses a model, holds the finished view and fades 
     assert.match(object.model.uri, /Drone-Kamikazi/);
     assert.ok(Math.abs(object.position.lon - 40) < 0.02);
     assert.match(object.label.text, /FICTIONAL/);
+    assert.equal(object.label.show,false);
+    assert.equal(completion.billboard,undefined);
     h.replay.frame();
     h.replay.play();
     h.tick(100);
@@ -395,15 +398,15 @@ test('public fictional playback uses a model, holds the finished view and fades 
     assert.ok(c.following.some(([, offset]) => offset?.z === 450 &&
         Math.hypot(offset.x - initialOffset.x, offset.y - initialOffset.y) > 300), 'the camera changes its offset as the flyby turns');
     assert.equal(completion.show, true);
-    assert.ok(completion.billboard.color.alpha > 0.99);
+    assert.ok(completion.ellipse.material.color.alpha > 0.99);
     const arrivalProgress = h.replay.getState().progress;
     h.tick(4400);
     assert.equal(h.replay.getState().progress, arrivalProgress);
     c.flights[1].options.complete();
     for (let i = 45; i <= 94; i++)h.tick(i * 100);
-    assert.equal(completion.billboard.color.alpha, 1);
+    assert.equal(completion.ellipse.material.color.alpha, 1);
     for (let i = 95; i <= 100; i++)h.tick(i * 100);
-    assert.ok(completion.billboard.color.alpha < 1);
+    assert.ok(completion.ellipse.material.color.alpha < 1);
     for (let i = 101; i <= 105; i++)h.tick(i * 100);
     assert.equal(h.replay.getState().progress, 1);
     h.replay.restoreCamera();
@@ -591,28 +594,32 @@ test('existing synthetic demonstration GLBs are present and valid binary glTF as
     }
 });
 
-test('synthetic completion overlaps three outline waves at halfway spacing without rebuilding geometry', () => {
+test('synthetic completion starts and overlaps three outline waves at 40 percent of visible radius', () => {
     const h = harness();
     h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
     h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
-    const [, completion] = h.entities;
+    const [model, completion] = h.entities;
     const total = 4000 + 8000 + 750;
     const at = ms => h.replay.seek(ms / total);
     const material = completion.ellipse.material;
     const radius = completion.ellipse.semiMajorAxis;
-    at(3000); assert.equal(completion.show,false); assert.equal(material.waveOpacity0,0);
-    at(4200); const small = material.reveal;
-    at(4851); assert.ok(material.reveal > small); assert.equal(material.reveal,1);
-    const wave = (8000 - 850) / 2;
-    const start = 4850;
-    at(start + wave * .25); assert.ok(material.waveOpacity0 > 0); assert.equal(material.waveOpacity1,0);
-    at(start + wave * .5); assert.ok(Math.abs(material.waveRadius0 - .5) < 1e-9);
-    at(start + wave * .75); assert.ok(material.waveOpacity0 > 0 && material.waveOpacity1 > 0); assert.ok(material.waveRadius0 > material.waveRadius1);
-    at(start + wave); assert.ok(Math.abs(material.waveRadius1 - .5) < 1e-9);
-    at(start + wave * 1.25); assert.ok(material.waveOpacity1 > 0 && material.waveOpacity2 > 0); assert.equal(material.waveOpacity0,0);
+    const inverse = x => 0.5 - Math.sin(Math.asin(1 - 2 * x) / 3);
+    const revealStart = 850 * inverse(.25);
+    const stagger = inverse(.4);
+    const wave = (8000 - revealStart) / (1 + 2 * stagger);
+    const start = 4000 + revealStart;
+    at(3000); assert.equal(completion.show,false); assert.equal(material.waveOpacity0,0); assert.equal(model.label.show,false);
+    at(start - 1); assert.equal(material.waveOpacity0,0);
+    at(start); assert.ok(Math.abs(material.reveal - .4) < 1e-9);
+    at(start + 10); assert.ok(material.waveOpacity0 > 0); assert.ok(material.reveal < 1);
+    at(start + stagger * wave); assert.ok(Math.abs(material.waveRadius0 - .4) < 1e-9);
+    at(start + stagger * wave + 10); assert.ok(material.waveOpacity0 > 0 && material.waveOpacity1 > 0);
+    at(start + 2 * stagger * wave); assert.ok(Math.abs(material.waveRadius1 - .4) < 1e-9);
+    at(start + 2 * stagger * wave + 10); assert.ok(material.waveOpacity0 > 0 && material.waveOpacity1 > 0 && material.waveOpacity2 > 0);
     assert.equal(completion.ellipse.semiMajorAxis,radius);
     assert.equal(completion.ellipse.material,material);
-    at(12100); assert.ok([0,1,2].every(i => material['waveOpacity'+i] === 0)); assert.ok(completion.billboard.color.alpha < 1);
+    assert.equal(completion.billboard,undefined);
+    at(12100); assert.ok([0,1,2].every(i => material['waveOpacity'+i] === 0)); assert.ok(completion.ellipse.material.color.alpha < 1);
     h.replay.clear(); assert.equal(h.entities.size,0);
 });
 test('fictional preview camera accepts a CSS distance below the former minimum', () => {
