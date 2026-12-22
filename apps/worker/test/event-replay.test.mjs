@@ -51,7 +51,7 @@ test('missing, synthetic and regional coordinates yield summaries without guesse
 function harness(){
     const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js',import.meta.url),'utf8'),ast=parse(source,{sourceType:'module'});
     const tasks=new Map(),entities=new Set(),listeners=new Set();let next=0,reads=0;
-    const css={'--warzone-replay-model-scale':'2','--warzone-replay-model-scale-min':'0.1','--warzone-replay-model-scale-max':'20','--warzone-replay-model-min-pixel-size':'24','--warzone-replay-line-color':'#ff0753','--warzone-replay-animation-duration':'1s','--warzone-replay-impact-duration':'1ms'};
+    const css={'--warzone-replay-model-scale':'2','--warzone-replay-model-scale-min':'0.1','--warzone-replay-model-scale-max':'20','--warzone-replay-model-min-pixel-size':'24','--warzone-replay-line-color':'#ff0753','--warzone-replay-animation-duration':'1s','--warzone-replay-impact-duration':'1ms','--warzone-replay-demo-pulse-duration-ms':'5000'};
     const observer={observe(){},disconnect(){listeners.delete(observer);}};
     const color={toCssColorString:()=>"#000",withAlpha(alpha){return {alpha,withAlpha:this.withAlpha,toCssColorString:()=>`rgba(0,0,0,${alpha})`};}};
     const context=vm.createContext({FICTIONAL_DEMO,strikeArcHeight,strikeArcDistance,createReplayOrientation:()=>({}),CALIBRATION_PREVIEW_ANCHOR,replayPresentationPoint,replayPresentationAttitude,REPLAY_MODELS:{drone:'Drone-Kamikazi.glb',cruise:'Missile-Tomahawk.glb',missile:'Missile-ICBM.glb'},REPLAY_FIELDS:['scale','scale-min','scale-max','min-pixel-size','heading','pitch','roll'],
@@ -560,4 +560,28 @@ test('existing synthetic demonstration GLBs are present and valid binary glTF as
         const bytes=fs.readFileSync(new URL('../../../dev/assets/images/models/air/'+name,import.meta.url));
         assert.equal(bytes.subarray(0,4).toString(),'glTF',name);assert.equal(bytes.readUInt32LE(4),2,name);assert.equal(bytes.readUInt32LE(8),bytes.length,name);
     }
+});
+
+test('synthetic completion expands once and repeats outline-only pulses within its existing radius', () => {
+    const h = harness();
+    h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
+    h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
+    const [model, completion, trail, pulse] = h.entities;
+    const total = 4000 + 8000 + 750;
+    const at = ms => h.replay.seek(ms / total);
+    at(3000); assert.equal(completion.show,false); assert.equal(pulse.show,false);
+    at(4200); const small = completion.ellipse.semiMajorAxis;
+    at(4850); assert.ok(completion.ellipse.semiMajorAxis > small);
+    const radius = completion.ellipse.semiMajorAxis;
+    const wave = (8000 - 850) / 3;
+    for (let i = 0; i < 3; i++) {
+        at(4850 + wave * (i + 0.25)); const start = pulse.ellipse.semiMajorAxis;
+        assert.equal(pulse.show,true);
+        at(4850 + wave * (i + 0.75));
+        assert.ok(pulse.ellipse.semiMajorAxis > start);
+        assert.ok(pulse.ellipse.semiMajorAxis <= radius);
+        assert.equal(completion.ellipse.semiMajorAxis,radius);
+    }
+    at(12100); assert.equal(pulse.show,false); assert.ok(completion.billboard.color.alpha < 1);
+    h.replay.clear(); assert.equal(h.entities.size,0);
 });
