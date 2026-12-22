@@ -12,6 +12,15 @@
 
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 
+// Reviewed publisher policies are defined here, never derived from feed content.
+const unNewsArticlePolicy = {
+  origin: "https://news.un.org", paths: ["/en/story/:year/:month/:id"], stripPrefix: "/feed/view",
+};
+const globalVoicesArticlePolicy = {
+  origin: "https://globalvoices.org", paths: ["/:year/:month/:day/:encoded-slug"],
+  trailingSlash: true, requireByline: true,
+};
+
 const RSS_SOURCES = [
 
   // Batches 02-04: inactive public-news and editorial candidates.
@@ -531,6 +540,7 @@ const RSS_SOURCES = [
     url: "https://news.un.org/feed/subscribe/en/news/topic/humanitarian-aid/feed/rss.xml",
     enabled: true,
     context_only: true,
+    context_article_policy: unNewsArticlePolicy,
     retry_attempts: 0,
     registry_candidate_id: 144
   },
@@ -548,6 +558,7 @@ const RSS_SOURCES = [
     enabled: true,
     context_only: true,
     context_news: true,
+    context_article_policy: unNewsArticlePolicy,
     context_article_source_id: "un-news-humanitarian",
     context_article_source_name: "UN News",
     retry_attempts: 0,
@@ -563,6 +574,7 @@ const RSS_SOURCES = [
     enabled: true,
     context_only: true,
     context_news: true,
+    context_article_policy: globalVoicesArticlePolicy,
     retry_attempts: 0
   },
   {
@@ -575,6 +587,7 @@ const RSS_SOURCES = [
     enabled: true,
     context_only: true,
     context_news: true,
+    context_article_policy: globalVoicesArticlePolicy,
     context_article_source_id: "global-voices",
     context_article_source_name: "Global Voices",
     retry_attempts: 0
@@ -589,7 +602,28 @@ const RSS_SOURCES = [
     enabled: true,
     context_only: true,
     context_news: true,
+    context_article_policy: { origin: "https://www.beehive.govt.nz", paths: ["/release/:slug"] },
     retry_attempts: 0
+  },
+  {
+    id: "un-geneva-press-items",
+    name: "UN Geneva",
+    type: "rss",
+    category: "public-information",
+    region_scope: "global",
+    url: "https://www.ungeneva.org/news-media/press-items-list/rss.xml",
+    enabled: false,
+    disabled_reason: "Official feed documented. Live XML and publication timestamps still need verification.",
+    context_only: true,
+    context_news: true,
+    map_eligible: false,
+    retry_attempts: 0,
+    context_article_policy: {
+      origin: "https://www.ungeneva.org",
+      paths: ["/en/news-media/press-briefing/:year/:month/:slug",
+        "/en/news-media/press-release/:year/:month/:slug",
+        "/en/news-media/meeting-summary/:year/:month/:slug"],
+    },
   },
   // Regional publisher expansion (2026-12-13).
   {

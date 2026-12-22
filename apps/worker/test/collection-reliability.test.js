@@ -10,6 +10,7 @@ import { promoteConflictFeedItemsToEvents } from "../src/conflict-event-promoter
 import { normalizeConflictFeedItemForStorage, normalizeConflictItemToEventPayload, resolveEventLocation } from "../src/intelligence-normalizer.js";
 import { classifyRssBody, fetchAllRssConflictItems, fetchSingleRssSource, parseConflictRss } from "../src/conflict-rss-fetcher.js";
 import { getRssSources } from "../src/conflict-sources.js";
+import { contextArticleUrl, readContextArticlePolicy } from "../src/context-article-policy.js";
 import { fetchSingleLiveHtmlSource } from "../src/conflict-live-fetcher.js";
 import { fetchSingleTelegramSource } from "../src/conflict-telegram-fetcher.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, resetSourceHealth, shouldAttemptSource } from "../src/source-health.js";
@@ -163,6 +164,59 @@ test("a bad Atom date does not discard other entries or make an update a publica
     const result = await parseConflictRss(xml, {}, Date.parse("2026-12-21T12:00:00Z"));
     assert.equal(result.parsedCount, 3);
     assert.deepEqual(result.items.map(item => item.published_at), [null, "2026-12-20T16:00:00.000Z", "2026-12-21T10:00:00.000Z"]);
+});
+
+test("context Atom links use approved alternate article paths and preserve shared publisher attribution", async () => {
+    const source = getRssSources().find(source => source.id === "un-news-asia-pacific");
+    const entry = links => `<entry><title>Food aid reaches refugee families</title>
+      <published>2026-12-21T10:00:00Z</published>${links}</entry>`;
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom">
+      ${entry('<link rel="self" href="https://news.un.org/en/story/2026/12/999"/>'
+          + '<link rel="alternate" href="/en/story/2026/12/123"/>')}
+      ${entry('<link rel="self" href="https://news.un.org/en/story/2026/12/998"/>')}
+      ${entry('<link rel="alternate" href="//other.example/en/story/2026/12/123"/>')}
+    </feed>`;
+    const result = await parseConflictRss(xml, source, Date.parse("2026-12-21T12:00:00Z"));
+    assert.deepEqual(result.rejections, { article_url: 2 });
+    assert.equal(result.items[0].url, "https://news.un.org/en/story/2026/12/123");
+    assert.equal(result.items[0].source_id, "un-news-humanitarian");
+    assert.equal(result.items[0].raw._context_only, true);
+});
+
+test("UN Geneva accepts only reviewed article routes and retains dated humanitarian headlines as context", async () => {
+    const source = getRssSources({ includeDisabled: true }).find(feed => feed.id === "un-geneva-press-items");
+    assert.equal(source.enabled, false);
+    assert.equal((await fetchSingleRssSource(source)).skipped, true);
+    const policy = readContextArticlePolicy(source);
+    const path = "/en/news-media/press-briefing/2026/12/example-briefing";
+    assert.equal(contextArticleUrl(path + "?tracking=%2f#section", policy), policy.origin + path);
+    for (const url of [
+        "http://www.ungeneva.org" + path, "https://other.test" + path,
+        "https://user@www.ungeneva.org" + path, "https://www.ungeneva.org:444" + path,
+        "https://www.ungeneva.org.other.test" + path, "/en/news-media/press-centre",
+        "/news-media/press-items-list/rss.xml", path.replace("example-", "%2f"), "/temporary/.." + path,
+    ]) assert.equal(contextArticleUrl(url, policy), null, url);
+    assert.equal(readContextArticlePolicy({ ...source, url: "https://other.test/feed" }), null);
+    assert.equal(readContextArticlePolicy({ ...source, context_article_policy: { origin: policy.origin, paths: ["/*"] } }), null);
+    const unapproved = await fetchSingleRssSource({ ...source, id: "unapproved-context", enabled: true, context_article_policy: null });
+    assert.equal(unapproved.error.code, "SOURCE_NOT_CONFIGURED");
+
+    const entry = (title, link, date = "Mon, 21 Dec 2026 10:00:00 GMT") => `<item>
+      <title>${title}</title><link>${link}</link><pubDate>${date}</pubDate></item>`;
+    const xml = `<rss version="2.0"><channel><title>UN Geneva</title>
+      ${entry("Food aid reaches refugee families", path)}
+      ${entry("Food aid reaches refugee families", policy.origin + path + "?tracking=2")}
+      ${entry("Food aid and troop positions", path + "-tactical")}
+      ${entry("Food aid reaches refugee families", path + "-undated", "invalid")}
+      ${entry("A film wins a prize", path + "-unrelated")}
+    </channel></rss>`;
+    const result = await parseConflictRss(xml, source, Date.parse("2026-12-21T12:00:00Z"));
+    assert.equal(result.duplicates, 1);
+    assert.deepEqual(result.rejections, { tactical: 1, missing_publication: 1, below_relevance: 1 });
+    assert.equal(result.items.length, 1);
+    assert.equal(result.items[0].source_name, "UN Geneva");
+    assert.equal(result.items[0].published_at, "2026-12-21T10:00:00.000Z");
+    assert.equal(normalizeConflictItemToEventPayload(result.items[0]).map_eligible, false);
 });
 
 test("a first context pass evaluates the entire feed with separate 24, 48 and 72 hour coverage", async () => {

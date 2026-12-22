@@ -7,6 +7,7 @@ import { parseAbsolutePublicationDate } from "./conflict-article-publication.js"
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 import { ExpiringCache } from "./runtime-bounds.js";
 import { readSharedRss } from "./shared-rss-download.js";
+import { contextArticleUrl, readContextArticlePolicy } from "./context-article-policy.js";
 
 import Parser from "rss-parser";
 import { getRssSources } from "./conflict-sources.js";
@@ -36,6 +37,7 @@ const parser = new Parser({
       ["pubDate", "sourceRssPublication"],
       ["published", "sourceAtomPublication"],
       ["dc:date", "sourceDcPublication"],
+      ["link", "sourceLinks", { keepArray: true }],
       ["content:encoded", "content:encoded"],
       ["dc:creator", "dc:creator"],
       ["media:content", "media:content", { keepArray: true }],
@@ -257,19 +259,13 @@ function publicArticleUrl(link, guid, base) {
   return null;
 }
 
-function contextArticleUrl(value, publisher) {
-  let url;
-  try { url = new URL(value); } catch { return null; }
-  if (url.origin !== publisher.origin || url.username || url.password) return null;
-  const path = url.pathname.replace(/\/$/, "");
-  if (publisher.hostname === "news.un.org") {
-    const story = path.replace(/^\/feed\/view\//, "/");
-    return /^\/en\/story\/\d{4}\/\d{2}\/\d+$/.test(story) ? url.origin + story : null;
+function contextArticleLink(links, publisher) {
+  for (const link of toNonEmptyArray(links)) {
+    const attributes = link?.$;
+    if (attributes?.rel && attributes.rel !== "alternate") continue;
+    const url = contextArticleUrl(typeof link === "string" ? link : attributes?.href || link?._, publisher);
+    if (url) return url;
   }
-  if (publisher.hostname === "globalvoices.org" && /^\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9%-]+$/i.test(path)) {
-    return url.origin + path + "/";
-  }
-  if (publisher.hostname === "www.beehive.govt.nz" && /^\/release\/[a-z0-9-]+$/i.test(path)) return url.origin + path;
   return null;
 }
 
@@ -285,7 +281,8 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
   const seen = new Set();
   let duplicates = 0;
   if (source?.context_only) {
-    const publisher = new URL(source.url);
+    const publisher = readContextArticlePolicy(source);
+    if (!publisher) throw new Error("Context article policy is not configured or invalid");
     for (const item of parsed) {
       const title = cleanHtml(extractTextValue(item.title));
       const narrative = title + " " + cleanHtml([
@@ -301,12 +298,12 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
       if (time <= now - CONFLICT_RETENTION_MS) { reject("expired"); continue; }
       if (TACTICAL_CONTEXT.test(narrative)) { reject("tactical"); continue; }
       if (!(humanitarian || (source.context_news && STRATEGIC_CONTEXT.test(title)))) { reject("below_relevance"); continue; }
-      const articleUrl = contextArticleUrl(item.link, publisher);
+      const articleUrl = contextArticleLink(item.sourceLinks, publisher);
       if (!articleUrl) { reject("article_url"); continue; }
       if (seen.has(articleUrl)) { duplicates++; continue; }
       const byline = cleanHtml(extractTextValue(item["dc:creator"] || item.creator || item.author));
       const author = byline && byline.length <= 120 && !/[@<>{}\x00-\x1f]/.test(byline) && !TACTICAL_CONTEXT.test(byline) ? byline : "";
-      if (publisher.hostname === "globalvoices.org" && !author) { reject("missing_attribution"); continue; }
+      if (publisher.requireByline && !author) { reject("missing_attribution"); continue; }
       seen.add(articleUrl);
       accepted.push({
         source_id: source.context_article_source_id || source.id,
@@ -319,6 +316,7 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
     }
   } else {
     for (const item of parsed) {
+      delete item.sourceLinks; // Used only for context article selection, not retained evidence.
       const normalized = normalizeRssItem(item, source);
       const time = Date.parse(normalized.published_at || "");
       recordPublicationWindow(windows, time, now);
@@ -336,6 +334,10 @@ export async function parseConflictRss(xml, source, now = Date.now()) {
 async function fetchSingleRssSource(source) {
   if (!shouldAttemptSource(source)) {
     return { source, ok: false, skipped: true, fetched_count: 0, count: 0, items: [], health: getSourceHealth(source) };
+  }
+  if (source.context_only && !readContextArticlePolicy(source)) {
+    const error = Object.assign(new Error("Context article policy is not configured or invalid"), { code: "SOURCE_NOT_CONFIGURED" });
+    return { source, ok: false, fetched_count: 0, count: 0, items: [], error, health: recordSourceFailure(source, error) };
   }
   const retryAttempts = Math.max(0, Number(source?.retry_attempts) || 0);
   const retryBackoffMs = Math.max(0, Number(source?.retry_backoff_ms) || 0);

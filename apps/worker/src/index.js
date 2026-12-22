@@ -168,6 +168,7 @@ function sourceDiagnosticsInventory() {
         type: feed.parser || feed.type, category: feed.category || null,
         publisherKey: diagnosticPublisherKey(feed),
         ...(feed.enabled === false && feed.disabled_reason ? { disabledReason: feed.disabled_reason } : {}),
+        ...(feed.context_article_source_id && { articleSourceId: feed.context_article_source_id }),
         sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
         enabled: Boolean(enabled && (job === "conflict" && feed.id === "reliefweb-reports"
             ? CONFLICT_FEED_INCLUDE_RELIEFWEB : job === "status" ? feed.enabled === true : feed.enabled !== false)),

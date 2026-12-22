@@ -1,6 +1,7 @@
 // apps/worker/src/conflict-feed-runner.js
 
 import { fetchAllRssConflictItems } from "./conflict-rss-fetcher.js";
+import { getRssSources } from "./conflict-sources.js";
 import { fetchAllLiveHtmlConflictItems } from "./conflict-live-fetcher.js";
 import { fetchAllTelegramConflictItems } from "./conflict-telegram-fetcher.js";
 import { fetchReliefWebConflictItems } from "./conflict-reliefweb-fetcher.js";
@@ -14,6 +15,8 @@ import { describeCollectionOperation } from "./collection-diagnostics.js";
 import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 
 const backlogCaches = new WeakMap();
+const publisherArticleIds = new Set(getRssSources({ includeDisabled: true }).flatMap(source =>
+  source.context_article_source_id ? [source.id, source.context_article_source_id] : []));
 
 const DEDUPE_STOP_WORDS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "after", "into", "over",
@@ -435,7 +438,7 @@ async function runConflictFeedSync(options = {}) {
       }
     }
     for (const entry of fetchResult.source_health?.entries || []) {
-      if (!["fetched", "empty"].includes(entry.outcome)) continue;
+      if (!["fetched", "empty"].includes(entry.outcome) || publisherArticleIds.has(entry.source_id)) continue;
       entry.stored = writeResult.ok ? writeResult.writtenBySource?.[entry.source_id] || 0 : null;
       entry.intelWire = writeResult.ok ? reportedStorage.get(entry.source_id) || 0 : null;
     }
