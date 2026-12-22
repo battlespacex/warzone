@@ -1,6 +1,6 @@
 import { isSatelliteSourcePreviewUrl } from "../../../apps/shared/satellite-source-preview.js";
 
-let preview, image, title, credit, owner, media, loading, unavailable;
+let preview, image, title, credit, owner, media, loading, unavailable, details;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 const dateTimeFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
@@ -17,7 +17,7 @@ export function hideSatelliteHoverPreview(anchor) {
     preview?.classList.remove("is-visible");
 }
 
-export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y) {
+export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y, report = {}) {
     const url = [context?.previewUrl, context?.imageUrl, context?.image_url].find(isSatelliteSourcePreviewUrl);
     if (String(context?.status).toLowerCase() !== "available" || !url) {
         hideSatelliteHoverPreview(anchor);
@@ -49,7 +49,9 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y) {
         media.append(loading, unavailable);
         credit = document.createElement("small");
         credit.className = "wz-event-popup-satellite__meta wz-satellite-hover-preview__credit";
-        content.append(media, credit);
+        details = document.createElement("div");
+        details.className = "wz-satellite-hover-preview__details";
+        content.append(media, details, credit);
         panel.append(header, content);
         preview.append(panel);
         document.body.append(preview);
@@ -79,6 +81,8 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y) {
         if (next.complete) settle(next.naturalWidth > 0);
     }
     title.textContent = eventTitle || "Satellite Observation";
+    details.textContent = compactReportLines(report).join("\n");
+    details.hidden = !details.textContent;
     const date = formatObservationDate(context.acquisitionTime) || formatObservationDate(context.acquisitionDate) ||
         [context.acquisitionStart, context.acquisitionEnd].map(formatObservationDate).filter(Boolean).join(" – ");
     credit.textContent = [context.attribution || context.provider || "Copernicus", date || "Observation date unavailable"].join(" · ");
@@ -88,4 +92,66 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y) {
     preview.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - width - gap))}px`;
     preview.style.top = `${Math.max(gap, Math.min(y - height / 2, window.innerHeight - height - gap))}px`;
     preview.classList.add("is-visible");
+}
+
+function compactReportLines(report = {}) {
+    const location = report.locationLabel || report.display_location_label || report.location_label || report.reportedLocationLabel;
+    const precision = report.locationPrecision || report.location_precision;
+    const timeline = report.metadata?.timeline || {};
+    const basis = report.timestampBasis || timeline.timestamp_basis;
+    const published = formatObservationDate(report.publishedAt || report.published_at || timeline.published_at ||
+        (basis === "source_publication" ? report.occurredAt || report.occurred_at : null));
+    const occurred = basis === "source_occurrence" ? formatObservationDate(timeline.occurred_at || report.occurredAt || report.occurred_at) : "";
+    const source = report.sourceName || report.display_source_name || report.source_name;
+    return [location && "Reported location: " + location, precision && "Precision: " + precision,
+        occurred && "Reported time: " + occurred, published && "Published: " + published, source && "Source: " + source].filter(Boolean);
+}
+
+// Report context is factual source metadata, not an image of the synthetic completion point.
+export function createReplayReportContext(report = {}, reportedLocationLabel) {
+    const card = document.createElement("section");
+    card.className = "wz-replay-report-context panel-container";
+    const header = document.createElement("div");
+    header.className = "panel-head";
+    const heading = document.createElement("h2");
+    heading.textContent = "REPORTED EVENT CONTEXT";
+    header.append(heading);
+    const body = document.createElement("div");
+    body.className = "panel-content";
+    const description = document.createElement("div");
+    description.className = "wz-satellite-hover-preview__details";
+    description.textContent = [report.displayTitle || report.display_title || report.title,
+        ...compactReportLines({...report, reportedLocationLabel})].filter(Boolean).join("\n");
+    body.append(description);
+    const context = report.satelliteContext || report.satellite_context;
+    const url = [context?.previewUrl, context?.imageUrl, context?.image_url].find(isSatelliteSourcePreviewUrl);
+    if (String(context?.status).toLowerCase() === "available" && url) {
+        const media = document.createElement("div");
+        media.className = "wz-satellite-hover-preview__media";
+        const loader = document.createElement("img");
+        loader.className = "wz-satellite-hover-preview__loader";
+        loader.src = "/assets/images/web/bx_minloader.gif";
+        loader.alt = "Loading satellite preview";
+        const photo = document.createElement("img");
+        photo.className = "wz-satellite-hover-preview__image";
+        photo.alt = "Regional satellite context";
+        photo.style.visibility = "hidden";
+        const caption = document.createElement("small");
+        caption.className = "wz-satellite-hover-preview__credit";
+        const acquired = formatObservationDate(context.acquisitionTime || context.acquisitionDate);
+        caption.textContent = [context.attribution || context.provider || "Satellite imagery", acquired, "Context only; not evidence of the fictional impact."].filter(Boolean).join(" · ");
+        const settle = ok => {
+            loader.hidden = true;
+            photo.style.visibility = ok ? "" : "hidden";
+            if (!ok) { media.hidden = true; caption.hidden = true; }
+        };
+        photo.addEventListener("load", () => settle(true), {once:true});
+        photo.addEventListener("error", () => settle(false), {once:true});
+        media.append(photo, loader);
+        body.append(media, caption);
+        photo.src = url;
+        if (photo.complete) settle(photo.naturalWidth > 0);
+    }
+    card.append(header, body);
+    return card;
 }
