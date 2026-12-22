@@ -591,27 +591,38 @@ test('existing synthetic demonstration GLBs are present and valid binary glTF as
     }
 });
 
-test('synthetic completion reveals and repeats three outline waves without rebuilding geometry', () => {
+test('synthetic completion overlaps three outline waves at halfway spacing without rebuilding geometry', () => {
     const h = harness();
     h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
     h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
-    const [model, completion, trail] = h.entities;
+    const [, completion] = h.entities;
     const total = 4000 + 8000 + 750;
     const at = ms => h.replay.seek(ms / total);
     const material = completion.ellipse.material;
     const radius = completion.ellipse.semiMajorAxis;
-    at(3000); assert.equal(completion.show,false); assert.equal(material.waveOpacity,0);
+    at(3000); assert.equal(completion.show,false); assert.equal(material.waveOpacity0,0);
     at(4200); const small = material.reveal;
     at(4851); assert.ok(material.reveal > small); assert.equal(material.reveal,1);
-    const wave = (8000 - 850) / 3;
-    for (let i = 0; i < 3; i++) {
-        at(4850 + wave * (i + 0.25)); const start = material.waveRadius;
-        assert.ok(material.waveOpacity > 0);
-        at(4850 + wave * (i + 0.75));
-        assert.ok(material.waveRadius > start && material.waveRadius <= 1);
-        assert.equal(completion.ellipse.semiMajorAxis,radius);
-        assert.equal(completion.ellipse.material,material);
-    }
-    at(12100); assert.equal(material.waveOpacity,0); assert.ok(completion.billboard.color.alpha < 1);
+    const wave = (8000 - 850) / 2;
+    const start = 4850;
+    at(start + wave * .25); assert.ok(material.waveOpacity0 > 0); assert.equal(material.waveOpacity1,0);
+    at(start + wave * .5); assert.ok(Math.abs(material.waveRadius0 - .5) < 1e-9);
+    at(start + wave * .75); assert.ok(material.waveOpacity0 > 0 && material.waveOpacity1 > 0); assert.ok(material.waveRadius0 > material.waveRadius1);
+    at(start + wave); assert.ok(Math.abs(material.waveRadius1 - .5) < 1e-9);
+    at(start + wave * 1.25); assert.ok(material.waveOpacity1 > 0 && material.waveOpacity2 > 0); assert.equal(material.waveOpacity0,0);
+    assert.equal(completion.ellipse.semiMajorAxis,radius);
+    assert.equal(completion.ellipse.material,material);
+    at(12100); assert.ok([0,1,2].every(i => material['waveOpacity'+i] === 0)); assert.ok(completion.billboard.color.alpha < 1);
     h.replay.clear(); assert.equal(h.entities.size,0);
+});
+test('fictional preview camera accepts a CSS distance below the former minimum', () => {
+    const h = harness(); let offset;
+    h.css['--warzone-replay-demo-chase-distance'] = '500';
+    h.css['--warzone-replay-demo-chase-height'] = '150';
+    h.viewer.camera = { lookAt: (_p, value) => { offset = value; } };
+    h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
+    h.replay.frame();
+    assert.equal(offset.z,150);
+    assert.ok(Math.hypot(offset.x, offset.y) < 500);
+    h.replay.clear();
 });
