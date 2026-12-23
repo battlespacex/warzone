@@ -43,6 +43,12 @@ test('reported border and airspace incidents can use the popup area mode without
     assert.equal(illustration.kind, 'neutral'); assert.equal(illustration.available, true);
     assert.equal(illustration.reportedOrigin, null);
 });
+test('area-only reports never gain a flight animation from a generic strike category', () => {
+    for (const title of ['Car explosion reported', 'Unknown explosion after an airstrike', 'Reported drone interception', 'Unconfirmed missile strike', 'Reported missile debris incident']) {
+        const info = classifyEventReplay({ ...event, weapon_type: 'unknown', category: 'strike', title }, Date.now(), { allowIncidentArea: true });
+        assert.equal(info.animationKind, null, title);
+    }
+});
 test('missing, synthetic and regional coordinates yield summaries without guessed positions', () => {
     for (const patch of [{ lat: null }, { lon: undefined }, { location_precision: 'REGIONAL' }, { location_method: 'country_centroid' }, { location_method: 'synthetic' }]) {
         const info = classifyEventReplay({ ...event, ...patch }); assert.equal(info.available, false, JSON.stringify(patch)); assert.equal(info.impact, null);
@@ -163,7 +169,13 @@ test('public actions use the existing viewer and only frame playback inside the 
         }
     });
     vm.runInContext(source.slice(node.start, node.end), context);
-    const report = { ...event, id: 'kuwait-selected', weapon_type: 'unknown', category: 'strike', title: 'Reported drone interception', lat: 29.37, lon: 47.98 };
+    const report = { ...event, id: 'kuwait-selected', weapon_type: 'unknown', category: 'strike', title: 'Reported drone strike', lat: 29.37, lon: 47.98 };
+    const explosion = { ...report, id: 'unknown-explosion', title: 'Three people injured in a car explosion', summary: 'The cause of the blast is unknown.' };
+    const areaOnly = context.mountEventReplayAction(new Element(), explosion);
+    assert.equal(areaOnly.children[0].textContent, 'Reported Area');
+    assert.equal(areaOnly.children.length, 2);
+    assert.equal(context.mountEventReplayAction(new Element(), explosion, { compact: true }), undefined);
+    assert.equal(loads.length, 0);
     const row = context.mountEventReplayAction(new Element(), report);
     row.children[0].events.click();
     assert.equal(loads.length, 0);

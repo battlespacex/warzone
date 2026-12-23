@@ -92,8 +92,14 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
     const country=eligible?illustrativeCountry(event,text):null;
     const origin=eligible?originPoint:null;
     const intelligence=classifyStrikeIntelligence(event);
+    // Area eligibility is not flight eligibility. Never infer a weapon from the generic strike category.
+    const animationKind = !eligible ? null
+        : intelligence.incidentType === 'Reported drone strike' && (kind === 'drone' || kind === 'neutral') ? 'drone'
+        : intelligence.incidentType === 'Reported cruise missile strike' && kind === 'cruise' ? 'cruise'
+        : intelligence.incidentType === 'Reported missile strike' && kind === 'missile' ? 'missile'
+        : null;
     return {
-        id: String(event.id || ""), eligible, available: located, kind,
+        id: String(event.id || ""), eligible, available: located, kind, animationKind,
         category: event.category || null, weapon: weapon || null, date,
         impact: located ? location.reportedPosition : null,
         reportedLocationLabel: location.reportedLocationLabel,
