@@ -185,13 +185,17 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoObjectSize = Math.max(1, read('demo-object-size', 50));
     style.demoColor = cssColor('demo-color', '#91c6bf');
     style.demoTrailWidth = Math.max(1, read(overrides['demo-trail-width'] == null && overrides['line-width'] != null ? 'line-width' : 'demo-trail-width', style['line-width']));
+    style.demoTrailColor = overrides['demo-trail-color'] == null && overrides['line-color'] != null
+        ? Cesium.Color.fromCssColorString(style['line-color']) || style.demoColor
+        : cssColor('demo-trail-color', style['line-color'] || '#ff0753');
     style.demoTrailGlow = Math.max(0, Math.min(1, read('demo-trail-glow', 0.12)));
     style.demoTrailTailFade = Math.max(0.01, opacity('demo-trail-tail-fade', 0.42));
     style.demoTrailLength = Math.max(0.01, opacity('demo-trail-length', 1));
     style.demoTrailOpacity = opacity(overrides['demo-trail-opacity'] == null && overrides['line-opacity'] != null ? 'line-opacity' : 'demo-trail-opacity', 0.85);
     style.demoFlight = Math.max(1, overrides['demo-flight-ms'] == null && overrides['animation-duration'] != null ? style['animation-duration'] : read('demo-flight-ms', 4000));
     style.demoHold = Math.max(0, read('demo-hold-ms', 5000));
-    style.demoPulseDuration = Math.max(1, read('demo-pulse-duration-ms', 8000));
+    style.demoPulseDuration = Math.max(1, read('demo-pulse-duration-ms', 3200));
+    style.demoPostPulseHold = Math.max(0, read('demo-post-pulse-hold-ms', 3500));
     style.demoPulseCount = Math.max(1, Math.min(6, Math.round(read('demo-pulse-count', 3))));
     style.demoPulseReveal = Math.max(1, read('demo-pulse-reveal-ms', 850));
     style.demoPulseWidth = Math.max(0.01, Math.min(0.4, read('demo-pulse-width', 0.07)));
@@ -208,13 +212,16 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoRadius = Math.max(1, read('demo-completion-radius', 180) * style['impact-scale']);
     style.demoAerialRange = Math.max(1000, read('demo-aerial-range', 12500));
     const completion = cssColor('demo-completion-color', '#91c6bf');
+    const completionFill = cssColor('demo-completion-fill-color', completion.toCssColorString());
+    style.demoPulseColor = cssColor('demo-pulse-color', completion.toCssColorString());
     const completionOpacity = overrides['demo-completion-opacity'] == null && overrides['impact-opacity'] != null
         ? opacity('impact-opacity', 0.22) : opacity('demo-completion-opacity', 0.22);
     style.demoCompletion = { ...style, areaColor: completion, areaInterior: completionOpacity,
-        areaFill: completion.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55) };
+        areaFill: completionFill.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55) };
     Object.assign(style, {
         "demo-pulse-stagger": style.demoPulseStagger, "demo-pulse-start": style.demoPulseStart,
         "demo-flight-ms": style.demoFlight, "demo-hold-ms": style.demoHold, "demo-fade-ms": style.demoFade,
+        "demo-post-pulse-hold-ms": style.demoPostPulseHold, "demo-pulse-duration-ms": style.demoPulseDuration,
         "demo-speed": style.demoSpeed, "demo-trail-width": style.demoTrailWidth,
         "demo-trail-opacity": style.demoTrailOpacity, "demo-trail-glow": style.demoTrailGlow,
         "demo-trail-tail-fade": style.demoTrailTailFade, "demo-trail-length": style.demoTrailLength,
@@ -278,7 +285,20 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     let overrides = {}, loop = false, speed = 1, showModel = true, showLine = true, showImpact = true;
     let listener = () => { };
     let route = null, routeSamples = [], locationOnly = false, incidentLabel = '', failure = null, loadingSince = null;
-    let stageTransform = null;
+    let stageTransform = null, completionPosition = null, completionHeight = null;
+    // The decorative surface overlay must not inherit the airborne preview endpoint's height.
+    // Keep the synthetic path itself unchanged.
+    const updateCompletionPosition = (endpoint, force = false) => {
+        const cartographic = Cesium.Cartographic.fromCartesian(endpoint);
+        const sampled = viewer.scene.globe?.getHeight?.(cartographic);
+        const height = Number.isFinite(sampled) ? sampled : (force ? 0 : completionHeight ?? 0);
+        if (force || !completionPosition || height !== completionHeight) {
+            completionHeight = height;
+            completionPosition = Cesium.Cartesian3.fromRadians(cartographic.longitude, cartographic.latitude, height);
+            if (ring && stageTransform) ring.position = completionPosition;
+        }
+        return completionPosition;
+    };
     const stageOffset = t => {
         const curve = replayPresentationPoint(route.start, route.end, t, route.peak);
         return new Cesium.Cartesian3((t - 0.5) * 2200, 320 + 450 * Math.sin(Math.PI * t),
@@ -356,19 +376,19 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     const task = `event-replay:${key}`;
     const isDemo = () => synthetic && (managedPlayback || stageTransform);
     const flightDuration = () => isDemo() ? style.demoFlight / style.demoSpeed : style['animation-duration'];
-    const demoHoldDuration = () => stageTransform ? Math.max(style.demoHold, style.demoPulseDuration) : style.demoHold;
+    const demoHoldDuration = () => stageTransform ? style.demoPulseDuration + style.demoPostPulseHold : style.demoHold;
     const playbackDuration = () => route ? flightDuration() + (isDemo() ? demoHoldDuration() + style.demoFade : style['impact-duration']) : style['impact-duration'];
     // Animate the decorative texture instead of rebuilding ellipse geometry.
     // One material avoids coplanar translucent primitives competing for depth.
     const pulseMaterial = () => {
-        const type = 'StratOpsDecorativeCompletionOverlap';
+        const type = 'StratOpsDecorativeCompletionSurface';
         const waveKeys = Array.from({ length: 6 }, (_, i) => [`waveRadius${i}`, `waveOpacity${i}`]).flat();
         const waves = Object.fromEntries(waveKeys.map(k => [k, 0]));
         const cache = Cesium.Material._materialCache;
         if (!cache.getMaterial(type)) cache.addMaterial(type, {
             fabric: {
                 type,
-                uniforms: { color: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
+                uniforms: { color: Cesium.Color.WHITE, fillColor: Cesium.Color.WHITE, pulseColor: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
                     glowWidth: 0.25, reveal: 1.0, waveWidth: 0.07, ...waves },
                 source: `
                     czm_material czm_getMaterial(czm_materialInput materialInput) {
@@ -383,8 +403,13 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                         float wave = 0.0;
                         ${Array.from({ length: 6 }, (_, i) => `wave = max(wave, waveOpacity${i} * (1.0 - smoothstep(0.0, max(0.005, waveWidth), abs(r - waveRadius${i}))));`).join('\n')}
                         wave *= 1.0 - smoothstep(0.99, 1.0, r);
-                        material.emission = czm_gammaCorrect(color).rgb;
-                        material.alpha = clamp(max(body, rim) + wave * (1.0 - max(body, rim)), 0.0, 1.0) * color.a;
+                        float base = max(body, rim);
+                        float waveContribution = wave * (1.0 - base);
+                        float total = clamp(base + waveContribution, 0.0, 1.0);
+                        vec3 baseColor = mix(czm_gammaCorrect(fillColor).rgb, czm_gammaCorrect(color).rgb,
+                            rim / max(0.0001, body + rim));
+                        material.emission = (baseColor * base + czm_gammaCorrect(pulseColor).rgb * waveContribution) / max(0.0001, total);
+                        material.alpha = total * color.a;
                         return material;
                     }`
             }, translucent: true
@@ -392,13 +417,15 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         return {
             isConstant: false, definitionChanged: new Cesium.Event(),
             color: style.demoCompletion.areaColor.withAlpha(1),
+            fillColor: style.demoCompletion.areaFill.withAlpha(1),
+            pulseColor: style.demoPulseColor.withAlpha(1),
             fillOpacity: style.demoCompletion.areaInterior,
             boundaryOpacity: style.demoCompletion.areaBoundary,
             glowWidth: Math.max(0.01, style.demoCompletion.areaGlowWidth),
             reveal: 1, waveWidth: style.demoPulseWidth, ...waves,
             getType: () => type,
             getValue(_time, result = {}) {
-                for (const k of ['color','fillOpacity','boundaryOpacity','glowWidth','reveal','waveWidth', ...waveKeys]) result[k] = this[k];
+                for (const k of ['color','fillColor','pulseColor','fillOpacity','boundaryOpacity','glowWidth','reveal','waveWidth', ...waveKeys]) result[k] = this[k];
                 return result;
             },
             equals(other) { return this === other; }
@@ -439,6 +466,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         model.label.show = locationOnly || synthetic && !stageTransform && (isDemo() || style['label-show'] >= 0.5);
         model.label.font = style.labelFont;
         ring.show = !locationOnly && showImpact && (!route || flight >= 1);
+        if (stageTransform && ring.show) updateCompletionPosition(routeSamples.at(-1));
         const radius = isDemo() ? style.demoRadius : Math.max(1, style['impact-radius'] * style['impact-scale'] * (0.2 + impactProgress));
         if (isDemo()) {
             const fade = Math.max(0, 1 - impactProgress);
@@ -462,7 +490,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                     const t = (waveTime - i * waveMs * stagger) / waveMs;
                     const phase = Math.max(0, Math.min(1, t));
                     material[`waveRadius${i}`] = phase * phase * (3 - 2 * phase);
-                    material[`waveOpacity${i}`] = ring.show && i < style.demoPulseCount && t >= 0 && t < 1
+                    material[`waveOpacity${i}`] = ring.show && after < style.demoPulseDuration && i < style.demoPulseCount && t >= 0 && t < 1
                         ? style.demoPulseOpacity * Math.sin(Math.PI * phase) : 0;
                 }
             } else material.color = Cesium.Color.WHITE.withAlpha(fade);
@@ -487,7 +515,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             const opacity = style['line-opacity'] * Math.min(1, elapsed / Math.max(1, style['line-fade-duration']));
             if (isDemo()) {
                 line.polyline.width = style.demoTrailWidth;
-                line.polyline.material.color = (Cesium.Color.fromCssColorString(style['line-color']) || style.demoColor)
+                line.polyline.material.color = style.demoTrailColor
                     .withAlpha(Math.max(0, style.demoTrailOpacity * Math.min(1, elapsed / Math.max(1, style['line-fade-duration'])) * (1 - impactProgress)));
                 line.polyline.material.glowPower = style.demoTrailGlow;
                 if (stageTransform) line.polyline.material.tailFade = style.demoTrailTailFade;
@@ -510,7 +538,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 const generation = ++cameraGeneration;
                 if (isDemo()) framing = true;
                 const settled = () => { if (generation === cameraGeneration) framing = false; };
-                viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(position, Math.max(1, radius)), {
+                viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(stageTransform ? completionPosition || position : position, Math.max(1, radius)), {
                     duration: style['camera-transition-duration'] / 1000,
                     offset: new Cesium.HeadingPitchRange(0, -Math.PI / 4, Math.max(
                         stageTransform ? style.demoChaseDistance : style['impact-camera-distance'],
@@ -523,7 +551,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         listener({ progress, playing, completed: progress >= 1, completionVisible: Boolean(stageTransform && ring.show && impactProgress < 1), trailPositions });
     };
     const pause = () => { playing = false; last = 0; unregisterAnimationTask(task); };
-    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
+    const clear = ({ keepRecovery = false } = {}) => { pause(); if (cameraOwned || recoveryFlight && !keepRecovery) viewer.camera?.cancelFlight?.(); framing = false; releaseCamera(); cameraOwned = false; cameraSnapshot = null; for (const e of entities) viewer.entities.remove(e); entities = []; rings = []; route = null; routeSamples = []; trailPositions = []; model = ring = line = null; completionPosition = completionHeight = null; progress = 0; loadingSince = null; viewer.scene.requestRender(); };
     const play = () => {
         if (!model) { if (!lastLoad) return false; load(...lastLoad); }
         if (progress >= 1) progress = 0;
@@ -621,9 +649,10 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (locationOnly) model.label.text = `${incidentLabel || 'Reported event location'} — illustrative; trajectory and interception altitude unknown`;
         rings = locationOnly || isDemo() ? [] : viewer.__warzone?.createReplayImpactRings?.(target.lon, target.lat) || [];
         ring = locationOnly ? {show:false} : rings[0] || viewer.entities.add({
-            id: `${task}:impact`, position: stageTransform ? routeSamples.at(-1) : anchor,
+            id: `${task}:impact`, position: stageTransform ? updateCompletionPosition(routeSamples.at(-1), true) : anchor,
             ellipse: isDemo() ? { semiMajorAxis: style.demoRadius, semiMinorAxis: style.demoRadius, granularity: style.areaGranularity,
-                ...(stageTransform && { height: Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height }),
+                // With no explicit height, Cesium drapes the ellipse over the terrain.
+                ...(stageTransform && { classificationType: Cesium.ClassificationType?.TERRAIN }),
                 material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion) }
                 : { height: ground, semiMajorAxis: 1, semiMinorAxis: 1, material: color() },
             ...(isDemo() && !stageTransform && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
@@ -645,8 +674,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = style.demoRadius;
             ring.ellipse.material = stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion);
             if (stageTransform) {
-                ring.position = routeSamples.at(-1);
-                ring.ellipse.height = Cesium.Cartographic.fromCartesian(routeSamples.at(-1)).height;
+                updateCompletionPosition(routeSamples.at(-1), true);
             }
         }
         draw();
@@ -668,7 +696,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     const observer = new MutationObserver(() => { if (model) refresh(); });
     observer.observe(cssScope, { attributes: true, attributeFilter: ['style', 'class'] });
     const renderer = {
-        load, play, pause, clear, restoreCamera, yieldCamera, getPosition: () => position, restart() { progress = 0; arrival = false; draw(); play(); }, stop() { pause(); restoreCamera(); progress = 0; arrival = false; draw(); }, seek(value) { progress = Math.max(0, Math.min(1, Number(value) || 0)); last = 0; draw(); },
+        load, play, pause, clear, restoreCamera, yieldCamera, getPosition: () => position, getCompletionPosition: () => completionPosition, restart() { progress = 0; arrival = false; draw(); play(); }, stop() { pause(); restoreCamera(); progress = 0; arrival = false; draw(); }, seek(value) { progress = Math.max(0, Math.min(1, Number(value) || 0)); last = 0; draw(); },
         frame() {
             if (!position || !model || progress >= 1 || viewer.trackedEntity) return;
             if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('wz:replay-camera-claimed', { detail: { viewer, key } }));
@@ -894,7 +922,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             if (state.completionVisible && reportContext.hidden) {
                 reportContext.hidden = false;
                 unsubscribeAreaPosition?.();
-                unsubscribeAreaPosition = trackReportedAreaPanel(viewer, reportContext, historical.getPosition(), { placement: 'above-right' });
+                unsubscribeAreaPosition = trackReportedAreaPanel(viewer, reportContext, () => historical?.getCompletionPosition?.() || historical?.getPosition(), { placement: 'above-right' });
             } else if (!state.completionVisible && !reportContext.hidden) {
                 reportContext.hidden = true;
                 unsubscribeAreaPosition?.();

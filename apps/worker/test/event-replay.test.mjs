@@ -65,7 +65,7 @@ function harness() {
         document: { documentElement: {}, createElement: () => ({ getContext: () => ({ createRadialGradient: () => ({ addColorStop() { } }), fillRect() { }, strokeRect() { }, measureText: text => ({ width: text.length }), scale() { }, beginPath() { }, roundRect() { }, fill() { }, stroke() { }, fillText() { } }) }), addEventListener: (k, f) => listeners.add(f), removeEventListener: (k, f) => listeners.delete(f) }, window: { addEventListener: (k, f) => listeners.add(f), removeEventListener: (k, f) => listeners.delete(f) },
         MutationObserver: function () { listeners.add(observer); return observer; }, getComputedStyle: () => { reads++; return { getPropertyValue: k => css[k] || '' }; },
         registerAnimationTask: (key, callback) => tasks.set(key, callback), unregisterAnimationTask: key => tasks.delete(key),
-        Cesium: { BoundingSphere: class { constructor(center, radius) { Object.assign(this, { center, radius }); } }, HeadingPitchRange: class { constructor(heading, pitch, range) { Object.assign(this, { heading, pitch, range }); } }, Cartographic: { fromDegrees: (lon, lat) => ({ lon, lat }), fromCartesian: p => p }, CallbackProperty: class { constructor(callback) { this.getValue = callback; } }, Cartesian3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } static fromDegrees(lon, lat, height) { return { lon, lat, height }; } }, Cartesian2: class { }, Math: { toRadians: n => n * Math.PI / 180 }, HeadingPitchRoll: class { }, Matrix4: { IDENTITY: {}, multiplyByPoint: (anchor, local) => ({ lon: anchor.lon + local.x / 111000, lat: anchor.lat + local.y / 111000, height: anchor.height + local.z }) }, Transforms: { eastNorthUpToFixedFrame: p => p, headingPitchRollQuaternion: (p, h) => ({ p, h }) }, Color: { WHITE: color, fromCssColorString: () => color } }
+        Cesium: { BoundingSphere: class { constructor(center, radius) { Object.assign(this, { center, radius }); } }, HeadingPitchRange: class { constructor(heading, pitch, range) { Object.assign(this, { heading, pitch, range }); } }, Cartographic: { fromDegrees: (lon, lat) => ({ lon, lat }), fromCartesian: p => ({ ...p, longitude: p.lon * Math.PI / 180, latitude: p.lat * Math.PI / 180 }) }, CallbackProperty: class { constructor(callback) { this.getValue = callback; } }, Cartesian3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } static fromDegrees(lon, lat, height) { return { lon, lat, height }; } static fromRadians(lon, lat, height) { return { lon: lon * 180 / Math.PI, lat: lat * 180 / Math.PI, height }; } }, Cartesian2: class { }, Math: { toRadians: n => n * Math.PI / 180 }, HeadingPitchRoll: class { }, Matrix4: { IDENTITY: {}, multiplyByPoint: (anchor, local) => ({ lon: anchor.lon + local.x / 111000, lat: anchor.lat + local.y / 111000, height: anchor.height + local.z }) }, Transforms: { eastNorthUpToFixedFrame: p => p, headingPitchRollQuaternion: (p, h) => ({ p, h }) }, Color: { WHITE: color, fromCssColorString: () => color } }
     });
     context.Cesium.ImageMaterialProperty = class { constructor(settings) { Object.assign(this, settings); } };
     context.Cesium.PolylineGlowMaterialProperty = class { constructor(settings) { Object.assign(this, settings); } };
@@ -161,7 +161,7 @@ test('public actions use the existing viewer and only frame playback inside the 
         REPLAY_MODELS: { drone: 'Drone-Kamikazi.glb' }, replayRegionCenter: () => null, currentReplayStage: () => null, isWithinReplayRegion: (point, region) => point.lat >= region.bounds.minLat && point.lat <= region.bounds.maxLat, readReplayStyle: () => ({ areaRadius: 18000 }),
         createReplayReportContext: () => new Element(),
         createReportedAreaPanel: options => { panels.push(options); return new Element(); },
-        trackReportedAreaPanel: (trackedViewer, widget, position, options) => { assert.equal(trackedViewer, viewer); assert.equal(position, 'area anchor'); placement = options?.placement; return () => { untracked++; }; },
+        trackReportedAreaPanel: (trackedViewer, widget, position, options) => { assert.equal(trackedViewer, viewer); assert.equal(typeof position === 'function' ? position() : position, 'area anchor'); placement = options?.placement; return () => { untracked++; }; },
         createEventReplay: actualViewer => {
             assert.equal(actualViewer, viewer); return {
                 load: (...args) => loads.push(args), getPosition: () => 'area anchor', subscribe(callback) { replayState = callback; }, frame() { order.push('frame'); }, play() { order.push('play'); }
@@ -427,11 +427,11 @@ test('public fictional playback uses a model, holds the finished view and fades 
     h.tick(4400);
     assert.equal(h.replay.getState().progress, arrivalProgress);
     c.flights[1].options.complete();
-    for (let i = 45; i <= 94; i++)h.tick(i * 100);
+    for (let i = 45; i <= 129; i++)h.tick(i * 100);
     assert.equal(completion.ellipse.material.color.alpha, 1);
-    for (let i = 95; i <= 100; i++)h.tick(i * 100);
+    for (let i = 130; i <= 135; i++)h.tick(i * 100);
     assert.ok(completion.ellipse.material.color.alpha < 1);
-    for (let i = 101; i <= 105; i++)h.tick(i * 100);
+    for (let i = 136; i <= 140; i++)h.tick(i * 100);
     assert.equal(h.replay.getState().progress, 1);
     h.replay.restoreCamera();
     h.replay.clear({ keepRecovery: true });
@@ -457,13 +457,16 @@ test('each cinematic GLB uses the same local presentation geometry regardless of
         assert.deepEqual(points.at(-1), model.position);
         assert.ok(start.height > 500);
         assert.ok(Math.abs(completion.position.lon - presentationAnchor.lon) < 0.02);
+        assert.equal(completion.position.height, 500);
+        assert.equal(completion.ellipse.height, undefined, 'decorative ellipse follows the surface');
         assert.equal(trail.polyline.material.getType(), 'StratOpsReplayTrail');
         assert.equal(trail.polyline.material.getValue().glow, 0.12);
         const offsets = points.map(point => point.lon - presentationAnchor.lon);
         if (path) assert.deepEqual(offsets, path);
         path = offsets;
     }
-    assert.deepEqual(heightChecks, [presentationAnchor, presentationAnchor, presentationAnchor]);
+    assert.equal(heightChecks.length, 6);
+    assert.deepEqual(heightChecks.filter((_, i) => i % 2 === 0), [presentationAnchor, presentationAnchor, presentationAnchor]);
     h.replay.dispose();
     assert.equal(h.entities.size, 0);
 });
@@ -514,7 +517,7 @@ test('Reported Area follows its projected globe anchor and hides offscreen', () 
     assert.ok(removed);
     screen = { x: 300, y: 500 };
     widget.offsetHeight = 150;
-    const untrackContext = context.trackReportedAreaPanel(viewer, widget, position, { placement: 'above-right' });
+    const untrackContext = context.trackReportedAreaPanel(viewer, widget, () => position, { placement: 'above-right' });
     assert.equal(widget.style.transform, 'translate3d(392px, 354px, 0)');
     screen = { x: 900, y: 200 }; update();
     assert.equal(widget.style.transform, 'translate3d(548px, 54px, 0)');
@@ -630,7 +633,7 @@ test('synthetic completion starts and overlaps three outline waves at 40 percent
     h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
     h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});
     const [model, completion] = h.entities;
-    const total = 4000 + 8000 + 750;
+    const total = 4000 + 8000 + 3500 + 750;
     const at = ms => h.replay.seek(ms / total);
     const material = completion.ellipse.material;
     const radius = completion.ellipse.semiMajorAxis;
@@ -650,7 +653,10 @@ test('synthetic completion starts and overlaps three outline waves at 40 percent
     assert.equal(completion.ellipse.semiMajorAxis,radius);
     assert.equal(completion.ellipse.material,material);
     assert.equal(completion.billboard,undefined);
-    at(12100); assert.ok([0,1,2].every(i => material['waveOpacity'+i] === 0)); assert.ok(completion.ellipse.material.color.alpha < 1);
+    at(12100); assert.ok([0,1,2,3,4,5].every(i => material['waveOpacity'+i] === 0)); assert.equal(material.color.alpha,1);
+    at(15499); assert.equal(material.color.alpha,1); assert.ok([0,1,2,3,4,5].every(i => material['waveOpacity'+i] === 0));
+    at(15750); assert.ok(material.color.alpha < 1 && material.color.alpha > 0);
+    at(total); assert.ok(material.color.alpha < 1e-9);
     h.replay.clear(); assert.equal(h.entities.size,0);
 });
 test('fictional preview camera accepts a CSS distance below the former minimum', () => {

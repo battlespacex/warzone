@@ -80,6 +80,7 @@
     --warzone-replay-demo-object-size: 50;
     --warzone-replay-demo-color: var(--color-teal-glow);
     --warzone-replay-demo-trail-width: var(--warzone-replay-line-width);
+    --warzone-replay-demo-trail-color: var(--warzone-replay-line-color);
     --warzone-replay-demo-trail-glow: 0.7;
     --warzone-replay-demo-trail-tail-fade: 0.42;
     --warzone-replay-demo-trail-length: 1;
@@ -95,13 +96,16 @@
     --warzone-replay-demo-model-min-px: 160;
     --warzone-replay-demo-completion-radius: 180;
     --warzone-replay-demo-completion-color: var(--color-teal-glow);
+    --warzone-replay-demo-completion-fill-color: var(--warzone-replay-demo-completion-color);
     --warzone-replay-demo-completion-opacity: 0.22;
     --warzone-replay-demo-completion-glow: 0.55;
     --warzone-replay-demo-aerial-range: 12500;
 
 
     /* Completion Pulse Animation */
-    --warzone-replay-demo-pulse-duration-ms: 8000;
+    --warzone-replay-demo-pulse-duration-ms: 3200;
+    --warzone-replay-demo-post-pulse-hold-ms: 3500;
+    --warzone-replay-demo-pulse-color: var(--warzone-replay-demo-completion-color);
     --warzone-replay-demo-pulse-count: 3;
     --warzone-replay-demo-pulse-start: 0.4;
     --warzone-replay-demo-pulse-stagger: 0.4;

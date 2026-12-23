@@ -47,7 +47,8 @@ export function trackReportedAreaPanel(viewer, widget, position, options = {}) {
     const occluder = new Cesium.EllipsoidalOccluder(scene.globe.ellipsoid, camera.positionWC);
     const update = () => {
         occluder.cameraPosition = camera.positionWC;
-        const screen = occluder.isPointVisible(position) && project(scene, position, pixel);
+        const anchor = typeof position === 'function' ? position() : position;
+        const screen = anchor && occluder.isPointVisible(anchor) && project(scene, anchor, pixel);
         const visible = Boolean(screen && screen.x >= 0 && screen.y >= 0 &&
             screen.x <= scene.canvas.clientWidth && screen.y <= scene.canvas.clientHeight);
         widget.style.visibility = visible ? "visible" : "hidden";
