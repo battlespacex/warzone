@@ -766,7 +766,8 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     if (Number(event.clusterCount) > 1) { controls.delete(host); return null; }
     if (event.clusterEvents?.length === 1) event = event.clusterEvents[0];
     const info = classifyEventReplay(event, Date.now(), { allowIncidentArea: true });
-    if (!info.eligible) { controls.delete(host); return; }
+    const animationKind = info.animationKind && Object.hasOwn(REPLAY_MODELS, info.animationKind) ? info.animationKind : null;
+    if (!info.eligible || (compact && !animationKind)) { controls.delete(host); return; }
     const row = document.createElement('div'); row.className = 'wz-event-replay';
     host.hidden = false;
     const presentationLabel = `${info.intelligence.incidentType} | Origin: ${info.intelligence.originStatus}${info.intelligence.associatedCountry ? ' | Association: ' + info.intelligence.associatedCountry + ' (inferred)' : ''}`;
@@ -789,7 +790,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     status.hidden = compact;
 
     if (compact) { row.addEventListener('click', e => e.stopPropagation()); row.addEventListener('keydown', e => e.stopPropagation()); }
-    row.append(button);
+    if (animationKind) row.append(button);
     const geography = readEventLocation(event);
     const region = !info.available && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
         ? REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
@@ -827,7 +828,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             finishHistoricalReplay(info.id);
         });
     };
-    button.addEventListener('click', () => {
+    if (animationKind) button.addEventListener('click', () => {
         const viewer = window.__warzoneViewer;
         if (!viewer || activeEventId) return;
         const warn = message => { status.hidden = false; status.textContent = message; };
@@ -842,10 +843,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             warn('The reported area is outside the selected monitoring region.');
             return;
         }
-        const kind = REPLAY_MODELS[info.kind] ? info.kind
-            : /^Reported drone\b/i.test(info.intelligence.incidentType) ? 'drone'
-            : info.category === 'strike' ? 'missile' : null;
-        if (!kind) { warn('No matching illustrative flight is available. Use Reported Area for geographic context.'); return; }
+        const kind = animationKind;
         const { demoChaseDistance } = readReplayStyle(kind);
         if (!isWithinReplayRegion(point, activeRegion, demoChaseDistance + 3500)) {
             warn('This reported area is too close to the monitoring boundary for cinematic playback.');
@@ -931,7 +929,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         });
         row.append(area);
     }
-    if (!compact) mountReplayInformation(row);
+    if (!compact && animationKind) mountReplayInformation(row);
     row.append(status);
     host.append(row); controls.set(host, row);
     return row;
