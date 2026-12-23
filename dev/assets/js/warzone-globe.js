@@ -200,6 +200,16 @@ function getEventEntityCount() {
 function getEventLodEntities(viewer) {
     return Array.from(__eventEntityIds, (id) => viewer.entities.getById(id)).filter(Boolean);
 }
+// Presentation-only visibility; never change data, layer switches or unrelated events.
+function isEventPresentationFocused(viewer, entity) {
+    const id = viewer?.__warzoneEventPresentationFocus;
+    return !!id && String(getEntityPropertyValue(entity, "event_id", entity?.id || "")) === id;
+}
+function hideFocusedEventGraphics(entity) {
+    for (const key of ["point", "ellipse", "billboard", "label"]) {
+        if (entity[key]) entity[key].show = false;
+    }
+}
 function getCameraHeight(viewer) {
     try {
         return Number(viewer?.camera?.positionCartographic?.height || 0);
@@ -1599,7 +1609,7 @@ function applyEventLod(viewer) {
         : numberVar("--event-marker-label-max-visible", 36);
     const visibleEventLabelIds = showIndividualEvents && mode !== "heatmap" && !suppressMarkers
         ? selectCollisionSafeLabels(entities.flatMap((entity) => {
-            if (!entity?.properties || !getEntityPropertyValue(entity, "isEventCountLabel", false)) return [];
+            if (!entity?.properties || isEventPresentationFocused(viewer, entity) || !getEntityPropertyValue(entity, "isEventCountLabel", false)) return [];
             if (Number(getEntityPropertyValue(entity, "cluster_count", 1)) !== 1) return [];
             const lat = Number(getEntityPropertyValue(entity, "lat", NaN));
             const lon = Number(getEntityPropertyValue(entity, "lon", NaN));
@@ -1627,6 +1637,10 @@ function applyEventLod(viewer) {
         : new Set();
     for (const entity of entities) {
         if (!entity?.properties) continue;
+        if (isEventPresentationFocused(viewer, entity)) {
+            hideFocusedEventGraphics(entity);
+            continue;
+        }
         const isEventOutline = !!entity.properties?.isEventOutline?.getValue?.();
         const isEventFill = !!entity.properties?.isEventFill?.getValue?.();
         const isEventMarkerFill = !!entity.properties?.isEventMarkerFill?.getValue?.();
@@ -1827,6 +1841,7 @@ function applyEventLod(viewer) {
             }
         }
     }
+    viewer.__warzoneRefreshStrikeDots?.();
     viewer.scene.requestRender();
     startEventPulseRenderLoop(viewer);
 }
@@ -2305,7 +2320,10 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
         numberVar("--warzone-event-center-dot-opacity", 1)
     );
 
-    entity.point.outlineColor = dotColor.withAlpha(
+    const dotBorderCss = cssVar("--warzone-event-center-dot-border-color", "currentColor");
+    const dotBorderColor = dotBorderCss === "currentColor" ? dotColor
+        : Cesium.Color.fromCssColorString(dotBorderCss) || dotColor;
+    entity.point.outlineColor = dotBorderColor.withAlpha(
         numberVar("--warzone-event-center-dot-border-opacity", 0.3)
     );
 
@@ -2315,7 +2333,9 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
 
     const metersPerPixel = getEventMarkerMetersPerPixel(entity, viewer);
     const distanceScale = getEventMarkerDistanceScale(entity, viewer);
-    const dotSizeScale = numberVar("--warzone-event-marker-dot-size-scale", 1);
+    // Legacy name retained for tuner compatibility: this scales the circle, not its center dot.
+    const dotSizeScale = numberVar("--warzone-event-circle-size-scale",
+        numberVar("--warzone-event-marker-dot-size-scale", 1));
     const radiusMeters = Math.max(1, metersPerPixel * Math.max(1, Number(sizePx) || 1) * Math.max(0.05, distanceScale) * 0.5 * dotSizeScale);
     const markerFillAlpha = Math.max(0, Math.min(1, Number.isFinite(Number(fillAlpha)) ? Number(fillAlpha) : 0.82));
     const borderCss = cssVar("--warzone-event-marker-border-color", "currentColor");
@@ -2573,7 +2593,9 @@ function getEventMarkerColorCss(eventOrCategory) {
     return getEventDomainColorCss(eventOrCategory);
 }
 function getEventPulseColorCss(eventOrCategory) {
-    return getEventDomainColorCss(eventOrCategory);
+    const override = cssVar("--warzone-event-pulse-line-color", "currentColor");
+    return override !== "currentColor" && Cesium.Color.fromCssColorString(override)
+        ? override : getEventDomainColorCss(eventOrCategory);
 }
 function getEventHotspotColorCss(eventOrCategory) {
     return getEventDomainColorCss(eventOrCategory);
@@ -2581,7 +2603,7 @@ function getEventHotspotColorCss(eventOrCategory) {
 function updateEventPulseFrame(viewer) {
     if (!viewer) return;
     for (const entity of __eventPulseEntities) {
-        applyEventPulseFrame(entity);
+        if (!isEventPresentationFocused(viewer, entity)) applyEventPulseFrame(entity);
     }
 }
 function applyEventEllipsePulse(entity, radius, color, fillAlpha, event = {}) {
@@ -9251,6 +9273,12 @@ export async function initWarzoneGlobe(options = {}) {
                 applyEventLod(viewer);
                 viewer.scene?.requestRender?.();
             }
+        },
+        setEventPresentationFocus(eventId = "") {
+            const next = String(eventId || "");
+            if (viewer.__warzoneEventPresentationFocus === next) return;
+            viewer.__warzoneEventPresentationFocus = next;
+            applyEventLod(viewer);
         },
         setEventMarkersSuppressed(suppressed) {
             const next = !!suppressed;

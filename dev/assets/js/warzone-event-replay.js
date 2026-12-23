@@ -772,6 +772,7 @@ function finishHistoricalReplay(id, aerial = false) {
         if (generation === playGeneration) document.dispatchEvent(new CustomEvent('wz:strike-playback-finish', { detail: { id } }));
     }, aerial);
     historical.clear({ keepRecovery: true });
+    window.__warzoneViewer?.__warzone?.setEventPresentationFocus?.("");
 }
 const controls = new WeakMap();
 export function mountReplayInformation(row) {
@@ -846,6 +847,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             radius: readReplayStyle('neutral').areaRadius, onClose: () => finishHistoricalReplay(info.id) });
         document.body.append(playbackNotice);
         unsubscribeAreaPosition = trackReportedAreaPanel(viewer, playbackNotice, historical.getPosition());
+        viewer.__warzone?.setEventPresentationFocus?.(info.id);
         document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: { id: info.id, overlay: false, hidePopup: true } }));
 
         historical.frame();
@@ -917,6 +919,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         document.body.append(playbackNotice);
         document.body.append(reportContext);
         replayReportCard = reportContext;
+        viewer.__warzone?.setEventPresentationFocus?.(info.id);
         document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: { id: info.id, overlay: false, hidePopup: true } }));
         historical.subscribe(state => {
             if (state.completionVisible && reportContext.hidden) {

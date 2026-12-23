@@ -19,30 +19,37 @@ export function createStrikeArcLayer(viewer) {
     const diagnostics = () => ({ ...counts, arcs: rows.size, showAll: read('--warzone-strike-show-all', 1) >= .5, renderer: 'Cesium Entity' });
     const previous = window.__stratopsStrikeArcDiagnostics; window.__stratopsStrikeArcDiagnostics = diagnostics;
     const ground = p => Number(viewer.scene.globe.getHeight?.(Cesium.Cartographic.fromDegrees(p.lon, p.lat)) || 0);
+    // The normal event marker owns the center dot whenever it is visible.
+    // The relationship layer retains a fallback dot only where that marker is absent.
+    function syncDotVisibility(row) {
+        if (!row.entity.point) return;
+        const id = String(row.info.id);
+        const normal = viewer.entities.getById?.(id + '-fill');
+        const normalVisible = normal && normal.show !== false &&
+            (normal.point?.show?.getValue?.() ?? normal.point?.show) === true;
+        row.entity.point.show = !normalVisible && viewer.__warzoneEventPresentationFocus !== id;
+    }
+    const refreshDots = () => { for (const row of rows.values()) syncDotVisibility(row); };
+    viewer.__warzoneRefreshStrikeDots = refreshDots;
     function style(row) {
         const prefix = `--warzone-replay-arc-${row.info.arcCategory}-`, active = row.info.id === selected;
         const color = css().getPropertyValue(prefix + 'color').trim() || css().getPropertyValue('--warzone-strike-arc-color').trim() || '#ff243f';
         row.entity.show = read('--warzone-strike-show-all', 1) >= .5;
         if (row.entity.point) {
-            const dotColor = Cesium.Color.fromCssColorString(
-                row.info.intelligence.originStatus === 'Inferred'
-                    ? '#7ab6ce'
-                    : color
-            );
-
+            const raw = css().getPropertyValue('--warzone-event-center-dot-color').trim();
+            const fallback = row.info.intelligence.originStatus === 'Inferred' ? '#7ab6ce' : color;
+            const dotColor = Cesium.Color.fromCssColorString(raw && raw !== 'currentColor' ? raw : fallback)
+                || Cesium.Color.fromCssColorString(fallback);
             if (dotColor) {
-                row.entity.point.color = dotColor;
-
-                row.entity.point.outlineColor = dotColor.withAlpha(
-                    Math.max(0, Math.min(1,
-                        read('--warzone-strike-dot-border-opacity', 0.3)
-                    ))
-                );
-
-                row.entity.point.outlineWidth = Math.max(0,
-                    read('--warzone-strike-dot-border-width', 1)
-                );
+                const border = css().getPropertyValue('--warzone-event-center-dot-border-color').trim();
+                const borderColor = border && border !== 'currentColor'
+                    ? Cesium.Color.fromCssColorString(border) || dotColor : dotColor;
+                row.entity.point.pixelSize = Math.max(0, read('--warzone-event-center-dot-size', 9));
+                row.entity.point.color = dotColor.withAlpha(Math.max(0, Math.min(1, read('--warzone-event-center-dot-opacity', 1))));
+                row.entity.point.outlineColor = borderColor.withAlpha(Math.max(0, Math.min(1, read('--warzone-event-center-dot-border-opacity', 0.3))));
+                row.entity.point.outlineWidth = Math.max(0, read('--warzone-event-center-dot-border-width', 1));
             }
+            syncDotVisibility(row);
         }
         row.entity.polyline.width = Math.max(1, read(prefix + (active ? 'hover-width' : 'line-width'), active ? 7 : 5));
         const opacity = Math.max(0, Math.min(1, read(prefix + 'opacity', 1))), start = Math.max(0, Math.min(1, read('--warzone-strike-origin-opacity', 0))), end = Math.max(0, Math.min(1, read('--warzone-strike-impact-opacity', 1)));
@@ -80,7 +87,7 @@ export function createStrikeArcLayer(viewer) {
                 row.entity.polyline.positions = positions;
                 row.entity.position = Cesium.Cartesian3.fromDegrees(info.impact.lon, info.impact.lat, endHeight + 20);
                 row.entity.label = undefined;
-                row.entity.point = schematic ? { pixelSize: 8, outlineWidth: 2, outlineColor: Cesium.Color.fromCssColorString('#ffffff') } : undefined;
+                row.entity.point = schematic ? { pixelSize: 9, outlineWidth: 0 } : undefined;
             }
             style(row);
         }
@@ -95,6 +102,6 @@ export function createStrikeArcLayer(viewer) {
     viewer.scene.globe.tileLoadProgressEvent?.addEventListener(terrain);
     document.addEventListener('wz:strike-settings', changed); document.addEventListener('wz:strike-playback-start', start); document.addEventListener('wz:strike-playback-finish', finish);
     const observer = new MutationObserver(changed); observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-    const dispose = () => { if (disposed) return; disposed = true; for (const row of rows.values()) viewer.entities.remove(row.entity); rows.clear(); observer.disconnect(); layers.delete(viewer); viewer.scene.globe.tileLoadProgressEvent?.removeEventListener(terrain); document.removeEventListener('wz:strike-settings', changed); document.removeEventListener('wz:strike-playback-start', start); document.removeEventListener('wz:strike-playback-finish', finish); window.removeEventListener('pagehide', dispose); if (window.__stratopsStrikeArcDiagnostics === diagnostics) { if (previous) window.__stratopsStrikeArcDiagnostics = previous; else delete window.__stratopsStrikeArcDiagnostics; } };
+    const dispose = () => { if (disposed) return; disposed = true; for (const row of rows.values()) viewer.entities.remove(row.entity); rows.clear(); observer.disconnect(); if (viewer.__warzoneRefreshStrikeDots === refreshDots) delete viewer.__warzoneRefreshStrikeDots; layers.delete(viewer); viewer.scene.globe.tileLoadProgressEvent?.removeEventListener(terrain); document.removeEventListener('wz:strike-settings', changed); document.removeEventListener('wz:strike-playback-start', start); document.removeEventListener('wz:strike-playback-finish', finish); window.removeEventListener('pagehide', dispose); if (window.__stratopsStrikeArcDiagnostics === diagnostics) { if (previous) window.__stratopsStrikeArcDiagnostics = previous; else delete window.__stratopsStrikeArcDiagnostics; } };
     window.addEventListener('pagehide', dispose, { once: true }); return { setEvents, dispose, getDiagnostics: diagnostics };
 }

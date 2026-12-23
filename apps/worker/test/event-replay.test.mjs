@@ -151,7 +151,8 @@ test('public actions use the existing viewer and only frame playback inside the 
     const loads = [], order = [], panels = [];
     let replayState, placement, untracked = 0;
     let region = { id: 'external', bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } };
-    const viewer = { trackedEntity: { id: 'live-aircraft' } };
+    const focused = [];
+    const viewer = { trackedEntity: { id: 'live-aircraft' }, __warzone: { setEventPresentationFocus: id => focused.push(id) } };
     const body = new Element();
     const context = vm.createContext({
         FICTIONAL_DEMO, classifyEventReplay, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
@@ -188,9 +189,11 @@ test('public actions use the existing viewer and only frame playback inside the 
     row.children[1].events.click();
     assert.deepEqual({ ...loads[0][1] }, { lon: 47.98, lat: 29.37 });
     assert.equal(loads[0][2].effect, 'reported-area');
+    assert.deepEqual(focused, [report.id]);
     assert.deepEqual(order, ['frame', 'play']);
     panels[0].onClose();
     row.children[0].events.click();
+    assert.deepEqual(focused, [report.id, report.id]);
     assert.equal(loads[1][0], 'drone');
     assert.equal(loads[1][1], null);
     assert.deepEqual({ ...loads[1][2] }, { preview: true, managed: true, presentationAnchor: { lon: 47.98, lat: 29.37 } });

@@ -48,13 +48,15 @@
     --warzone-environment-opacity: 0.4;
     --warzone-environment-count-font: 500 var(--text-base) var(--heading-font), sans-serif;
     --warzone-environment-count-color: var(--color-teal);
+    /* 02. REPORTED AREA — geographic uncertainty fill and boundary; not an impact area. */
     --warzone-replay-area-color: var(--color-teal-slate);
     --warzone-replay-area-fill-color: var(--color-teal-slate);
     --warzone-replay-area-fill-opacity: 0.10;
     --warzone-replay-area-glow-width: 0.45;
     --warzone-replay-area-dot-color: var(--color-teal);
     --warzone-replay-area-dot-opacity: 0.85;
-    --warzone-replay-area-dot-size: 6;
+    /* Optional Reported Area center dot; off by default to keep the area uncluttered. */
+    --warzone-replay-area-dot-size: 0;
     --warzone-replay-area-dot-border-color: var(--color-teal-glow);
     --warzone-replay-area-dot-border-opacity: 0;
     --warzone-replay-area-dot-border-width: 0;
@@ -94,6 +96,7 @@
     --warzone-replay-demo-chase-height: 50;
     --warzone-replay-demo-model-scale: 1;
     --warzone-replay-demo-model-min-px: 160;
+    /* 05. ILLUSTRATIVE REPLAY COMPLETION — independent fill, boundary and one-shot rings. */
     --warzone-replay-demo-completion-radius: 180;
     --warzone-replay-demo-completion-color: var(--color-teal-glow);
     --warzone-replay-demo-completion-fill-color: var(--warzone-replay-demo-completion-color);
@@ -813,6 +816,7 @@
     --warzone-event-marker-cluster-step: 5;
     --warzone-event-marker-max-size: 80;
     --warzone-event-marker-disc-scale: 0.70;
+    /* 01. EVENT FILL CIRCLE — close-zoom map marker. Color comes from --activity-* above. */
     --warzone-event-marker-fill-alpha: var(--hotspot-opacity);
     --warzone-event-marker-border-width: 2;
     --warzone-event-marker-ring-width-scale: 0.5;
@@ -820,21 +824,15 @@
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-dot-color: currentColor;
     --warzone-event-marker-dot-scale: 0.45;
+    /* Legacy circle size control (not center dot). Kept for existing tuner compatibility. */
     --warzone-event-marker-dot-size-scale: 1.35;
+    /* Optional explicit override: --warzone-event-circle-size-scale: 1.35; */
 
-    /* Strike Event Center Dot */
-    --warzone-strike-dot-color: currentColor;
-    --warzone-strike-dot-size: 9;
-    --warzone-strike-dot-opacity: 1;
-    --warzone-strike-dot-border-color: currentColor;
-    --warzone-strike-dot-border-opacity: 0.3;
-    --warzone-strike-dot-border-width: 1;
-    --warzone-strike-dot-inferred-color: pink;
-
-    /* Individual Event Center Dot */
+    /* 03. EVENT CENTER DOT — shared by normal marker and relationship fallback. */
     --warzone-event-center-dot-size: 9;
     --warzone-event-center-dot-color: currentColor;
     --warzone-event-center-dot-opacity: 1;
+    --warzone-event-center-dot-border-color: currentColor;
     --warzone-event-center-dot-border-width: 1;
     --warzone-event-center-dot-border-opacity: 0.3;
 
@@ -884,6 +882,7 @@
     --warzone-event-hotspot-color-default: var(--warzone-event-hotspot-line-color);
     
     --warzone-event-marker-perspective-squash: 0.72;
+    /* 04. EVENT PULSING RING — continuous map-only animation; independent of replay. */
     --warzone-event-pulse-radius: 22000;
     --warzone-event-pulse-fill-alpha: 0.6;
     --warzone-event-pulse-outline-alpha: 0;
