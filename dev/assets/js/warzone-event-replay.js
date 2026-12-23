@@ -847,7 +847,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             radius: readReplayStyle('neutral').areaRadius, onClose: () => finishHistoricalReplay(info.id) });
         document.body.append(playbackNotice);
         unsubscribeAreaPosition = trackReportedAreaPanel(viewer, playbackNotice, historical.getPosition());
-        viewer.__warzone?.setEventPresentationFocus?.(info.id);
+        viewer.__warzone?.setEventPresentationFocus?.(info.id, { reportedArea: true });
         document.dispatchEvent(new CustomEvent('wz:strike-playback-start', { detail: { id: info.id, overlay: false, hidePopup: true } }));
 
         historical.frame();

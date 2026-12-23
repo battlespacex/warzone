@@ -27,7 +27,7 @@ export function createStrikeArcLayer(viewer) {
         const normal = viewer.entities.getById?.(id + '-fill');
         const normalVisible = normal && normal.show !== false &&
             (normal.point?.show?.getValue?.() ?? normal.point?.show) === true;
-        row.entity.point.show = !normalVisible && viewer.__warzoneEventPresentationFocus !== id;
+        row.entity.point.show = !normalVisible && !viewer.__warzoneReportedAreaActive && viewer.__warzoneEventPresentationFocus !== id;
     }
     const refreshDots = () => { for (const row of rows.values()) syncDotVisibility(row); };
     viewer.__warzoneRefreshStrikeDots = refreshDots;

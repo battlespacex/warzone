@@ -817,10 +817,11 @@
     --warzone-event-marker-max-size: 80;
     --warzone-event-marker-disc-scale: 0.70;
     /* 01. EVENT FILL CIRCLE — close-zoom map marker. Color comes from --activity-* above. */
-    --warzone-event-marker-fill-alpha: var(--hotspot-opacity);
+    /* Optional close-zoom static disc. Default: outline pulses only, with a center dot. */
+    --warzone-event-marker-fill-alpha: 0;
     --warzone-event-marker-border-width: 2;
     --warzone-event-marker-ring-width-scale: 0.5;
-    --warzone-event-marker-border-alpha: 0.4;
+    --warzone-event-marker-border-alpha: 0;
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-dot-color: currentColor;
     --warzone-event-marker-dot-scale: 0.45;
@@ -886,7 +887,7 @@
     --warzone-event-pulse-radius: 22000;
     --warzone-event-pulse-fill-alpha: 0.6;
     --warzone-event-pulse-outline-alpha: 0;
-    --warzone-event-pulse-line-width: 18;
+    --warzone-event-pulse-line-width: 12; /* Canvas texture stroke width, independent of static disc */
     --warzone-event-pulse-line-color: currentColor;
     --warzone-event-pulse-alpha-max: 0.96;
     --warzone-event-pulse-start-scale: 1.02;
@@ -3188,3 +3189,6 @@
     --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
     --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
 }
+
+/* Temporarily hide report clusters while the exclusive Reported Area detail is open. */
+.wz-reported-area-hidden { display: none !important; }

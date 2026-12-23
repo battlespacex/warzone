@@ -152,7 +152,8 @@ test('public actions use the existing viewer and only frame playback inside the 
     let replayState, placement, untracked = 0;
     let region = { id: 'external', bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } };
     const focused = [];
-    const viewer = { trackedEntity: { id: 'live-aircraft' }, __warzone: { setEventPresentationFocus: id => focused.push(id) } };
+    const focusModes = [];
+    const viewer = { trackedEntity: { id: 'live-aircraft' }, __warzone: { setEventPresentationFocus: (id, options) => { focused.push(id); focusModes.push(options?.reportedArea === true); } } };
     const body = new Element();
     const context = vm.createContext({
         FICTIONAL_DEMO, classifyEventReplay, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
@@ -194,6 +195,7 @@ test('public actions use the existing viewer and only frame playback inside the 
     panels[0].onClose();
     row.children[0].events.click();
     assert.deepEqual(focused, [report.id, report.id]);
+    assert.deepEqual(focusModes, [true, false]);
     assert.equal(loads[1][0], 'drone');
     assert.equal(loads[1][1], null);
     assert.deepEqual({ ...loads[1][2] }, { preview: true, managed: true, presentationAnchor: { lon: 47.98, lat: 29.37 } });

@@ -203,6 +203,7 @@ function getEventLodEntities(viewer) {
 // Presentation-only visibility; never change data, layer switches or unrelated events.
 function isEventPresentationFocused(viewer, entity) {
     const id = viewer?.__warzoneEventPresentationFocus;
+    if (viewer?.__warzoneReportedAreaActive && !getEntityPropertyValue(entity, "civilian_observation", false)) return true;
     return !!id && String(getEntityPropertyValue(entity, "event_id", entity?.id || "")) === id;
 }
 function hideFocusedEventGraphics(entity) {
@@ -1786,7 +1787,11 @@ function applyEventLod(viewer) {
                     ? mode !== "heatmap" && allowMarkers && !suppressMarkers && showIndividualEvents && !isCluster && shouldShowEventMarkerPulseAtCurrentZoom(viewer)
                     : mode !== "heatmap" && allowRings && showRingsByZoom;
                 entity.billboard.show = showBillboard;
-                if (!showBillboard) clearEventEllipsePulse(entity);
+                // Billboard pulses retain their animation settings across zoom and detail views.
+                if (isEventPulse && !entity.ellipse) {
+                    if (showBillboard && entity.__wzPulseSettings?.enabled) registerEventPulseEntity(entity);
+                    else unregisterEventPulseEntity(entity);
+                } else if (!showBillboard) clearEventEllipsePulse(entity);
             }
             if (entity.ellipse) {
                 const showPulse = mode !== "heatmap" && allowRings && showRingsByZoom && showIndividualEvents && !isCluster;
@@ -2340,8 +2345,8 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
     const markerFillAlpha = Math.max(0, Math.min(1, Number.isFinite(Number(fillAlpha)) ? Number(fillAlpha) : 0.82));
     const borderCss = cssVar("--warzone-event-marker-border-color", "currentColor");
     const borderAlpha = Math.max(0, Math.min(1, numberVar("--warzone-event-marker-border-alpha", 0.3)));
-    const borderWidth = Math.max(1, numberVar(`--event-marker-ring-width-${String(severity || "medium").toLowerCase()}`, 2))
-        * numberVar("--warzone-event-marker-ring-width-scale", 1);
+    const borderWidth = Math.max(0, numberVar(`--event-marker-ring-width-${String(severity || "medium").toLowerCase()}`, 2)
+        * numberVar("--warzone-event-marker-ring-width-scale", 1));
     let borderColor = color;
     if (borderCss && borderCss !== "currentColor") {
         try {
@@ -2357,6 +2362,8 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
     ellipse.outline = borderAlpha > 0 && borderWidth > 0;
     ellipse.outlineColor = borderColor.withAlpha(borderAlpha);
     ellipse.outlineWidth = borderWidth;
+    // An optional static disc, independent of the outline-only pulse and center dot.
+    ellipse.show = show === true && (markerFillAlpha > 0 || ellipse.outline.getValue?.() === true || ellipse.outline === true);
     ellipse.height = 0;
     ellipse.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
 }
@@ -3074,6 +3081,8 @@ function getEventMarkerText(event = {}) {
     if (intelligence.incidentType.startsWith('Unconfirmed')) return 'Unconfirmed incident';
     const title = String(event.title || event.display_title || "").toLowerCase();
     const domain = getEventDomain(event);
+    // A broad domain is not evidence of the specific mechanism of a reported incident.
+    if (domain === "ARTILLERY" && !/\b(?:artillery|shelling|mortar(?:s| fire)?|howitzer)\b/i.test(title)) return "Reported Activity";
     if (domain === "AIR") return /\b(?:uav|drone)\b/.test(title) ? "UAV Activity" : "Air Activity";
     if (domain === "STRIKE") {
         if (/\b(?:explosion|blast|detonation)\b/.test(title)) return "Explosion";
@@ -9274,10 +9283,12 @@ export async function initWarzoneGlobe(options = {}) {
                 viewer.scene?.requestRender?.();
             }
         },
-        setEventPresentationFocus(eventId = "") {
+        setEventPresentationFocus(eventId = "", { reportedArea = false } = {}) {
             const next = String(eventId || "");
-            if (viewer.__warzoneEventPresentationFocus === next) return;
+            const areaActive = !!next && reportedArea === true;
+            if (viewer.__warzoneEventPresentationFocus === next && viewer.__warzoneReportedAreaActive === areaActive) return;
             viewer.__warzoneEventPresentationFocus = next;
+            viewer.__warzoneReportedAreaActive = areaActive;
             applyEventLod(viewer);
         },
         setEventMarkersSuppressed(suppressed) {

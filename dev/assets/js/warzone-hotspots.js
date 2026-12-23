@@ -1547,7 +1547,9 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             renderRafId = 0;
         }
         if (destroyed || !viewer.scene || !rootEl) return;
-        if (document.hidden) return;
+        // The Reported Area detail view is an exclusive report overlay, not another cluster layer.
+        rootEl.classList.toggle("wz-reported-area-hidden", viewer.__warzoneReportedAreaActive === true);
+        if (viewer.__warzoneReportedAreaActive || document.hidden) return;
         if (!fromPostRender) {
             const now = performance.now();
             if (now - lastRenderMs < cfg.throttleIdle) {
