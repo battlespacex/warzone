@@ -1,0 +1,18 @@
+{
+  "/": "/pages/index.html",
+  "/advantage/": "/pages/advantage.html",
+  "/advantage": "/pages/advantage.html",
+  "/capabilities/": "/pages/capabilities.html",
+  "/capabilities": "/pages/capabilities.html",
+  "/intelligence/": "/pages/intelligence.html",
+  "/intelligence": "/pages/intelligence.html",
+  "/about/": "/pages/about.html",
+  "/about": "/pages/about.html",
+  "/partners/": "/pages/partners.html",
+  "/partners": "/pages/partners.html",
+  "/contact/": "/pages/contact.html",
+  "/contact": "/pages/contact.html",
+  "/index.html": "/pages/index.html",
+  "/404/": "/pages/404.html",
+  "/404": "/pages/404.html"
+}

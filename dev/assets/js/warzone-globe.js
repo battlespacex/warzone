@@ -1846,7 +1846,17 @@ function attachEventLodController(viewer) {
     viewer.camera.moveEnd.addEventListener(queue);
     viewer.scene.postRender.addEventListener(() => {
         const currentHeight = getCameraHeight(viewer);
-        if (Math.abs(currentHeight - (__EVENT_LOD_STATE.cameraHeight || 0)) > 250000) {
+        const previousHeight = __EVENT_LOD_STATE.cameraHeight || 0;
+
+        const threshold =
+            getEventZoomState(viewer) === ZOOM_UX_STATES.EVENT
+                ? Math.max(1, currentHeight * 0.005)
+                : 250000;
+
+        if (
+            Math.abs(currentHeight - previousHeight) > threshold ||
+            viewer.__warzoneLastClusterBucket !== getEventClusterZoomBucket(viewer)
+        ) {
             queue();
         }
     });
@@ -2264,8 +2274,44 @@ function getEventMarkerDistanceScale(entity, viewer = window.__warzoneViewer) {
 function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, fillAlpha, severity, show) {
     const ellipse = entity?.ellipse;
     if (!ellipse) return;
+
     ellipse.show = show === true;
+
+    if (!entity.point) {
+        entity.point = new Cesium.PointGraphics({
+            show: false,
+            heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
+        });
+    }
+
+    entity.point.show = show === true;
+
     if (show !== true) return;
+
+    const dotCss = cssVar(
+        "--warzone-event-center-dot-color",
+        "currentColor"
+    );
+
+    const dotColor = dotCss === "currentColor"
+        ? color
+        : Cesium.Color.fromCssColorString(dotCss) || color;
+
+    entity.point.pixelSize = numberVar(
+        "--warzone-event-center-dot-size", 9
+    );
+
+    entity.point.color = dotColor.withAlpha(
+        numberVar("--warzone-event-center-dot-opacity", 1)
+    );
+
+    entity.point.outlineColor = dotColor.withAlpha(
+        numberVar("--warzone-event-center-dot-border-opacity", 0.3)
+    );
+
+    entity.point.outlineWidth = numberVar(
+        "--warzone-event-center-dot-border-width", 1
+    );
 
     const metersPerPixel = getEventMarkerMetersPerPixel(entity, viewer);
     const distanceScale = getEventMarkerDistanceScale(entity, viewer);
@@ -2634,6 +2680,7 @@ function normalizeEvents(events) {
     return events
         .map((item, index) => {
             const base = {
+                ...item,
                 id: item.id || `event-${index + 1}`,
                 title: item.display_title || item.title || "Activity update",
                 summary: item.display_summary || item.summary || "",
@@ -3117,8 +3164,10 @@ export function renderDevEventMarkerSample(scope, { domain, severity, count = 1,
             label: createEventMarkerTextBillboard(text),
             countLabel: count > 1 ? createClusterCountLabel(count) : null,
             pulse: createEventPulseRingCanvas(color),
-            pulseSettings: getEventPulseSettings({ id: "synthetic-preview", severity, pulse_eligible: true,
-                pulse_mode: ["high", "critical"].includes(severity) ? "strong" : "subtle" }),
+            pulseSettings: getEventPulseSettings({
+                id: "synthetic-preview", severity, pulse_eligible: true,
+                pulse_mode: ["high", "critical"].includes(severity) ? "strong" : "subtle"
+            }),
             squash: getEventMarkerPerspectiveSquash({ camera: { pitch: -(zoom === "close" ? 0.25 : zoom === "local" ? 0.38 : 0.5) * Math.PI } })
         };
         return sample;
@@ -3780,11 +3829,11 @@ function createEventEntity(event, options = {}) {
             weapon_type: event.weapon_type,
             replay_evidence: {
                 ...readReplayLocationEvidence(event),
-                reported_origin_country:event.reported_origin_country || event.metadata?.reported_origin_country,
-                reported_origin_region:event.reported_origin_region || event.metadata?.reported_origin_region,
-                reported_responsible_party:event.reported_responsible_party || event.metadata?.reported_responsible_party,
-                source_references:event.source_references,
-                verificationState:event.verification_state,
+                reported_origin_country: event.reported_origin_country || event.metadata?.reported_origin_country,
+                reported_origin_region: event.reported_origin_region || event.metadata?.reported_origin_region,
+                reported_responsible_party: event.reported_responsible_party || event.metadata?.reported_responsible_party,
+                source_references: event.source_references,
+                verificationState: event.verification_state,
                 timestampBasis: event.metadata?.timeline?.timestamp_basis,
                 publishedAt: event.metadata?.timeline?.published_at || event.published_at,
             },
@@ -4125,10 +4174,10 @@ function bindEventMarkerPicking(viewer) {
         if (!movement?.position) return;
         hideSatelliteHoverPreview(canvas);
         const picked = safePickEventMarkerScene(viewer, movement.position);
-        if(picked?.id?.__strikeEvent){
+        if (picked?.id?.__strikeEvent) {
             picked.id.__selectStrike?.();
-            document.dispatchEvent(new CustomEvent('wz:event-marker-selected',{detail:{...picked.id.__strikeEvent,screenPosition:movement.position}}));
-            viewer.scene.requestRender();return;
+            document.dispatchEvent(new CustomEvent('wz:event-marker-selected', { detail: { ...picked.id.__strikeEvent, screenPosition: movement.position } }));
+            viewer.scene.requestRender(); return;
         }
         const satelliteEntity = resolvePickedSatelliteImageryMarkerEntity(picked);
         if (satelliteEntity) {
@@ -5653,7 +5702,7 @@ function removeOwnedBasemapLayers(viewer) {
     viewer.__warzoneGoogleRemoveError?.();
     viewer.__warzoneGoogleRemoveError = null;
     const layers = new Set([...(viewer.__warzoneBasemapLayers || []), viewer.__imageryBase, viewer.__imageryLabels,
-        viewer.__imageryPilot, viewer.__imageryClose, viewer.__warzoneSelfHostedGlobalLayer, ...(viewer.__imageryDetailLayers || [])].filter(Boolean));
+    viewer.__imageryPilot, viewer.__imageryClose, viewer.__warzoneSelfHostedGlobalLayer, ...(viewer.__imageryDetailLayers || [])].filter(Boolean));
     removeSelfHostedBasemap(viewer);
     for (const layer of layers) viewer.imageryLayers.remove(layer, true);
     viewer.__imageryBase = null;
@@ -5664,7 +5713,7 @@ function removeOwnedBasemapLayers(viewer) {
 function basemapInsertionIndex(viewer) {
     // Keep every independently owned overlay above newly inserted base imagery.
     const owned = new Set([...(viewer.__warzoneBasemapLayers || []), viewer.__imageryBase, viewer.__imageryLabels,
-        viewer.__imageryPilot, viewer.__imageryClose, ...(viewer.__imageryDetailLayers || [])].filter(Boolean));
+    viewer.__imageryPilot, viewer.__imageryClose, ...(viewer.__imageryDetailLayers || [])].filter(Boolean));
     const collection = viewer.imageryLayers;
     for (let i = 0; i < collection.length; i++) if (!owned.has(collection.get(i)) && !collection.get(i).__warzoneBasemapOwned) return i;
     return collection.length;
@@ -5856,7 +5905,7 @@ async function initSelfHostedBasemap(viewer, generation) {
         viewer.__imageryClose = close ? addBasemapImageryProvider(viewer, close) : null;
         viewer.__imageryDetailLayers = addSelfHostedDetailLayers(viewer, details, manifest);
         viewer.__warzoneBasemapLayers = [viewer.__warzoneSelfHostedGlobalLayer, viewer.__imageryPilot,
-            viewer.__imageryClose, ...viewer.__imageryDetailLayers].filter(Boolean);
+        viewer.__imageryClose, ...viewer.__imageryDetailLayers].filter(Boolean);
         viewer.__warzoneBasemapFallbackEsri = false;
         setActiveBasemapProvider(viewer, "tactical");
         viewer.__warzoneSelfHostedInitPending = false;
@@ -5889,7 +5938,7 @@ function watchFirstProviderImage(providers = []) {
                     if (settled) return;
                     settled = true;
                     resolveReady(true);
-                }, () => {});
+                }, () => { });
             }
             return result;
         };
@@ -5988,7 +6037,7 @@ async function setMapStyle(viewer, requestedStyle, options = {}) {
     const generation = Number(viewer.__warzoneMapStyleGeneration || 0) + 1;
     viewer.__warzoneMapStyleGeneration = generation;
     const oldLayers = [...(viewer.__warzoneBasemapLayers || [viewer.__imageryBase, viewer.__imageryLabels,
-        viewer.__imageryPilot, viewer.__imageryClose, ...(viewer.__imageryDetailLayers || [])])]
+    viewer.__imageryPilot, viewer.__imageryClose, ...(viewer.__imageryDetailLayers || [])])]
         .filter(Boolean);
     const switchPromise = (async () => {
         let nextStyle = requested;
@@ -7294,30 +7343,30 @@ function fitContourGridToSurface(viewer, primitive) {
     const cartographic = new Cesium.Cartographic();
     const heightOffset = Math.max(0, numberVar("--warzone-contour-grid-height-offset", 1));
     function* vertices() {
-      for (let i = 0; i < primitive.length; i += 1) {
-        const line = primitive.get(i);
-        const positions = line.positions;
-        let changed = false;
-        for (const point of positions) {
-            Cesium.Matrix4.multiplyByPoint(matrix, point, world);
-            ellipsoid.cartesianToCartographic(world, cartographic);
-            const sampled = flatSurface ? 0 : globe.getHeight(cartographic);
-            if (!Number.isFinite(sampled)) { yield; continue; }
-            cartographic.height = sampled + heightOffset;
-            ellipsoid.cartographicToCartesian(cartographic, world);
-            Cesium.Matrix4.multiplyByPoint(inverse, world, local);
-            // Only update local Z, preserving the configured horizontal radii.
-            if (Math.abs(point.z - local.z) > 0.05) {
-                point.z = local.z;
-                changed = true;
+        for (let i = 0; i < primitive.length; i += 1) {
+            const line = primitive.get(i);
+            const positions = line.positions;
+            let changed = false;
+            for (const point of positions) {
+                Cesium.Matrix4.multiplyByPoint(matrix, point, world);
+                ellipsoid.cartesianToCartographic(world, cartographic);
+                const sampled = flatSurface ? 0 : globe.getHeight(cartographic);
+                if (!Number.isFinite(sampled)) { yield; continue; }
+                cartographic.height = sampled + heightOffset;
+                ellipsoid.cartographicToCartesian(cartographic, world);
+                Cesium.Matrix4.multiplyByPoint(inverse, world, local);
+                // Only update local Z, preserving the configured horizontal radii.
+                if (Math.abs(point.z - local.z) > 0.05) {
+                    point.z = local.z;
+                    changed = true;
+                }
+                yield;
             }
-            yield;
+            if (changed) {
+                line.positions = positions;
+                primitive.__surfaceGeometryChanged = true;
+            }
         }
-        if (changed) {
-            line.positions = positions;
-            primitive.__surfaceGeometryChanged = true;
-        }
-      }
     }
     const iterator = vertices();
     const process = () => {
@@ -9641,15 +9690,19 @@ export async function initWarzoneGlobe(options = {}) {
             const geometry = await loadCountryGeometry(viewer);
             const feature = geometry?.features?.find(item => [item.properties?.ISO_A2, item.properties?.ISO_A2_EH, item.properties?.ADM0_A3].includes(country));
             const lon = Number(feature?.properties?.LABEL_X), lat = Number(feature?.properties?.LABEL_Y);
-            return Number.isFinite(lon) && Number.isFinite(lat) ? {lon, lat, country, name:feature.properties.ADMIN} : null;
+            return Number.isFinite(lon) && Number.isFinite(lat) ? { lon, lat, country, name: feature.properties.ADMIN } : null;
         },
         createReplayImpactRings(lon, lat) {
-            const height=viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(lon,lat));
-            return [0,1,2].map(()=>{let ring;ring=viewer.entities.add({position:Cesium.Cartesian3.fromDegrees(lon,lat),ellipse:{
-                semiMajorAxis:new Cesium.CallbackProperty(()=>ring?.__replayRadius || 1,false),semiMinorAxis:new Cesium.CallbackProperty(()=>ring?.__replayRadius || 1,false),height:(Number.isFinite(height)?height:0)+20,
-                material:Cesium.Color.TRANSPARENT,outline:true,outlineColor:Cesium.Color.WHITE,
-            },polyline:{positions:new Cesium.CallbackProperty(()=>ring?.__replayPositions || [],false),width:2,material:Cesium.Color.WHITE,clampToGround:false}});
-            ring.__replayImpactAnchor={lon,lat,height:(Number.isFinite(height)?height:0)+20};return ring;});
+            const height = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(lon, lat));
+            return [0, 1, 2].map(() => {
+                let ring; ring = viewer.entities.add({
+                    position: Cesium.Cartesian3.fromDegrees(lon, lat), ellipse: {
+                        semiMajorAxis: new Cesium.CallbackProperty(() => ring?.__replayRadius || 1, false), semiMinorAxis: new Cesium.CallbackProperty(() => ring?.__replayRadius || 1, false), height: (Number.isFinite(height) ? height : 0) + 20,
+                        material: Cesium.Color.TRANSPARENT, outline: true, outlineColor: Cesium.Color.WHITE,
+                    }, polyline: { positions: new Cesium.CallbackProperty(() => ring?.__replayPositions || [], false), width: 2, material: Cesium.Color.WHITE, clampToGround: false }
+                });
+                ring.__replayImpactAnchor = { lon, lat, height: (Number.isFinite(height) ? height : 0) + 20 }; return ring;
+            });
         },
         animateMissileTrack(event) {
             return animateMissileTrack(viewer, event);

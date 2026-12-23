@@ -32,7 +32,8 @@ function panel(title, onClose) {
     close.append(icon);
     close.addEventListener("click", onClose);
     const content = element("section", "wz-widget-body");
-    kicker.append(heading);
+    const titleIcon = element("span", "static-icon stratops-ico-assets-alert-1");
+    kicker.append(titleIcon, heading);
     actions.append(close);
     header.append(kicker, actions);
     container.append(header, content);

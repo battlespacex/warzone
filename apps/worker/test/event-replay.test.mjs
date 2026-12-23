@@ -643,7 +643,7 @@ test('synthetic completion starts and overlaps three outline waves at 40 percent
 });
 test('fictional preview camera accepts a CSS distance below the former minimum', () => {
     const h = harness(); let offset;
-    h.css['--warzone-replay-demo-chase-distance'] = '500';
+    h.css['--warzone-replay-demo-chase-distance'] = '200';
     h.css['--warzone-replay-demo-chase-height'] = '150';
     h.viewer.camera = { lookAt: (_p, value) => { offset = value; } };
     h.replay.load('drone', null, {preview:true, managed:true, presentationAnchor:{lon:40,lat:25}});

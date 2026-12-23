@@ -7,6 +7,7 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const CssMinimizerPlugin = require('css-minimizer-webpack-plugin');
 const domains = require('./apps/shared/stratops-domains.json');
 const contactSettings = require('./dev/marketing/config/contact.json');
+const marketingRoutes = require('./dev/marketing/config/routes.json');
 
 // Marketing output is always separate from the operational app's production/ directory.
 // Both builds reuse dev/assets/fonts/stratops without modifying that source directory.
@@ -35,7 +36,9 @@ module.exports = (_env = {}, argv = {}) => {
       .replace(/{{PORTAL_ORIGIN}}/g, portalDomains.portalOrigin)
       .replace(/{{HOME_PREFIX}}/g, page === 'index' ? '' : '/')
       .replace(/{{DOMAIN_LINK_(\w+)}}/g, (_, domain) => page === 'index' ? '#domains' : '/capabilities/#' + domain)
-      .replace(/{{NAV_(HOME|ADVANTAGE|CAPABILITIES|INTELLIGENCE|ABOUT|PARTNERS|CONTACT)}}/g,
+      .replace(/{{NAV_GROUP_(\w+)}}/g, (_, section) => marketingRoutes.find(r => r.name === page)?.parent === section.toLowerCase() ? 'data-current-section' : '')
+      .replace(/{{NAV_ROUTE_([\w-]+)}}/g, (_, route) => page === route ? 'aria-current="page"' : '')
+      .replace(/{{NAV_(HOME|ADVANTAGE|CAPABILITIES|INTELLIGENCE|ABOUT|PARTNERS|CONTACT|LEGAL)}}/g,
         (_, section) => (page === (section === 'HOME' ? 'index' : section.toLowerCase()) ? 'aria-current="page"' : ''));
   };
   const buildPage = (name) => new HtmlWebpackPlugin({
@@ -45,7 +48,10 @@ module.exports = (_env = {}, argv = {}) => {
     scriptLoading: 'defer',
     templateParameters: compilation => {
       if (name === 'index') compilation?.fileDependencies.add(path.join(siteRoot, 'partials/illustration.html'));
-      if (name === 'about') compilation?.fileDependencies.add(privacyPolicyPartial);
+      compilation?.fileDependencies.add(privacyPolicyPartial);
+      for (const part of ['header','footer','icons','dialogs']) compilation?.fileDependencies.add(path.join(siteRoot, 'partials', part + '.html'));
+      compilation?.fileDependencies.add(path.join(siteRoot, 'config/routes.json'));
+      compilation?.fileDependencies.add(path.join(siteRoot, 'config/legacy-anchors.json'));
       return { domains: portalDomains, pageName: name, partials: part => partials(part, name) };
     }
   });
@@ -64,7 +70,8 @@ module.exports = (_env = {}, argv = {}) => {
         STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify((process.env.STRATOPS_ACCOUNTS_PUBLIC ?? "true") === "true"),
       }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),
-      ...['index', 'advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(buildPage),
+      // Build only the active marketing pages declared in config/routes.json.
+      ...marketingRoutes.map(route => buildPage(route.name)),
       new HtmlWebpackPlugin({ template: path.join(siteRoot, 'pages/404.html'), filename: 'pages/404.html', inject: false }),
       new CopyPlugin({
         patterns: [
@@ -121,7 +128,7 @@ module.exports = (_env = {}, argv = {}) => {
           // Missing assets must return a real 404, not an HTML page.
           { from: /^\/assets\//, to: context => context.parsedUrl.pathname },
           { from: /^\/(?:index\.html)?$/, to: '/pages/index.html' },
-          ...['advantage', 'capabilities', 'intelligence', 'about', 'partners', 'contact'].map(name => ({
+          ...marketingRoutes.filter(route => route.name !== 'index').map(({ name }) => ({
             from: new RegExp('^/' + name + '/?$'), to: '/pages/' + name + '.html'
           })),
           { from: /^\/404\/?$/, to: '/pages/404.html' }

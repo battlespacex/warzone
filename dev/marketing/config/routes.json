@@ -1,0 +1,44 @@
+[
+  {
+    "name": "index",
+    "parent": "index",
+    "label": "Home",
+    "indexable": true
+  },
+  {
+    "name": "advantage",
+    "parent": "advantage",
+    "label": "Advantage",
+    "indexable": false
+  },
+  {
+    "name": "capabilities",
+    "parent": "capabilities",
+    "label": "Capabilities",
+    "indexable": true
+  },
+  {
+    "name": "intelligence",
+    "parent": "intelligence",
+    "label": "Intelligence",
+    "indexable": true
+  },
+  {
+    "name": "about",
+    "parent": "about",
+    "label": "About",
+    "indexable": true
+  },
+  {
+    "name": "partners",
+    "parent": "partners",
+    "label": "Partners",
+    "indexable": true
+  },
+  {
+    "name": "contact",
+    "parent": "contact",
+    "label": "Contact",
+    "indexable": true
+  }
+]
