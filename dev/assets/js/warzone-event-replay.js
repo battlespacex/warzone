@@ -513,10 +513,17 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (line) {
             line.show = showLine;
             const opacity = style['line-opacity'] * Math.min(1, elapsed / Math.max(1, style['line-fade-duration']));
+            // The fictional airborne endpoint and the terrain context are separate graphics.
+            // Fade the public preview before the ground-context pulse is shown.
+            const fadeBeforeContext = Boolean(stageTransform && managedPlayback && isDemo());
+            const handoffMs = Math.max(1, Math.min(flightDuration(), style['line-fade-duration']));
+            const handoffAlpha = fadeBeforeContext
+                ? Math.max(0, Math.min(1, (flightDuration() - elapsed) / handoffMs))
+                : 1;
             if (isDemo()) {
                 line.polyline.width = style.demoTrailWidth;
                 line.polyline.material.color = style.demoTrailColor
-                    .withAlpha(Math.max(0, style.demoTrailOpacity * Math.min(1, elapsed / Math.max(1, style['line-fade-duration'])) * (1 - impactProgress)));
+                    .withAlpha(Math.max(0, style.demoTrailOpacity * Math.min(1, elapsed / Math.max(1, style['line-fade-duration'])) * (1 - impactProgress) * handoffAlpha));
                 line.polyline.material.glowPower = style.demoTrailGlow;
                 if (stageTransform) line.polyline.material.tailFade = style.demoTrailTailFade;
             } else {
@@ -525,7 +532,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             }
             const first = stageTransform ? Math.max(0, Math.floor((flight - style.demoTrailLength) * route.count)) : 0;
             trailPositions = [...routeSamples.slice(first, Math.ceil(flight * route.count)), position];
-            line.show = showLine && trailPositions.length > 1;
+            line.show = showLine && trailPositions.length > 1 && handoffAlpha > 0;
         }
         if (following) {
             const offset = stageTransform ? stageCameraOffset(flight) : viewer.camera.position.clone();
