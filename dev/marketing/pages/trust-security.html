@@ -11,7 +11,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Trust &amp; security | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Learn about StratOps trust boundaries, access controls, responsible disclosure and service limitations.">
@@ -91,7 +91,7 @@
 <section class="section shell legal-related"><p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/about/">All About</a>
 </section>
 </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
       <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", () => partials("stratops-privacy-policy")) %>
 </body>
 

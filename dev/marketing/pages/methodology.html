@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Methodology &amp; sources | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Understand how StratOps uses public-source categories, classification, collection context and source limitations.">
@@ -87,16 +87,18 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Sources &amp; methodology</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#sources">Source types</a></li>
-                    <li><a href="#data-collection">Data collection</a></li>
-                    <li><a href="#classification-system">Classification system</a></li>
-                  </ul>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Sources &amp; methodology</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#sources">Source types</a></li>
+                      <li><a href="#data-collection">Data collection</a></li>
+                      <li><a href="#classification-system">Classification system</a></li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -172,14 +174,13 @@
             </section>
             <section aria-labelledby="data-collection-title" class="section shell reference-section"
               id="data-collection">
+              <div data-reveal="">
+                <p class="sec-tag">METHODOLOGY / COLLECTION</p>
+              </div>
               <div class="section-heading-row" data-reveal="">
-                <div>
-                  <p class="sec-tag">METHODOLOGY / COLLECTION</p>
-                  <h2 class="display-heading" id="data-collection-title">HOW INFORMATION<br /><span>ENTERS
-                      STRATOPS</span></h2>
-                </div>
-                <p class="feature-lead">The platform brings different types of public and available source information
-                  into one geospatial environment. They do not carry the same evidentiary weight.</p>
+                <h2 class="display-heading" id="data-collection-title">HOW INFORMATION<br /><span>ENTERS
+                    STRATOPS</span></h2>
+                <p class="section-aside">StratOps brings information from hundreds of independent public sources and external OSINT APIs into a geospatial research environment. Available data may include public reporting, aviation and maritime observations, orbital catalogs and published notices. Source coverage, update intervals, permitted use and evidentiary weight vary.</p>
               </div>
               <div class="pairs3 reference-cards">
                 <article class="pair clippath-1" data-reveal="">
@@ -210,21 +211,23 @@
                   </div>
                 </article>
               </div>
-              <p class="reference-note">Source availability and commercial-use permissions vary. We disclose source
-                categories, relevant attribution and interpretation limits without publishing credentials, private
-                infrastructure details or proprietary processing rules. <a href="/data-use/">Read the data-use
-                  policy</a>.</p>
+
+              <div class="method-note" data-reveal>
+                <h3>Reference Note</h3>
+                <p>External APIs, data feeds and publications remain subject to their respective providers’ access conditions, attribution rules and licensing restrictions. StratOps discloses relevant source categories and available attribution without publishing credentials or proprietary processing details. We do not offer unrestricted resale or redistribution of third-party data. Read the <a href="/about/#data-use">data-use and licensing policy</a>.</p>
+              </div>
             </section>
             <section aria-labelledby="classification-system-title" class="section shell reference-section"
               id="classification-system">
-              <div class="section-heading-row" data-reveal="">
-                <div>
-                  <p class="sec-tag">METHODOLOGY / CLASSIFICATION</p>
-                  <h2 class="display-heading" id="classification-system-title">READ THE<br /><span>CLASSIFICATION</span>
-                  </h2>
-                </div>
-                <p class="feature-lead">Interpret the type of information before drawing conclusions from it.</p>
+              <div data-reveal="">
+                <p class="sec-tag">METHODOLOGY / CLASSIFICATION</p>
               </div>
+              <div class="section-heading-row" data-reveal="">
+                <h2 class="display-heading" id="classification-system-title">READ THE<br /><span>CLASSIFICATION</span>
+                </h2>
+                <p class="section-aside">Interpret the type of information before drawing conclusions from it.</p>
+              </div>
+
               <div class="pairs3 reference-cards">
                 <article class="pair clippath-1" data-reveal="">
                   <div class="tool-top"><span>OBSERVED</span></div>
@@ -277,7 +280,7 @@
           <p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/intelligence/">All Intelligence</a>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

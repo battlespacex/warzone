@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Legal notice | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Publisher information, website scope, contact details and intellectual-property notices for StratOps.">
@@ -86,22 +86,24 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Operator &amp; hosting</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#legal-notice-1">Website operator</a></li>
-                    <li><a href="#legal-notice-2">Contact</a></li>
-                    <li><a href="#legal-notice-3">Hosting</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#legal-notice-4">Ownership</a>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#legal-notice-5">Content concerns</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Operator &amp; hosting</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#legal-notice-1">Website operator</a></li>
+                      <li><a href="#legal-notice-2">Contact</a></li>
+                      <li><a href="#legal-notice-3">Hosting</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#legal-notice-4">Ownership</a>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#legal-notice-5">Content concerns</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -143,17 +145,14 @@
                   <div class="tool-top"><span>04 / OWNERSHIP</span></div>
                   <div class="content-box">
                     <h3>Names, content and third-party rights</h3>
-                    <p>BattlespaceX and StratOps product names, original designs and original software are subject to
-                      their applicable intellectual-property rights. Third-party names, marks, models and source content
-                      belong to their respective rights holders. No endorsement is implied.</p>
+                    <p>BattlespaceX and StratOps product names and original software, icons, components, design system, artwork and 3D models remain subject to applicable intellectual-property rights. External OSINT information, imagery, libraries, typefaces and third-party marks remain subject to their respective rights holders and license terms. No endorsement or affiliation is implied.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="legal-notice-5">
                   <div class="tool-top"><span>05 / ISSUES</span></div>
                   <div class="content-box">
                     <h3>Content and rights concerns</h3>
-                    <p>For an inaccurate report, alleged infringement or other concern, contact us with the page or
-                      record, the reason for your concern and relevant supporting information.</p>
+                    <p>Data providers, publishers and rights holders are welcome to <a href="/contact/?intent=data#contact-form-section">contact StratOps</a> regarding their content, attribution or usage requirements. Please identify the relevant record, page or provider terms. We will review the concern and, as appropriate, correct attribution, amend usage, restrict access or remove affected content to respect applicable rights and guidelines.</p>
                   </div>
                 </article>
               </div>
@@ -171,7 +170,7 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

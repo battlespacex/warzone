@@ -11,7 +11,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Updates &amp; corrections | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Learn how to flag potential errors and how updates, corrections and source context are presented in StratOps.">
@@ -80,7 +80,7 @@
 <div class="pairs3 reference-cards">
 <article class="pair clippath-1" data-reveal=""><div class="tool-top"><span>01 / UPDATES</span></div><div class="content-box"><h3>Developing information</h3><p>Early records can change as reporting becomes available. Recheck the latest source, event detail, and timestamp before citing an earlier view.</p></div>
 </article>
-<article class="pair clippath-1" data-reveal=""><div class="tool-top"><span>02 / CORRECTIONS</span></div><div class="content-box"><h3>Report a potential error</h3><p>If an item appears duplicated, misplaced, outdated or misleading, share the event title or link, approximate time and supporting public source. Do not send sensitive or classified material.</p><a class="text-link" href="/contact/?intent=correction#contact-form-section">Report a correction</a></div>
+<article class="pair clippath-1" data-reveal=""><div class="tool-top"><span>02 / CORRECTIONS</span></div><div class="content-box"><h3>Report a potential error</h3><p>If a record appears inaccurate, duplicated, outdated, improperly attributed or inconsistent with a provider’s usage guidelines, <a href="/contact/?intent=correction#contact-form-section">contact StratOps</a> with its title or link, approximate date and supporting evidence. Rights holders may request a review, correction, attribution update, restriction or removal. Do not send sensitive or classified material.</p><a class="text-link" href="/contact/?intent=correction#contact-form-section">Report a correction</a></div>
 </article>
 <article class="pair clippath-1" data-reveal=""><div class="tool-top"><span>03 / LIMITATIONS</span></div><div class="content-box"><h3>Use independent judgement</h3><p>The platform is not an emergency warning, navigation, targeting or operational command system. Do not rely on it as the sole basis for safety, legal, financial or operational decisions.</p></div>
 </article>
@@ -89,7 +89,7 @@
 <section class="section shell legal-related"><p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/intelligence/">All Intelligence</a>
 </section>
 </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
       <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", () => partials("stratops-privacy-policy")) %>
 </body>
 

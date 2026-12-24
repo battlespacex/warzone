@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Terms of use | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Conditions and responsible-use boundaries for the StratOps public website and application.">
@@ -87,26 +87,28 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Use of the platform</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#terms-of-use-1">Scope</a></li>
-                    <li><a href="#terms-of-use-2">Acceptable use</a></li>
-                    <li><a href="#terms-of-use-3">Information limits</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-group" data-nav-group="2">
-                  <p class="reference-nav-group-title" id="reference-nav-group-2">Rights &amp; availability</p>
-                  <ul aria-labelledby="reference-nav-group-2" role="list">
-                    <li><a href="#terms-of-use-4">Intellectual property</a></li>
-                    <li><a href="#terms-of-use-5">Availability</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#terms-of-use-6">Contact</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Use of the platform</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#terms-of-use-1">Scope</a></li>
+                      <li><a href="#terms-of-use-2">Acceptable use</a></li>
+                      <li><a href="#terms-of-use-3">Information limits</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-group" data-nav-group="2">
+                    <p class="reference-nav-group-title" id="reference-nav-group-2">Rights &amp; availability</p>
+                    <ul aria-labelledby="reference-nav-group-2" role="list">
+                      <li><a href="#terms-of-use-4">Intellectual property</a></li>
+                      <li><a href="#terms-of-use-5">Availability</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#terms-of-use-6">Contact</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -123,10 +125,7 @@
                   <div class="tool-top"><span>01 / SCOPE</span></div>
                   <div class="content-box">
                     <h3>Website and application</h3>
-                    <p>The public site describes StratOps and its capabilities. Application access may require separate
-                      acknowledgements, account terms or service agreements. Commercial evaluations, integrations and
-                      licensing are subject to separately agreed terms; public access does not confer commercial
-                      redistribution rights.</p>
+                    <p>The public site describes StratOps and its capabilities. Application access may be subject to additional account terms and service conditions. Any commercial arrangement must be separately agreed and limited to software, services and data uses for which the necessary rights have been obtained. Public access does not grant a license to commercially exploit third-party OSINT data.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="terms-of-use-2">
@@ -192,7 +191,7 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

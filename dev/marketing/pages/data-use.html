@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Data use &amp; licensing | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Guidance on public-source data use, citation, licensing, attribution and commercial data partnerships.">
@@ -87,22 +87,24 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Rights &amp; citation</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#data-use-1">Access &amp; rights</a></li>
-                    <li><a href="#data-use-2">Citation</a></li>
-                    <li><a href="#data-use-3">Commercial use</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#data-use-4">Attribution</a>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#data-use-5">Requests</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Rights &amp; citation</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#data-use-1">Access &amp; rights</a></li>
+                      <li><a href="#data-use-2">Citation</a></li>
+                      <li><a href="#data-use-3">Commercial use</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#data-use-4">Attribution</a>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#data-use-5">Requests</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -119,9 +121,7 @@
                   <div class="tool-top"><span>01 / ACCESS</span></div>
                   <div class="content-box">
                     <h3>Public availability is not a license</h3>
-                    <p>Public access to a map, source report or visual asset does not establish the right to reproduce
-                      it, collect it in bulk, resell it or incorporate it into another product. Follow the original
-                      provider’s applicable terms and obtain permission where needed.</p>
+                    <p>StratOps integrates independent public sources and external OSINT APIs under provider-specific access and usage conditions. Public availability does not grant the right to bulk collect, reproduce, resell, sublicense or redistribute third-party content. StratOps does not offer its current aggregated third-party feed as an unrestricted commercial dataset. Obtain required permissions before any commercial use.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="data-use-2">
@@ -137,10 +137,7 @@
                   <div class="tool-top"><span>03 / COMMERCIAL</span></div>
                   <div class="content-box">
                     <h3>Data partnerships and integration</h3>
-                    <p>Potential licensed data ingestion, institutional access, SaaS deployment and programmatic
-                      integrations can be discussed with BattlespaceX. Scope, permitted uses, access controls,
-                      downstream rights and service terms must be agreed before commercial use. Public developer API
-                      access is not promised by this notice.</p>
+                    <p>BattlespaceX can discuss licensing StratOps’ original software, custom development, hosted software-as-a-service (SaaS) evaluations and integration of business-owned or properly licensed data. Each engagement must establish data ownership, permitted processing, display, retention and downstream use before deployment. Third-party sources may need separate licenses or may be excluded. No public B2B API or third-party redistribution right is offered by this notice.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="data-use-4">
@@ -156,9 +153,7 @@
                   <div class="tool-top"><span>05 / REQUESTS</span></div>
                   <div class="content-box">
                     <h3>Permissions and corrections</h3>
-                    <p>For a licensing request, rights concern or proposed data contribution, use the <a
-                        href="/contact/?intent=data#contact-form-section">data partnership enquiry</a> and describe the
-                      intended use.</p>
+                    <p>Data providers and rights holders may use the <a href="/contact/?intent=data#contact-form-section">data partnership and rights enquiry</a> to identify content or licensing concerns, supply applicable guidelines or propose authorized integrations. StratOps will review requests and make appropriate attribution, access, correction or removal changes as required. Commercial access must be agreed separately.</p>
                   </div>
                 </article>
               </div>
@@ -176,7 +171,7 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

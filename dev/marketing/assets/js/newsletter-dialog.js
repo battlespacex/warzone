@@ -50,9 +50,31 @@ function initNewsletterDialogs() {
   const privacy = document.querySelector('#newsletter-privacy-dialog');
   document.addEventListener('click', event => {
     const link = event.target.closest?.('a[href]');
-    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !privacy) return;
+    // Public links, including the footer newsletter, navigate normally to About.
+    // Only the account dialog retains its privacy popup to preserve form state.
+    if (!link?.closest('#stratops-account-dialog') || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !privacy) return;
     const url = new URL(link.href, location.href);
     if (url.hash !== '#audience-privacy' || ![location.origin, 'https://stratops.space'].includes(url.origin)) return;
+    const inline = document.querySelector('#audience-privacy .audience-policy-content');
+    const content = privacy.querySelector('.newsletter-privacy-content');
+    if (inline && content && !content.childElementCount) {
+      // About renders the shared policy once. Clone for account use only, with scoped IDs.
+      const copy = inline.cloneNode(true);
+      const ids = new Map();
+      copy.querySelectorAll('[id]').forEach(el => {
+        const old = el.id;
+        el.id = `account-privacy-${old}`;
+        ids.set(old, el.id);
+      });
+      copy.querySelectorAll('*').forEach(el => {
+        for (const attr of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'for']) {
+          if (el.hasAttribute(attr)) el.setAttribute(attr, el.getAttribute(attr).split(/\s+/).map(id => ids.get(id) || id).join(' '));
+        }
+        const href = el.getAttribute('href');
+        if (href?.startsWith('#') && ids.has(href.slice(1))) el.setAttribute('href', '#' + ids.get(href.slice(1)));
+      });
+      content.replaceChildren(...copy.childNodes);
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     open(privacy, link);

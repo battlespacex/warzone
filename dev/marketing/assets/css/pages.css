@@ -632,7 +632,7 @@ a.dock-chip:focus-visible {
 .evidence-trio {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 70px;
 }
 
 .ev-card {
@@ -703,11 +703,12 @@ a.dock-chip:focus-visible {
 }
 
 .ev-card dt {
-  margin-top: 12px;
-  color: var(--accent);
-  font-size: var(--fs-small);
-  letter-spacing: 2px;
-  text-transform: uppercase;
+    margin-top: 15px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 700;
+    font-family: var(--heading-font);
 }
 
 .ev-card dd {
@@ -839,7 +840,7 @@ a.dock-chip:focus-visible {
 }
 
 .method-note {
-  margin-top: 30px;
+  margin-top: 40px;
   color: var(--text);
   width: 60%;
 }
@@ -2422,21 +2423,11 @@ a.dock-chip:focus-visible {
   opacity: 0.8;
 }
 
-.technology-source-card p,
-.technology-source-note {
-  color: var(--muted);
-}
 
 .technology-source-card .text-link {
   margin-top: auto;
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-
-.technology-source-note {
-  max-width: 100ch;
-  margin-top: 40px;
-  font-size: var(--fs-small);
 }
 
 .page-about .about-engineering-copy h2 {
@@ -2625,11 +2616,8 @@ a.dock-chip:focus-visible {
 @media (max-width: 980px) {
   .page-banner {
     min-height: auto;
-    padding-top: 120px;
-  }
-
-  .banner-inner {
-    padding-top: calc(var(--header-height) + 50px);
+    padding-top: 100px;
+    margin-bottom: 30px
   }
 
   .banner--split .banner-inner {
@@ -3181,9 +3169,6 @@ a.dock-chip:focus-visible {
 
 /* Reserve space for the fixed desktop header, including short scaled viewports. */
 @media (min-width: 981px) {
-  .stratops-subpage .page-banner {
-    padding-top: calc(var(--header-height) + clamp(32px, 5vh, 64px));
-  }
 
   .stratops-subpage .page-banner>.banner-inner {
     min-height: 0;
@@ -3347,11 +3332,6 @@ a.dock-chip:focus-visible {
   letter-spacing: 2px;
 }
 
-.reference-nav-toggle span {
-  font-size: 1.25rem;
-  color: var(--accent);
-  transition: transform .18s ease;
-}
 
 .reference-nav-toggle:focus-visible,
 .reference-nav a:focus-visible {
@@ -3400,17 +3380,8 @@ html:has(.reference-sidebar) {
   margin-top: 12px;
 }
 
-.reference-note {
-  margin: 24px 0 0;
-  padding: 9px 18px;
-  border-left: 10px solid var(--accent);
-  background: var(--panel);
-  color: var(--text);
-  line-height: 1.65;
-  clip-path: var(--clippath-3);
-}
 
-.reference-note a,
+.method-note a,
 .reference-definition-list a,
 .policy-card a,
 .policy-section>.feature-lead a,
@@ -3499,8 +3470,10 @@ html:has(.reference-sidebar) {
   margin: 16px 0 26px;
 }
 
-.policy-section .workflow-steps {
-  grid-template-columns: repeat(3, 1fr);
+@media (min-width: 981px) {
+  .policy-section .workflow-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .reference-policy-list {
@@ -3579,9 +3552,9 @@ html:has(.reference-sidebar) {
 
   .reference-sidebar {
     position: sticky;
-    top: var(--reference-nav-top, calc(var(--header-height, 70px) + 20px));
-    max-height: calc(100vh - var(--reference-nav-top, 100px) - 20px);
-    max-height: calc(100dvh - var(--reference-nav-top, 100px) - 20px);
+    top: var(--reference-nav-top, calc(var(--header-height, 70px) + 30px));
+    max-height: calc(100vh - var(--reference-nav-top, 100px) - 30px);
+    max-height: calc(100dvh - var(--reference-nav-top, 100px) - 30px);
     scrollbar-width: thin;
     overscroll-behavior: contain;
   }
@@ -3613,16 +3586,12 @@ html:has(.reference-sidebar) {
     align-items: center;
   }
 
-  .reference-nav.is-enhanced .reference-nav-toggle[aria-expanded="true"] span {
-    transform: rotate(45deg);
-  }
-
   .reference-nav.is-enhanced .reference-nav-body {
     max-height: 48vh;
     max-height: max(64px, min(48dvh, calc(100dvh - var(--reference-nav-top, 100px) - 80px)));
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding-top: 20px;
+    padding-top: 0;
     scrollbar-width: thin;
   }
 
@@ -3655,9 +3624,6 @@ html:has(.reference-sidebar) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .reference-content .section-heading-row {
-    display: block;
-  }
 
   .reference-content .section-heading-row .feature-lead {
     margin-top: 14px;
@@ -3676,12 +3642,15 @@ html:has(.reference-sidebar) {
     padding: 22px 17px 15px;
   }
 
+  .reference-nav-standalone {
+    margin: 0 0 7px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
 
   .reference-nav a,
-  .reference-nav-toggle span {
+  .reference-nav-toggle i {
     transition: none;
   }
 }
@@ -3804,8 +3773,84 @@ html:has(.reference-sidebar) {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 640px) {
-  .page-about .policy-section>.reference-policy-list.pair {
-    --policy-accent-width: 6px;
+
+
+@media (max-width: 1279px) {
+
+  .stratops-subpage main,
+  .stratops-subpage .reference-layout {
+    overflow: visible;
+  }
+
+  .reference-sidebar {
+    position: sticky;
+    top: var(--reference-nav-top, calc(var(--header-height) + 30px));
+    z-index: 35;
+    align-self: start;
+    min-width: 0;
+    background: var(--bg);
+  }
+
+  .reference-nav.is-enhanced .reference-nav-toggle {
+    min-height: 44px;
+    gap: 12px;
+  }
+
+  .reference-nav.is-enhanced .reference-nav-panel>.reference-nav-body {
+    overflow-y: auto;
+    min-height: 0;
+    padding: 0;
+    max-height: 48vh;
+    max-height: max(0px, min(48dvh, calc(100dvh - var(--reference-anchor-top, 150px) - 20px)));
+  }
+
+  .reference-nav.is-enhanced .reference-nav-body> :first-child {
+    margin-top: 16px;
   }
 }
+
+@media (max-width: 980px) {
+
+  html:not(.marketing-dialog-open) body.stratops-subpage {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  #trust-and-security .policy-section .workflow-steps {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 40px;
+    --step: .95s;
+  }
+
+  #trust-and-security ol.workflow-steps>li:nth-child(n) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  #trust-and-security .workflow-steps li p {
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .reference-nav {
+    padding: 15px 17px 10px;
+  }
+}
+/* Shared account/newsletter privacy policy, rendered directly on the About page. */
+.page-about .audience-policy-inline {
+  margin-top: clamp(24px, 3vw, 48px);
+  padding: clamp(18px, 2.5vw, 36px);
+  border: 1px solid var(--border-color);
+  background: var(--panel);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.page-about .audience-policy-inline > h3 {
+  color: var(--heading);
+  margin: 0 0 18px;
+  font-size: var(--fs-h4);
+}
+.page-about .audience-policy-content { display: grid; gap: 12px; min-width: 0; }
+.page-about .audience-policy-content p { margin: 0; max-width: none; }
+.page-about .audience-policy-content a { color: var(--accent); text-decoration: underline; }

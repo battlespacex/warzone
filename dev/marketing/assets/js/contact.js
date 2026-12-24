@@ -9,10 +9,10 @@
   const intent = new URLSearchParams(window.location.search).get('intent');
   const intentChoices = {
     demo: ['General enquiry', 'Product demonstration: tell us about your team and use case.'],
-    commercial: ['General enquiry', 'Commercial evaluation, enterprise licensing or investment: describe your organization and goals.'],
-    data: ['Data partnership', 'Data or technology partnership: share the integration or licensing opportunity.'],
+    commercial: ['General enquiry', 'Custom software, institutional evaluation or investment: describe your organization and goals.'],
+    data: ['Data partnership', 'Data integration or rights request: describe the authorized data, opportunity or applicable usage requirements.'],
     media: ['Media request', 'Press or research request: share your publication, project or intended use.'],
-    correction: ['Technical issue', 'Correction: share the relevant record and supporting public source.'],
+    correction: ['Technical issue', 'Correction or attribution request: share the relevant record and supporting source or guidelines.'],
     privacy: ['General enquiry', 'Privacy request: identify the service and request. Do not include sensitive identity documents.'],
     security: ['Technical issue', 'Security report: describe the concern privately without sharing secrets or sensitive data.']
   };

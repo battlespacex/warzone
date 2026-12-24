@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Symbols &amp; interpretation | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Learn how to interpret StratOps map symbols, reported observations, estimates and the limitations of public-source evidence.">
@@ -87,18 +87,20 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Reading the map</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#map-symbols">Map symbols</a></li>
-                    <li><a href="#misreadings">Common misreadings</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#limits">Limitations</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Reading the map</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#map-symbols">Map symbols</a></li>
+                      <li><a href="#misreadings">Common misreadings</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#limits">Limitations</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -158,9 +160,13 @@
                   </div>
                 </article>
               </div>
-              <p class="reference-note">These simplified legend samples explain concepts rather than reproduce every
-                application icon. The application’s own layer legend and event details take precedence. Colors may vary
-                by category, theme or state.</p>
+              <div class="method-note" data-reveal>
+                <h3>Reference Note</h3>
+                <p>These simplified legend samples explain concepts rather than reproduce every
+                  application icon. The application’s own layer legend and event details take precedence. Colors may
+                  vary
+                  by category, theme or state.</p>
+              </div>
             </section>
             <section class="section subpage-band" id="misreadings">
               <div class="shell">
@@ -290,7 +296,7 @@
           <p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/intelligence/">All Intelligence</a>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

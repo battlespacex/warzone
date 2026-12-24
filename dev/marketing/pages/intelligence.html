@@ -13,15 +13,15 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
   <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
-  <title>Multi-Domain Intelligence Analysis &amp; OSINT | StratOps</title>
+  <title>OSINT Methodology, Sources &amp; Intelligence Analysis | StratOps</title>
   <meta name="description"
-    content="Correlate observed tracks, reported events and predicted orbits with source context, geospatial evidence, regional analysis and operational intelligence reports.">
+    content="Learn how StratOps collects and contextualizes public-source intelligence, distinguishes evidence types, assesses uncertainty and handles source corrections.">
   <link rel="canonical" href="<%= domains.publicOrigin %>/intelligence/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="StratOps by BattlespaceX">
-  <meta property="og:title" content="Multi-Domain Intelligence Analysis &amp; OSINT | StratOps">
+  <meta property="og:title" content="OSINT Methodology, Sources &amp; Intelligence Analysis | StratOps">
   <meta property="og:description"
-    content="Correlate observed tracks, reported events and predicted orbits with source context, geospatial evidence, regional analysis and operational intelligence reports.">
+    content="Learn how StratOps collects and contextualizes public-source intelligence, distinguishes evidence types, assesses uncertainty and handles source corrections.">
   <meta property="og:url" content="<%= domains.publicOrigin %>/intelligence/">
   <meta property="og:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
   <meta property="og:image:secure_url" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
@@ -30,12 +30,12 @@
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Multi-Domain Intelligence Analysis &amp; OSINT | StratOps">
+  <meta name="twitter:title" content="OSINT Methodology, Sources &amp; Intelligence Analysis | StratOps">
   <meta name="twitter:description"
-    content="Correlate observed tracks, reported events and predicted orbits with source context, geospatial evidence, regional analysis and operational intelligence reports.">
+    content="Learn how StratOps collects and contextualizes public-source intelligence, distinguishes evidence types, assesses uncertainty and handles source corrections.">
   <meta name="twitter:image" content="https://stratops.space/assets/images/web/stratops-social-preview.jpg">
   <script
-    type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"Multi-Domain Intelligence Analysis & OSINT | StratOps","url":"https://stratops.space/intelligence/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Correlate observed tracks, reported events and predicted orbits with source context, geospatial evidence, regional analysis and operational intelligence reports.","inLanguage":"en","@id":"https://stratops.space/intelligence/#webpage"}</script>
+    type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"OSINT Methodology, Sources & Intelligence Analysis | StratOps","url":"https://stratops.space/intelligence/","isPartOf":{"@type":"WebSite","name":"StratOps","url":"https://stratops.space/"},"publisher":{"@type":"Organization","name":"BattlespaceX","url":"https://battlespacex.com/"},"description":"Learn how StratOps collects and contextualizes public-source intelligence, distinguishes evidence types, assesses uncertainty and handles source corrections.","inLanguage":"en","@id":"https://stratops.space/intelligence/#webpage"}</script>
   <meta name="twitter:image:alt"
     content="StratOps battlespace intelligence interface showing geospatial activity and operational context">
   <script
@@ -70,40 +70,41 @@
             <div class="banner-copy" data-reveal>
               <p class="eyebrow">HOW TO READ WHAT YOU SEE</p>
               <h1 id="page-title" class="display-heading">FROM SOURCE TO<br><span>DECISION ADVANTAGE</span></h1>
-              <p class="banner-lead">Act on a clearer picture, not a louder feed. StratOps helps analysts separate
-                observed activity, reported intelligence and predicted positions, then put the evidence in context.</p>
+              <p class="banner-lead">StratOps helps researchers interpret open-source intelligence (OSINT) by separating observed activity, reported events and predicted positions. Review source attribution, data age, location precision and uncertainty before drawing conclusions.</p>
             </div>
           </div>
         </section>
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Evidence</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#evidence">Evidence Types</a></li>
-                    <li><a href="#anatomy">Reading a Record</a></li>
-                    <li><a href="#sources">Source Types</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-group" data-nav-group="2">
-                  <p class="reference-nav-group-title" id="reference-nav-group-2">Interpretation</p>
-                  <ul aria-labelledby="reference-nav-group-2" role="list">
-                    <li><a href="#data-collection">Data Collection</a></li>
-                    <li><a href="#misreadings">Common Misreadings</a></li>
-                    <li><a href="#limits">Limitations</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-group" data-nav-group="3">
-                  <p class="reference-nav-group-title" id="reference-nav-group-3">Intelligence</p>
-                  <ul aria-labelledby="reference-nav-group-3" role="list">
-                    <li><a href="#intelligence-to-briefing">Briefings</a></li>
-                    <li><a href="#classification-system">Classification</a></li>
-                    <li> <a href="#event-updates-and-corrections">Updates &amp; Corrections</a></li>
-                  </ul>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Evidence</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#evidence">Evidence Types</a></li>
+                      <li><a href="#anatomy">Reading a Record</a></li>
+                      <li><a href="#sources">Source Types</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-group" data-nav-group="2">
+                    <p class="reference-nav-group-title" id="reference-nav-group-2">Interpretation</p>
+                    <ul aria-labelledby="reference-nav-group-2" role="list">
+                      <li><a href="#data-collection">Data Collection</a></li>
+                      <li><a href="#misreadings">Common Misreadings</a></li>
+                      <li><a href="#limits">Limitations</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-group" data-nav-group="3">
+                    <p class="reference-nav-group-title" id="reference-nav-group-3">Intelligence</p>
+                    <ul aria-labelledby="reference-nav-group-3" role="list">
+                      <li><a href="#intelligence-to-briefing">Briefings</a></li>
+                      <li><a href="#classification-system">Classification</a></li>
+                      <li> <a href="#event-updates-and-corrections">Updates &amp; Corrections</a></li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -344,8 +345,7 @@
               <div class="section-heading-row" data-reveal>
                 <h2 class="display-heading" id="data-collection-title">HOW INFORMATION<br><span>ENTERS STRATOPS</span>
                 </h2>
-                <p class="section-aside">The platform brings different types of public and available source information
-                  into one geospatial environment. They do not carry the same evidentiary weight.</p>
+                <p class="section-aside">StratOps brings information from hundreds of independent public sources and external OSINT APIs into a geospatial research environment. Available data may include public reporting, aviation and maritime observations, orbital catalogs and published notices. Source coverage, update intervals, permitted use and evidentiary weight vary.</p>
               </div>
 
               <div class="pairs3 reference-cards">
@@ -377,10 +377,10 @@
                   </div>
                 </article>
               </div>
-              <p class="reference-note">Source availability and commercial-use permissions vary. We disclose source
-                categories, relevant attribution and interpretation limits without publishing credentials, private
-                infrastructure details or proprietary processing rules. <a href="/about/#data-use">Read the data-use
-                  policy</a>.</p>
+              <div class="method-note" data-reveal>
+                <h3>Reference Note</h3>
+                <p>External APIs, data feeds and publications remain subject to their respective providers’ access conditions, attribution rules and licensing restrictions. StratOps discloses relevant source categories and available attribution without publishing credentials or proprietary processing details. We do not offer unrestricted resale or redistribution of third-party data. Read the <a href="/about/#data-use">data-use and licensing policy</a>.</p>
+              </div>
             </section>
             <section class="section subpage-band" id="misreadings">
               <div class="shell">
@@ -626,8 +626,7 @@
                   <div class="tool-top"><span>02 / CORRECTIONS</span></div>
                   <div class="content-box">
                     <h3>Report a potential error</h3>
-                    <p>If an item appears duplicated, misplaced, outdated or misleading, share the event title or link,
-                      approximate time and supporting public source. Do not send sensitive or classified material.</p><a
+                    <p>If a record appears inaccurate, duplicated, outdated, improperly attributed or inconsistent with a provider’s usage guidelines, <a href="/contact/?intent=correction#contact-form-section">contact StratOps</a> with its title or link, approximate date and supporting evidence. Rights holders may request a review, correction, attribution update, restriction or removal. Do not send sensitive or classified material.</p><a
                       class="text-link" href="/contact/?intent=correction#contact-form-section">Report a correction</a>
                   </div>
                 </article>
@@ -644,7 +643,7 @@
           </div>
         </div>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

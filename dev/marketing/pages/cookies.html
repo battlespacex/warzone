@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Cookies &amp; storage | StratOps by BattlespaceX</title>
   <meta name="description"
     content="Information about cookies, browser storage, external requests and privacy controls on the StratOps website.">
@@ -87,22 +87,24 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Storage &amp; services</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#cookie-notice-1">Browser storage</a></li>
-                    <li><a href="#cookie-notice-2">Essential storage</a></li>
-                    <li><a href="#cookie-notice-3">External requests</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#cookie-notice-4">Browser settings</a>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#cookie-notice-5">Contact</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Storage &amp; services</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#cookie-notice-1">Browser storage</a></li>
+                      <li><a href="#cookie-notice-2">Essential storage</a></li>
+                      <li><a href="#cookie-notice-3">External requests</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#cookie-notice-4">Browser settings</a>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#cookie-notice-5">Contact</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -175,7 +177,7 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

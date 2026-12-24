@@ -12,7 +12,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080b0e">
-  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="robots" content="noindex,follow">
   <title>Privacy policy | StratOps by BattlespaceX</title>
   <meta name="description"
     content="How information may be handled when visiting StratOps, submitting enquiries or using account and newsletter features.">
@@ -87,30 +87,32 @@
         <div class="shell reference-layout">
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
-              <button class="reference-nav-toggle" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <span aria-hidden="true">+</span></button>
-              <div class="reference-nav-body" id="reference-nav-links">
-                <div class="reference-nav-group" data-nav-group="1">
-                  <p class="reference-nav-group-title" id="reference-nav-group-1">Information &amp; purpose</p>
-                  <ul aria-labelledby="reference-nav-group-1" role="list">
-                    <li><a href="#privacy-policy-1">Scope</a></li>
-                    <li><a href="#privacy-policy-2">Information collected</a></li>
-                    <li><a href="#privacy-policy-3">Purpose</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-group" data-nav-group="2">
-                  <p class="reference-nav-group-title" id="reference-nav-group-2">Processing &amp; retention</p>
-                  <ul aria-labelledby="reference-nav-group-2" role="list">
-                    <li><a href="#privacy-policy-4">Service providers</a></li>
-                    <li><a href="#privacy-policy-5">Retention</a></li>
-                    <li><a href="#privacy-policy-6">Public-source records</a></li>
-                  </ul>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#privacy-policy-7">Privacy requests</a>
-                </div>
-                <div class="reference-nav-standalone">
-                  <a href="#privacy-policy-8">Changes</a>
+              <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+              <div class="reference-nav-panel disclosure-panel">
+                <div class="reference-nav-body disclosure-content" id="reference-nav-links">
+                  <div class="reference-nav-group" data-nav-group="1">
+                    <p class="reference-nav-group-title" id="reference-nav-group-1">Information &amp; purpose</p>
+                    <ul aria-labelledby="reference-nav-group-1" role="list">
+                      <li><a href="#privacy-policy-1">Scope</a></li>
+                      <li><a href="#privacy-policy-2">Information collected</a></li>
+                      <li><a href="#privacy-policy-3">Purpose</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-group" data-nav-group="2">
+                    <p class="reference-nav-group-title" id="reference-nav-group-2">Processing &amp; retention</p>
+                    <ul aria-labelledby="reference-nav-group-2" role="list">
+                      <li><a href="#privacy-policy-4">Service providers</a></li>
+                      <li><a href="#privacy-policy-5">Retention</a></li>
+                      <li><a href="#privacy-policy-6">Public-source records</a></li>
+                    </ul>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#privacy-policy-7">Privacy requests</a>
+                  </div>
+                  <div class="reference-nav-standalone">
+                    <a href="#privacy-policy-8">Changes</a>
+                  </div>
                 </div>
               </div>
             </nav>
@@ -225,7 +227,7 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer") %>
+      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

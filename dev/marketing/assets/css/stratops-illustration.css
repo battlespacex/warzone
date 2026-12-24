@@ -33,9 +33,11 @@
   z-index: 1;
   margin: 0;
   display: flex;
+  flex-direction: column;
   text-align: center;
   pointer-events: none;
   max-width: 100%;
+  gap: 10px;
 }
 .multi-domain-illustration--home .domain-header .display-heading {
   font-size: clamp(20px, min(4.2cqw, 6vh), 76px);
