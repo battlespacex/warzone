@@ -769,7 +769,7 @@ a.dock-chip:focus-visible {
   grid-template-columns: minmax(130px, .5fr) minmax(200px, .9fr) minmax(0, 1.7fr);
   gap: 20px;
   padding: clamp(24px, 2.2vw, 38px) 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--border-color);
 }
 
 .source-list span {
@@ -828,7 +828,7 @@ a.dock-chip:focus-visible {
 
 .misread td {
   padding: 20px 24px 20px 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--border-color);
   color: var(--muted);
   vertical-align: top;
 }
@@ -887,7 +887,7 @@ a.dock-chip:focus-visible {
   gap: clamp(20px, 5vw, 100px);
   align-items: start;
   padding: clamp(30px, 3.4vw, 60px) 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--border-color);
 }
 
 .rule-row h3 {
@@ -1268,7 +1268,7 @@ a.dock-chip:focus-visible {
 
 .advantage-tile {
   padding: clamp(24px, 2.6vw, 42px);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--border-color);
   background: var(--bg-alt, #10161a);
   min-width: 0;
   display: flex;
@@ -1480,7 +1480,7 @@ a.dock-chip:focus-visible {
 .inline-points span {
   padding: 9px 13px 8px;
   background: var(--panel);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--border-color);
   font-size: var(--fs-small);
   font-weight: 700;
   letter-spacing: 2px;
@@ -1522,7 +1522,7 @@ a.dock-chip:focus-visible {
 .img-slot.is-placeholder .slot-label em {
   color: var(--text);
   background: rgba(4, 8, 12, .8);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--border-color);
   font-size: var(--fs-small);
 }
 
@@ -1969,7 +1969,7 @@ a.dock-chip:focus-visible {
 
 .chapter-details[open] summary {
   margin-bottom: 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--border-color);
 }
 
 .chapter-details-body {
@@ -2410,14 +2410,14 @@ a.dock-chip:focus-visible {
 
 .technology-source-logo {
   width: 100%;
-  min-height: 80px;
+  min-height: 60px;
   display: grid;
 }
 
 .technology-source-logo img {
   display: block;
   max-width: 100%;
-  max-height: 80px;
+  max-height: 60px;
   object-fit: contain;
   opacity: 0.8;
 }
@@ -2475,7 +2475,7 @@ a.dock-chip:focus-visible {
 .page-partners .partner-card .partner-card-link {
   margin-top: auto;
   padding-top: 16px;
-  border-top: 1px solid var(--border-color);
+  border-top: 2px solid var(--border-color);
   color: var(--accent);
   font-size: var(--fs-small);
   font-weight: 700;
@@ -2800,7 +2800,7 @@ a.dock-chip:focus-visible {
 
   .misread tr {
     padding: 18px 0;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 2px solid var(--border-color);
   }
 
   .misread td {
@@ -3402,11 +3402,12 @@ html:has(.reference-sidebar) {
 
 .reference-note {
   margin: 24px 0 0;
-  padding: 16px 18px;
-  border-left: 2px solid var(--accent);
+  padding: 9px 18px;
+  border-left: 10px solid var(--accent);
   background: var(--panel);
   color: var(--text);
   line-height: 1.65;
+  clip-path: var(--clippath-3);
 }
 
 .reference-note a,
@@ -3467,15 +3468,18 @@ html:has(.reference-sidebar) {
 }
 
 .reference-definition-list {
-  margin-top: 22px;
+  margin-top: 42px;
   display: grid;
   gap: 0;
-  border-top: 1px solid var(--border-color);
 }
 
 .reference-definition-list>div {
   padding: 15px 0;
-  border-bottom: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--border-color);
+}
+
+.reference-definition-list>div:last-child {
+  border-bottom: 0;
 }
 
 .reference-definition-list h4 {
@@ -3493,6 +3497,10 @@ html:has(.reference-sidebar) {
 
 .policy-section>.feature-lead {
   margin: 16px 0 26px;
+}
+
+.policy-section .workflow-steps {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .reference-policy-list {
@@ -3529,7 +3537,7 @@ html:has(.reference-sidebar) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 40px;
-  border-top: 1px solid var(--border-color);
+  border-top: 2px solid var(--border-color);
   padding-block: 22px;
   margin-top: 24px;
 }
@@ -3663,10 +3671,10 @@ html:has(.reference-sidebar) {
     gap: 12px 18px;
   }
 
-  
+
   .reference-nav {
     padding: 22px 17px 15px;
-}
+  }
 
 }
 
@@ -3694,12 +3702,13 @@ html:has(.reference-sidebar) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
 /*********************************************************/
 /*           LEGAL POLICY ACCORDIONS / ABOUT             */
 /*********************************************************/
 
 /* Use the whole card width rather than an implicit grid track. */
-.page-about .policy-section > .reference-policy-list.pair {
+.page-about .policy-section>.reference-policy-list.pair {
   --policy-accent: #77c9eb;
   --policy-accent-width: 10px;
   position: relative;
@@ -3711,33 +3720,31 @@ html:has(.reference-sidebar) {
   width: 100%;
   max-width: none;
   min-width: 0;
-  padding: clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px)
-    clamp(18px, 2vw, 30px) calc(clamp(18px, 2vw, 30px) + var(--policy-accent-width));
+  padding: clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px) calc(clamp(18px, 2vw, 30px) + var(--policy-accent-width));
 }
 
-/* Independent section colors, unaffected by the order of sibling elements. */
-.page-about #legal-notice > .reference-policy-list.pair {
-  --policy-accent: #77c9eb;
+.page-about #legal-notice>.reference-policy-list.pair {
+  --policy-accent: var(--color-magenta-glow);
 }
 
-.page-about #privacy-policy > .reference-policy-list.pair {
-  --policy-accent: #78d569;
+.page-about #privacy-policy>.reference-policy-list.pair {
+  --policy-accent: var(--color-orange-glow);
 }
 
-.page-about #terms-of-use > .reference-policy-list.pair {
-  --policy-accent: #ef924d;
+.page-about #terms-of-use>.reference-policy-list.pair {
+  --policy-accent: var(--color-green-glow);
 }
 
-.page-about #cookie-notice > .reference-policy-list.pair {
-  --policy-accent: #9b85fa;
+.page-about #cookie-notice>.reference-policy-list.pair {
+  --policy-accent: var(--color-purple-glow);
 }
 
-.page-about #data-use > .reference-policy-list.pair {
-  --policy-accent: #6ad4d1;
+.page-about #data-use>.reference-policy-list.pair {
+  --policy-accent: var(--color-blue-glow);
 }
 
-/* Override the shared .pair:nth-child() accent rules only for these cards. */
-.page-about .policy-section > .reference-policy-list.pair::after {
+
+.page-about .policy-section>.reference-policy-list.pair::after {
   content: "";
   position: absolute;
   inset: -2px auto -2px -2px;
@@ -3749,10 +3756,10 @@ html:has(.reference-sidebar) {
 
 .page-about .policy-section .faq,
 .page-about .policy-section .faq-item,
-.page-about .policy-section .faq-item > h3,
+.page-about .policy-section .faq-item>h3,
 .page-about .policy-section .faq-trigger,
 .page-about .policy-section .faq-panel,
-.page-about .policy-section .faq-panel > div {
+.page-about .policy-section .faq-panel>div {
   box-sizing: border-box;
   width: 100%;
   max-width: none;
@@ -3765,7 +3772,7 @@ html:has(.reference-sidebar) {
   align-items: stretch;
 }
 
-.page-about .policy-section .faq-item > h3 {
+.page-about .policy-section .faq-item>h3 {
   font: inherit;
   text-transform: none;
 }
@@ -3798,7 +3805,7 @@ html:has(.reference-sidebar) {
 }
 
 @media (max-width: 640px) {
-  .page-about .policy-section > .reference-policy-list.pair {
+  .page-about .policy-section>.reference-policy-list.pair {
     --policy-accent-width: 6px;
   }
 }

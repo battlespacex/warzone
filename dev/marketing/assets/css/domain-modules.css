@@ -33,7 +33,7 @@ letter-spacing: 2px;
   overflow: hidden;
   text-align: left;
   color: var(--heading);
-  border: 1px solid var(--border-color);
+  border: 2px solid var(--border-color);
   clip-path: var(--clippath-1);
   background: linear-gradient(156deg, rgba(31, 40, 53, .35), rgba(15, 18, 25, .96) 55%), var(--bg-alt);
   box-shadow: none;

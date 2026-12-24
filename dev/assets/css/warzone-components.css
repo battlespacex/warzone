@@ -7814,6 +7814,9 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     line-height: 1.5rem;
 }
 
+.wz-widget-header .wz-widget-kicker .static-icon.stratops-ico-assets-alert-1  {
+    color: var(--color-magenta-glow);
+}
 .wz-widget-header .wz-widget-kicker .wz-widget-title {
     flex: 1;
     min-width: 0;
