@@ -1,1 +1,10 @@
-{}
+{
+  "/about/": {
+    "legal-notice": "/legal/#legal-notice",
+    "privacy-policy": "/legal/#privacy-policy",
+    "terms-of-use": "/legal/#terms-of-use",
+    "cookie-notice": "/legal/#cookie-notice",
+    "data-use": "/legal/#data-use",
+    "audience-privacy": "/legal/#audience-privacy"
+  }
+}

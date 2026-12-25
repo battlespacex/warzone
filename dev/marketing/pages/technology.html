@@ -163,7 +163,7 @@
               </div>
               <div class="method-note" data-reveal>
                 <h3>Technology Source Note</h3>
-                <p>StratOps also integrates public information from hundreds of independent sources and external OSINT APIs. Access, coverage and usage rights vary by provider. Technology and source names identify their respective services, not a partnership or endorsement. Third-party data, imagery, software, typefaces and trademarks retain their applicable terms. Free public access to StratOps does not waive those terms or grant redistribution rights. Read our <a href="/intelligence/#data-collection">OSINT methodology</a> and <a href="/about/#data-use">data-use policy</a>.</p>
+                <p>StratOps also integrates public information from hundreds of independent sources and external OSINT APIs. Access, coverage and usage rights vary by provider. Technology and source names identify their respective services, not a partnership or endorsement. Third-party data, imagery, software, typefaces and trademarks retain their applicable terms. Free public access to StratOps does not waive those terms or grant redistribution rights. Read our <a href="/intelligence/#data-collection">OSINT methodology</a> and <a href="/legal/#data-use">data-use policy</a>.</p>
               </div>
             </section>
             <section aria-labelledby="models-and-assets-title" class="section shell reference-section"
@@ -173,7 +173,7 @@
                 <div class="section-heading-row">
                   <h2 class="display-heading" id="models-and-assets-title">3D ASSETS<br /><span>&amp; VISUAL
                       LANGUAGE</span></h2>
-                  <p class="feature-lead">StratOps develops its own icons, user interface components, design system, 3D models and illustrative animation assets to present complex geospatial information consistently.</p>
+                  <p class="section-aside">StratOps develops its own icons, user interface components, design system, 3D models and illustrative animation assets to present complex geospatial information consistently.</p>
                 </div>
               </div>
               <div class="pairs3 reference-cards">
@@ -195,7 +195,7 @@
                   <div class="tool-top"><span>03 / RIGHTS</span></div>
                   <div class="content-box">
                     <h3>Asset ownership &amp; attribution</h3>
-                    <p>StratOps’ original software, artwork, icons, design system, interface components and 3D models are developed in-house by StratOps under BattlespaceX. Third-party basemaps, imagery, libraries, fonts, source content and trademarks remain subject to their respective ownership, licenses and attribution requirements.</p><a class="text-link" href="/data-use/">Read data-use policy</a>
+                    <p>StratOps’ original software, artwork, icons, design system, interface components and 3D models are developed in-house by StratOps under BattlespaceX. Third-party basemaps, imagery, libraries, fonts, source content and trademarks remain subject to their respective ownership, licenses and attribution requirements.</p><a class="text-link" href="/legal/#data-use">Read data-use policy</a>
                   </div>
                 </article>
               </div>
@@ -206,7 +206,7 @@
           <p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/about/">All About</a>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%= partials("footer") %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

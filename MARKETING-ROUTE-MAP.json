@@ -14,5 +14,7 @@
   "/contact": "/pages/contact.html",
   "/index.html": "/pages/index.html",
   "/404/": "/pages/404.html",
-  "/404": "/pages/404.html"
+  "/404": "/pages/404.html",
+  "/legal/": "/pages/legal.html",
+  "/legal": "/pages/legal.html"
 }

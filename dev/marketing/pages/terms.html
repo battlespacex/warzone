@@ -88,7 +88,8 @@
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
               <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments"
+                  aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
               <div class="reference-nav-panel disclosure-panel">
                 <div class="reference-nav-body disclosure-content" id="reference-nav-links">
                   <div class="reference-nav-group" data-nav-group="1">
@@ -116,16 +117,26 @@
           <div class="reference-content">
             <section aria-labelledby="terms-of-use-title" class="section shell reference-section policy-section"
               id="terms-of-use">
-              <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
-              <h2 class="display-heading" id="terms-of-use-title">TERMS OF <span>USE</span></h2>
-              <p class="feature-lead">Conditions for using the public marketing website and general boundaries for
-                interpreting the platform.</p>
+
+              <div data-reveal>
+                <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
+              </div>
+              <div class="section-heading-row" data-reveal>
+                <h2 class="display-heading" id="terms-of-use-title">TERMS OF <span>USE</span></h2>
+                <p class="section-aside">Conditions for using the public marketing website and general boundaries for
+                  interpreting the platform.</p>
+              </div>
+
               <div class="reference-policy-list">
                 <article class="pair clippath-1 policy-card" id="terms-of-use-1">
                   <div class="tool-top"><span>01 / SCOPE</span></div>
                   <div class="content-box">
                     <h3>Website and application</h3>
-                    <p>The public site describes StratOps and its capabilities. Application access may be subject to additional account terms and service conditions. Any commercial arrangement must be separately agreed and limited to software, services and data uses for which the necessary rights have been obtained. Public access does not grant a license to commercially exploit third-party OSINT data.</p>
+                    <p>The public site describes StratOps and its capabilities. Application access may be subject to
+                      additional account terms and service conditions. Any commercial arrangement must be separately
+                      agreed and limited to software, services and data uses for which the necessary rights have been
+                      obtained. Public access does not grant a license to commercially exploit third-party OSINT data.
+                    </p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="terms-of-use-2">
@@ -191,7 +202,9 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%=
+        partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"'
+        ) %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

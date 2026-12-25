@@ -214,7 +214,7 @@
 
               <div class="method-note" data-reveal>
                 <h3>Reference Note</h3>
-                <p>External APIs, data feeds and publications remain subject to their respective providers’ access conditions, attribution rules and licensing restrictions. StratOps discloses relevant source categories and available attribution without publishing credentials or proprietary processing details. We do not offer unrestricted resale or redistribution of third-party data. Read the <a href="/about/#data-use">data-use and licensing policy</a>.</p>
+                <p>External APIs, data feeds and publications remain subject to their respective providers’ access conditions, attribution rules and licensing restrictions. StratOps discloses relevant source categories and available attribution without publishing credentials or proprietary processing details. We do not offer unrestricted resale or redistribution of third-party data. Read the <a href="/legal/#data-use">data-use and licensing policy</a>.</p>
               </div>
             </section>
             <section aria-labelledby="classification-system-title" class="section shell reference-section"
@@ -280,7 +280,7 @@
           <p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/intelligence/">All Intelligence</a>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%= partials("footer") %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

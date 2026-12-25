@@ -90,7 +90,8 @@
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
               <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments"
+                  aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
               <div class="reference-nav-panel disclosure-panel">
                 <div class="reference-nav-body disclosure-content" id="reference-nav-links">
                   <div class="reference-nav-group" data-nav-group="1">
@@ -107,15 +108,17 @@
           </aside>
           <div class="reference-content">
             <section aria-labelledby="map-layers-title" class="section shell reference-section" id="map-layers">
-              <div class="section-heading-row" data-reveal="">
-                <div>
-                  <p class="sec-tag">MAP INTERFACE</p>
-                  <h2 class="display-heading" id="map-layers-title">CONTROL THE<br /><span>INFORMATION LAYERS</span>
-                  </h2>
-                </div>
-                <p class="feature-lead">Choose the information that matters to your research and understand what each
+
+              <div data-reveal>
+                <p class="sec-tag">MAP INTERFACE</p>
+              </div>
+              <div class="section-heading-row" data-reveal>
+                <h2 class="display-heading" id="map-layers-title">CONTROL THE<br /><span>INFORMATION LAYERS</span>
+                </h2>
+                <p class="section-aside">Choose the information that matters to your research and understand what each
                   layer represents.</p>
               </div>
+
               <div class="reference-media-grid" data-reveal="">
                 <figure class="fig reference-figure reference-portrait">
                   <div class="img-slot real-shot reference-shot"><img
@@ -164,15 +167,17 @@
             </section>
             <section aria-labelledby="event-visualization-title" class="section shell reference-section"
               id="event-visualization">
-              <div class="section-heading-row" data-reveal="">
-                <div>
-                  <p class="sec-tag">EVENT VISUALIZATION</p>
-                  <h2 class="display-heading" id="event-visualization-title">FROM REPORT TO<br /><span>ILLUSTRATIVE
-                      PLAYBACK</span></h2>
-                </div>
-                <p class="feature-lead">A visual explanation of reported event context, clearly separated from actual
+
+              <div data-reveal>
+                <p class="sec-tag">EVENT VISUALIZATION</p>
+              </div>
+              <div class="section-heading-row" data-reveal>
+                <h2 class="display-heading" id="event-visualization-title">FROM REPORT TO<br /><span>ILLUSTRATIVE
+                    PLAYBACK</span></h2>
+                <p class="section-aside">A visual explanation of reported event context, clearly separated from actual
                   evidence.</p>
               </div>
+
               <div class="reference-demo-grid" data-reveal="">
                 <figure class="fig reference-figure">
                   <div class="img-slot real-shot reference-shot"><img
@@ -278,7 +283,7 @@
           <p class="sec-tag">CONTINUE EXPLORING</p><a class="text-link" href="/capabilities/">All Capabilities</a>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%= partials("footer") %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

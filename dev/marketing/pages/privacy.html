@@ -88,7 +88,8 @@
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
               <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments"
+                  aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
               <div class="reference-nav-panel disclosure-panel">
                 <div class="reference-nav-body disclosure-content" id="reference-nav-links">
                   <div class="reference-nav-group" data-nav-group="1">
@@ -120,12 +121,19 @@
           <div class="reference-content">
             <section aria-labelledby="privacy-policy-title" class="section shell reference-section policy-section"
               id="privacy-policy">
-              <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
-              <h2 class="display-heading" id="privacy-policy-title">PRIVACY <span>NOTICE</span></h2><span
-                aria-hidden="true" id="audience-privacy"></span>
-              <p class="feature-lead">How information may be handled when you visit StratOps, contact us or use audience
-                features. For account and newsletter-specific details, see the <a
-                  href="/privacy/#audience-privacy">account and newsletter privacy policy</a> (opens a dialog).</p>
+
+              <div data-reveal>
+                <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
+              </div>
+              <div class="section-heading-row" data-reveal>
+                <h2 class="display-heading" id="privacy-policy-title">PRIVACY <span>NOTICE</span></h2><span
+                  aria-hidden="true" id="audience-privacy"></span>
+                <p class="section-aside">How information may be handled when you visit StratOps, contact us or use
+                  audience
+                  features. For account and newsletter-specific details, see the <a
+                    href="/privacy/#audience-privacy">account and newsletter privacy policy</a> (opens a dialog).</p>
+              </div>
+
               <div class="reference-policy-list">
                 <article class="pair clippath-1 policy-card" id="privacy-policy-1">
                   <div class="tool-top"><span>01 / SCOPE</span></div>
@@ -227,7 +235,9 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%=
+        partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"'
+        ) %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

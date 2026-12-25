@@ -158,7 +158,7 @@
                           aria-describedby="error-captcha"><small class="field-error" id="error-captcha"></small></div>
                     </div>
                     <p class="contact-notice">Your information will be used to respond to your enquiry. Do not include
-                      passwords, sensitive or classified information. Read our <a href="/about/#privacy-policy">privacy
+                      passwords, sensitive or classified information. Read our <a href="/legal/#privacy-policy">privacy
                         notice</a>.</p>
                     <div class="contact-action"><button class="btn btn-primary" type="submit" id="contact-submit"
                         disabled>SEND MESSAGE</button>
@@ -216,7 +216,7 @@
           </div>
         </div>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%= partials("footer") %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

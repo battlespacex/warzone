@@ -40,5 +40,11 @@
     "parent": "contact",
     "label": "Contact",
     "indexable": true
+  },
+  {
+    "name": "legal",
+    "parent": "legal",
+    "label": "Legal notice",
+    "indexable": true
   }
 ]

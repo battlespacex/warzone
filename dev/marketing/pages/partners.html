@@ -314,13 +314,13 @@
                   <h3>Reference Note</h3>
                   <p>For technical and legal context, see <a href="/intelligence/">Intelligence &amp;
                   methodology</a>, <a href="/about/#trust-and-security">Trust &amp; security</a> and <a
-                  href="/about/#data-use">Data use &amp; licensing</a>.</p>
+                  href="/legal/#data-use">Data use &amp; licensing</a>.</p>
               </div>
             </section>
           </div>
         </div>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%= partials("footer") %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

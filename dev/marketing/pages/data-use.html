@@ -88,7 +88,8 @@
           <aside class="reference-sidebar clippath-1" aria-label="Section navigation">
             <nav class="reference-nav" aria-label="Explore Sections">
               <button class="reference-nav-toggle disclosure-trigger" type="button" aria-expanded="true"
-                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments" aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
+                aria-controls="reference-nav-links" hidden>Explore Sections <i class="has-segments"
+                  aria-hidden="true"><span></span><span></span><span></span><span></span></i></button>
               <div class="reference-nav-panel disclosure-panel">
                 <div class="reference-nav-body disclosure-content" id="reference-nav-links">
                   <div class="reference-nav-group" data-nav-group="1">
@@ -112,16 +113,26 @@
           <div class="reference-content">
             <section aria-labelledby="data-use-title" class="section shell reference-section policy-section"
               id="data-use">
-              <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
-              <h2 class="display-heading" id="data-use-title">DATA USE &amp; <span>LICENSING</span></h2>
-              <p class="feature-lead">Guidance for research, attribution, proposed integration and commercial data
-                access.</p>
+
+              <div data-reveal>
+                <p class="sec-tag">STRATOPS / LEGAL &amp; TRUST</p>
+              </div>
+              <div class="section-heading-row" data-reveal>
+                <h2 class="display-heading" id="data-use-title">DATA USE &amp; <span>LICENSING</span></h2>
+                <p class="section-aside">Guidance for research, attribution, proposed integration and commercial data
+                  access.</p>
+              </div>
+
               <div class="reference-policy-list">
                 <article class="pair clippath-1 policy-card" id="data-use-1">
                   <div class="tool-top"><span>01 / ACCESS</span></div>
                   <div class="content-box">
                     <h3>Public availability is not a license</h3>
-                    <p>StratOps integrates independent public sources and external OSINT APIs under provider-specific access and usage conditions. Public availability does not grant the right to bulk collect, reproduce, resell, sublicense or redistribute third-party content. StratOps does not offer its current aggregated third-party feed as an unrestricted commercial dataset. Obtain required permissions before any commercial use.</p>
+                    <p>StratOps integrates independent public sources and external OSINT APIs under provider-specific
+                      access and usage conditions. Public availability does not grant the right to bulk collect,
+                      reproduce, resell, sublicense or redistribute third-party content. StratOps does not offer its
+                      current aggregated third-party feed as an unrestricted commercial dataset. Obtain required
+                      permissions before any commercial use.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="data-use-2">
@@ -137,7 +148,11 @@
                   <div class="tool-top"><span>03 / COMMERCIAL</span></div>
                   <div class="content-box">
                     <h3>Data partnerships and integration</h3>
-                    <p>BattlespaceX can discuss licensing StratOps’ original software, custom development, hosted software-as-a-service (SaaS) evaluations and integration of business-owned or properly licensed data. Each engagement must establish data ownership, permitted processing, display, retention and downstream use before deployment. Third-party sources may need separate licenses or may be excluded. No public B2B API or third-party redistribution right is offered by this notice.</p>
+                    <p>BattlespaceX can discuss licensing StratOps’ original software, custom development, hosted
+                      software-as-a-service (SaaS) evaluations and integration of business-owned or properly licensed
+                      data. Each engagement must establish data ownership, permitted processing, display, retention and
+                      downstream use before deployment. Third-party sources may need separate licenses or may be
+                      excluded. No public B2B API or third-party redistribution right is offered by this notice.</p>
                   </div>
                 </article>
                 <article class="pair clippath-1 policy-card" id="data-use-4">
@@ -153,7 +168,11 @@
                   <div class="tool-top"><span>05 / REQUESTS</span></div>
                   <div class="content-box">
                     <h3>Permissions and corrections</h3>
-                    <p>Data providers and rights holders may use the <a href="/contact/?intent=data#contact-form-section">data partnership and rights enquiry</a> to identify content or licensing concerns, supply applicable guidelines or propose authorized integrations. StratOps will review requests and make appropriate attribution, access, correction or removal changes as required. Commercial access must be agreed separately.</p>
+                    <p>Data providers and rights holders may use the <a
+                        href="/contact/?intent=data#contact-form-section">data partnership and rights enquiry</a> to
+                      identify content or licensing concerns, supply applicable guidelines or propose authorized
+                      integrations. StratOps will review requests and make appropriate attribution, access, correction
+                      or removal changes as required. Commercial access must be agreed separately.</p>
                   </div>
                 </article>
               </div>
@@ -171,7 +190,9 @@
           </ul>
         </section>
       </main>
-      <%= partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"') %>
+      <%=
+        partials("footer").replace(/href=(["'])(?:https:\/\/stratops\.space)?(?:\/about\/?)?#(?:audience-privacy|privacy-policy)\1/gi, 'href="/about/#privacy-policy"'
+        ) %>
         <%= partials("dialogs").replace("{{STRATOPS_PRIVACY_POLICY}}", ()=> partials("stratops-privacy-policy")) %>
 </body>
 

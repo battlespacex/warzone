@@ -17,6 +17,10 @@
   padding-block: clamp(76px, 6.5vw, 155px);
 }
 
+.stratops-subpage.page-legal .section {
+  padding-block: clamp(64px, 5vw, 70px)
+}
+
 .stratops-subpage h2,
 .stratops-subpage h3 {
   overflow-wrap: break-word;
@@ -218,7 +222,7 @@ p.sec-tag {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  min-height: min(41svh, 800px);
+  min-height: min(44svh, 800px);
   /* border-bottom: 2px solid var(--border-color);
   backdrop-filter: blur(5px); */
   margin-bottom: 50px;
@@ -703,12 +707,12 @@ a.dock-chip:focus-visible {
 }
 
 .ev-card dt {
-    margin-top: 15px;
-    color: var(--accent);
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    font-weight: 700;
-    font-family: var(--heading-font);
+  margin-top: 15px;
+  color: var(--accent);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-weight: 700;
+  font-family: var(--heading-font);
 }
 
 .ev-card dd {
@@ -2191,6 +2195,7 @@ a.dock-chip:focus-visible {
 }
 
 .demo-actions {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -3167,17 +3172,7 @@ a.dock-chip:focus-visible {
   }
 }
 
-/* Reserve space for the fixed desktop header, including short scaled viewports. */
-@media (min-width: 981px) {
-
-  .stratops-subpage .page-banner>.banner-inner {
-    min-height: 0;
-  }
-}
-
-/* ---------- Public reference / trust extensions ----------
-   Scoped to the marketing layout; existing application and shared dialogs are untouched. */
-/* Editable navigation sizing and backgrounds. All groups are visible; no group accordions. */
+/* ---------- Public reference / trust extensions ----------*/
 .reference-layout {
   --reference-sidebar-width: clamp(230px, 17vw, 290px);
   --reference-column-gap: clamp(44px, 4vw, 80px);
@@ -3290,12 +3285,15 @@ a.dock-chip:focus-visible {
 }
 
 .reference-nav-standalone {
-  min-width: 0;
   background: var(--border-color);
-  padding: 10px;
-  z-index: 1;
-  margin: 0;
   clip-path: var(--clippath-3);
+  margin: 0;
+  min-width: 0;
+  padding: 10px 20px 20px;
+  z-index: 1;
+  margin: 0 -30px -30px;
+  box-sizing: border-box;
+  width: calc(100% - -60px);
 }
 
 .reference-nav a {
@@ -3644,6 +3642,8 @@ html:has(.reference-sidebar) {
 
   .reference-nav-standalone {
     margin: 0 0 7px;
+    width: 100%;
+    padding: 10px;
   }
 }
 
@@ -3784,7 +3784,7 @@ html:has(.reference-sidebar) {
 
   .reference-sidebar {
     position: sticky;
-    top: var(--reference-nav-top, calc(var(--header-height) + 30px));
+    top: 90px;
     z-index: 35;
     align-self: start;
     min-width: 0;
@@ -3837,20 +3837,37 @@ html:has(.reference-sidebar) {
     padding: 15px 17px 10px;
   }
 }
+
 /* Shared account/newsletter privacy policy, rendered directly on the About page. */
 .page-about .audience-policy-inline {
   margin-top: clamp(24px, 3vw, 48px);
   padding: clamp(18px, 2.5vw, 36px);
-  border: 1px solid var(--border-color);
   background: var(--panel);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.page-about .audience-policy-inline > h3 {
+
+.page-about .audience-policy-inline>h3 {
   color: var(--heading);
   margin: 0 0 18px;
-  font-size: var(--fs-h4);
+  font-size: var(--fs-h3);
+  font-family: var(--heading-font);
+  text-transform: uppercase;
+  letter-spacing: 2px;
 }
-.page-about .audience-policy-content { display: grid; gap: 12px; min-width: 0; }
-.page-about .audience-policy-content p { margin: 0; max-width: none; }
-.page-about .audience-policy-content a { color: var(--accent); text-decoration: underline; }
+
+.page-about .audience-policy-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.page-about .audience-policy-content p {
+  margin: 0;
+  max-width: none;
+}
+
+.page-about .audience-policy-content a {
+  color: var(--accent);
+  text-decoration: underline;
+}

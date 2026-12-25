@@ -6,6 +6,7 @@ import '../css/pages.css';
 import '../css/stratops-illustration.css';
 import './stratops-illustration.js';
 import './contact.js';
+import './legacy-anchors.js';
 import './newsletter-dialog.js';
 import './reference-navigation.js';
 import './footer-navigation.js';
