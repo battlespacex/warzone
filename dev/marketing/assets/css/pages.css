@@ -517,7 +517,6 @@ a.dock-chip:focus-visible {
   color: var(--heading);
   font: 600 var(--fs-h2) /var(--line-height-1) var(--heading-font);
   text-transform: uppercase;
-  text-shadow: var(--heading-shadow);
 }
 
 .chapter-tag {
@@ -987,7 +986,6 @@ a.dock-chip:focus-visible {
   font: 600 var(--fs-h3)/1.07 var(--heading-font);
   color: var(--heading);
   text-transform: uppercase;
-  text-shadow: var(--heading-shadow);
 }
 
 .cta-inset p {
