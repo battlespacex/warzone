@@ -2173,7 +2173,7 @@ a.dock-chip:focus-visible {
 
 .demo-visual .img-slot {
   height: 100%;
-  aspect-ratio: auto;
+  aspect-ratio: 16 / 9;
 }
 
 .demo-copy {
