@@ -909,17 +909,17 @@ background-color: var(--color-bg) !important;
 .wz--dropdown {
     color-scheme: dark;
     height: 3rem;
-    line-height: 1.8;
+    line-height: 3rem;
     width: 100%;
     max-width: 100%;
     min-width: 100%;
-    padding: .3rem 3.5rem 0 .7rem;
+    padding: 0 3.5rem 0 1rem;
     cursor: pointer;
 }
 
 .wz--input {
     height: 3rem;
-    line-height: 24rem;
+    line-height: 3rem;
     width: 100%;
     max-width: 24rem;
     min-width: 15rem;

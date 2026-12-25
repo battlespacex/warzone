@@ -216,8 +216,10 @@ export function readReplayStyle(kind, overrides = {}, scope = document.documentE
     style.demoPulseColor = cssColor('demo-pulse-color', completion.toCssColorString());
     const completionOpacity = overrides['demo-completion-opacity'] == null && overrides['impact-opacity'] != null
         ? opacity('impact-opacity', 0.22) : opacity('demo-completion-opacity', 0.22);
-    style.demoCompletion = { ...style, areaColor: completion, areaInterior: completionOpacity,
-        areaFill: completionFill.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55) };
+    style.demoCompletion = {
+        ...style, areaColor: completion, areaInterior: completionOpacity,
+        areaFill: completionFill.withAlpha(completionOpacity), areaBoundary: opacity('demo-completion-glow', 0.55)
+    };
     Object.assign(style, {
         "demo-pulse-stagger": style.demoPulseStagger, "demo-pulse-start": style.demoPulseStart,
         "demo-flight-ms": style.demoFlight, "demo-hold-ms": style.demoHold, "demo-fade-ms": style.demoFade,
@@ -348,7 +350,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     };
     let trailPositions = [], following = false, cameraOwned = false, arrival = false, lastLoad = null, modelReady = false, cameraSnapshot = null;
     let regional = false, managedPlayback = false, framing = false, recoveryFlight = false, cameraGeneration = 0;
-    const restoreCamera = (onSettled = () => {}, aerial = false) => {
+    const restoreCamera = (onSettled = () => { }, aerial = false) => {
         const owned = cameraOwned, snapshot = cameraSnapshot; cameraOwned = false; cameraSnapshot = null;
         framing = false; const generation = ++cameraGeneration; releaseCamera();
         const requiredAreaRestore = managedPlayback && (regional || stageTransform);
@@ -388,8 +390,10 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (!cache.getMaterial(type)) cache.addMaterial(type, {
             fabric: {
                 type,
-                uniforms: { color: Cesium.Color.WHITE, fillColor: Cesium.Color.WHITE, pulseColor: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
-                    glowWidth: 0.25, reveal: 1.0, waveWidth: 0.07, ...waves },
+                uniforms: {
+                    color: Cesium.Color.WHITE, fillColor: Cesium.Color.WHITE, pulseColor: Cesium.Color.WHITE, fillOpacity: 0.22, boundaryOpacity: 0.55,
+                    glowWidth: 0.25, reveal: 1.0, waveWidth: 0.07, ...waves
+                },
                 source: `
                     czm_material czm_getMaterial(czm_materialInput materialInput) {
                         czm_material material = czm_getDefaultMaterial(materialInput);
@@ -425,7 +429,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             reveal: 1, waveWidth: style.demoPulseWidth, ...waves,
             getType: () => type,
             getValue(_time, result = {}) {
-                for (const k of ['color','fillColor','pulseColor','fillOpacity','boundaryOpacity','glowWidth','reveal','waveWidth', ...waveKeys]) result[k] = this[k];
+                for (const k of ['color', 'fillColor', 'pulseColor', 'fillOpacity', 'boundaryOpacity', 'glowWidth', 'reveal', 'waveWidth', ...waveKeys]) result[k] = this[k];
                 return result;
             },
             equals(other) { return this === other; }
@@ -460,8 +464,10 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         const attitude = stageTransform ? stageAttitude(flight) : route
             ? replayPresentationAttitude(route.start, route.end, flight, route.baseHeight, route.endHeight, route.peak) : { heading: 0, pitch: 0 };
         model.orientation = createReplayOrientation(position, attitude, style, kind);
-        if (model.model) Object.assign(model.model, { scale: isDemo() && !stageTransform ? style.demoScale : style.scale,
-            minimumPixelSize: isDemo() && !stageTransform ? style.demoMinPx : style['min-pixel-size'], maximumScale: style['scale-max'] });
+        if (model.model) Object.assign(model.model, {
+            scale: isDemo() && !stageTransform ? style.demoScale : style.scale,
+            minimumPixelSize: isDemo() && !stageTransform ? style.demoMinPx : style['min-pixel-size'], maximumScale: style['scale-max']
+        });
         model.show = locationOnly || showModel && !!route && flight < 1;
         model.label.show = locationOnly || synthetic && !stageTransform && (isDemo() || style['label-show'] >= 0.5);
         model.label.font = style.labelFont;
@@ -582,7 +588,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                         listener({ progress, playing: false, failed: true, error: failure });
                         return false;
                     } else {
-                        if (now - loadingSince >= 30000) { failure = 'Model initialization did not complete; no flight or impact was shown.'; pause(); restoreCamera(); for (const entity of entities) viewer.entities.remove(entity); entities = []; model = ring = line = null; rings = []; listener({progress,playing:false,failed:true,error:failure}); return false; }
+                        if (now - loadingSince >= 30000) { failure = 'Model initialization did not complete; no flight or impact was shown.'; pause(); restoreCamera(); for (const entity of entities) viewer.entities.remove(entity); entities = []; model = ring = line = null; rings = []; listener({ progress, playing: false, failed: true, error: failure }); return false; }
                         last = 0; viewer.scene.requestRender(); return true;
                     }
                 }
@@ -633,10 +639,15 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             const longitudeSpan = bounds && (bounds.maxLon >= bounds.minLon
                 ? bounds.maxLon - bounds.minLon : bounds.maxLon - bounds.minLon + 360);
             areaRange = bounds ? Math.max(bounds.maxLat - bounds.minLat, longitudeSpan) * 160000 : 90000;
-            model = viewer.entities.add({ id: `${task}:area`, position: anchor,
+            model = viewer.entities.add({
+                id: `${task}:area`, position: anchor,
                 ...(bounds ? { rectangle: { coordinates: Cesium.Rectangle.fromDegrees(bounds.minLon, bounds.minLat, bounds.maxLon, bounds.maxLat), material: createReportedAreaMaterial(true, style) } }
-                    : { ellipse: { semiMajorAxis: style.areaRadius, semiMinorAxis: style.areaRadius,
-                        granularity: style.areaGranularity, material: createReportedAreaMaterial(false, style) } }),
+                    : {
+                        ellipse: {
+                            semiMajorAxis: style.areaRadius, semiMinorAxis: style.areaRadius,
+                            granularity: style.areaGranularity, material: createReportedAreaMaterial(false, style)
+                        }
+                    }),
                 point: bounds || style.areaDot.pixelSize === 0 ? undefined : style.areaDot,
                 ...(!managedPlayback && { billboard: createReportedAreaLabel(`${label}\nIllustrative area · boundary unverified`, style.areaLabel) })
             });
@@ -655,12 +666,14 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (isDemo()) updateDemoLabel();
         if (locationOnly) model.label.text = `${incidentLabel || 'Reported event location'} — illustrative; trajectory and interception altitude unknown`;
         rings = locationOnly || isDemo() ? [] : viewer.__warzone?.createReplayImpactRings?.(target.lon, target.lat) || [];
-        ring = locationOnly ? {show:false} : rings[0] || viewer.entities.add({
+        ring = locationOnly ? { show: false } : rings[0] || viewer.entities.add({
             id: `${task}:impact`, position: stageTransform ? updateCompletionPosition(routeSamples.at(-1), true) : anchor,
-            ellipse: isDemo() ? { semiMajorAxis: style.demoRadius, semiMinorAxis: style.demoRadius, granularity: style.areaGranularity,
+            ellipse: isDemo() ? {
+                semiMajorAxis: style.demoRadius, semiMinorAxis: style.demoRadius, granularity: style.areaGranularity,
                 // With no explicit height, Cesium drapes the ellipse over the terrain.
                 ...(stageTransform && { classificationType: Cesium.ClassificationType?.TERRAIN }),
-                material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion) }
+                material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion)
+            }
                 : { height: ground, semiMajorAxis: 1, semiMinorAxis: 1, material: color() },
             ...(isDemo() && !stageTransform && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
         });
@@ -785,7 +798,7 @@ const controls = new WeakMap();
 export function mountReplayInformation(row) {
     const trigger = document.createElement('button'); trigger.type = 'button'; trigger.className = 'wz-replay-information';
     const icon = document.createElement('span'); icon.className = 'static-icon stratops-ico-assets-alert-1'; icon.setAttribute('aria-hidden', 'true');
-    trigger.append(icon, document.createTextNode('Illustrative Visualization'));
+    trigger.append(icon, document.createTextNode('Illustrative Playback'));
     const tip = document.createElement('span'); tip.className = 'wz-gnss-tooltip wz-replay-tooltip'; tip.id = 'wz-replay-tip-' + Math.random().toString(36).slice(2); tip.setAttribute('role', 'tooltip'); tip.setAttribute('popover', 'auto');
     tip.textContent = 'Visualize Event plays a fictional flight demonstration. Reported Area shows available geographic context with an illustrative boundary. Neither reconstructs the incident or establishes a trajectory, ground impact or interception altitude.';
     trigger.setAttribute('aria-describedby', tip.id); trigger.setAttribute('aria-expanded', 'false');
@@ -804,6 +817,18 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     const info = classifyEventReplay(event, Date.now(), { allowIncidentArea: true });
     const animationKind = info.animationKind && Object.hasOwn(REPLAY_MODELS, info.animationKind) ? info.animationKind : null;
     if (!info.eligible || (compact && !animationKind)) { controls.delete(host); return; }
+    const geography = readEventLocation(event);
+    const region = !info.available && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
+        ? REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
+    // Render only actions that pass the existing geographic checks.
+    const canShowArea = () => Boolean((info.available || region) &&
+        isWithinReplayRegion(info.impact || replayRegionCenter(region), getActiveRegion()));
+    const canPlay = () => Boolean(animationKind && canShowArea() &&
+        isWithinReplayRegion(info.impact || replayRegionCenter(region), getActiveRegion(),
+            readReplayStyle(animationKind).demoChaseDistance + 3500));
+    const canVisualize = canPlay();
+    const canReportArea = !compact && canShowArea();
+    if (!canVisualize && !canReportArea) { controls.delete(host); return null; }
     const row = document.createElement('div'); row.className = 'wz-event-replay';
     host.hidden = false;
     const presentationLabel = `${info.intelligence.incidentType} | Origin: ${info.intelligence.originStatus}${info.intelligence.associatedCountry ? ' | Association: ' + info.intelligence.associatedCountry + ' (inferred)' : ''}`;
@@ -813,23 +838,15 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     button.title = `Visualize Event — ${info.classification}`;
     button.setAttribute('aria-label', 'Visualize Event');
 
-    const icon = document.createElement('div');
-    icon.className = 'static-icon stratops-ico-next-1';
-    icon.setAttribute('aria-hidden', 'true');
     if (!compact) {
-        const span = document.createElement('span');
-        span.setAttribute('aria-hidden', 'true');
-        button.append(span);
+        button.append(document.createTextNode('Visualize'));
+    } else {
+        button.append(document.createTextNode('View'));
     }
-    button.append(icon);
-    if (!compact) button.append(document.createTextNode(' Visualize Event'));
     status.hidden = compact;
 
     if (compact) { row.addEventListener('click', e => e.stopPropagation()); row.addEventListener('keydown', e => e.stopPropagation()); }
-    if (animationKind) row.append(button);
-    const geography = readEventLocation(event);
-    const region = !info.available && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
-        ? REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
+    if (canVisualize) row.append(button);
     const openArea = () => {
         const viewer = window.__warzoneViewer;
         if (!viewer || activeEventId) return;
@@ -847,11 +864,15 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         }
         playGeneration++;
         historical ||= createEventReplay(viewer, 'reported-area');
-        historical.load('neutral', info.impact, { effect: 'reported-area', managed: true,
-            bounds: region?.bounds, label: info.intelligence.incidentType });
+        historical.load('neutral', info.impact, {
+            effect: 'reported-area', managed: true,
+            bounds: region?.bounds, label: info.intelligence.incidentType
+        });
         activeEventId = info.id;
-        playbackNotice = createReportedAreaPanel({ event, info, geography, region,
-            radius: readReplayStyle('neutral').areaRadius, onClose: () => finishHistoricalReplay(info.id) });
+        playbackNotice = createReportedAreaPanel({
+            event, info, geography, region,
+            radius: readReplayStyle('neutral').areaRadius, onClose: () => finishHistoricalReplay(info.id)
+        });
         document.body.append(playbackNotice);
         unsubscribeAreaPosition = trackReportedAreaPanel(viewer, playbackNotice, historical.getPosition());
         viewer.__warzone?.setEventPresentationFocus?.(info.id, { reportedArea: true });
@@ -865,7 +886,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             finishHistoricalReplay(info.id);
         });
     };
-    if (animationKind) button.addEventListener('click', () => {
+    if (canVisualize) button.addEventListener('click', () => {
         const viewer = window.__warzoneViewer;
         if (!viewer || activeEventId) return;
         const warn = message => { status.hidden = false; status.textContent = message; };
@@ -951,7 +972,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         historical.frame();
         historical.play();
     });
-    if (!compact) {
+    if (canReportArea) {
         const area = document.createElement('button');
         area.type = 'button';
         area.className = 'btn-secondary white';
@@ -967,7 +988,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         });
         row.append(area);
     }
-    if (!compact && animationKind) mountReplayInformation(row);
+    if (!compact && canVisualize) mountReplayInformation(row);
     row.append(status);
     host.append(row); controls.set(host, row);
     return row;

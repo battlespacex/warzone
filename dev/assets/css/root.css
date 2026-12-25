@@ -180,11 +180,11 @@
 
 /* #region =========== Backgrounds =========== */
 :root {
-    --color-bg-dark: rgba(32, 38, 49, 0.85);
-    --color-bg-header: rgb(69, 80, 94, 0.6);
-    --color-bg-row: rgb(46 53 63 / 86%);
-    --color-bg-modal: rgb(40 47 58 / 48%);
-    --color-bg-overlay: rgba(25, 30, 39, 0.5);
+    --color-bg-dark: rgba(32 38 49 / 86%);
+    --color-bg-header: rgb(69 80 94 / 70%);
+    --color-bg-row: rgba(51, 59, 70, 0.86);
+    --color-bg-modal: rgb(40 47 58 / 65%);
+    --color-bg-overlay: rgba(25 30 39 / 70%);
     --report-pdf-toolbar-bg: #18222c;
     --report-pdf-sidebar-bg: #111920;
     --report-pdf-viewer-bg: #090f14;

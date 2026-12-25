@@ -64,7 +64,15 @@ function startDeferredVideo(layer, video, markUnavailable) {
     }
 
     const source = video.querySelector("source[data-src]");
-    const sourceUrl = String(source?.dataset?.src || "").trim();
+    const isPortrait = window.matchMedia(
+        "(orientation: portrait)"
+    ).matches;
+
+    const sourceUrl = String(
+        (isPortrait && source?.dataset?.srcPortrait)
+        || source?.dataset?.src
+        || ""
+    ).trim();
     if (!source || !sourceUrl) {
         markUnavailable();
         return false;
