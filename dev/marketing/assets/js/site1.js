@@ -460,8 +460,8 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
   // Hero video: responsive source selection, including mobile portrait autoplay.
   // Never download the background movie until playback is permitted/requested.
   // Edit these two URLs independently when the portrait video is ready.
-  const HERO_VIDEO_DESKTOP = "/assets/stratops-startup-v1.mp4";
-  const HERO_VIDEO_PORTRAIT = "/assets/stratops-startup-v1.mp4";
+  const HERO_VIDEO_DESKTOP = "/marketing/assets/stratops-desktop-v1.mp4";
+  const HERO_VIDEO_PORTRAIT = "/marketing/assets/stratops-mobile-v1.mp4";
   const video = document.getElementById("hero-video");
   const videoToggle = document.getElementById("video-toggle");
   const network = navigator.connection || navigator.mozConnection || navigator.webkitConnection;

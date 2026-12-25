@@ -49,7 +49,7 @@ module.exports = (_env = {}, argv = {}) => {
     templateParameters: compilation => {
       if (name === 'index') compilation?.fileDependencies.add(path.join(siteRoot, 'partials/illustration.html'));
       compilation?.fileDependencies.add(privacyPolicyPartial);
-      for (const part of ['header','footer','icons','dialogs']) compilation?.fileDependencies.add(path.join(siteRoot, 'partials', part + '.html'));
+      for (const part of ['header', 'footer', 'icons', 'dialogs']) compilation?.fileDependencies.add(path.join(siteRoot, 'partials', part + '.html'));
       compilation?.fileDependencies.add(path.join(siteRoot, 'config/routes.json'));
       compilation?.fileDependencies.add(path.join(siteRoot, 'config/legacy-anchors.json'));
       return { domains: portalDomains, pageName: name, partials: part => partials(part, name) };
@@ -75,7 +75,7 @@ module.exports = (_env = {}, argv = {}) => {
       new HtmlWebpackPlugin({ template: path.join(siteRoot, 'pages/404.html'), filename: 'pages/404.html', inject: false }),
       new CopyPlugin({
         patterns: [
-          { from: 'dev/assets/videos/stratops-startup-v1.mp4', to: 'assets/stratops-startup-v1.mp4' },
+          { from: 'dev/marketing/assets/videos', to: 'assets/videos' },
           { from: 'dev/assets/images/web/stratops-og-preview.jpg', to: 'assets/web/stratops-og-preview.jpg' },
           { from: 'dev/assets/fonts/Chakra_Petch/ChakraPetch-SemiBold.ttf', to: 'assets/chakra-semibold.ttf' },
           { from: 'dev/assets/fonts/Chakra_Petch/OFL.txt', to: 'assets/chakra-OFL.txt' },

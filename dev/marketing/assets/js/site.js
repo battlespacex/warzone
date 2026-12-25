@@ -460,19 +460,18 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
     });
   });
 
-  // Hero video: responsive source selection, including mobile portrait autoplay.
-  // Never download the background movie until playback is permitted/requested.
-  // Edit these two URLs independently when the portrait video is ready.
-  const HERO_VIDEO_DESKTOP = "/assets/stratops-startup-v1.mp4";
-  const HERO_VIDEO_PORTRAIT = "/assets/stratops-startup-v1.mp4";
+  // Hero video: muted inline playback, with a visible poster and manual retry.
+  // The shared movie is copied by webpack; an optional portrait URL can be supplied in HTML.
   const video = document.getElementById("hero-video");
   const videoToggle = document.getElementById("video-toggle");
+  const hero = video?.closest(".hero");
+  const heroMedia = video?.closest(".hero-media");
   const network = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   const smallScreen = window.matchMedia("(max-width: 800px)");
   const mobilePortrait = window.matchMedia("(max-width: 800px) and (orientation: portrait)");
 
   function heroVideoSource() {
-    return mobilePortrait.matches ? HERO_VIDEO_PORTRAIT : HERO_VIDEO_DESKTOP;
+    return (mobilePortrait.matches && video?.dataset.srcPortrait) || video?.dataset.src || "";
   }
   let manuallyPaused = false;
   let explicitlyRequested = false;
@@ -484,89 +483,104 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
 
   function updateVideoLabel() {
     if (!video || !videoToggle) return;
-
-    const playing = !video.paused && !video.ended;
-    const icon = videoToggle.querySelector(".font-icon");
+    const playing = !video.paused && !video.ended && !video.error;
+    videoToggle.classList.toggle("is-playing", playing);
     const label = videoToggle.querySelector(".video-toggle-label");
-
-    if (icon) {
-      icon.classList.toggle("stratops-ico-pause-1", playing);
-      icon.classList.toggle("stratops-ico-next-1", !playing);
-    }
-
-    if (label) {
-      label.textContent = playing ? "PAUSE MOTION" : "PLAY MOTION";
-    }
-
-    videoToggle.setAttribute(
-      "aria-label",
-      playing ? "Pause background video" : "Play background video"
-    );
+    if (label) label.textContent = playing ? "PAUSE MOTION" : "PLAY MOTION";
+    videoToggle.setAttribute("aria-label", playing ? "Pause background video" : "Play background video");
   }
 
-  function attemptVideoPlay() {
-    if (!video || manuallyPaused || document.hidden || !videoInView || root.classList.contains("motion-paused")) return;
+  function pauseHeroVideo() {
+    if (!video) return;
+    video.autoplay = false;
+    video.pause();
+    updateVideoLabel();
+  }
+
+  function attemptVideoPlay(userInitiated = false) {
+    if (!video || manuallyPaused || document.hidden || (!videoInView && !userInitiated)
+        || root.classList.contains("motion-paused")) return;
     if (!(explicitlyRequested || mayAutoplayVideo())) return;
     const source = heroVideoSource();
-    if (video.getAttribute("src") !== source) {
+    if (!source) return;
+    // Set the actual media properties before loading or playing (important for mobile Safari).
+    video.defaultMuted = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.autoplay = true;
+    if (video.getAttribute("src") !== source || (userInitiated && video.error)) {
+      heroMedia?.classList.remove("has-video-frame");
       video.src = source;
-      if (videoToggle) videoToggle.hidden = false;
       video.load();
     }
     try {
       const playResult = video.play();
       if (playResult && typeof playResult.catch === "function") {
-        playResult.catch(() => updateVideoLabel()); // Autoplay may be blocked; user can retry.
+        playResult.catch(() => updateVideoLabel());
       }
     } catch (_) {
       updateVideoLabel();
     }
   }
 
-  if (video && videoToggle) {
-    // The original page showed its video control before playback, including on mobile.
-    // Keep that behavior instead of hiding the button on devices that don't autoplay.
+  if (video && videoToggle && hero) {
     videoToggle.hidden = false;
     updateVideoLabel();
-    video.addEventListener("playing", updateVideoLabel);
+    video.addEventListener("playing", () => {
+      if (manuallyPaused || document.hidden || !videoInView || root.classList.contains("motion-paused")
+          || !(explicitlyRequested || mayAutoplayVideo())) {
+        pauseHeroVideo();
+        return;
+      }
+      heroMedia?.classList.add("has-video-frame");
+      updateVideoLabel();
+    });
     video.addEventListener("pause", updateVideoLabel);
     video.addEventListener("error", () => {
-      videoToggle.hidden = true; // Missing/corrupt movie; poster remains visible.
+      heroMedia?.classList.remove("has-video-frame");
+      video.autoplay = false;
+      updateVideoLabel(); // Keep the control available for retry and preserve the poster.
     });
     videoToggle.addEventListener("click", () => {
-      if (video.paused) {
+      if (video.paused || video.error) {
         explicitlyRequested = true;
         manuallyPaused = false;
-        attemptVideoPlay();
+        // Play directly inside the tap handler, even before the observer callback runs.
+        const rect = hero.getBoundingClientRect();
+        videoInView = rect.bottom > 0 && rect.top < window.innerHeight;
+        attemptVideoPlay(true);
       } else {
         manuallyPaused = true;
-        video.pause();
+        pauseHeroVideo();
       }
     });
+    const rect = hero.getBoundingClientRect();
+    videoInView = rect.bottom > 0 && rect.top < window.innerHeight;
+    if (videoInView) attemptVideoPlay();
     if ("IntersectionObserver" in window) {
       const videoObserver = new IntersectionObserver((entries) => {
         videoInView = entries.some((entry) => entry.isIntersecting);
         if (videoInView) attemptVideoPlay();
-        else video.pause();
-      }, { threshold: 0.05 });
-      videoObserver.observe(video);
-    } else {
-      videoInView = true;
-      attemptVideoPlay();
+        else pauseHeroVideo();
+      }, { threshold: 0 });
+      videoObserver.observe(hero);
     }
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) video.pause();
+      if (document.hidden) pauseHeroVideo();
       else attemptVideoPlay();
     });
-    // Switch sources on rotation or viewport changes, without overriding manual pause.
-    const handleOrientationChange = () => {
-      attemptVideoPlay();
-    };
+    window.addEventListener("pageshow", () => attemptVideoPlay());
+    const handleOrientationChange = () => attemptVideoPlay();
     if (typeof mobilePortrait.addEventListener === "function") {
       mobilePortrait.addEventListener("change", handleOrientationChange);
     } else if (typeof mobilePortrait.addListener === "function") {
       mobilePortrait.addListener(handleOrientationChange);
     }
+    const handleConnectionChange = () => {
+      if (!(explicitlyRequested || mayAutoplayVideo())) pauseHeroVideo();
+      else attemptVideoPlay();
+    };
+    network?.addEventListener?.("change", handleConnectionChange);
   }
 
 
@@ -630,7 +644,7 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
     motionControl.setAttribute('aria-pressed', String(paused));
     motionControl.textContent = paused ? 'Resume motion' : 'Pause motion';
     syncReveals();
-    if (paused && video) video.pause();
+    if (paused && video) pauseHeroVideo();
     else attemptVideoPlay();
     if (videoToggle) updateVideoLabel();
     requestScrollRender();
@@ -641,7 +655,7 @@ if (STRATOPS_ACCOUNTS_PUBLIC) {
     if (reducedMotion.matches) {
       parallaxItems.forEach((item) => item.style.removeProperty("--parallax-y"));
       showEverything();
-      if (video && !video.paused) video.pause();
+      if (video) pauseHeroVideo();
       if (videoToggle) updateVideoLabel();
     } else {
       requestScrollRender();

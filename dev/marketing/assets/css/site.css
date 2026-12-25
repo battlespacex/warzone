@@ -5379,3 +5379,60 @@ body.stratops-public dialog.newsletter-dialog[open] {
     transition: none;
   }
 }
+
+/* Homepage hero media: preserve a branded background until a video frame plays. */
+.hero-media:not(.has-video-frame) {
+  background: url("/assets/images/web/stratops-hero-bg-1.webp") left / cover no-repeat;
+}
+
+.video-toggle {
+  z-index: 3;
+  width: 44px;
+  height: 44px;
+  color: var(--accent, #75d7dc);
+  background: rgba(8, 11, 14, .72);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+
+.video-toggle[hidden] {
+  display: none;
+}
+
+.video-toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.video-toggle .video-play-glyph {
+  display: block;
+  width: 0;
+  height: 0;
+  margin-left: 3px;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+  border-left: 12px solid currentColor;
+}
+
+.video-toggle.is-playing .video-play-glyph {
+  width: 12px;
+  height: 16px;
+  margin-left: 0;
+  border: 0;
+  border-left: 4px solid currentColor;
+  border-right: 4px solid currentColor;
+}
+
+@media (max-width: 980px) {
+  .hero-media {
+    transform: none;
+    inset: 0;
+  }
+  .hero-video {
+    object-position: center;
+  }
+  .video-toggle {
+    top: calc(var(--mobile-header-height, 72px) + 12px);
+    bottom: auto;
+  }
+}

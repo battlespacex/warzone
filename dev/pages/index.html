@@ -71,10 +71,11 @@
         </h1>
         <div id="warzone-app" class="warzone-app" data-api-base="/api">
             <div id="wz-startup-background" class="wz-startup-background" aria-hidden="true">
-                <video id="wz-startup-video" class="wz-startup-background__video" autoplay muted loop playsinline
-                    preload="none" tabindex="-1">
-                    <source data-src="/assets/videos/stratops-startup-v1.mp4" type="video/mp4" />
-                </video>
+            <video id="startup-video" class="wz-startup-background__video" muted loop playsinline webkit-playsinline preload="none"
+              aria-hidden="true" tabindex="-1" 
+              data-src="/assets/videos/stratops-desktop-v1.mp4"
+              data-src-portrait="/assets/videos/stratops-mobile-v1.mp4">
+            </video>
             </div>
             <%= partials("pre-entry-showcase") %>
                 <%= partials("popups") %>

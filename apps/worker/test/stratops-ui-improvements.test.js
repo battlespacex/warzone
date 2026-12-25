@@ -79,8 +79,8 @@ test("decorative startup video fades in from black after deferred first-frame re
 
   assert.match(page, /id="wz-startup-video"[\s\S]*?preload="none"/);
   assert.doesNotMatch(page, /poster="\/assets\/images\/web\/stratops-og-preview\.jpg"/);
-  assert.match(page, /<source data-src="\/assets\/videos\/stratops-startup-v1\.mp4"/);
-  assert.doesNotMatch(page, /<source src="\/assets\/videos\/stratops-startup-v1\.mp4"/);
+  assert.match(page, /<source data-src="\/assets\/videos\/stratops-desktop-v1\.mp4"/);
+  assert.doesNotMatch(page, /<source src="\/assets\/videos\/stratops-desktop-v1\.mp4"/);
   assert.match(page, /autoplay muted loop playsinline/);
   assert.match(background, /window\.addEventListener\("load", scheduleWhenIdle, \{ once: true \}\)/);
   assert.match(background, /requestIdleCallback\(start, \{ timeout: STARTUP_VIDEO_IDLE_TIMEOUT_MS \}\)/);
