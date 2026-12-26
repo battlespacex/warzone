@@ -117,6 +117,8 @@ const SATELLITE_BADGE_CACHE_KEY = "event-satellite-badge";
 const SATELLITE_IMAGERY_MARKER_CACHE_KEY = "satellite-imagery-marker";
 const __eventEntityIds = new Set();
 const __eventPulseEntities = new Set();
+const __eventDiscEntities = new Set();
+const EVENT_DISC_TEXTURE_DIAMETER = 0.92;
 const EVENT_PULSE_ANIMATION_TASK_KEY = "overlay:event-pulses";
 const __eventPulseDiagnosticsStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
 let __eventPulseUpdateCount = 0;
@@ -1753,9 +1755,12 @@ function applyEventLod(viewer) {
                     && !isCluster);
                 const markerSizePx = getEventMarkerSizePx(clusterCount, activityScore);
                 if (isReportClusterSummary) {
-                    // Report summaries use their own billboard; never retain a center point.
+                    // Report summaries retain their existing, independent graphics.
+                    __eventDiscEntities.delete(entity);
                     if (entity.point) entity.point.show = false;
                     if (entity.billboard) {
+                        if (entity.__wzOriginalMarkerImage) entity.billboard.image = entity.__wzOriginalMarkerImage;
+                        entity.billboard.scale = 1;
                         entity.billboard.show = showMarkerFill;
                         entity.billboard.width = markerSizePx;
                         entity.billboard.height = markerSizePx * getEventMarkerPerspectiveSquash(viewer);
@@ -1764,8 +1769,7 @@ function applyEventLod(viewer) {
                     }
                     if (entity.ellipse) entity.ellipse.show = false;
                 } else {
-                    if (entity.billboard) entity.billboard.show = false;
-                    syncGroundAlignedEventMarker(
+                    syncEventDiscBillboard(
                         entity,
                         viewer,
                         markerSizePx,
@@ -1866,6 +1870,7 @@ function attachEventLodController(viewer) {
         requestAnimationFrame(run);
     };
     viewer.camera.moveEnd.addEventListener(queue);
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", queue);
     viewer.scene.postRender.addEventListener(() => {
         const currentHeight = getCameraHeight(viewer);
         const previousHeight = __EVENT_LOD_STATE.cameraHeight || 0;
@@ -1963,6 +1968,7 @@ function removeExistingEventEntity(viewer, entityId) {
 
             if (existing) {
                 unregisterEventPulseEntity(existing);
+                __eventDiscEntities.delete(existing);
                 viewer.entities.remove(existing);
             }
         } catch { }
@@ -2093,6 +2099,7 @@ function clearTrackedEventEntities(viewer) {
     if (viewer?.entities?.resumeEvents) viewer.entities.resumeEvents();
     __eventEntityIds.clear();
     __eventPulseEntities.clear();
+    __eventDiscEntities.clear();
     if (viewer) {
         viewer.__warzoneEventRenderState = new Map();
     }
@@ -2116,6 +2123,7 @@ function setTrackedEventLayerVisible(viewer, layerId = "", visible = true) {
         if (entityLayerId !== targetLayerId) continue;
         entity.show = show;
     }
+    if (show) startEventPulseRenderLoop(viewer);
     viewer.scene.requestRender?.();
 }
 function setSatelliteImageryLayerVisible(viewer, visible = true) {
@@ -2273,34 +2281,33 @@ function getEventMarkerMetersPerPixel(entity, viewer = window.__warzoneViewer) {
     } catch { }
     return Math.max(40, numberVar("--warzone-event-marker-meters-per-pixel-fallback", 120));
 }
-function getEventMarkerDistanceScale(entity, viewer = window.__warzoneViewer) {
-    const camera = viewer?.camera;
-    const position = entity?.position?.getValue?.(Cesium.JulianDate.now()) || null;
-    if (!camera?.positionWC || !position) return 1;
-    try {
-        const scalar = getEventMarkerScaleByDistance();
-        const distance = Cesium.Cartesian3.distance(camera.positionWC, position);
-        const near = Number(scalar?.near);
-        const far = Number(scalar?.far);
-        const nearValue = Number(scalar?.nearValue);
-        const farValue = Number(scalar?.farValue);
-        if (![distance, near, far, nearValue, farValue].every(Number.isFinite) || far <= near) return 1;
-        if (distance <= near) return nearValue;
-        if (distance >= far) return farValue;
-        const t = (distance - near) / (far - near);
-        return nearValue + (farValue - nearValue) * t;
-    } catch {
-        return 1;
+function getEventDiscBreathingScale(now, amplitude, duration) {
+    return 1 + amplitude * (0.5 - 0.5 * Math.cos(now * 2 * Math.PI / duration));
+}
+function isVisibleEventDisc(viewer, entity) {
+    return entity?.show !== false && isEntityGraphicVisible(entity?.billboard) &&
+        !isEventPresentationFocused(viewer, entity);
+}
+function updateEventDiscBreathing(viewer, now) {
+    const reducedMotion = prefersImmersiveReducedMotion();
+    const squash = getEventMarkerPerspectiveSquash(viewer);
+    for (const entity of __eventDiscEntities) {
+        if (!isVisibleEventDisc(viewer, entity)) continue;
+        const amplitude = reducedMotion ? 0 : entity.__wzDiscBreathAmplitude;
+        entity.billboard.scale = getEventDiscBreathingScale(now, amplitude, entity.__wzDiscBreathDuration);
+        entity.billboard.height = entity.__wzDiscTextureSizePx * squash;
     }
 }
-function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, fillAlpha, severity, show) {
-    const ellipse = entity?.ellipse;
-    if (!ellipse) return;
+function syncEventDiscBillboard(entity, viewer, sizePx, color, colorCss, fillAlpha, severity, show) {
+    const billboard = entity?.billboard;
+    if (!billboard) return;
 
-    ellipse.show = show === true;
+    // Decorative screen marker, not a geographic area. Cached antialiased
+    // texture avoids ground-ellipse tessellation and zoom snapping.
+    if (entity.ellipse) entity.ellipse.show = false;
+    __eventDiscEntities.delete(entity);
+    billboard.show = false;
 
-    // The center point is decorative, not a separate report. Default to the
-    // existing marker disc/outline and avoid a second, ambiguous map symbol.
     const showCenterDot = show === true && boolVar("--warzone-event-center-dot-visible", false);
     if (showCenterDot && !entity.point) {
         entity.point = new Cesium.PointGraphics({
@@ -2309,51 +2316,41 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
         });
     }
     if (entity.point) entity.point.show = showCenterDot;
-
     if (show !== true) return;
-
     if (showCenterDot) {
-        // An explicitly enabled decorative point uses the same domain color.
         entity.point.pixelSize = numberVar("--warzone-event-center-dot-size", 9);
-        entity.point.color = color.withAlpha(
-            numberVar("--warzone-event-center-dot-opacity", 1)
-        );
-        entity.point.outlineColor = color.withAlpha(
-            numberVar("--warzone-event-center-dot-border-opacity", 0.3)
-        );
+        entity.point.color = color.withAlpha(numberVar("--warzone-event-center-dot-opacity", 1));
+        entity.point.outlineColor = color.withAlpha(numberVar("--warzone-event-center-dot-border-opacity", 0.3));
         entity.point.outlineWidth = numberVar("--warzone-event-center-dot-border-width", 1);
     }
 
-    const metersPerPixel = getEventMarkerMetersPerPixel(entity, viewer);
-    const distanceScale = getEventMarkerDistanceScale(entity, viewer);
-    // Legacy name retained for tuner compatibility: this scales the circle, not its center dot.
-    const dotSizeScale = numberVar("--warzone-event-circle-size-scale",
-        numberVar("--warzone-event-marker-dot-size-scale", 1));
-    const radiusMeters = Math.max(1, metersPerPixel * Math.max(1, Number(sizePx) || 1) * Math.max(0.05, distanceScale) * 0.5 * dotSizeScale);
-    const markerFillAlpha = Math.max(0, Math.min(1, Number.isFinite(Number(fillAlpha)) ? Number(fillAlpha) : 0.82));
+    const sizeScale = Math.max(0.05, numberVar("--warzone-event-circle-size-scale",
+        numberVar("--warzone-event-marker-dot-size-scale", 1)));
+    const diameterPx = Math.max(1, Number(sizePx) || 1) * sizeScale;
+    const alpha = Cesium.Math.clamp(Number.isFinite(fillAlpha) ? fillAlpha : 0.82, 0, 1);
     const borderCss = cssVar("--warzone-event-marker-border-color", "currentColor");
-    const borderAlpha = Math.max(0, Math.min(1, numberVar("--warzone-event-marker-border-alpha", 0.3)));
+    const borderColor = borderCss === "currentColor" ? colorCss : borderCss;
+    const borderAlpha = Cesium.Math.clamp(numberVar("--warzone-event-marker-border-alpha", 0.3), 0, 1);
     const borderWidth = Math.max(0, numberVar(`--event-marker-ring-width-${String(severity || "medium").toLowerCase()}`, 2)
         * numberVar("--warzone-event-marker-ring-width-scale", 1));
-    let borderColor = color;
-    if (borderCss && borderCss !== "currentColor") {
-        try {
-            borderColor = Cesium.Color.fromCssColorString(borderCss);
-        } catch {
-            borderColor = color;
-        }
-    }
+    if (!(alpha > 0 || (borderAlpha > 0 && borderWidth > 0))) return;
 
-    ellipse.semiMinorAxis = radiusMeters;
-    ellipse.semiMajorAxis = radiusMeters;
-    ellipse.material = color.withAlpha(markerFillAlpha);
-    ellipse.outline = borderAlpha > 0 && borderWidth > 0;
-    ellipse.outlineColor = borderColor.withAlpha(borderAlpha);
-    ellipse.outlineWidth = borderWidth;
-    // An optional static disc, independent of the outline-only pulse and center dot.
-    ellipse.show = show === true && (markerFillAlpha > 0 || ellipse.outline.getValue?.() === true || ellipse.outline === true);
-    ellipse.height = 0;
-    ellipse.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
+    if (!entity.__wzOriginalMarkerImage) entity.__wzOriginalMarkerImage = billboard.image;
+    billboard.image = createSmoothEventDiscCanvas(colorCss, alpha, borderColor, borderAlpha, borderWidth, diameterPx);
+    const textureSizePx = diameterPx / EVENT_DISC_TEXTURE_DIAMETER;
+    entity.__wzDiscTextureSizePx = textureSizePx;
+    entity.__wzDiscBreathAmplitude = boolVar("--warzone-event-marker-breath-enabled", true) && !prefersImmersiveReducedMotion()
+        ? Cesium.Math.clamp(numberVar("--warzone-event-marker-breath-scale", 0.06), 0, 0.15) : 0;
+    entity.__wzDiscBreathDuration = Math.max(500, numberVar("--warzone-event-marker-breath-duration", 3000));
+    billboard.width = textureSizePx;
+    billboard.height = textureSizePx * getEventMarkerPerspectiveSquash(viewer);
+    billboard.scaleByDistance = getEventMarkerScaleByDistance();
+    billboard.scale = getEventDiscBreathingScale(getNowMs(), entity.__wzDiscBreathAmplitude, entity.__wzDiscBreathDuration);
+    billboard.color = Cesium.Color.WHITE;
+    // Keep the circle at ground depth, behind the existing negative label eye offset.
+    billboard.eyeOffset = Cesium.Cartesian3.ZERO;
+    billboard.show = true;
+    if (entity.__wzDiscBreathAmplitude > 0) __eventDiscEntities.add(entity);
 }
 function getEventRingBillboardScale(event = {}) {
     const base = Math.max(1, numberVar("--warzone-event-ring-size", 70000));
@@ -2656,26 +2653,26 @@ function isEntityGraphicVisible(graphic) {
 }
 function shouldRunEventPulseRenderLoop(viewer) {
     if (document.hidden || viewer?.__warzoneSuppressEventMarkers === true) return false;
+    const hasVisibleDisc = !prefersImmersiveReducedMotion() && Array.from(__eventDiscEntities).some((entity) => isVisibleEventDisc(viewer, entity));
     const hasVisiblePulse = Array.from(__eventPulseEntities).some((entity) => (
         entity?.__wzPulseSettings?.enabled === true &&
         (!entity.__wzPulseSettings.expiresAt || entity.show !== false) &&
         (isEntityGraphicVisible(entity.ellipse) || isEntityGraphicVisible(entity.billboard))
     ));
     return Boolean(
-        viewer &&
-        boolVar("--warzone-event-ring-pulse-enabled", true) &&
-        hasVisiblePulse
+        viewer && (hasVisibleDisc || (boolVar("--warzone-event-ring-pulse-enabled", true) && hasVisiblePulse))
     );
 }
 function startEventPulseRenderLoop(viewer) {
     if (!viewer || viewer.__warzoneEventPulseRaf) return;
     const fps = Math.max(1, numberVar("--warzone-event-ring-pulse-fps", 36));
-    viewer.__warzoneEventPulseRaf = registerAnimationTask(EVENT_PULSE_ANIMATION_TASK_KEY, () => {
+    viewer.__warzoneEventPulseRaf = registerAnimationTask(EVENT_PULSE_ANIMATION_TASK_KEY, (now) => {
         if (!shouldRunEventPulseRenderLoop(viewer)) {
             viewer.__warzoneEventPulseRaf = 0;
             return false;
         }
-        updateEventPulseFrame(viewer);
+        if (boolVar("--warzone-event-ring-pulse-enabled", true)) updateEventPulseFrame(viewer);
+        if (__eventDiscEntities.size) updateEventDiscBreathing(viewer, now);
         __eventPulseUpdateCount += 1;
         if (!shouldRunEventPulseRenderLoop(viewer)) {
             viewer.__warzoneEventPulseRaf = 0;
@@ -2802,6 +2799,36 @@ function colorCssWithAlpha(colorCss, alpha = 1) {
     } catch {
         return colorCss;
     }
+}
+// Separate cached texture for normal single-event discs, not cluster badges.
+function createSmoothEventDiscCanvas(color, alpha, borderColor, borderAlpha, borderWidth, diameterPx) {
+    const sz = Math.max(128, Math.min(512, Math.round(numberVar("--warzone-event-marker-single-canvas-size", 512))));
+    const key = ["smooth-disc", color, alpha, borderColor, borderAlpha, borderWidth, diameterPx, sz].join("|");
+    if (markerCache.has(key)) return markerCache.get(key);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = sz;
+    const ctx = canvas.getContext("2d");
+    const center = sz / 2;
+    const radius = sz * EVENT_DISC_TEXTURE_DIAMETER / 2;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    if (alpha > 0) {
+        ctx.fillStyle = colorCssWithAlpha(color, alpha);
+        ctx.beginPath();
+        ctx.arc(center, center, radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    if (borderAlpha > 0 && borderWidth > 0) {
+        const stroke = Math.min(radius, borderWidth * radius * 2 / Math.max(1, diameterPx));
+        ctx.strokeStyle = colorCssWithAlpha(borderColor, borderAlpha);
+        ctx.lineWidth = stroke;
+        ctx.beginPath();
+        ctx.arc(center, center, radius - stroke / 2, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    const image = canvas.toDataURL("image/png");
+    setLimitedCache(markerCache, key, image, MARKER_CACHE_MAX_ITEMS);
+    return image;
 }
 function createMarkerCanvas(colorCss) {
     const sz = Math.max(128, Math.min(512, Math.round(numberVar("--warzone-event-marker-single-canvas-size", 256))));
@@ -3652,7 +3679,7 @@ function createEventMarkerFillEntity(event, options = {}) {
             outlineWidth: 0,
             height: 0,
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
-            show: showMarker,
+            show: false,
         },
         properties: {
             event_id: event.id,
