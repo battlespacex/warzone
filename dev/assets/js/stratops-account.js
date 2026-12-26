@@ -179,8 +179,16 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
         const needsEmail = ["login", "register", "recover"].includes(next);
         const needsPassword = ["login", "verify", "reset"].includes(next);
         for (const [field, visible] of [[email, needsEmail], [name, next === "register"],
-            [password, needsPassword], [consent, next === "register"]]) {
-            field.closest("label").hidden = field.disabled = !visible;
+        [password, needsPassword], [consent, next === "register"]]) {
+            const wrapper = field.closest(".wz-form-fieldbox")
+                || field.closest("[data-account-consent]")
+                || field.closest("label");
+
+            if (wrapper) {
+                wrapper.hidden = !visible;
+            }
+
+            field.disabled = !visible;
             field.required = visible;
         }
         password.value = "";
@@ -204,8 +212,10 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             panel.setAttribute("role", accountOnly ? "region" : "tabpanel");
             panel.setAttribute("aria-labelledby", accountOnly ? title.id : signInTab.id);
             panel.setAttribute("aria-hidden", String(!accountOnly && !panel.classList.contains("is-active")));
-            title.textContent = ({ login: "Sign In", register: "Create Account", recover: "Forgot Password",
-                verify: "Verify Your Account", reset: "Reset Your Password", member: "StratOps Account" })[next];
+            title.textContent = ({
+                login: "Sign In", register: "Create Account", recover: "Forgot Password",
+                verify: "Verify Your Account", reset: "Reset Your Password", member: "StratOps Account"
+            })[next];
         }
         setStatus(message);
         syncSubmit();
@@ -349,8 +359,10 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             if (action === "verify" || action === "reset") body.token = linkToken;
             if (action === "verify") body.establishSession = true;
             password.value = "";
-            setStatus(({ login: "Signing in…", register: "Requesting a verification link…",
-                recover: "Requesting a recovery link…", verify: "Saving your password…", reset: "Saving your password…" })[action]);
+            setStatus(({
+                login: "Signing in…", register: "Requesting a verification link…",
+                recover: "Requesting a recovery link…", verify: "Saving your password…", reset: "Saving your password…"
+            })[action]);
             const response = await request(action, body);
             if (response.status === 202) {
                 if (action === "register" && entry?.hasAttribute("data-account-managing")) waitingForVerification = true;
@@ -365,7 +377,7 @@ export function bindStratOpsAccount({ entry, enterAfterSignIn, openManagement, c
             } else if (response.ok && action === "verify") {
                 linkToken = "";
                 const verified = await response.json();
-                await sessionRead?.catch(() => {});
+                await sessionRead?.catch(() => { });
                 const restored = await checkSession().catch(() => null);
                 const member = restored && restored.name === verified.name &&
                     Date.parse(restored.expiresAt) === Date.parse(verified.expiresAt) ? restored : null;

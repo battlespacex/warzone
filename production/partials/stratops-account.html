@@ -1,23 +1,56 @@
 <dialog class="stratops-account" data-stratops-account aria-labelledby="stratops-account-title">
     <header>
         <h2 id="stratops-account-title">StratOps account</h2>
-        <form method="dialog"><button class="btn-secondary white" type="submit" aria-label="Close account dialog">Close</button></form>
+        <form method="dialog"><button class="btn-secondary white" type="submit"
+                aria-label="Close account dialog">Close</button></form>
     </header>
     <p data-account-status role="status" aria-live="polite"></p>
-    <form method="post" data-account-form>
-        <label data-account-name hidden>Name<input name="name" maxlength="80" autocomplete="name"></label>
-        <label data-account-email>Email address
-            <input name="email" type="email" maxlength="254" autocomplete="username" required>
+    <form method="post" data-account-form aria-label="StratOps account">
+
+        <div class="wz-form-fieldbox" data-account-name hidden>
+            <label for="account-v3-name">Name</label>
+            <input type="text" id="account-v3-name" name="name" class="wz--input" autocomplete="name" maxlength="80"
+                aria-describedby="account-v3-name-help" />
+            <span id="account-v3-name-help" class="sr-only">
+                Enter your full name
+            </span>
+        </div>
+
+        <div class="wz-form-fieldbox" data-account-email>
+            <label for="account-v3-email">Email</label>
+            <input type="email" id="account-v3-email" name="email" class="wz--input" autocomplete="username"
+                inputmode="email" maxlength="254" aria-describedby="account-v3-email-help" required />
+            <span id="account-v3-email-help" class="sr-only">
+                Enter your registered email address
+            </span>
+        </div>
+
+        <div class="wz-form-fieldbox" data-account-password>
+            <label for="account-v3-password">Password</label>
+            <input type="password" id="account-v3-password" name="password" class="wz--input"
+                autocomplete="current-password" minlength="12" maxlength="72"
+                aria-describedby="account-v3-password-help" required />
+            <span id="account-v3-password-help" class="sr-only">
+                Enter your account password
+            </span>
+        </div>
+
+        <label class="wz-check" for="account-v3-consent" data-account-consent hidden>
+            <input type="checkbox" id="account-v3-consent" name="consent" disabled />
+            <span>
+                I agree to create a StratOps account and receive
+                account verification emails.
+            </span>
         </label>
-        <label data-account-password>Password
-            <input name="password" type="password" minlength="12" maxlength="72" autocomplete="current-password" required>
-        </label>
-        <label data-account-consent hidden>
-            <input name="consent" type="checkbox" disabled>
-            I agree to create a StratOps account and receive account verification emails.
-        </label>
-        <a href="https://stratops.space/about/#audience-privacy">Privacy Policy</a>
-        <button class="btn btn-primary" data-account-submit type="submit">Sign in</button>
+
+        <a href="https://stratops.space/about/#audience-privacy">
+            Privacy Policy
+        </a>
+
+        <button class="btn-primary" data-account-submit type="submit">
+            Sign in
+        </button>
+
     </form>
     <div class="stratops-account-actions">
         <button class="btn-secondary white" type="button" data-account-view="login">Sign in</button>

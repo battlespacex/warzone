@@ -109,38 +109,21 @@ function compactReportLines(report = {}) {
 
 // Report context is factual source metadata, not an image of the synthetic completion point.
 export function createReplayReportContext(report = {}, reportedLocationLabel) {
-    const card = document.createElement("section");
-    card.className = "wz-replay-report-context panel-container";
-    const header = document.createElement("div");
-    header.className = "panel-head";
-    const heading = document.createElement("h2");
-    heading.textContent = "REPORTED EVENT CONTEXT";
-    const icon = document.createElement("span");
-    icon.className = "static-icon stratops-ico-assets-alert-1 wz-replay-context-icon";
-    icon.setAttribute("aria-hidden", "true");
-    header.append(icon, heading);
-    const body = document.createElement("div");
-    body.className = "panel-content";
-    const description = document.createElement("div");
-    description.className = "wz-satellite-hover-preview__details";
+    const card = document.getElementById("tpl-wz-replay-report-context").content.firstElementChild.cloneNode(true);
+    const description = card.querySelector(".wz-satellite-hover-preview__details");
     description.textContent = [report.displayTitle || report.display_title || report.title,
         ...compactReportLines({...report, reportedLocationLabel})].filter(Boolean).join("\n");
-    body.append(description);
     const context = report.satelliteContext || report.satellite_context;
     const url = [context?.previewUrl, context?.imageUrl, context?.image_url].find(isSatelliteSourcePreviewUrl);
     if (String(context?.status).toLowerCase() === "available" && url) {
-        const media = document.createElement("div");
-        media.className = "wz-satellite-hover-preview__media";
-        const loader = document.createElement("img");
-        loader.className = "wz-satellite-hover-preview__loader";
+        const media = card.querySelector(".wz-satellite-hover-preview__media");
+        const loader = media.querySelector(".wz-satellite-hover-preview__loader");
+        const photo = media.querySelector(".wz-satellite-hover-preview__image");
+        const caption = card.querySelector(".wz-satellite-hover-preview__credit");
         loader.src = "/assets/images/web/bx_minloader.gif";
-        loader.alt = "Loading satellite preview";
-        const photo = document.createElement("img");
-        photo.className = "wz-satellite-hover-preview__image";
-        photo.alt = "Regional satellite context";
         photo.style.visibility = "hidden";
-        const caption = document.createElement("small");
-        caption.className = "wz-satellite-hover-preview__credit";
+        media.hidden = false;
+        caption.hidden = false;
         const acquired = formatObservationDate(context.acquisitionTime || context.acquisitionDate);
         caption.textContent = [context.attribution || context.provider || "Satellite imagery", acquired, "Context only; not evidence of the fictional impact."].filter(Boolean).join(" · ");
         const settle = ok => {
@@ -150,11 +133,8 @@ export function createReplayReportContext(report = {}, reportedLocationLabel) {
         };
         photo.addEventListener("load", () => settle(true), {once:true});
         photo.addEventListener("error", () => settle(false), {once:true});
-        media.append(photo, loader);
-        body.append(media, caption);
         photo.src = url;
         if (photo.complete) settle(photo.naturalWidth > 0);
     }
-    card.append(header, body);
     return card;
 }

@@ -12,8 +12,10 @@ export function placeNoticePreview(x, y, width, height, bounds, gap, obstacles =
     const top = clamp(preferredTop ?? y - height / 2, bounds.top, bounds.bottom - height);
     const candidates = (preferredSide === 'right' ? [x + gap, x - gap - width] : [x - gap - width, x + gap]).flatMap(left => [top, ...obstacles.flatMap(r => [r.top - height - 8, r.bottom + 8])].map(t => ({ left, top: clamp(t, bounds.top, bounds.bottom - height) })));
     const fits = p => p.left >= bounds.left && p.left + width <= bounds.right && !obstacles.some(r => p.left < r.right && p.left + width > r.left && p.top < r.bottom && p.top + height > r.top);
-    return candidates.find(fits) || { left: clamp(x - gap - width, bounds.left, bounds.right - width),
-        top: y - gap - height >= bounds.top ? y - gap - height : y + gap + height <= bounds.bottom ? y + gap : top };
+    return candidates.find(fits) || {
+        left: clamp(x - gap - width, bounds.left, bounds.right - width),
+        top: y - gap - height >= bounds.top ? y - gap - height : y + gap + height <= bounds.bottom ? y + gap : top
+    };
 }
 export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () => true, showOnInit = true, loadCapture = () => import(/* webpackChunkName: "warzone-notice-capture" */ './warzone-notice-capture.js') } = {}) {
     if (!viewer || owner?.viewer === viewer) return; owner?.dispose();
@@ -35,9 +37,11 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     const readDiagnostics = () => {
         if (!diagnostics) return null;
         const entities = source?.entities.values || [], ids = predicate => new Set(entities.filter(predicate).map(entity => entity.__noticeId).filter(Boolean)).size;
-        return {...diagnostics, rendered: ids(() => true), renderedBoundaries: ids(entity => entity.polygon || entity.ellipse || entity.corridor || entity.polyline),
+        return {
+            ...diagnostics, rendered: ids(() => true), renderedBoundaries: ids(entity => entity.polygon || entity.ellipse || entity.corridor || entity.polyline),
             renderedLocationMarkers: ids(entity => entity.billboard && !entity.ellipse), entityCount: entities.length,
-            duplicateEntityIds: entities.length - new Set(entities.map(entity => entity.id)).size};
+            duplicateEntityIds: entities.length - new Set(entities.map(entity => entity.id)).size
+        };
     };
     window.__stratopsNoticeDiagnostics = readDiagnostics;
     let popupResize = null;
@@ -76,8 +80,8 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         const coords = noticeGeometryPoints(n.geometry);
         if (!coords.length) return;
         const sphere = Cesium.BoundingSphere.fromPoints(coords.map(([lon, lat]) => Cesium.Cartesian3.fromDegrees(lon, lat)));
-        const partRadius=Math.max(0,...noticeGeometryParts(n.geometry).map(g=>g.radiusMeters||0));
-        sphere.radius = Math.max(sphere.radius+partRadius, n.geometry.type === 'Point' ? (n.metadata?.radiusNm || 0) * 1852 : 0, 250);
+        const partRadius = Math.max(0, ...noticeGeometryParts(n.geometry).map(g => g.radiusMeters || 0));
+        sphere.radius = Math.max(sphere.radius + partRadius, n.geometry.type === 'Point' ? (n.metadata?.radiusNm || 0) * 1852 : 0, 250);
         const view = noticeFocus?.view || { position: Cesium.Cartesian3.clone(camera.positionWC), direction: Cesium.Cartesian3.clone(camera.directionWC), up: Cesium.Cartesian3.clone(camera.upWC) };
         noticeFocus = { id: n.id, view };
         camera.cancelFlight?.(); camera.flyToBoundingSphere(sphere, { duration: 1 });
@@ -98,7 +102,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             markerRadius: notamNumber('marker-radius'), markerBorder: notamNumber('marker-border-width'),
             markerColor: notamColor('marker-color'), markerBackground: notamColor('marker-background'),
             markerHoverScale: notamNumber('marker-hover-scale'), markerSelectedScale: notamNumber('marker-selected-scale'),
-            markerOpacity: Number.isFinite(parseFloat(notam('marker-opacity'))) ? Math.max(0,Math.min(1,parseFloat(notam('marker-opacity')))) : 1,
+            markerOpacity: Number.isFinite(parseFloat(notam('marker-opacity'))) ? Math.max(0, Math.min(1, parseFloat(notam('marker-opacity')))) : 1,
             connectorColor: notamColor('connector-color'), connectorMidpoint: notam('connector-fade-midpoint'), popupGap: notamNumber('popup-gap'),
             opacity: number('fill-opacity', .07, 0, 1), hatchOpacity: number('hatch-opacity', .22, 0, 1), stripes: number('hatch-repeat', 32, 2, 128),
             width: number('line-width', 2, 1, 10), height: number('height', 60, 1, 1000), point: number('marker-size', 10, 3, 32), enclosures: number('show-radius', 0, 0, 1) === 1, previewDistance: number('preview-distance', 1800000, 1000, 20000000), previewDelay: number('preview-delay', 180, 0, 2000), labelDistance: number('label-distance', 500000, 0, 20000000), labelSize: number('label-size', 12, 8, 32), hatchWidth: number('hatch-width', 1, .1, 12), hatchSpacing: number('hatch-spacing', 12, 2, 64), hatchAngle: number('hatch-angle', 45, -180, 180)
@@ -131,12 +135,12 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     }
     function graphics(n) {
         let material; const line = noticeColor(n);
-        const approximate=noticeGeometryClassification(n)==='Approximate coverage';
-        const outline=approximate?new Cesium.PolylineDashMaterialProperty({color:line}):line;
-        if (n.geometry?.type === 'Polygon' || (n.geometry?.type === 'LineString' && n.metadata?.corridorWidthMeters) || ((style.enclosures || ['published','derived'].includes(n.metadata?.radiusSource)) && n.geometry?.type === 'Point' && n.metadata?.radiusNm)) {
+        const approximate = noticeGeometryClassification(n) === 'Approximate coverage';
+        const outline = approximate ? new Cesium.PolylineDashMaterialProperty({ color: line }) : line;
+        if (n.geometry?.type === 'Polygon' || (n.geometry?.type === 'LineString' && n.metadata?.corridorWidthMeters) || ((style.enclosures || ['published', 'derived'].includes(n.metadata?.radiusSource)) && n.geometry?.type === 'Point' && n.metadata?.radiusNm)) {
             if (materialStyle !== style) { materialCache.clear(); materialStyle = style; }
             const key = line === style.critical ? 'critical' : 'default'; if (!materialCache.has(key)) materialCache.set(key, key === 'critical' ? createHatchMaterial(line, line) : createHatchMaterial()); material = materialCache.get(key);
-            if(approximate)material=line.withAlpha(style.opacity/2);
+            if (approximate) material = line.withAlpha(style.opacity / 2);
         }
         if (n.geometry?.type === 'Polygon') {
             const rings = n.geometry.coordinates, positions = ring => Cesium.Cartesian3.fromDegreesArray(ring.flat());
@@ -148,7 +152,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (n.geometry?.type === 'Point') {
             const [lon, lat] = n.geometry.coordinates;
             let boundary;
-            if ((style.enclosures || ['published','derived'].includes(n.metadata?.radiusSource)) && n.metadata?.radiusNm) {
+            if ((style.enclosures || ['published', 'derived'].includes(n.metadata?.radiusSource)) && n.metadata?.radiusNm) {
                 const geometry = Cesium.EllipseOutlineGeometry.createGeometry(new Cesium.EllipseOutlineGeometry({ center: Cesium.Cartesian3.fromDegrees(lon, lat), semiMajorAxis: n.metadata.radiusNm * 1852, semiMinorAxis: n.metadata.radiusNm * 1852, granularity: Cesium.Math.RADIANS_PER_DEGREE * 5 }));
                 const values = geometry.attributes.position.values, positions = []; for (let i = 0; i < values.length; i += 3)positions.push(Cesium.Cartesian3.fromArray(values, i)); positions.push(positions[0]); boundary = { positions, clampToGround: true, width: style.width, material: outline };
             }
@@ -168,7 +172,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function removeNoticeEntities(id) { for (const key of entityIds.get(id) || [id]) source?.entities.removeById(key); entityIds.delete(id); }
     function applyNoticeGraphics(n) {
         const ids = []; noticeGeometryParts(n.geometry).forEach((geometry, i) => {
-            const id = i === 0 ? n.id : n.id + '::part:' + i, part = { ...n, geometry, metadata:{...n.metadata,...(geometry.radiusMeters?{radiusNm:geometry.radiusMeters/1852,radiusSource:/^derived/i.test(n.geometrySource||'')?'derived':'published'}:{}),...(geometry.corridorWidthMeters?{corridorWidthMeters:geometry.corridorWidthMeters}:{})} }, next = graphics(part), position = next.position || anchor(part);
+            const id = i === 0 ? n.id : n.id + '::part:' + i, part = { ...n, geometry, metadata: { ...n.metadata, ...(geometry.radiusMeters ? { radiusNm: geometry.radiusMeters / 1852, radiusSource: /^derived/i.test(n.geometrySource || '') ? 'derived' : 'published' } : {}), ...(geometry.corridorWidthMeters ? { corridorWidthMeters: geometry.corridorWidthMeters } : {}) } }, next = graphics(part), position = next.position || anchor(part);
             let entity = source.entities.getById(id); if (!entity) entity = source.entities.add({ id });
             entity.__noticeId = n.id; entity.__noticeColor = noticeColor(n); entity.position = position;
             for (const key of ['polygon', 'polyline', 'corridor', 'ellipse', 'point', 'billboard']) entity[key] = next[key];
@@ -177,10 +181,10 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
                 pixelOffset: new Cesium.Cartesian2(10, -10), distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, style.labelDistance)
             };
             ids.push(id);
-            if(geometry.type==='Polygon')geometry.coordinates.slice(1).forEach((ring,hole)=>{
-                const holeId=id+'::hole:'+hole;
-                let edge=source.entities.getById(holeId);if(!edge)edge=source.entities.add({id:holeId});
-                edge.__noticeId=n.id;edge.polyline={positions:polygonOutline(ring),clampToGround:true,width:style.width,material:noticeColor(n)};ids.push(holeId);
+            if (geometry.type === 'Polygon') geometry.coordinates.slice(1).forEach((ring, hole) => {
+                const holeId = id + '::hole:' + hole;
+                let edge = source.entities.getById(holeId); if (!edge) edge = source.entities.add({ id: holeId });
+                edge.__noticeId = n.id; edge.polyline = { positions: polygonOutline(ring), clampToGround: true, width: style.width, material: noticeColor(n) }; ids.push(holeId);
             });
         }); entityIds.set(n.id, ids);
     }
@@ -218,7 +222,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         noticeField(view, 'category').textContent = n.activityType || n.noticeType;
         for (const [name, value] of Object.entries({
             status: currentStatus(n).toLowerCase().replace(/^./, c => c.toUpperCase()),
-            area: [n.region || n.fir || n.country || 'Published location',noticeGeometryClassification(n)].join(' · '),
+            area: [n.region || n.fir || n.country || 'Published location', noticeGeometryClassification(n)].join(' · '),
             validity: n.effectiveUntil || (n.metadata?.permanent ? 'Permanent' : 'Not published')
         })) {
             const field = noticeField(view, name);
@@ -295,9 +299,11 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function positionNoticeAt(point) {
         const map = viewer.scene.canvas.getBoundingClientRect?.() || { left: 0, top: 0 };
         const x = map.left + point.x, y = map.top + point.y;
-        const bounds = { left: Math.max(0, map.left) + 11, top: Math.max(0, map.top) + 11,
+        const bounds = {
+            left: Math.max(0, map.left) + 11, top: Math.max(0, map.top) + 11,
             right: Math.min(window.innerWidth || 1024, map.right ?? window.innerWidth ?? 1024) - 11,
-            bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11 };
+            bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11
+        };
         if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) { dismissDetails(); return; }
         panel.style.minWidth = '0'; panel.style.maxWidth = Math.max(0, bounds.right - bounds.left) + 'px';
         panel.style.maxHeight = `min(55vh, ${Math.max(0, bounds.bottom - bounds.top)}px)`;
@@ -353,7 +359,24 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         }
         for (const ref of n.sourceRecords || []) { const li = cloneNoticeTemplate('row'); noticeField(li, 'label').textContent = ref.provider; noticeField(li, 'value').textContent = ref.rawText; list.append(li); }
         if (entity) { focusButton = noticeAction(actions, 'focus'); setNoticeButtonLabel(focusButton, focusButton.getAttribute(noticeFocus?.id === n.id ? 'data-unfocus-label' : 'data-focus-label')); focusButton.onclick = () => focusNotice(n); } else noticeAction(actions, 'focus').remove();
-        const copy = noticeAction(actions, 'copy'); copy.onclick = () => navigator.clipboard?.writeText(JSON.stringify(n.geometry?.coordinates || null));
+        const copy = noticeAction(actions, 'copy');
+
+        copy.onclick = () => {
+            const points = noticeGeometryPoints(n.geometry);
+
+            const coordinates = points
+                .filter(([lon, lat]) =>
+                    Number.isFinite(lon) && Number.isFinite(lat)
+                )
+                .map(([lon, lat]) =>
+                    `${lat.toFixed(6)}, ${lon.toFixed(6)}`
+                )
+                .join('\n');
+
+            if (coordinates) {
+                navigator.clipboard?.writeText(coordinates);
+            }
+        };
         if (records.has(n.id)) {
             noticeAction(actions, 'back').onclick = dismissDetails;
         } else {
@@ -480,9 +503,11 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
                 pageRecords = (data.notices || []).filter(eligible);
                 const mapRows = Array.isArray(data.mapNotices) ? data.mapNotices : data.notices || [];
                 const notices = [...new Map([...mapRows.filter(eligible), ...pageRecords].map(n => [n.id, n])).values()], ids = new Set(notices.map(n => n.id)); source.entities.suspendEvents(); try {
-                    diagnostics={server:data.diagnostics||null,received:mapRows.length,pageReceived:(data.notices||[]).length,filteredOut:mapRows.filter(n=>!eligible(n)).length,withGeometry:notices.filter(n=>n.geometry).length,
-                        geometry:Object.fromEntries(['Published boundary','Derived boundary','Approximate coverage','Location only','Unavailable'].map(kind=>[kind,notices.filter(n=>noticeGeometryClassification(n)===kind).length])),
-                        pagination:{offset,total,pageOnly:!Array.isArray(data.mapNotices),mapExcludedByPagination:Array.isArray(data.mapNotices)?0:null,hasMore:data.pagination?.hasMore??offset+(data.notices||[]).length<total},partial:data.partial===true};
+                    diagnostics = {
+                        server: data.diagnostics || null, received: mapRows.length, pageReceived: (data.notices || []).length, filteredOut: mapRows.filter(n => !eligible(n)).length, withGeometry: notices.filter(n => n.geometry).length,
+                        geometry: Object.fromEntries(['Published boundary', 'Derived boundary', 'Approximate coverage', 'Location only', 'Unavailable'].map(kind => [kind, notices.filter(n => noticeGeometryClassification(n) === kind).length])),
+                        pagination: { offset, total, pageOnly: !Array.isArray(data.mapNotices), mapExcludedByPagination: Array.isArray(data.mapNotices) ? 0 : null, hasMore: data.pagination?.hasMore ?? offset + (data.notices || []).length < total }, partial: data.partial === true
+                    };
                     for (const entity of source.entities.values.slice()) if (!ids.has(entity.__noticeId || entity.id)) source.entities.remove(entity);
                     for (const id of records.keys()) if (!ids.has(id)) { if (noticeFocus?.id === id) unfocusNotice(); records.delete(id); renderKeys.delete(id); entityIds.delete(id); }
                 } finally { source.entities.resumeEvents(); }
@@ -550,6 +575,6 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     document.addEventListener('wz:notice-style-refresh', restyle);
     document.addEventListener('wz:region-camera-settled', resumeScope);
     const removeMoveEnd = viewer.camera?.moveEnd?.addEventListener?.(resumeScope);
-    owner = { viewer, dispose() { if(window.__stratopsNoticeDiagnostics===readDiagnostics)delete window.__stratopsNoticeDiagnostics; styleObserver?.disconnect(); if (styleFrame) cancelAnimationFrame(styleFrame); document.removeEventListener('load', stylesheetLoaded, true); clear(); unsubscribe?.(); unsubscribeRegion?.(); document.removeEventListener('pointerdown', dismiss); document.removeEventListener('wz:asset-focus-changed', yieldFocus); document.removeEventListener('pointerup', releasePointer); document.removeEventListener('pointercancel', releasePointer); document.removeEventListener('wheel', wheel); window.removeEventListener?.('blur', releasePointer); document.removeEventListener('keydown', dismiss); window.removeEventListener?.('resize', restyle); document.removeEventListener('wz:notice-style-refresh', restyle); document.removeEventListener('wz:region-camera-settled', resumeScope); removeMoveEnd?.(); } }; sync();
+    owner = { viewer, dispose() { if (window.__stratopsNoticeDiagnostics === readDiagnostics) delete window.__stratopsNoticeDiagnostics; styleObserver?.disconnect(); if (styleFrame) cancelAnimationFrame(styleFrame); document.removeEventListener('load', stylesheetLoaded, true); clear(); unsubscribe?.(); unsubscribeRegion?.(); document.removeEventListener('pointerdown', dismiss); document.removeEventListener('wz:asset-focus-changed', yieldFocus); document.removeEventListener('pointerup', releasePointer); document.removeEventListener('pointercancel', releasePointer); document.removeEventListener('wheel', wheel); window.removeEventListener?.('blur', releasePointer); document.removeEventListener('keydown', dismiss); window.removeEventListener?.('resize', restyle); document.removeEventListener('wz:notice-style-refresh', restyle); document.removeEventListener('wz:region-camera-settled', resumeScope); removeMoveEnd?.(); } }; sync();
 }
 export function disposeNoticeLayers() { owner?.dispose(); owner = null; }

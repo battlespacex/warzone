@@ -649,35 +649,67 @@
     outline-offset: .35rem;
 }
 
-.wz-replay-playback-notice {
+/* Replay panels use the existing Milbase visual structure. Keep the shadow
+   outside the clipped inner panel; scrolling belongs to the widget body. */
+.wz-replay-playback-notice,
+.wz-replay-report-context,
+.wz-reported-area-widget {
     position: fixed;
+    z-index: 100;
+    isolation: isolate;
+    overflow: visible;
+    filter: var(--widget-shadow);
+    pointer-events: auto;
+}
+
+.wz-replay-playback-notice {
     inset-inline-start: 50%;
     inset-block-end: var(--warzone-replay-notice-bottom, 9rem);
     transform: translateX(-50%);
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: .8rem;
     width: min(var(--warzone-replay-notice-width, 36rem), calc(100vw - 3rem));
-    z-index: 1000;
     color: var(--warzone-replay-label-text);
-    filter: var(--widget-shadow);
 }
 
-.wz-replay-notice-panel .panel-head,
-.wz-replay-report-context .panel-head {
-    height: auto;
-    padding-block: var(--wz-satellite-hover-header-padding-block);
+.wz-replay-report-context,
+.wz-reported-area-widget {
+    left: 0;
+    top: 0;
+    visibility: hidden;
 }
 
-.wz-replay-notice-panel .panel-head h2,
-.wz-replay-report-context .panel-head h2 {
+.wz-replay-report-context {
+    width: min(var(--warzone-replay-context-width, 36rem), calc(100vw - 3rem));
+}
+
+.wz-reported-area-widget {
+    width: min(var(--warzone-reported-area-widget-width, 32rem), calc(100vw - 3rem));
+}
+
+:is(.wz-replay-playback-notice, .wz-replay-report-context, .wz-reported-area-widget)>.wz-widget-milbase {
+    width: 100%;
+}
+
+.wz-replay-report-context .wz-widget-body {
+    max-height: max(4rem, calc(min(40vh, 32rem) - 4rem));
+    overflow-y: auto;
+}
+
+.wz-reported-area-widget .wz-widget-body {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.wz-replay-notice-panel .wz-widget-header {
+    justify-content: center;
+}
+
+.wz-replay-notice-panel .wz-widget-title {
     white-space: normal;
     text-align: center;
 }
 
 .wz-replay-notice-content {
-    padding: var(--warzone-replay-notice-padding);
+    padding: var(--warzone-replay-notice-padding, 1.5rem);
 }
 
 .wz-replay-notice-content p {
@@ -686,43 +718,11 @@
     text-align: center;
 }
 
- .wz-replay-notice-controls {
+.wz-replay-notice-controls {
     display: flex;
     justify-content: center;
     gap: .6rem;
     flex-wrap: wrap;
-}
-
-.wz-replay-report-context {
-    position: fixed;
-    left: 0;
-    top: 0;
-    visibility: hidden;
-    width: min(var(--warzone-replay-context-width, 36rem), calc(100vw - 3rem));
-    max-height: min(40vh, 32rem);
-    overflow-y: auto;
-    z-index: 1000;
-    filter: var(--widget-shadow);
-}
-
-.wz-replay-report-context .panel-head {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: .8rem;
-    padding-inline: 1.5rem;
-}
-
-.wz-replay-report-context .panel-head h2 {
-    flex: 1;
-    text-align: left;
-    margin: 0;
-}
-
-.wz-replay-context-icon {
-    flex: 0 0 auto;
-    color: var(--activity-alert);
-    font-size: var(--icon-lg);
 }
 
 .wz-replay-report-context[hidden],
@@ -751,23 +751,12 @@
     line-height: 1.4;
 }
 
-.wz-reported-area-widget {
-    position: fixed;
-    z-index: 1000;
-    left: 0;
-    top: 0;
-    visibility: hidden;
-    width: min(var(--warzone-reported-area-widget-width), calc(100vw - 3rem));
-    filter: var(--widget-shadow);
+.wz-replay-report-context .wz-satellite-hover-preview__details {
+    padding: 0;
 }
 
-.wz-reported-area-widget .wz-widget-milbase {
-    width: 100%;
-}
-
-.wz-reported-area-widget .wz-widget-body {
-    max-height: 60vh;
-    overflow-y: auto;
+.wz-reported-area-widget [hidden] {
+    display: none;
 }
 
 .wz-reported-area-details {
@@ -1427,19 +1416,18 @@
     align-items: center;
 }
 
-.wz-event-popup__action,
-.wz-event-popup__source {
+.wz-event-popup__action, .wz-event-popup__source {
 
     display: inline-flex;
     align-items: center;
-    min-height: 2rem;
-    padding: .2rem 1.2rem 0;
+    height: 2.4rem;
+    min-height: 2.4rem;
+    line-height: 2.4rem;
+    padding: 0 1.2rem;
     font-size: var(--text-xs);
     text-transform: uppercase;
     font-weight: 700;
     clip-path: var(--clippath-shape-3);
-    height: 2.4rem;
-    line-height: 1;
     letter-spacing: .1rem;
 
     flex-shrink: 0;
@@ -3174,42 +3162,26 @@ body.is-map-layers-open .wz-map-layers-pane {
     background: var(--color-teal-glow);
 }
 
-.wz-widget-layer-off-state,
-.wz-widget-layer-content {
-    min-height: 6rem;
-    transition: opacity 260ms ease, visibility 0s linear 260ms;
-}
 
 .wz-widget-layer-off-state {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: center;
     padding: 1.5rem;
     text-align: center;
-    opacity: 0;
-    visibility: hidden;
     pointer-events: none;
 }
 
 .wz-widget-layer-content {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
+    display: block;
 }
 
 .warzone-widget.is-layer-disabled .wz-widget-layer-off-state {
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
+    display: flex;
 }
 
 .warzone-widget.is-layer-disabled .wz-widget-layer-content {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
+    display: none;
 }
 
 .warzone-widget.is-layer-disabled .wz-aircraft-toolbar,
@@ -3322,6 +3294,7 @@ body.is-map-layers-open .wz-map-layers-pane {
 }
 
 .wz-modal-inner {
+    position: relative;
     width: 100%;
     height: auto;
     max-height: inherit;
@@ -3438,6 +3411,11 @@ body.is-operational-booting.show-loader .site-loader {
         transform var(--wz-region-modal-exit-ms, 1000ms) cubic-bezier(0.4, 0, 0.2, 1),
         opacity var(--wz-region-modal-exit-ms, 1000ms) cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+body.is-app-active #wz-region-outside-prompt .wz-modal-close {
+    display: none;
+}
+
 
 body.is-dashboard-booting .warzone-brand,
 body.is-dashboard-booting .warzone-logo,
@@ -4015,6 +3993,12 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
 
 #wz-intro-modal[data-account-managing] {
     z-index: 11001;
+}
+
+body.is-app-active #wz-intro-modal[data-account-managing] .wz-modal-inner,
+body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
+    width: 100%;
+    max-width: 450px;
 }
 
 .wz-hint.is-hidden-hint {
@@ -6989,7 +6973,7 @@ body.wz-intel-wire-detail-open {
     margin: 1rem 0 0;
     padding: 1.2rem 1.2rem 1rem;
     background: var(--color-purple);
-    clip-path: var(--clippath-shape-1);
+    clip-path: var(--clippath-shape-3);
     color: var(--color-text);
 }
 
@@ -7132,6 +7116,7 @@ body:not(.is-billing-enabled) [data-billing-open-pricing] {
 .wz-lock-overlay {
     inset: 0;
     z-index: 5;
+    position: relative;
     pointer-events: auto;
     display: flex;
     flex-direction: column;
@@ -7139,7 +7124,21 @@ body:not(.is-billing-enabled) [data-billing-open-pricing] {
     justify-content: center;
     text-align: center;
     padding: 2.5rem;
-    gap: 1rem
+    gap: 1rem;
+    width: 90%;
+    margin: 0 auto
+}
+
+.wz-lock-overlay .static-icon {
+    font-size: var(--icon-xl);
+    color: var(--color-magenta-glow);
+    width: 4rem;
+    height: 4rem;
+    margin: 0;
+}
+
+.wz-lock-overlay p {
+    margin: 0;
 }
 
 .wz-lock-overlay__icon {
@@ -7212,6 +7211,13 @@ body.is-authenticated:not(.has-stratops-membership) .wz-lock-overlay {
 body.has-stratops-membership:not(.is-stratops-member) .panel-content:has(> .wz-lock-overlay)> :not(.wz-lock-overlay) {
     visibility: hidden;
     pointer-events: none;
+    height: 0;
+    padding: 0;
+}
+
+body.has-stratops-membership:not(.is-stratops-member):is(.warzone-widget--aircraft, .warzone-widget--naval) .panel-content> :is(.wz-widget-layer-off-state,
+    .wz-widget-layer-content) {
+    display: none;
 }
 
 .warzone-widget .panel-content {
@@ -7818,9 +7824,10 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     line-height: 1.5rem;
 }
 
-.wz-widget-header .wz-widget-kicker .static-icon.stratops-ico-assets-alert-1  {
+.wz-widget-header .wz-widget-kicker .static-icon.stratops-ico-assets-alert-1 {
     color: var(--color-magenta-glow);
 }
+
 .wz-widget-header .wz-widget-kicker .wz-widget-title {
     flex: 1;
     min-width: 0;
@@ -8331,7 +8338,7 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-notice-actions {
     display: flex;
     gap: 1rem;
-    margin: 1.5rem 0;
+    margin: 1.5rem 0 0;
 }
 
 .wz-notice-pagination {
@@ -8342,23 +8349,19 @@ body:not(.is-operational-report-open) .warzone-view {
     margin-top: 1rem;
 }
 
-
 #warzone-notice-popup .wz-notice-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
     align-items: stretch;
+    gap: 1rem;
 }
 
-#warzone-notice-popup .wz-notice-actions button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+#warzone-notice-popup .wz-notice-actions > button {
     width: 100%;
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    min-width: 0 !important;
+    max-width: none;
+    white-space: nowrap;
     text-align: center;
-    box-sizing: border-box;
 }
 
 .wz-notice-cards {

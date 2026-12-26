@@ -911,39 +911,16 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         historical ||= createEventReplay(viewer, 'historical');
         historical.load(kind, null, { preview: true, managed: true, presentationAnchor: point });
         activeEventId = info.id;
-        playbackNotice = document.createElement('div');
-        playbackNotice.className = 'wz-replay-playback-notice';
-        const panel = document.createElement('div');
-        panel.className = 'panel-container wz-replay-notice-panel';
-        const header = document.createElement('div');
-        header.className = 'panel-head';
-        const label = document.createElement('h2');
-        label.textContent = 'ILLUSTRATIVE DEMO - FICTIONAL PATH';
-        header.append(label);
-        const body = document.createElement('div');
-        body.className = 'panel-content wz-replay-notice-content';
-        const buttons = document.createElement('div');
-        buttons.className = 'wz-replay-notice-controls';
-        body.append(buttons);
-        panel.append(header, body);
+        playbackNotice = document.getElementById('tpl-wz-replay-playback-notice').content.firstElementChild.cloneNode(true);
         const reportContext = createReplayReportContext(event, info.reportedLocationLabel);
         reportContext.hidden = true;
-        playbackNotice.append(panel);
-        const addControl = (text, callback) => {
-            const control = document.createElement('button');
-            control.type = 'button';
-            control.className = 'btn-secondary white';
-            control.textContent = text;
-            control.addEventListener('click', callback);
-            buttons.append(control);
-            return control;
-        };
-        const pause = addControl('Pause', () => {
+        const pause = playbackNotice.querySelector('[data-replay-action="pause"]');
+        pause.addEventListener('click', () => {
             if (historical.getState().playing) { historical.pause(); pause.textContent = 'Resume'; }
             else { historical.play(); pause.textContent = 'Pause'; }
         });
-        addControl('Replay', () => { historical.restart(); historical.frame(); pause.textContent = 'Pause'; });
-        addControl('Close', () => finishHistoricalReplay(info.id));
+        playbackNotice.querySelector('[data-replay-action="replay"]').addEventListener('click', () => { historical.restart(); historical.frame(); pause.textContent = 'Pause'; });
+        playbackNotice.querySelector('[data-replay-action="close"]').addEventListener('click', () => finishHistoricalReplay(info.id));
         document.body.append(playbackNotice);
         document.body.append(reportContext);
         replayReportCard = reportContext;

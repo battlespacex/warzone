@@ -83,7 +83,7 @@ export const NOTICE_TEMPLATES = Object.freeze({
         <div class="wz-notice-actions">
             <button type="button" class="btn-secondary white" data-action="shot" title="Take NOTAM screenshot"></span>Take Shot</button>
             <button type="button" class="btn-primary" data-action="focus" data-focus-label="Focus area" data-unfocus-label="Unfocus">Focus</button>
-            <button type="button" class="btn-secondary white sr-only" data-action="copy">Copy Coordinates</button>
+            <button type="button" class="btn-secondary white" data-action="copy">Copy Coords</button>
             <button type="button" class="btn-secondary white" data-action="back">List</button>
         </div>
     </section>`,

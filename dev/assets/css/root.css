@@ -1,3 +1,172 @@
+
+/* #region =========== Backgrounds =========== */
+:root {
+    --color-bg-dark: rgba(32 38 49 / 86%);
+    --color-bg-header: rgb(69 80 94 / 70%);
+    --color-bg-row: rgba(51, 59, 70, 0.86);
+    --color-bg-modal: rgb(40 47 58 / 65%);
+    --color-bg-overlay: rgba(25 30 39 / 70%);
+    --report-pdf-toolbar-bg: #18222c;
+    --report-pdf-sidebar-bg: #111920;
+    --report-pdf-viewer-bg: #090f14;
+    --stratops-loader-exit-duration: 1000ms;
+    --stratops-startup-video-exit-duration: 1000ms;
+    --stratops-startup-video-exit-delay: 0ms;
+}
+
+/* #endregion =========== */
+/* #region =========== Colors =========== */
+:root {
+    --color-white: #eef0f5;
+    --color-white-glow: #ffffffc4;
+    --color-white-slate: #cbced7;
+    --color-black: #101111;
+    --color-accent: #ffaa33;
+    --color-red: #a30707;
+    --color-red-glow: #ff2a2a;
+    --color-red-slate: #fd3741;
+    --color-red-overlay: rgba(255, 7, 7, 0.4);
+    --color-blue: #3325b3;
+    --color-blue-glow: #2ed9ff;
+    --color-blue-slate: #00a2ff;
+    --color-blue-overlay: rgba(10, 7, 160, 0.4);
+    --color-green: #08794d;
+    --color-green-glow: #0de94f;
+    --color-green-slate: #04cc6f;
+    --color-green-overlay: rgba(7, 160, 68, 0.4);
+    --color-magenta: #ae0f4ce6;
+    --color-magenta-glow: #f51e58;
+    --color-magenta-overlay: rgba(184, 6, 59, 0.6);
+    --color-orange: #f34713;
+    --color-orange-glow: #ff6309;
+    --color-orange-slate: #ff7a45;
+    --color-orange-overlay: rgba(255, 106, 0, 0.4);
+    --color-purple: #6128bd;
+    --color-purple-glow: #916dff;
+    --color-purple-slate: #8a43fe;
+    --color-yellow: #f1bf19;
+    --color-yellow-glow: #ffe81a;
+    --color-yellow-slate: #ffd24d;
+    --color-yellow-overlay: rgba(209, 181, 20, 0.4);
+    --color-teal: #0b787e;
+    --color-teal-hover: #084f55;
+    --color-teal-glow: #18e2db;
+    --color-teal-slate: #00d8b2;
+    --color-gray: #45505eb3;
+    --color-gray-glow: #8fa3b8;
+    --color-gray-slate: #647285;
+    --color-border-gray: #3d4857cc;
+    --color-gray-overlay: rgba(69, 80, 94, 0.4);
+    --report-pdf-thumbnail-border: var(--color-border-gray);
+    --report-pdf-thumbnail-hover-border: #20d6d6;
+    --report-pdf-thumbnail-active-border: #20d6d6;
+}
+
+/* #endregion =========== */
+/* #region =========== Typography — Text Colors =========== */
+:root {
+    --color-text-heading: var(--color-white);
+    /* H1 — hero title, commandbar brand, large displays */
+    --color-text-dim: var(--color-gray-glow);
+    /* Muted / secondary text, meta info, timestamps */
+    --color-text: var(--color-white-slate);
+}
+
+/* #endregion =========== */
+/* #region =========== Typography — Fonts =========== */
+:root {
+    --heading-font: "Chakra Petch", system-ui, Arial, sans-serif;
+    --text-font: "Oxanium", "Rajdhani", sans-serif;
+    --font-mono: "JetBrains Mono", "Share Tech Mono", monospace;
+    --font-icon: "stratops-icon-font", system-ui, sans-serif;
+    --text-xs: 1.05rem;
+    --text-sm: 1.15rem;
+    --text-base: 1.25rem;
+    --text-lg: 1.5rem;
+    --text-xl: 2.3rem;
+    --text-xxl: 3.2rem;
+    --text-xxxl: 4.5rem;
+    --text-heading-weight: 700;
+    --text-base-weight: 500;
+    --item-spacing: 0.5rem;
+}
+
+/* #endregion =========== */
+
+/* #region =========== Icon Sizes =========== */
+:root {
+    --icon-xxl: 4.6rem;
+    --icon-xl: 3.6rem;
+    --icon-lg: 2.6rem;
+    --icon-md: 1.8rem;
+    --icon-sm: 1rem;
+}
+
+/* #endregion =========== */
+/* #region =========== Spacing & Layout =========== */
+:root {
+    --sec-width: calc(100% - 4rem);
+    --min-width: calc(100% - 4rem);
+    --max-width: 100%;
+}
+
+/* #endregion =========== */
+/* #region =========== Motion =========== */
+:root {
+    --transition-fast: 160ms ease;
+    --transition-med: 300ms ease;
+}
+
+/* #endregion =========== */
+/* #region =========== Shadows =========== */
+:root {
+    --header-shadow: drop-shadow(0 0rem 2rem #0f1014e3);
+    --footer-shadow: drop-shadow(0 0rem 5rem #0f1014e3);
+    --widget-shadow: drop-shadow(0 0.5rem 1rem #0f1014e3);
+}
+
+/* #endregion =========== */
+/* #region =========== Clip Paths =========== */
+:root {
+    --clippath-shape-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 0);
+    --clippath-shape-2: polygon(60% 1.5rem, calc(60% + 1.5rem) 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 1.5rem);
+    --clippath-shape-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 0);
+    --clippath-shape-4-cut: 1rem;
+    --clippath-shape-4: polygon(100% 0rem, 100% 0rem, calc(100% - 0rem) 0rem, calc(100% - 0rem) calc(100% - var(--clippath-shape-4-cut)), calc(100% - var(--clippath-shape-4-cut)) calc(100% - 0rem), 0rem calc(100% - 0rem), 0rem calc(0% + 0rem));
+}
+
+/* #endregion =========== */
+/* #region =========== Event Type Colors =========== */
+:root {
+    /* Strike relationship direction: transparent reported origin to opaque impact. */
+    --warzone-strike-origin-opacity: 0;
+    --warzone-strike-impact-opacity: 1;
+    --warzone-strike-arc-color: var(--color-magenta-glow);
+    --warzone-strike-schematic-radius: 12000;
+    --warzone-replay-camera-distance: 6000;
+    --warzone-replay-camera-transition-duration: 1500;
+    --warzone-replay-impact-camera-distance: 10000;
+    --warzone-replay-post-camera-altitude-ft: 2500;
+    --warzone-replay-post-camera-transition-duration: 1800;
+    --warzone-replay-auto-camera-restore: 1;
+    --warzone-strike-color: var(--color-magenta-glow);
+    --warzone-recon-color: var(--color-orange);
+    --warzone-military-color: var(--color-green-glow);
+    --warzone-air-activity-color: var(--color-blue-glow);
+    --warzone-naval-activity-color: var(--color-purple-glow);
+    --warzone-ground-activity-color: var(--warzone-military-color);
+    --warzone-recon-intel-color: var(--warzone-recon-color);
+    --warzone-default-color: var(--color-orange-slate);
+    --warzone-unknown-activity-color: var(--warzone-default-color);
+    --warzone-alert-color: var(--color-red-slate);
+    --warzone-airspace-color: var(--color-green-slate);
+    --warzone-cyber-color: var(--color-purple-glow);
+    --warzone-thermal-color: var(--color-yellow);
+    --warzone-signal-color: var(--color-yellow-glow);
+}
+
+/* #endregion =========== */
+
 :root {
     /* StratOps decode and shared button hover */
     --btn-corner-size: 0.9rem;
@@ -178,173 +347,6 @@
     --warzone-replay-impact-opacity: var(--warzone-missile-impact-ring-alpha-max);
 }
 
-/* #region =========== Backgrounds =========== */
-:root {
-    --color-bg-dark: rgba(32 38 49 / 86%);
-    --color-bg-header: rgb(69 80 94 / 70%);
-    --color-bg-row: rgba(51, 59, 70, 0.86);
-    --color-bg-modal: rgb(40 47 58 / 65%);
-    --color-bg-overlay: rgba(25 30 39 / 70%);
-    --report-pdf-toolbar-bg: #18222c;
-    --report-pdf-sidebar-bg: #111920;
-    --report-pdf-viewer-bg: #090f14;
-    --stratops-loader-exit-duration: 1000ms;
-    --stratops-startup-video-exit-duration: 1000ms;
-    --stratops-startup-video-exit-delay: 0ms;
-}
-
-/* #endregion =========== */
-/* #region =========== Colors =========== */
-:root {
-    --color-white: #eef0f5;
-    --color-white-glow: #ffffffc4;
-    --color-white-slate: #cbced7;
-    --color-black: #101111;
-    --color-accent: #ffaa33;
-    --color-red: #a30707;
-    --color-red-glow: #ff2a2a;
-    --color-red-slate: #fd3741;
-    --color-red-overlay: rgba(255, 7, 7, 0.4);
-    --color-blue: #3325b3;
-    --color-blue-glow: #2ed9ff;
-    --color-blue-slate: #00a2ff;
-    --color-blue-overlay: rgba(10, 7, 160, 0.4);
-    --color-green: #08794d;
-    --color-green-glow: #0de94f;
-    --color-green-slate: #04cc6f;
-    --color-green-overlay: rgba(7, 160, 68, 0.4);
-    --color-magenta: #ae0f4ce6;
-    --color-magenta-glow: #f51e58;
-    --color-magenta-overlay: rgba(184, 6, 59, 0.6);
-    --color-orange: #f34713;
-    --color-orange-glow: #ff6309;
-    --color-orange-slate: #ff7a45;
-    --color-orange-overlay: rgba(255, 106, 0, 0.4);
-    --color-purple: #6128bd;
-    --color-purple-glow: #916dff;
-    --color-purple-slate: #8a43fe;
-    --color-yellow: #f1bf19;
-    --color-yellow-glow: #ffe81a;
-    --color-yellow-slate: #ffd24d;
-    --color-yellow-overlay: rgba(209, 181, 20, 0.4);
-    --color-teal: #0b787e;
-    --color-teal-hover: #084f55;
-    --color-teal-glow: #18e2db;
-    --color-teal-slate: #00d8b2;
-    --color-gray: #45505eb3;
-    --color-gray-glow: #8fa3b8;
-    --color-gray-slate: #647285;
-    --color-border-gray: #3d4857cc;
-    --color-gray-overlay: rgba(69, 80, 94, 0.4);
-    --report-pdf-thumbnail-border: var(--color-border-gray);
-    --report-pdf-thumbnail-hover-border: #20d6d6;
-    --report-pdf-thumbnail-active-border: #20d6d6;
-}
-
-/* #endregion =========== */
-/* #region =========== Typography — Text Colors =========== */
-:root {
-    --color-text-heading: var(--color-white);
-    /* H1 — hero title, commandbar brand, large displays */
-    --color-text-dim: var(--color-gray-glow);
-    /* Muted / secondary text, meta info, timestamps */
-    --color-text: var(--color-white-slate);
-}
-
-/* #endregion =========== */
-/* #region =========== Typography — Fonts =========== */
-:root {
-    --heading-font: "Chakra Petch", system-ui, Arial, sans-serif;
-    --text-font: "Oxanium", "Rajdhani", sans-serif;
-    --font-mono: "JetBrains Mono", "Share Tech Mono", monospace;
-    --font-icon: "stratops-icon-font", system-ui, sans-serif;
-    --text-xs: 1.05rem;
-    --text-sm: 1.15rem;
-    --text-base: 1.25rem;
-    --text-lg: 1.5rem;
-    --text-xl: 2.3rem;
-    --text-xxl: 3.2rem;
-    --text-xxxl: 4.5rem;
-    --text-heading-weight: 700;
-    --text-base-weight: 500;
-    --item-spacing: 0.5rem;
-}
-
-/* #endregion =========== */
-
-/* #region =========== Icon Sizes =========== */
-:root {
-    --icon-xxl: 4.6rem;
-    --icon-xl: 3.6rem;
-    --icon-lg: 2.6rem;
-    --icon-md: 1.8rem;
-    --icon-sm: 1rem;
-}
-
-/* #endregion =========== */
-/* #region =========== Spacing & Layout =========== */
-:root {
-    --sec-width: calc(100% - 4rem);
-    --min-width: calc(100% - 4rem);
-    --max-width: 100%;
-}
-
-/* #endregion =========== */
-/* #region =========== Motion =========== */
-:root {
-    --transition-fast: 160ms ease;
-    --transition-med: 300ms ease;
-}
-
-/* #endregion =========== */
-/* #region =========== Shadows =========== */
-:root {
-    --header-shadow: drop-shadow(0 0rem 2rem #0f1014e3);
-    --footer-shadow: drop-shadow(0 0rem 5rem #0f1014e3);
-    --widget-shadow: drop-shadow(0 0.5rem 1rem #0f1014e3);
-}
-
-/* #endregion =========== */
-/* #region =========== Clip Paths =========== */
-:root {
-    --clippath-shape-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 0);
-    --clippath-shape-2: polygon(60% 1.5rem, calc(60% + 1.5rem) 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 1.5rem);
-    --clippath-shape-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 0);
-    --clippath-shape-4-cut: 1rem;
-    --clippath-shape-4: polygon(100% 0rem, 100% 0rem, calc(100% - 0rem) 0rem, calc(100% - 0rem) calc(100% - var(--clippath-shape-4-cut)), calc(100% - var(--clippath-shape-4-cut)) calc(100% - 0rem), 0rem calc(100% - 0rem), 0rem calc(0% + 0rem));
-}
-
-/* #endregion =========== */
-/* #region =========== Event Type Colors =========== */
-:root {
-    /* Strike relationship direction: transparent reported origin to opaque impact. */
-    --warzone-strike-origin-opacity: 0;
-    --warzone-strike-impact-opacity: 1;
-    --warzone-strike-arc-color: var(--color-magenta-glow);
-    --warzone-strike-schematic-radius: 12000;
-    --warzone-replay-camera-distance: 6000;
-    --warzone-replay-camera-transition-duration: 1500;
-    --warzone-replay-impact-camera-distance: 10000;
-    --warzone-replay-post-camera-altitude-ft: 2500;
-    --warzone-replay-post-camera-transition-duration: 1800;
-    --warzone-replay-auto-camera-restore: 1;
-    --warzone-strike-color: var(--color-magenta-glow);
-    --warzone-recon-color: var(--color-orange);
-    --warzone-military-color: var(--color-green-glow);
-    --warzone-air-activity-color: var(--color-blue-glow);
-    --warzone-naval-activity-color: var(--color-purple-glow);
-    --warzone-ground-activity-color: var(--warzone-military-color);
-    --warzone-recon-intel-color: var(--warzone-recon-color);
-    --warzone-default-color: var(--color-orange-slate);
-    --warzone-unknown-activity-color: var(--warzone-default-color);
-    --warzone-alert-color: var(--color-red-slate);
-    --warzone-airspace-color: var(--color-green-slate);
-    --warzone-cyber-color: var(--color-purple-glow);
-    --warzone-thermal-color: var(--color-yellow);
-    --warzone-signal-color: var(--color-yellow-glow);
-}
-
-/* #endregion =========== */
 /* #region =========== Hotspot Outline =========== */
 :root {
     --wzhs-radius-size: 20rem;
@@ -440,7 +442,6 @@
     --warzone-satellite-imagery-icon-url: url("/assets/images/icons/satellite-observation.png");
     --warzone-satellite-imagery-icon-color: var(--color-teal-glow);
     --warzone-satellite-imagery-icon-alpha: 1;
-    --warzone-satellite-imagery-marker-size-px: 64;
     --warzone-satellite-imagery-offset-x-px: 28;
     --warzone-satellite-imagery-offset-y-px: -28;
     --warzone-satellite-imagery-eye-offset-z: -12000;
@@ -672,15 +673,7 @@
 /* #endregion =========== */
 /* #region =========== Camera Defaults =========== */
 :root {
-    --warzone-start-lon: 40.4;
-    --warzone-start-lat: 12.3;
-    --warzone-start-height: 5200000;
     --warzone-focus-height: 2350000;
-    --warzone-start-heading: 0;
-    --warzone-start-pitch: -74;
-    --warzone-start-roll: 0;
-    --warzone-startup-rotation-speed: 2.00;
-    --warzone-startup-sat-update-ms: 260;
 }
 
 /* #endregion =========== */
@@ -738,8 +731,11 @@
     --hotspot-local-label-collision-gap: 1rem;
     --hotspot-local-label-max-visible: 30;
     --hotspot-local-label-max-visible-small: 16;
+
+
     --event-marker-label-size: var(--text-sm);
     --event-marker-label-letter-spacing: 0.1rem;
+    --warzone-event-marker-text-color: var(--color-white);
     --event-marker-label-offset-x: 32;
     --event-marker-label-font-weight: 600;
     --event-marker-label-padding-x: 0.8rem;
@@ -750,6 +746,8 @@
     --event-marker-label-viewport-pad: 8;
     --event-marker-label-max-visible: 36;
     --event-marker-label-max-visible-small: 18;
+
+
     --hotspot-dominance-threshold: 0.48;
     --hotspot-dominance-margin: 0.12;
     --hotspot-pulse-cap: 12;
@@ -817,11 +815,11 @@
     --warzone-event-marker-max-size: 80;
     --warzone-event-marker-disc-scale: 0.70;
     /* 01. EVENT FILL CIRCLE — close-zoom map marker. Color comes from --activity-* above. */
-    /* Optional close-zoom static disc. Default: outline pulses only, with a center dot. */
-    --warzone-event-marker-fill-alpha: 0;
+    /* Optional close-zoom static disc; fill and border are independently controlled. */
+   --warzone-event-marker-fill-alpha: 0.30;
     --warzone-event-marker-border-width: 2;
     --warzone-event-marker-ring-width-scale: 0.5;
-    --warzone-event-marker-border-alpha: 0;
+    --warzone-event-marker-border-alpha: 0.85;
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-dot-color: currentColor;
     --warzone-event-marker-dot-scale: 0.45;
@@ -842,7 +840,6 @@
     --event-marker-label-background: var(--color-bg-dark);
     --event-marker-label-background-opacity: 1;
     --wzhs-activity-fill-opacity: 15%;
-    --warzone-event-marker-text-color: var(--color-white);
     --warzone-event-unified-color: var(--warzone-strike-color);
     --warzone-event-marker-color-strike: var(--warzone-event-unified-color);
     --warzone-event-marker-color-recon: var(--warzone-event-unified-color);
@@ -881,13 +878,14 @@
     --warzone-event-hotspot-color-thermal: var(--warzone-event-hotspot-line-color);
     --warzone-event-hotspot-color-signal: var(--warzone-event-hotspot-line-color);
     --warzone-event-hotspot-color-default: var(--warzone-event-hotspot-line-color);
-    
+
     --warzone-event-marker-perspective-squash: 0.72;
     /* 04. EVENT PULSING RING — continuous map-only animation; independent of replay. */
     --warzone-event-pulse-radius: 22000;
     --warzone-event-pulse-fill-alpha: 0.6;
     --warzone-event-pulse-outline-alpha: 0;
-    --warzone-event-pulse-line-width: 12; /* Canvas texture stroke width, independent of static disc */
+    --warzone-event-pulse-line-width: 12;
+    /* Canvas texture stroke width, independent of static disc */
     --warzone-event-pulse-line-color: currentColor;
     --warzone-event-pulse-alpha-max: 0.96;
     --warzone-event-pulse-start-scale: 1.02;
@@ -1184,7 +1182,6 @@
     --radar-sweep-opacity-max: 0.75;
     --radar-sweep-width: 140;
     --radar-sweep-leading-edge-width: 1.2;
-    --radar-fill-opacity: 0.3;
 
     --radar-sweep-speed: 2;
     --radar-center-size: 4;
@@ -1199,14 +1196,11 @@
 
 /* #region =========== SATELLITE SCALING =========== */
 :root {
-    --warzone-satellite-model-scale: 2000;
     --warzone-satellite-model-heading-deg: 320;
     --warzone-satellite-model-rotate-x-deg: -35;
     --warzone-satellite-model-rotate-y-deg: -150;
     --warzone-satellite-model-rotate-z-deg: var(--warzone-satellite-model-heading-deg);
     --warzone-mil-sat-scale: var(--warzone-satellite-model-scale);
-    --warzone-mil-sat-min-px: 30;
-    --warzone-mil-sat-max-scale: 320000;
     --warzone-mil-sat-near-height: 500000;
     --warzone-mil-sat-far-height: 5000000;
     --warzone-mil-sat-near-scale-multiplier: 0.24;
@@ -1622,55 +1616,35 @@
     --warzone-live-naval-model-max-scale-focused: 220;
 }
 
-/* Phone (below 768 CSS pixels) */
-@media (max-width: 767px) {
+/* Shared responsive defaults. Exact original breakpoint coverage is retained.
+   Individual breakpoint blocks below contain only their remaining overrides. */
+@media (max-width: 767px),
+       (min-width: 768px) and (max-width: 1920px),
+       (min-width: 1921px) and (max-width: 2560px),
+       (min-width: 2561px) and (max-width: 3839px),
+       (min-width: 3840px) {
     :root {
-        /* AIR GLB SIZE — normal and Focus share this curve */
-        --warzone-live-aircraft-model-scale: 5;
-        --warzone-live-aircraft-model-scale-min: var(--warzone-live-aircraft-model-scale);
-        --warzone-live-aircraft-model-scale-max: 10;
-        --warzone-live-aircraft-model-min-pixel-size: 12;
+        /* Aircraft shared settings */
         --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-fighter: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-transport: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-transport: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-transport: 400;
         --warzone-live-aircraft-model-scale-min-bomber: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-bomber: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-tanker: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-tanker: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-recon: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-recon: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-awacs: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-awacs: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-helicopter: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-helicopter: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-vip: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-vip: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft);
         --warzone-live-aircraft-model-scale-min-drone: var(--warzone-live-aircraft-model-scale-min);
         --warzone-live-aircraft-model-scale-max-drone: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        /* NAVAL GLB SIZE — normal and Focus share this curve */
-        --warzone-live-naval-model-scale: 5;
-        --warzone-live-naval-model-scale-min: var(--warzone-live-naval-model-scale);
-        --warzone-live-naval-model-scale-max: 10;
-        --warzone-live-naval-model-min-pixel-size: 16;
+
+        /* Naval shared settings */
         --warzone-live-naval-model-scale-min-carrier: var(--warzone-live-naval-model-scale-min);
         --warzone-live-naval-model-scale-max-carrier: var(--warzone-live-naval-model-scale-max);
         --warzone-live-naval-model-scale-min-amphibious: var(--warzone-live-naval-model-scale-min);
@@ -1705,476 +1679,115 @@
         --warzone-live-naval-model-scale-max-minesweeper: var(--warzone-live-naval-model-scale-max);
         --warzone-live-naval-model-scale-min-naval: var(--warzone-live-naval-model-scale-min);
         --warzone-live-naval-model-scale-max-naval: var(--warzone-live-naval-model-scale-max);
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1920px),
+       (min-width: 1921px) and (max-width: 2560px),
+       (min-width: 2561px) and (max-width: 3839px) {
+    :root {
+        /* Aircraft shared settings */
+        --warzone-live-aircraft-model-focused-min-pixel-size: 30;
+
+        /* Naval shared settings */
+        --warzone-live-naval-model-focused-min-pixel-size: 48px;
+
+        /* Aircraft shared settings */
+        --warzone-live-aircraft-model-scale: 0.7;
+        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
+        --warzone-live-aircraft-model-focus-altitude-transport: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
+        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
+        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
+        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
+        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
+        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
+        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft-2);
+        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
+    }
+}
+
+@media (max-width: 767px),
+       (min-width: 3840px) {
+    :root {
+        /* Aircraft shared settings */
+        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-transport: 400;
+        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft);
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1920px),
+       (min-width: 1921px) and (max-width: 2560px) {
+    :root {
+        /* Aircraft shared settings */
+        --warzone-live-aircraft-model-min-pixel-size: 30;
+        --warzone-live-aircraft-focus-altitude-offset-ft-1: 1400;
+        --warzone-live-aircraft-focus-altitude-offset-ft-2: 2000;
+        --warzone-live-aircraft-focus-altitude-offset-ft-3: 2400;
+
+        /* Naval shared settings */
+        --warzone-live-naval-model-scale: 1;
+        --warzone-live-naval-model-min-pixel-size: 24px;
+    }
+}
+
+/* Phone (below 768 CSS pixels) */
+@media (max-width: 767px) {
+    :root {
         /* COMPATIBILITY ONLY — not used by the active GLB size curve */
-        --warzone-live-aircraft-model-focused-size: 20;
         --warzone-live-aircraft-model-focused-min-pixel-size: 52;
-        --warzone-live-naval-model-focused-size: 20;
 
-        /* Operational satellite models; entry-screen satellites remain separate. */
-        --warzone-live-satellite-model-scale: var(--warzone-satellite-model-scale);
-        --warzone-live-satellite-model-scale-min: 0;
-        --warzone-live-satellite-model-scale-max: var(--warzone-orbital-model-max-scale);
-        --warzone-live-satellite-model-min-pixel-size: var(--warzone-orbital-model-min-px);
-        --warzone-live-satellite-model-focused-size: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-model-focused-min-pixel-size: var(--warzone-orbital-selected-model-min-px);
-        --warzone-live-satellite-model-heading: var(--warzone-satellite-model-rotate-z-deg);
-        --warzone-live-satellite-model-pitch: var(--warzone-satellite-model-rotate-y-deg);
-        --warzone-live-satellite-model-roll: var(--warzone-satellite-model-rotate-x-deg);
-
-        /* ISS independent overrides */
-        --warzone-live-satellite-iss-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-iss-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-iss-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-iss-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-iss-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-iss-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-iss-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-iss-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-iss-model-roll: var(--warzone-live-satellite-model-roll);
-
-        /* CSS independent overrides */
-        --warzone-live-satellite-css-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-css-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-css-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-css-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-css-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-css-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
         /* Historical replay / synthetic preview model controls */
-        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
-        --warzone-replay-model-scale-min: 0.1;
-        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
-        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
-        --warzone-replay-model-heading: 0;
-        --warzone-replay-model-pitch: 0;
-        --warzone-replay-model-roll: 0;
-        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max: 120;
-        --warzone-replay-drone-model-min-pixel-size: 120;
-        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-cruise-model-scale-min: 34;
-        --warzone-replay-cruise-model-scale-max: 44;
-        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
         --warzone-replay-missile-model-scale-min: 34;
         --warzone-replay-missile-model-scale-max: 44;
-        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-line-width: var(--warzone-missile-line-width);
-        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
-        --warzone-replay-line-color: var(--warzone-missile-line-color);
     }
-
 }
 
 /* Tablet / standard desktop, 768–1920 CSS pixels */
 @media (min-width: 768px) and (max-width: 1920px) {
     :root {
-        /* COMPATIBILITY ONLY — not used by the active GLB size curve */
-        --warzone-live-aircraft-model-focused-size: 20;
-        --warzone-live-aircraft-model-focused-min-pixel-size: 30;
-        --warzone-live-naval-model-focused-size: 20;
-        --warzone-live-naval-model-focused-min-pixel-size: 48px;
-
-        /* AIR GLB SIZE */
-        --warzone-live-aircraft-model-scale: 0.7;
-        --warzone-live-aircraft-model-scale-min: var(--warzone-live-aircraft-model-scale);
-        --warzone-live-aircraft-model-scale-max: 10;
-        --warzone-live-aircraft-model-min-pixel-size: 30;
-        --warzone-live-aircraft-focus-altitude-offset-ft-1: 1400;
-        --warzone-live-aircraft-focus-altitude-offset-ft-2: 2000;
-        --warzone-live-aircraft-focus-altitude-offset-ft-3: 2400;
-
 
         /* AIR GLB SIZE — normal and Focus share this curve */
-        --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-fighter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
 
-        --warzone-live-aircraft-model-scale-min-transport: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-transport: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-transport: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-bomber: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-bomber: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-tanker: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-tanker: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-recon: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-recon: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-awacs: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-awacs: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-helicopter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-helicopter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-        --warzone-live-aircraft-model-scale-min-vip: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-vip: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft-2);
-
-        --warzone-live-aircraft-model-scale-min-drone: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-drone: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-
-        --warzone-live-naval-model-scale: 1;
-        --warzone-live-naval-model-scale-min: var(--warzone-live-naval-model-scale);
-        --warzone-live-naval-model-scale-max: 10;
-        --warzone-live-naval-model-min-pixel-size: 24px;
         --warzone-live-naval-focus-initial-distance: 500;
         --warzone-live-naval-ctr-focused-distance: 500;
 
-        /* NAVAL GLB SIZE — normal and Focus share this curve */
-        --warzone-live-naval-model-scale-min-carrier: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-carrier: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-amphibious: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-amphibious: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-cruiser: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-cruiser: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-destroyer: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-destroyer: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-frigate: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-frigate: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-corvette: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-corvette: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-intelligence: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-intelligence: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssbn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssbn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssk: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssk: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-aip_submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-aip_submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-missile_boat: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-missile_boat: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-patrol: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-patrol: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-logistics: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-logistics: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-minesweeper: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-minesweeper: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-naval: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-naval: var(--warzone-live-naval-model-scale-max);
-
-        /* Operational satellite models; entry-screen satellites remain separate. */
-        --warzone-live-satellite-model-scale: var(--warzone-satellite-model-scale);
-        --warzone-live-satellite-model-scale-min: 0;
-        --warzone-live-satellite-model-scale-max: var(--warzone-orbital-model-max-scale);
-        --warzone-live-satellite-model-min-pixel-size: var(--warzone-orbital-model-min-px);
-        --warzone-live-satellite-model-focused-size: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-model-focused-min-pixel-size: var(--warzone-orbital-selected-model-min-px);
-        --warzone-live-satellite-model-heading: var(--warzone-satellite-model-rotate-z-deg);
-        --warzone-live-satellite-model-pitch: var(--warzone-satellite-model-rotate-y-deg);
-        --warzone-live-satellite-model-roll: var(--warzone-satellite-model-rotate-x-deg);
-
-        /* ISS independent overrides */
-        --warzone-live-satellite-iss-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-iss-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-iss-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-iss-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-iss-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-iss-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-iss-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-iss-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-iss-model-roll: var(--warzone-live-satellite-model-roll);
-
-        /* CSS independent overrides */
-        --warzone-live-satellite-css-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-css-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-css-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-css-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-css-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-css-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
         /* Historical replay / synthetic preview model controls */
-        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
-        --warzone-replay-model-scale-min: 0.1;
         --warzone-replay-model-scale-max: 100;
-        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
-        --warzone-replay-model-heading: 0;
-        --warzone-replay-model-pitch: 0;
-        --warzone-replay-model-roll: 0;
-        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max: 120;
-        --warzone-replay-drone-model-min-pixel-size: 120;
-        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-cruise-model-scale-min: 34;
-        --warzone-replay-cruise-model-scale-max: 44;
-        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
-        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-line-width: var(--warzone-missile-line-width);
-        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
-        --warzone-replay-line-color: var(--warzone-missile-line-color);
     }
-
 }
 
 /* Large desktop, 1921–2559 CSS pixels */
 @media (min-width: 1921px) and (max-width: 2560px) {
     :root {
-        /* COMPATIBILITY ONLY — not used by the active GLB size curve */
-        --warzone-live-aircraft-model-focused-size: 20;
-        --warzone-live-aircraft-model-focused-min-pixel-size: 30;
-        --warzone-live-naval-model-focused-size: 20;
-        --warzone-live-naval-model-focused-min-pixel-size: 48px;
-
-        /* AIR GLB SIZE */
-        --warzone-live-aircraft-model-scale: 0.7;
-        --warzone-live-aircraft-model-scale-min: var(--warzone-live-aircraft-model-scale);
-        --warzone-live-aircraft-model-scale-max: 10;
-        --warzone-live-aircraft-model-min-pixel-size: 30;
-        --warzone-live-aircraft-focus-altitude-offset-ft-1: 1400;
-        --warzone-live-aircraft-focus-altitude-offset-ft-2: 2000;
-        --warzone-live-aircraft-focus-altitude-offset-ft-3: 2400;
-
 
         /* AIR GLB SIZE — normal and Focus share this curve */
-        --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-fighter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
 
-        --warzone-live-aircraft-model-scale-min-transport: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-transport: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-transport: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-bomber: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-bomber: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-tanker: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-tanker: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-recon: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-recon: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-awacs: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-awacs: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-helicopter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-helicopter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-        --warzone-live-aircraft-model-scale-min-vip: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-vip: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft-2);
-
-        --warzone-live-aircraft-model-scale-min-drone: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-drone: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-
-        --warzone-live-naval-model-scale: 1;
-        --warzone-live-naval-model-scale-min: var(--warzone-live-naval-model-scale);
-        --warzone-live-naval-model-scale-max: 10;
-        --warzone-live-naval-model-min-pixel-size: 24px;
         --warzone-live-naval-focus-initial-distance: 600;
         --warzone-live-naval-ctr-focused-distance: 600;
-
-        /* NAVAL GLB SIZE — normal and Focus share this curve */
-        --warzone-live-naval-model-scale-min-carrier: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-carrier: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-amphibious: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-amphibious: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-cruiser: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-cruiser: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-destroyer: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-destroyer: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-frigate: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-frigate: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-corvette: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-corvette: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-intelligence: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-intelligence: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssbn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssbn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssk: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssk: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-aip_submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-aip_submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-missile_boat: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-missile_boat: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-patrol: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-patrol: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-logistics: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-logistics: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-minesweeper: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-minesweeper: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-naval: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-naval: var(--warzone-live-naval-model-scale-max);
-
-        /* Operational satellite models; entry-screen satellites remain separate. */
-        --warzone-live-satellite-model-scale: var(--warzone-satellite-model-scale);
-        --warzone-live-satellite-model-scale-min: 0;
-        --warzone-live-satellite-model-scale-max: var(--warzone-orbital-model-max-scale);
-        --warzone-live-satellite-model-min-pixel-size: var(--warzone-orbital-model-min-px);
-        --warzone-live-satellite-model-focused-size: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-model-focused-min-pixel-size: var(--warzone-orbital-selected-model-min-px);
-        --warzone-live-satellite-model-heading: var(--warzone-satellite-model-rotate-z-deg);
-        --warzone-live-satellite-model-pitch: var(--warzone-satellite-model-rotate-y-deg);
-        --warzone-live-satellite-model-roll: var(--warzone-satellite-model-rotate-x-deg);
-
-        /* ISS independent overrides */
-        --warzone-live-satellite-iss-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-iss-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-iss-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-iss-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-iss-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-iss-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-iss-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-iss-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-iss-model-roll: var(--warzone-live-satellite-model-roll);
-
-        /* CSS independent overrides */
-        --warzone-live-satellite-css-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-css-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-css-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-css-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-css-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-css-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
-        /* Historical replay / synthetic preview model controls */
-        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
-        --warzone-replay-model-scale-min: 0.1;
-        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
-        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
-        --warzone-replay-model-heading: 0;
-        --warzone-replay-model-pitch: 0;
-        --warzone-replay-model-roll: 0;
-        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max: 120;
-        --warzone-replay-drone-model-min-pixel-size: 120;
-        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-cruise-model-scale-min: 34;
-        --warzone-replay-cruise-model-scale-max: 44;
-        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
-        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-line-width: var(--warzone-missile-line-width);
-        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
-        --warzone-replay-line-color: var(--warzone-missile-line-color);
     }
-
 }
 
 /* QHD / ultrawide, 2560–3839 CSS pixels */
 @media (min-width: 2561px) and (max-width: 3839px) {
     :root {
-        /* COMPATIBILITY ONLY — not used by the active GLB size curve */
-        --warzone-live-aircraft-model-focused-size: 20;
-        --warzone-live-aircraft-model-focused-min-pixel-size: 30;
-        --warzone-live-naval-model-focused-size: 20;
-        --warzone-live-naval-model-focused-min-pixel-size: 48px;
-
 
         /* AIR GLB SIZE */
-        --warzone-live-aircraft-model-scale: 0.7;
-        --warzone-live-aircraft-model-scale-min: var(--warzone-live-aircraft-model-scale);
-        --warzone-live-aircraft-model-scale-max: 10;
         --warzone-live-aircraft-model-min-pixel-size: 36;
         /* Regional visibility floor; close-up endpoint unchanged. */
         --warzone-live-aircraft-focus-altitude-offset-ft-1: 20100;
         --warzone-live-aircraft-focus-altitude-offset-ft-2: 2600;
         --warzone-live-aircraft-focus-altitude-offset-ft-3: 3200;
 
-
         /* AIR GLB SIZE — normal and Focus share this curve */
-        --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-fighter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-        --warzone-live-aircraft-model-scale-min-transport: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-transport: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-transport: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-bomber: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-bomber: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-tanker: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-tanker: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-recon: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-recon: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-awacs: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-awacs: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft-3);
-
-        --warzone-live-aircraft-model-scale-min-helicopter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-helicopter: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
-        --warzone-live-aircraft-model-scale-min-vip: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-vip: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft-2);
-
-        --warzone-live-aircraft-model-scale-min-drone: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-drone: var(--warzone-live-aircraft-model-scale-max);
-        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft-1);
-
 
         --warzone-live-naval-model-scale: 1.1;
-        --warzone-live-naval-model-scale-min: var(--warzone-live-naval-model-scale);
         --warzone-live-naval-model-scale-max: 11;
         --warzone-live-naval-model-min-pixel-size: 39;
         /* Regional visibility floor; close-up endpoint unchanged. */
@@ -2182,271 +1795,16 @@
         --warzone-live-naval-ctr-focused-distance: 400;
 
         /* NAVAL GLB SIZE — normal and Focus share this curve */
-        --warzone-live-naval-model-scale-min-carrier: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-carrier: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-amphibious: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-amphibious: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-cruiser: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-cruiser: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-destroyer: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-destroyer: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-frigate: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-frigate: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-corvette: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-corvette: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-intelligence: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-intelligence: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssbn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssbn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssk: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssk: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-aip_submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-aip_submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-missile_boat: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-missile_boat: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-patrol: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-patrol: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-logistics: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-logistics: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-minesweeper: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-minesweeper: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-naval: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-naval: var(--warzone-live-naval-model-scale-max);
 
-
-
-
-        --warzone-satellite-model-scale: 2000;
-        --warzone-satellite-model-heading-deg: 320;
         --warzone-satellite-model-rotate-x-deg: 40;
         --warzone-satellite-model-rotate-y-deg: 0;
-        --warzone-satellite-model-rotate-z-deg: var(--warzone-satellite-model-heading-deg);
-
-
-
-        /* Operational satellite models; entry-screen satellites remain separate. */
-        --warzone-live-satellite-model-scale: var(--warzone-satellite-model-scale);
-        --warzone-live-satellite-model-scale-min: 0;
-        --warzone-live-satellite-model-scale-max: var(--warzone-orbital-model-max-scale);
-        --warzone-live-satellite-model-min-pixel-size: var(--warzone-orbital-model-min-px);
-        --warzone-live-satellite-model-focused-size: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-model-focused-min-pixel-size: var(--warzone-orbital-selected-model-min-px);
-        --warzone-live-satellite-model-heading: var(--warzone-satellite-model-rotate-z-deg);
-        --warzone-live-satellite-model-pitch: var(--warzone-satellite-model-rotate-y-deg);
-        --warzone-live-satellite-model-roll: var(--warzone-satellite-model-rotate-x-deg);
-
-        /* ISS independent overrides */
-        --warzone-live-satellite-iss-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-iss-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-iss-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-iss-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-iss-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-iss-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-iss-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-iss-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-iss-model-roll: var(--warzone-live-satellite-model-roll);
-
-        /* CSS independent overrides */
-        --warzone-live-satellite-css-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-css-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-css-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-css-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-css-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-css-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
-        /* Historical replay / synthetic preview model controls */
-        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
-        --warzone-replay-model-scale-min: 0.1;
-        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
-        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
-        --warzone-replay-model-heading: 0;
-        --warzone-replay-model-pitch: 0;
-        --warzone-replay-model-roll: 0;
-        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max: 120;
-        --warzone-replay-drone-model-min-pixel-size: 120;
-        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-cruise-model-scale-min: 34;
-        --warzone-replay-cruise-model-scale-max: 44;
-        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
-        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-line-width: var(--warzone-missile-line-width);
-        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
-        --warzone-replay-line-color: var(--warzone-missile-line-color);
     }
-
 }
 
 /* 4K or wider, at least 3840 CSS pixels */
 @media (min-width: 3840px) {
     :root {
-        /* AIR GLB SIZE — normal and Focus share this curve */
-        --warzone-live-aircraft-model-scale: 5;
-        --warzone-live-aircraft-model-scale-min: var(--warzone-live-aircraft-model-scale);
-        --warzone-live-aircraft-model-scale-max: 10;
-        --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-fighter: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-transport: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-transport: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-transport: 400;
-        --warzone-live-aircraft-model-scale-min-bomber: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-bomber: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-bomber: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-tanker: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-tanker: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-tanker: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-recon: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-recon: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-recon: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-awacs: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-awacs: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-awacs: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-helicopter: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-helicopter: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-helicopter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-vip: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-vip: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-vip: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        --warzone-live-aircraft-model-scale-min-drone: var(--warzone-live-aircraft-model-scale-min);
-        --warzone-live-aircraft-model-scale-max-drone: var(--warzone-live-aircraft-model-scale-max);
-        /* Focus camera offset above this category, feet; independent of GLB size. */
-        --warzone-live-aircraft-model-focus-altitude-drone: var(--warzone-live-aircraft-focus-altitude-offset-ft);
-        /* NAVAL GLB SIZE — normal and Focus share this curve */
-        --warzone-live-naval-model-scale: 5;
-        --warzone-live-naval-model-scale-min: var(--warzone-live-naval-model-scale);
-        --warzone-live-naval-model-scale-max: 10;
-        --warzone-live-naval-model-scale-min-carrier: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-carrier: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-amphibious: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-amphibious: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-cruiser: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-cruiser: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-destroyer: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-destroyer: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-frigate: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-frigate: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-corvette: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-corvette: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-intelligence: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-intelligence: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssbn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssbn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssn: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssn: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-ssk: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-ssk: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-aip_submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-aip_submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-submarine: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-submarine: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-missile_boat: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-missile_boat: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-patrol: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-patrol: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-logistics: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-logistics: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-minesweeper: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-minesweeper: var(--warzone-live-naval-model-scale-max);
-        --warzone-live-naval-model-scale-min-naval: var(--warzone-live-naval-model-scale-min);
-        --warzone-live-naval-model-scale-max-naval: var(--warzone-live-naval-model-scale-max);
-        /* COMPATIBILITY ONLY — not used by the active GLB size curve */
-        --warzone-live-aircraft-model-focused-size: 20;
-        --warzone-live-naval-model-focused-size: 20;
-
-        /* Operational satellite models; entry-screen satellites remain separate. */
-        --warzone-live-satellite-model-scale: var(--warzone-satellite-model-scale);
-        --warzone-live-satellite-model-scale-min: 0;
-        --warzone-live-satellite-model-scale-max: var(--warzone-orbital-model-max-scale);
-        --warzone-live-satellite-model-min-pixel-size: var(--warzone-orbital-model-min-px);
-        --warzone-live-satellite-model-focused-size: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-model-focused-min-pixel-size: var(--warzone-orbital-selected-model-min-px);
-        --warzone-live-satellite-model-heading: var(--warzone-satellite-model-rotate-z-deg);
-        --warzone-live-satellite-model-pitch: var(--warzone-satellite-model-rotate-y-deg);
-        --warzone-live-satellite-model-roll: var(--warzone-satellite-model-rotate-x-deg);
-
-        /* ISS independent overrides */
-        --warzone-live-satellite-iss-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-iss-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-iss-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-iss-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-iss-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-iss-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-iss-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-iss-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-iss-model-roll: var(--warzone-live-satellite-model-roll);
-
-        /* CSS independent overrides */
-        --warzone-live-satellite-css-model-scale: var(--warzone-live-satellite-model-scale);
-        --warzone-live-satellite-css-model-scale-min: var(--warzone-live-satellite-model-scale-min);
-        --warzone-live-satellite-css-model-scale-max: var(--warzone-live-satellite-model-scale-max);
-        --warzone-live-satellite-css-model-min-pixel-size: var(--warzone-live-satellite-model-min-pixel-size);
-        --warzone-live-satellite-css-model-focused-size: var(--warzone-live-satellite-model-focused-size);
-        --warzone-live-satellite-css-model-focused-min-pixel-size: var(--warzone-live-satellite-model-focused-min-pixel-size);
-        --warzone-live-satellite-css-model-heading: var(--warzone-live-satellite-model-heading);
-        --warzone-live-satellite-css-model-pitch: var(--warzone-live-satellite-model-pitch);
-        --warzone-live-satellite-css-model-roll: var(--warzone-live-satellite-model-roll);
-        /* Historical replay / synthetic preview model controls */
-        --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
-        --warzone-replay-model-scale-min: 0.1;
-        --warzone-replay-model-scale-max: var(--warzone-live-aircraft-model-max-scale);
-        --warzone-replay-model-min-pixel-size: var(--warzone-live-aircraft-model-min-pixel-size);
-        --warzone-replay-model-heading: 0;
-        --warzone-replay-model-pitch: 0;
-        --warzone-replay-model-roll: 0;
-        --warzone-replay-drone-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-drone-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-drone-model-scale-max: 120;
-        --warzone-replay-drone-model-min-pixel-size: 120;
-        --warzone-replay-drone-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-drone-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-drone-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-cruise-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-cruise-model-scale-min: 34;
-        --warzone-replay-cruise-model-scale-max: 44;
-        --warzone-replay-cruise-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-cruise-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-cruise-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-cruise-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-missile-model-scale: var(--warzone-replay-model-scale);
-        --warzone-replay-missile-model-scale-min: var(--warzone-replay-model-scale-min);
-        --warzone-replay-missile-model-scale-max: var(--warzone-replay-model-scale-max);
-        --warzone-replay-missile-model-min-pixel-size: var(--warzone-replay-model-min-pixel-size);
-        --warzone-replay-missile-model-heading: var(--warzone-replay-model-heading);
-        --warzone-replay-missile-model-pitch: var(--warzone-replay-model-pitch);
-        --warzone-replay-missile-model-roll: var(--warzone-replay-model-roll);
-        --warzone-replay-line-width: var(--warzone-missile-line-width);
-        --warzone-replay-line-opacity: var(--warzone-missile-line-alpha);
-        --warzone-replay-line-color: var(--warzone-missile-line-color);
     }
-
 }
 
 /* #endregion =========== */
@@ -3191,4 +2549,6 @@
 }
 
 /* Temporarily hide report clusters while the exclusive Reported Area detail is open. */
-.wz-reported-area-hidden { display: none !important; }
+.wz-reported-area-hidden {
+    display: none !important;
+}

@@ -1,19 +1,34 @@
 <div class="stratops-newsletter" data-stratops-newsletter>
     <h2>Stay connected</h2>
     <p>Receive platform updates, feature announcements and selected public briefings.</p>
-    <form method="post">
+
+    <form method="post" aria-label="StratOps newsletter">
         <fieldset disabled>
-            <legend class="sr-only">StratOps newsletter</legend>
-            <label class="wz-form-fieldbox">
-                Email address
-                <input type="email" name="email" maxlength="254" autocomplete="email" required>
+            <legend class="sr-only">StratOps newsletter subscription</legend>
+            <div class="wz-form-fieldbox" data-account-email>
+                <label for="newsletter-email">Email</label>
+                <input type="email" id="newsletter-email" name="email" class="wz--input" autocomplete="email"
+                    inputmode="email" maxlength="254" aria-describedby="newsletter-email-help" required />
+                <span id="newsletter-email-help" class="sr-only">
+                    Enter your email address to subscribe to the StratOps newsletter
+                </span>
+            </div>
+            <label class="stratops-checkbox" for="newsletter-consent">
+                <input type="checkbox" id="newsletter-consent" name="consent" required />
+                <span>
+                    I agree to receive the StratOps newsletter by email.
+                    I can unsubscribe at any time.
+                </span>
             </label>
-            <label class="stratops-checkbox">
-                <input type="checkbox" name="consent" required>
-                I agree to receive the StratOps newsletter by email. I can unsubscribe at any time.
-            </label>
-            <div hidden><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <button type="submit" class="btn btn-primary">Subscribe</button>
+            <div class="wz-form-fieldbox">
+                <div hidden>
+                    <label for="newsletter-website">Leave this field empty</label>
+                    <input type="text" id="newsletter-website" name="website" tabindex="-1" autocomplete="off" />
+                </div>
+                <button type="submit" class="btn-primary">
+                    Subscribe
+                </button>
+            </div>
         </fieldset>
     </form>
     <p data-newsletter-status role="status">Newsletter signup is currently unavailable.</p>
