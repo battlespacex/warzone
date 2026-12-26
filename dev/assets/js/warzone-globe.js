@@ -1753,6 +1753,8 @@ function applyEventLod(viewer) {
                     && !isCluster);
                 const markerSizePx = getEventMarkerSizePx(clusterCount, activityScore);
                 if (isReportClusterSummary) {
+                    // Report summaries use their own billboard; never retain a center point.
+                    if (entity.point) entity.point.show = false;
                     if (entity.billboard) {
                         entity.billboard.show = showMarkerFill;
                         entity.billboard.width = markerSizePx;
@@ -2297,44 +2299,30 @@ function syncGroundAlignedEventMarker(entity, viewer, sizePx, color, colorCss, f
 
     ellipse.show = show === true;
 
-    if (!entity.point) {
+    // The center point is decorative, not a separate report. Default to the
+    // existing marker disc/outline and avoid a second, ambiguous map symbol.
+    const showCenterDot = show === true && boolVar("--warzone-event-center-dot-visible", false);
+    if (showCenterDot && !entity.point) {
         entity.point = new Cesium.PointGraphics({
             show: false,
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
         });
     }
-
-    entity.point.show = show === true;
+    if (entity.point) entity.point.show = showCenterDot;
 
     if (show !== true) return;
 
-    const dotCss = cssVar(
-        "--warzone-event-center-dot-color",
-        "currentColor"
-    );
-
-    const dotColor = dotCss === "currentColor"
-        ? color
-        : Cesium.Color.fromCssColorString(dotCss) || color;
-
-    entity.point.pixelSize = numberVar(
-        "--warzone-event-center-dot-size", 9
-    );
-
-    entity.point.color = dotColor.withAlpha(
-        numberVar("--warzone-event-center-dot-opacity", 1)
-    );
-
-    const dotBorderCss = cssVar("--warzone-event-center-dot-border-color", "currentColor");
-    const dotBorderColor = dotBorderCss === "currentColor" ? dotColor
-        : Cesium.Color.fromCssColorString(dotBorderCss) || dotColor;
-    entity.point.outlineColor = dotBorderColor.withAlpha(
-        numberVar("--warzone-event-center-dot-border-opacity", 0.3)
-    );
-
-    entity.point.outlineWidth = numberVar(
-        "--warzone-event-center-dot-border-width", 1
-    );
+    if (showCenterDot) {
+        // An explicitly enabled decorative point uses the same domain color.
+        entity.point.pixelSize = numberVar("--warzone-event-center-dot-size", 9);
+        entity.point.color = color.withAlpha(
+            numberVar("--warzone-event-center-dot-opacity", 1)
+        );
+        entity.point.outlineColor = color.withAlpha(
+            numberVar("--warzone-event-center-dot-border-opacity", 0.3)
+        );
+        entity.point.outlineWidth = numberVar("--warzone-event-center-dot-border-width", 1);
+    }
 
     const metersPerPixel = getEventMarkerMetersPerPixel(entity, viewer);
     const distanceScale = getEventMarkerDistanceScale(entity, viewer);
