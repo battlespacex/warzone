@@ -1,8 +1,8 @@
 ﻿module.exports = {
     index: {
         path: "/",
-        title: "StratOps | Real-Time Multi-Domain Battlespace Intelligence",
-        description: "StratOps by BattlespaceX unifies warzone OSINT, conflict intel and military tracking in a real-time 3D battlespace: air, land, sea, space and cyberspace.",
+        title: "StratOps | Geospatial Intelligence & Multi-Domain Situational Awareness",
+        description: "StratOps unifies curated warzone OSINT, satellite monitoring and military tracking into one layered 3D battlespace across air, land, sea, space and cyber.",
         robots: "noindex, nofollow",
         ogAlt: "StratOps live multi-domain battlespace intelligence platform by BattlespaceX",
         breadcrumbs: [

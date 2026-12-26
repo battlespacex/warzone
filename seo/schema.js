@@ -27,7 +27,7 @@
                 "@type": "CollectionPage",
                 "@id": `${pageUrl}#webpage`,
                 url: pageUrl,
-                name: page.title || site.siteName || "StratOps | BattlespaceX",
+                name: page.title || site.siteName || "StratOps | Geospatial Intelligence & Multi-Domain Situational Awareness",
                 description: page.description || "",
                 isPartOf: { "@id": `${baseUrl}/#website` },
                 about: { "@id": `${baseUrl}/#org` },
@@ -41,7 +41,7 @@
                 contentUrl: ogImageAbs,
                 width: 1200,
                 height: 630,
-                caption: page.title || site.siteName || "StratOps | BattlespaceX",
+                caption: page.title || site.siteName || "StratOps | Geospatial Intelligence & Multi-Domain Situational Awareness",
                 representativeOfPage: true
             },
             {
@@ -52,7 +52,7 @@
                 operatingSystem: "Web",
                 url: `${baseUrl}/`,
                 publisher: { "@id": `${baseUrl}/#org` },
-                description: "StratOps unifies curated OSINT, conflict intelligence and live military tracking in a 3D layered battlespace across air, land, sea, space and cyberspace."
+                description: "StratOps unifies curated warzone OSINT, satellite monitoring and military tracking into one layered 3D battlespace across air, land, sea, space and cyber."
             },
             {
                 "@type": "BreadcrumbList",

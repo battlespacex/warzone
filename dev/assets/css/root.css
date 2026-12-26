@@ -1,4 +1,3 @@
-
 /* #region =========== Backgrounds =========== */
 :root {
     --color-bg-dark: rgba(32 38 49 / 86%);
@@ -816,13 +815,17 @@
     --warzone-event-marker-disc-scale: 0.70;
     /* 01. EVENT FILL CIRCLE — close-zoom map marker. Color comes from --activity-* above. */
     /* Optional close-zoom static disc; fill and border are independently controlled. */
-   --warzone-event-marker-fill-alpha: 0.30;
+    --warzone-event-marker-fill-alpha: 0.20;
     --warzone-event-marker-border-width: 2;
     --warzone-event-marker-ring-width-scale: 0.5;
-    --warzone-event-marker-border-alpha: 0.85;
+    --warzone-event-marker-border-alpha: 0.40;
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-dot-color: currentColor;
     --warzone-event-marker-dot-scale: 0.45;
+    --warzone-event-marker-breath-enabled: 1;
+    --warzone-event-marker-breath-scale: 0.08;
+    --warzone-event-marker-breath-duration: 4000;
+
     /* Legacy circle size control (not center dot). Kept for existing tuner compatibility. */
     --warzone-event-marker-dot-size-scale: 1.35;
     /* Optional explicit override: --warzone-event-circle-size-scale: 1.35; */
@@ -1619,10 +1622,10 @@
 /* Shared responsive defaults. Exact original breakpoint coverage is retained.
    Individual breakpoint blocks below contain only their remaining overrides. */
 @media (max-width: 767px),
-       (min-width: 768px) and (max-width: 1920px),
-       (min-width: 1921px) and (max-width: 2560px),
-       (min-width: 2561px) and (max-width: 3839px),
-       (min-width: 3840px) {
+(min-width: 768px) and (max-width: 1920px),
+(min-width: 1921px) and (max-width: 2560px),
+(min-width: 2561px) and (max-width: 3839px),
+(min-width: 3840px) {
     :root {
         /* Aircraft shared settings */
         --warzone-live-aircraft-model-scale-min-fighter: var(--warzone-live-aircraft-model-scale-min);
@@ -1683,8 +1686,8 @@
 }
 
 @media (min-width: 768px) and (max-width: 1920px),
-       (min-width: 1921px) and (max-width: 2560px),
-       (min-width: 2561px) and (max-width: 3839px) {
+(min-width: 1921px) and (max-width: 2560px),
+(min-width: 2561px) and (max-width: 3839px) {
     :root {
         /* Aircraft shared settings */
         --warzone-live-aircraft-model-focused-min-pixel-size: 30;
@@ -1707,7 +1710,7 @@
 }
 
 @media (max-width: 767px),
-       (min-width: 3840px) {
+(min-width: 3840px) {
     :root {
         /* Aircraft shared settings */
         --warzone-live-aircraft-model-focus-altitude-fighter: var(--warzone-live-aircraft-focus-altitude-offset-ft);
@@ -1723,7 +1726,7 @@
 }
 
 @media (min-width: 768px) and (max-width: 1920px),
-       (min-width: 1921px) and (max-width: 2560px) {
+(min-width: 1921px) and (max-width: 2560px) {
     :root {
         /* Aircraft shared settings */
         --warzone-live-aircraft-model-min-pixel-size: 30;
@@ -1803,8 +1806,7 @@
 
 /* 4K or wider, at least 3840 CSS pixels */
 @media (min-width: 3840px) {
-    :root {
-    }
+    :root {}
 }
 
 /* #endregion =========== */
