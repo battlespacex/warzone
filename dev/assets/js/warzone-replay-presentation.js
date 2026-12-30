@@ -65,11 +65,11 @@ export function reportedAreaDetails(event, info, geography, region, radius) {
         ["Reported confidence", (typeof confidence === "number" || typeof confidence === "string" && confidence.trim()) &&
             Number.isFinite(Number(confidence)) && confidence >= 0 && confidence <= 100
             ? `${confidence}%` : "Unavailable"],
-        ["Geographic precision", geography.precision || "Unspecified"],
-        ["Geographic uncertainty", region ? "Broad regional context. No incident point established."
+        ["Geographic precision", geography.level === 'country' ? 'Country-level approximate area' : geography.precision || "Unspecified"],
+        ["Geographic uncertainty", region ? "Broad geographic context. No incident point or affected area established."
             : geography.precision === 'LOCAL' ? "Approximate locality. No specific site or impact point established."
             : "The illustrative boundary does not establish an affected area."],
-        ["Boundary", region ? "Illustrative region bounds" : `${radius / 1000} km illustrative radius`],
+        ["Boundary", `${Number((radius / 1000).toFixed(2))} km illustrative radius`],
     ].filter(([, value]) => value);
 }
 

@@ -8,6 +8,7 @@ import { CALIBRATION_PREVIEW_ANCHOR, replayPresentationPoint, replayPresentation
 import { cleanReportMarkupFragments } from '../../../dev/assets/js/warzone-report-text.js';
 import { strikeArcHeight, strikeArcDistance } from '../../../dev/assets/js/warzone-strike-arc-profile.js';
 import { createReportedAreaPanel, reportedAreaDetails } from '../../../dev/assets/js/warzone-replay-presentation.js';
+import { getLocationLevel } from '../../../apps/shared/event-location-policy.js';
 const { parse } = createRequire(import.meta.url)('@babel/parser');
 const event = { id: 'one', weapon_type: 'cruise_missile', occurred_at: '2026-01-01T00:00:00Z', source_url: 'https://example.org/report', lat: 25, lon: 40, location_precision: 'LOCAL' };
 const FICTIONAL_DEMO = { lon: -35, lat: 0 };
@@ -186,7 +187,7 @@ test('public actions use the existing viewer and only frame playback inside the 
     const viewer = { trackedEntity: { id: 'live-aircraft' }, __warzone: { setEventPresentationFocus: (id, options) => { focused.push(id); focusModes.push(options?.reportedArea === true); } } };
     const body = new Element();
     const context = vm.createContext({
-        FICTIONAL_DEMO, classifyEventReplay, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
+        FICTIONAL_DEMO, classifyEventReplay, getLocationLevel, reportedAreaRadius: () => 18000, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
         isRegionTransitionInFlight: () => false, getActiveRegion: () => region, onRegionChange: () => () => { }, controls: new WeakMap(), playGeneration: 0, activeEventId: '', historical: null, playbackNotice: null, replayReportCard: null, unsubscribeAreaRegion: null, unsubscribeAreaPosition: null,
         document: { body, createElement: () => new Element(), createTextNode: text => ({ textContent: text }), dispatchEvent() { } }, CustomEvent: class { }, finishHistoricalReplay() { context.activeEventId = ''; }, window: { __warzoneViewer: viewer },
         getAssetFocusController: () => ({ getState: () => ({ assetId: '' }) }), mountReplayInformation() { },
@@ -435,6 +436,28 @@ test('public regional pulse animates, restores its previous view, and removes it
     assert.equal(h.entities.size, 1); assert.equal(c.returns.length, 0);
     for (let i = 27; i <= 67; i++)h.tick(i * 100);
     assert.equal(h.entities.size, 0); assert.equal(h.tasks.size, 0); assert.equal(c.returns.length, 1); assert.deepEqual(c.returns[0].destination, c.snapshot.destination);
+});
+
+test('Reported Area uses circular local, regional and compact country indicators', () => {
+    const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js', import.meta.url), 'utf8');
+    const node = parse(source, { sourceType: 'module' }).program.body.find(item => item.id?.name === 'reportedAreaRadius');
+    const size = vm.runInNewContext(`${source.slice(node.start, node.end)}; reportedAreaRadius`);
+    const bounds = { minLat: 19, maxLat: 24, minLon: -86, maxLon: -74 };
+    const district = size({ method: 'text_district' }, 'city', null, 18000);
+    const city = size({}, 'city', null, 18000);
+    const administrative = size({}, 'administrative', bounds, 18000);
+    const country = size({}, 'country', bounds, 18000);
+    assert.ok(district < city && city < administrative);
+    assert.ok(country < city);
+    assert.ok(size({}, 'country', { ...bounds, maxLat: 19.02 }, 18000) < country);
+    const h = harness();
+    h.replay.load('neutral', null, { effect: 'reported-area', bounds, areaRadius: country });
+    const [area] = h.entities;
+    assert.equal(area.rectangle, undefined);
+    assert.equal(area.ellipse.semiMajorAxis, country);
+    assert.equal(area.ellipse.semiMinorAxis, country);
+    h.replay.dispose();
+    assert.equal(h.entities.size, 0);
 });
 
 test('public fictional playback uses a model, holds the finished view and fades before camera restoration', () => {

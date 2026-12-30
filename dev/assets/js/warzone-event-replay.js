@@ -10,7 +10,7 @@ import { REGIONS, getActiveRegion, isRegionTransitionInFlight, onRegionChange } 
 import { createReportedAreaPanel, trackReportedAreaPanel } from "./warzone-replay-presentation.js";
 import { createReplayReportContext } from "./warzone-satellite-hover-preview.js";
 import { createImpactSurface } from "./warzone-impact-surface.js";
-import { getReportedAreaBounds } from "../../../apps/shared/event-location-policy.js";
+import { getLocationLevel, getReportedAreaBounds } from "../../../apps/shared/event-location-policy.js";
 
 export const REPLAY_MODELS = Object.freeze({ drone: "Drone-Kamikazi.glb", cruise: "Missile-Tomahawk.glb", missile: "Missile-ICBM.glb" });
 export const REPLAY_FIELDS = ["scale", "scale-min", "scale-max", "min-pixel-size", "heading", "pitch", "roll"];
@@ -616,7 +616,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         }); return true;
     };
     let areaRange = 90000;
-    const load = (nextKind, point, { preview = false, origin = null, schematic = false, effect = 'reported-impact', label = '', bounds = null, managed = false, presentationAnchor = null, arcCategory = nextKind === 'drone' ? 'drone' : nextKind === 'cruise' ? 'cruise' : 'unknown' } = {}) => {
+    const load = (nextKind, point, { preview = false, origin = null, schematic = false, effect = 'reported-impact', label = '', bounds = null, areaRadius = null, managed = false, presentationAnchor = null, arcCategory = nextKind === 'drone' ? 'drone' : nextKind === 'cruise' ? 'cruise' : 'unknown' } = {}) => {
         clear(); kind = nextKind; impact = point; synthetic = preview; regional = !preview && effect === 'reported-area'; locationOnly = !preview && (effect === 'reported-location' || regional); incidentLabel = label; failure = null; style = readReplayStyle(kind, overrides, cssScope);
         const previewAnchor = managed ? FICTIONAL_DEMO : CALIBRATION_PREVIEW_ANCHOR;
         const target = preview ? { lon: previewAnchor.lon + 0.2, lat: previewAnchor.lat } : bounds ? replayRegionCenter({ bounds }) : point;
@@ -625,26 +625,22 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             const height = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(lon, lat)) || 0;
             stageTransform = Cesium.Transforms.eastNorthUpToFixedFrame(Cesium.Cartesian3.fromDegrees(lon, lat, height));
         } else stageTransform = null;
-        impact = presentationAnchor || target; managedPlayback = managed; arrival = false; modelReady = false; lastLoad = [nextKind, point, { preview, origin, schematic, effect, label, bounds, managed, presentationAnchor, arcCategory }];
+        impact = presentationAnchor || target; managedPlayback = managed; arrival = false; modelReady = false; lastLoad = [nextKind, point, { preview, origin, schematic, effect, label, bounds, areaRadius, managed, presentationAnchor, arcCategory }];
         route = preview ? { start: previewAnchor, end: target } : !locationOnly && origin ? { start: origin, end: target } : null;
         const terrainHeight = stageTransform ? 0 : viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(target.lon, target.lat));
         const ground = Number.isFinite(terrainHeight) ? terrainHeight : 0;
         if (route) { route.synthetic = preview; route.defaultCategory = arcCategory; route.endHeight = ground; rebuildRoute(); }
         const anchor = stageTransform ? routeSamples[0] : Cesium.Cartesian3.fromDegrees(target.lon, target.lat, ground + 20);
         if (regional) {
-            const longitudeSpan = bounds && (bounds.maxLon >= bounds.minLon
-                ? bounds.maxLon - bounds.minLon : bounds.maxLon - bounds.minLon + 360);
-            areaRange = bounds ? Math.max(bounds.maxLat - bounds.minLat, longitudeSpan) * 160000 : 90000;
+            const radius = areaRadius ?? style.areaRadius;
+            areaRange = Math.max(90000, radius * 5);
             model = viewer.entities.add({
                 id: `${task}:area`, position: anchor,
-                ...(bounds ? { rectangle: { coordinates: Cesium.Rectangle.fromDegrees(bounds.minLon, bounds.minLat, bounds.maxLon, bounds.maxLat), material: createReportedAreaMaterial(true, style) } }
-                    : {
-                        ellipse: {
-                            semiMajorAxis: style.areaRadius, semiMinorAxis: style.areaRadius,
-                            granularity: style.areaGranularity, material: createReportedAreaMaterial(false, style)
-                        }
-                    }),
-                point: bounds || style.areaDot.pixelSize === 0 ? undefined : style.areaDot,
+                ellipse: {
+                    semiMajorAxis: radius, semiMinorAxis: radius,
+                    granularity: style.areaGranularity, material: createReportedAreaMaterial(false, style)
+                },
+                point: style.areaDot.pixelSize === 0 ? undefined : style.areaDot,
                 ...(!managedPlayback && { billboard: createReportedAreaLabel(`${label}\nIllustrative area · boundary unverified`, style.areaLabel) })
             });
             entities = [model]; position = anchor; draw(); return;
@@ -811,6 +807,20 @@ export function mountReplayInformation(row) {
     tip.addEventListener('toggle', e => { if (e.newState === 'closed') { open = false; tip.style.display = 'none'; trigger.setAttribute('aria-expanded', 'false'); } });
     row.append(trigger, tip);
 }
+function reportedAreaRadius(geography, level, bounds, baseRadius) {
+    const localRadius = Math.min(baseRadius, 24000);
+    if (level !== 'country' && level !== 'administrative') {
+        return level === 'exact' || /town|district|locality/i.test(`${geography.level} ${geography.method}`)
+            ? Math.min(localRadius, 8000) : localRadius;
+    }
+    const base = level === 'country' ? Math.min(baseRadius * 0.65, 12000) : Math.min(baseRadius * 3, 60000);
+    if (!bounds) return base;
+    const latitude = (bounds.minLat + bounds.maxLat) / 2;
+    const lonSpan = (bounds.maxLon - bounds.minLon + 360) % 360;
+    const shortSide = 111000 * Math.min(bounds.maxLat - bounds.minLat, lonSpan * Math.cos(latitude * Math.PI / 180));
+    return Math.max(1, Math.min(base, shortSide * 0.35));
+}
+
 export function mountEventReplayAction(host, event, { compact = false } = {}) {
     if (!host) return;
     const previous = controls.get(host); previous?.remove();
@@ -820,8 +830,9 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     const animationKind = info.animationKind && Object.hasOwn(REPLAY_MODELS, info.animationKind) ? info.animationKind : null;
     if (!info.eligible || (compact && !animationKind)) { controls.delete(host); return; }
     const geography = readEventLocation(event);
+    const level = getLocationLevel(geography);
     const bounds = !info.available && !isUnsafeLocationMethod(geography.method) ? getReportedAreaBounds(geography) : null;
-    const region = !info.available && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
+    const region = !info.available && level !== 'unresolved' && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
         ? bounds ? { label: info.reportedLocationLabel || geography.event_region || geography.event_country,
             bounds: { minLon: bounds[0], minLat: bounds[1], maxLon: bounds[2], maxLat: bounds[3] } }
             : REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
@@ -869,14 +880,15 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         }
         playGeneration++;
         historical ||= createEventReplay(viewer, 'reported-area');
+        const radius = reportedAreaRadius(geography, level, region?.bounds, readReplayStyle('neutral').areaRadius);
         historical.load('neutral', info.impact, {
             effect: 'reported-area', managed: true,
-            bounds: region?.bounds, label: info.intelligence.incidentType
+            bounds: region?.bounds, areaRadius: radius, label: info.intelligence.incidentType
         });
         activeEventId = info.id;
         playbackNotice = createReportedAreaPanel({
-            event, info, geography, region,
-            radius: readReplayStyle('neutral').areaRadius, onClose: () => finishHistoricalReplay(info.id)
+            event, info, geography: { ...geography, level }, region,
+            radius, onClose: () => finishHistoricalReplay(info.id)
         });
         document.body.append(playbackNotice);
         unsubscribeAreaPosition = trackReportedAreaPanel(viewer, playbackNotice, historical.getPosition());
