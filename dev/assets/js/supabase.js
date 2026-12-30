@@ -4,6 +4,7 @@ import domains from "../../../apps/shared/stratops-domains.json";
 import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
 import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
 import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
+import { applyEventLongitudeBounds, intersectsLongitudeBounds } from "../../../apps/shared/event-region-membership.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
     isReportedConflictMapEvent,
@@ -526,9 +527,8 @@ export const api = {
                     .select(MAP_EVENTS_SELECT_COLUMNS)
                     .gte("occurred_at", cutoffIso)
                     .gte("lat", region.bounds.minLat)
-                    .lte("lat", region.bounds.maxLat)
-                    .gte("lon", region.bounds.minLon)
-                    .lte("lon", region.bounds.maxLon);
+                    .lte("lat", region.bounds.maxLat);
+                eventsQuery = applyEventLongitudeBounds(eventsQuery, region.bounds);
                 eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
                 eventsQuery = applyConflictRetentionQuery(eventsQuery);
                 if (options.signal) eventsQuery = eventsQuery.abortSignal(options.signal);
@@ -611,7 +611,7 @@ export const api = {
             const maxLat = Number(parts[2]);
             const minLon = Number(parts[3]);
             const maxLon = Number(parts[4]);
-            if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) continue;
+            if (lat < minLat || lat > maxLat || !intersectsLongitudeBounds(lon, lon, minLon, maxLon)) continue;
             __mapEventsRegionCache.set(key, {
                 ...cached,
                 rows: mergeMapEventRows(cached.rows, event),

@@ -71,10 +71,13 @@ function harness() {
     context.Cesium.PolylineGlowMaterialProperty = class { constructor(settings) { Object.assign(this, settings); } };
     const materials = new Map();
     context.Cesium.Event = class { };
+    context.Cesium.ClassificationType = { TERRAIN: 'terrain' };
     context.Cesium.Material = { _materialCache: { getMaterial: type => materials.get(type), addMaterial: (type, value) => materials.set(type, value) } };
+    const surfaceSource = fs.readFileSync(new URL('../../../dev/assets/js/warzone-impact-surface.js', import.meta.url), 'utf8');
+    vm.runInContext(surfaceSource.slice(surfaceSource.indexOf('export function')).replace('export ', ''), context);
     for (const name of ['createReplayTrailMaterial', 'createReportedAreaMaterial', 'createReportedAreaLabel', 'readReplayStyle', 'replayRegionCenter', 'isWithinReplayRegion', 'createEventReplay']) { const n = ast.program.body.map(node => node.declaration || node).find(node => node.id?.name === name); vm.runInContext(source.slice(n.start, n.end), context); }
     const viewer = { scene: { requestRender() { } }, entities: { add: e => { e.number = ++next; entities.add(e); return e; }, remove: e => entities.delete(e) } };
-    const replay = context.createEventReplay(viewer, 'test'); return { replay, viewer, tasks, entities, listeners, css, isWithinReplayRegion: context.isWithinReplayRegion, reads: () => reads, tick: now => { for (const cb of [...tasks.values()]) cb(now); } };
+    const replay = context.createEventReplay(viewer, 'test'); return { replay, viewer, tasks, entities, listeners, css, isWithinReplayRegion: context.isWithinReplayRegion, createImpactSurface: context.createImpactSurface, reads: () => reads, tick: now => { for (const cb of [...tasks.values()]) cb(now); } };
 }
 test('pause/resume/seek and property edits retain the same visible model and exact progress', () => {
     const h = harness(); h.replay.load('drone', null, { preview: true }); h.replay.play(); h.tick(100); h.tick(200); h.replay.pause();
@@ -100,9 +103,11 @@ test('all existing responsive roots contain the complete replay controls', () =>
 });
 test('production impact-ring factory is reused and all its entities are owned and cleaned', () => {
     const h = harness(); let calls = 0;
-    h.viewer.__warzone = { createReplayImpactRings(lon, lat) { calls++; assert.equal(lon, 40); assert.equal(lat, 25); return [0, 1, 2].map(() => h.viewer.entities.add({ billboard: {} })); } };
+    h.viewer.__warzone = { createReplayImpactRings(lon, lat, radius) { calls++; assert.equal(lon, 40); assert.equal(lat, 25); return [0, 1, 2].map(() => h.viewer.entities.add({ ellipse: h.createImpactSurface(radius) })); } };
     h.replay.load('cruise', { lon: 40, lat: 25 }); assert.equal(calls, 1); assert.equal(h.entities.size, 4);
-    h.replay.seek(0.5); assert.ok([...h.entities].filter(e => e.billboard).every(e => e.billboard.scale > 0));
+    h.replay.seek(0.5);
+    assert.equal([...h.entities].filter(e => e.ellipse?.material.getValue().opacity > 0).length, 3);
+    assert.ok([...h.entities].every(e => !e.billboard));
     h.replay.clear(); assert.equal(h.entities.size, 0);
 });
 test('Kuwait report text supplies a drone replay and an explicitly illustrative Iran anchor', () => {
@@ -295,22 +300,27 @@ test('strike chase framing stays rear-right for every compass direction and resp
         assert.ok(Math.atan2(offset.z, Math.hypot(offset.x, offset.y)) < Math.PI / 6, 'shallow chase angle');
     }
 });
-test('launch trail fades in and impact ring callback properties remain dynamic while visible', () => {
+test('launch trail fades in and impact material animates on a fixed terrain surface', () => {
     const h = harness(); h.css['--warzone-replay-impact-duration'] = '1000ms';
     h.viewer.__warzone = {
-        createReplayImpactRings(lon, lat) {
-            return [0, 1, 2].map(() => {
-                const ring = { __replayImpactAnchor: { lon, lat, height: 20 }, ellipse: {}, polyline: {} };
-                ring.ellipse.semiMajorAxis = { getValue: () => ring.__replayRadius }; ring.ellipse.semiMinorAxis = ring.ellipse.semiMajorAxis;
-                ring.polyline.positions = { getValue: () => ring.__replayPositions || [] }; return h.viewer.entities.add(ring);
-            });
+        createReplayImpactRings(lon, lat, radius) {
+            return [0, 1, 2].map(() => h.viewer.entities.add({ position: { lon, lat }, ellipse: h.createImpactSurface(radius) }));
         }
     };
     h.replay.load('drone', null, { preview: true }); const line = [...h.entities].find(e => e.id?.endsWith(':line'));
     assert.equal(line.polyline.material.alpha, 0); h.replay.seek(.1); assert.ok(line.polyline.material.alpha > 0 && line.polyline.material.alpha < 1);
-    const ring = [...h.entities].find(e => e.__replayImpactAnchor), positions = ring.polyline.positions, radius = ring.ellipse.semiMajorAxis;
-    h.replay.seek(.6); assert.equal(ring.show, true); assert.ok(ring.polyline.material.alpha > 0); assert.equal(positions.getValue().length, 49);
-    h.replay.seek(.7); assert.equal(ring.polyline.positions, positions); assert.equal(ring.ellipse.semiMajorAxis, radius); assert.ok(radius.getValue() > 1);
+    const ring = [...h.entities].find(e => e.ellipse);
+    const { material, semiMajorAxis } = ring.ellipse;
+    assert.equal(ring.ellipse.classificationType, 'terrain');
+    assert.equal(ring.ellipse.height, undefined);
+    h.replay.seek(.6);
+    assert.equal(ring.show, true);
+    const before = material.getValue();
+    assert.ok(before.opacity > 0);
+    h.replay.seek(.7);
+    assert.notEqual(material.getValue().radius, before.radius);
+    assert.equal(ring.ellipse.semiMajorAxis, semiMajorAxis);
+    assert.equal(ring.ellipse.material, material);
 });
 
 test('GPU model readiness holds the flight clock and arrival still plays after the model hides', () => {

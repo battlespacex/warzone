@@ -95,7 +95,7 @@ test("an existing eligible conflict report retains its occurrence, source and lo
 
 test("main worker conflict escalation preserves occurrence time and uses actual schema columns", () => {
   const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
-  const body = source.slice(source.indexOf("function applyEscalation("), source.indexOf("async function insertEvent(event)"));
+  const body = source.slice(source.indexOf("function applyEscalation("), source.indexOf("async function insertEvent("));
   assert.ok(body.length > 100);
   const apply = new Function("readEventQuality", "makeEventFingerprint", "mergeEventQuality", "CORROBORATION_STATES", "deriveEventStatus", "isConflictIntelligenceEvent", "earliestConflictDate", `${body}; return applyEscalation;`)(
     readEventQuality, () => "fingerprint", mergeEventQuality, CORROBORATION_STATES, () => "developing", isConflictIntelligenceEvent, earliestConflictDate,
@@ -277,7 +277,7 @@ test("an empty or failed provider refresh preserves and replays stored intellige
   assert.equal(db.tables.events.length, 1);
 });
 
-test("backlog persists resolved regional country attribution once without creating a marker", async () => {
+test("backlog persists and promotes a country-level report without a marker", async () => {
   const published_at = new Date(Date.now() - 3600_000).toISOString();
   const row = report({ id: "country-repair", title: "Bodies recovered after a strike in southern Lebanon",
     summary: "The report did not give a more specific location.", country: null, lat: null, lon: null, published_at });
@@ -290,7 +290,9 @@ test("backlog persists resolved regional country attribution once without creati
   assert.equal(db.tables.conflict_feed_items[0].published_at, published_at);
   assert.equal(db.tables.conflict_feed_items[0].lat, null);
   assert.equal(db.tables.conflict_feed_items[0].lon, null);
-  assert.equal(db.tables.events.length, 0);
+  assert.equal(db.tables.events.length, 1);
+  assert.equal(db.tables.events[0].lat, null);
+  assert.equal(db.tables.events[0].lon, null);
   const again = await runConflictFeedSync({ db, logger, fetchFeed });
   assert.equal(again.repair, null);
   assert.equal(db.calls.filter(([op]) => op === "upsert").length, 1);

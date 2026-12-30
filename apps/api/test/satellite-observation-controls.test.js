@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountObservationControls, closeObservationControls } from '../../../dev/assets/js/warzone-observation-controls.js';
+import { mountObservationControls, closeObservationControls, observationAvailabilityMessage } from '../../../dev/assets/js/warzone-observation-controls.js';
+
+test('imagery empty states distinguish successful search, partial results and provider outage', () => {
+    const empty = { enabled: true, status: 'no_imagery' };
+    const outage = { enabled: true, status: 'temporarily_unavailable' };
+    assert.match(observationAvailabilityMessage([empty]), /sources checked/);
+    assert.match(observationAvailabilityMessage([empty, outage]), /Some sources could not be checked/);
+    assert.match(observationAvailabilityMessage([outage]), /could not be verified/);
+    assert.match(observationAvailabilityMessage([]), /could not be verified/);
+});
 
 // Small DOM fixture exercises event handlers; it is not a browser rendering test.
 class Element {

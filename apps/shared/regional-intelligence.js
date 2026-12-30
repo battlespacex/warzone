@@ -14,9 +14,9 @@ const scopes = {
     europe: "AD AL AT BA BE BG BY CH CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM UA VA",
     africa: "AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RW SC SD SL SN SO SS ST SZ TD TG TN TZ UG ZA ZM ZW",
     north_america: "CA GL MX US",
-    latin_america: "AG BB BS BZ CR CU DM DO GD GT HN HT JM KN LC MX NI PA SV TT VC",
+    latin_america: "AG AI AW BB BL BQ BS BZ CR CU CW DM DO GD GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PR SV SX TC TT VC VG VI",
     south_america: "AR BO BR CL CO EC GY PE PY SR UY VE",
-    oceania: "AU FJ FM KI MH NR NZ PG PW SB TO TV VU WS",
+    oceania: "AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV VU WF WS",
 };
 const regionNames = {
     south_asia: /\b(?:south asia|south asian|indian subcontinent)\b/i,
@@ -59,6 +59,10 @@ for (const country of listLocalCountries()) {
 }
 const subjectPattern = new RegExp("\\b(?:" + [...byAlias.keys()].sort((a, b) => b.length - a.length)
     .map(escapePattern).join("|") + ")\\b", "gi");
+
+export function getReportRegionCountries(scope) {
+    return new Set(scopes[scope]?.split(" ") || []);
+}
 
 const summaryCategories = [
     ["exercises", /\b(?:(?:joint|military|naval|bilateral|multinational|air force) (?:exercise|drill)s?|live.fire exercise)\b/i],

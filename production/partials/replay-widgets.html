@@ -1,0 +1,70 @@
+<!-- Replay widgets: shared Milbase panel structure. The outer wrapper owns shadow and positioning. -->
+<template id="tpl-wz-reported-area">
+    <section class="wz-reported-area-widget" aria-label="Reported area">
+        <div class="wz-widget-milbase">
+            <header class="wz-widget-header">
+                <div class="wz-widget-kicker">
+                    <span class="static-icon stratops-ico-assets-alert-1" aria-hidden="true"></span>
+                    <h2 class="wz-widget-title">Reported Area</h2>
+                </div>
+                <div class="wz-widget-header-actions">
+                    <button type="button" class="static-icon" data-replay-action="close" aria-label="Close Reported Area">
+                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </header>
+            <section class="wz-widget-body">
+                <dl class="wz-event-popup__meta wz-reported-area-details"></dl>
+                <p class="wz-event-popup-satellite__note">The boundary shows geographic uncertainty. It does not establish a verified affected area.</p>
+                <figure class="wz-reported-area-imagery" hidden>
+                    <img alt="Regional satellite context">
+                    <figcaption class="wz-event-popup-satellite__meta">
+                        <span data-replay-field="credit"></span>
+                        <span>Regional imagery for context only. It does not verify this incident.</span>
+                    </figcaption>
+                </figure>
+            </section>
+        </div>
+    </section>
+</template>
+
+<template id="tpl-wz-replay-report-context">
+    <section class="wz-replay-report-context" aria-label="Reported event context">
+        <div class="wz-widget-milbase">
+            <header class="wz-widget-header">
+                <div class="wz-widget-kicker">
+                    <span class="static-icon stratops-ico-assets-alert-1" aria-hidden="true"></span>
+                    <h2 class="wz-widget-title">Reported Event Context</h2>
+                </div>
+            </header>
+            <section class="wz-widget-body">
+                <div class="wz-satellite-hover-preview__details"></div>
+                <div class="wz-satellite-hover-preview__media" hidden>
+                    <img class="wz-satellite-hover-preview__image" alt="Regional satellite context">
+                    <img class="wz-satellite-hover-preview__loader" alt="Loading satellite preview">
+                </div>
+                <small class="wz-satellite-hover-preview__credit" hidden></small>
+            </section>
+        </div>
+    </section>
+</template>
+
+<template id="tpl-wz-replay-playback-notice">
+    <div class="wz-replay-playback-notice">
+        <div class="wz-widget-milbase wz-replay-notice-panel">
+            <header class="wz-widget-header">
+                <div class="wz-widget-kicker">
+                    <span class="static-icon stratops-ico-assets-alert-1" aria-hidden="true"></span>
+                    <h2 class="wz-widget-title">ILLUSTRATIVE DEMO - FICTIONAL PATH</h2>
+                </div>
+            </header>
+            <section class="wz-widget-body wz-replay-notice-content">
+                <div class="wz-replay-notice-controls">
+                    <button type="button" class="btn-secondary white" data-replay-action="pause">Pause</button>
+                    <button type="button" class="btn-secondary white" data-replay-action="replay">Replay</button>
+                    <button type="button" class="btn-secondary white" data-replay-action="close">Close</button>
+                </div>
+            </section>
+        </div>
+    </div>
+</template>

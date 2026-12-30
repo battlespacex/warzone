@@ -98,8 +98,9 @@ test("conflict feeds preserve explicit publication time and reject updates or in
     + '<updated>2026-12-21T00:00:00Z</updated></entry></feed>';
   const rss = '<rss version="2.0"><channel><title>Fixture</title><item><title>Ambiguous time</title>'
     + '<link>https://example.test/three</link><pubDate>Sun, 20 Dec 2026 10:30:00</pubDate></item></channel></rss>';
-  assert.deepEqual((await parseConflictRss(atom, {})).items.map(item => item.published_at), ["2026-12-20T05:00:00.000Z", null]);
-  assert.equal((await parseConflictRss(rss, {})).items[0].published_at, null);
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  assert.deepEqual((await parseConflictRss(atom, {}, now)).items.map(item => item.published_at), ["2026-12-20T05:00:00.000Z", null]);
+  assert.equal((await parseConflictRss(rss, {}, now)).items[0].published_at, null);
 });
 
 test("general RSS resolves alternate Atom links instead of self links or non-web identifiers", () => {
@@ -222,21 +223,24 @@ test("historical date recovery leaves existing undated rows protected pending ma
 });
 
 test("promotion diagnostics distinguish evidence, location, age and normalization failures", async () => {
+  const db = conflictDatabase();
   const broken = item();
   Object.defineProperty(broken, "event_lat", { enumerable: true, get() { throw new Error("normalization failed"); } });
   const result = await promoteConflictFeedItemsToEvents([
     item({ title: "Procurement contract approved", summary: "Routine procurement announcement." }),
-    item({ title: "Drone strike reported at an undisclosed location", summary: "No location was released." }),
+    item({ title: "Drone strike reported at an undisclosed location", summary: "No location was released.", url: "https://example.test/unresolved" }),
     item({ published_at: "2026-10-01T00:00:00Z" }),
     item({ published_at: null }),
     broken,
-  ], { now: Date.parse("2026-11-26T12:00:00Z"), db: { from() { throw new Error("no report should reach insertion"); } }, logger: { debug() {} } });
+  ], { now: Date.parse("2026-11-26T12:00:00Z"), db, logger: { debug() {} } });
   assert.equal(result.insufficient_evidence_count, 1);
-  assert.equal(result.skipped_no_location_count, 1);
+  assert.equal(result.skipped_no_location_count, 0);
+  assert.equal(result.retained_without_point_count, 1);
   assert.equal(result.skipped_old_count, 1);
   assert.equal(result.skipped_missing_timestamp_count, 1);
   assert.equal(result.failed_normalization_count, 1);
-  assert.equal(result.eligible_event_count, 0);
+  assert.equal(result.eligible_event_count, 1);
+  assert.equal(db.tables.events[0].lat, null);
   assert.equal(result.error_count, 1);
 });
 

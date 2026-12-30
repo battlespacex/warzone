@@ -1365,6 +1365,14 @@ function scoreConflictNews(item = {}) {
     score = Math.max(score, 30);
   }
 
+  // Short dispatches often use a verb ("aircraft strike") rather than keyword-heavy narration.
+  const completedStrike = /\b(?:launch(?:ed|es)?|carried out|conduct(?:ed|s)?)\s+(?:(?:predawn|overnight|military|precision)\s+)*(?:air ?strikes?|drone strikes?|missile strikes?|attacks?)\s+(?:on|against|in)\b|\b(?:aircraft|warplanes?|fighter(?: jets?)?s?|bombers?|f-\d{2}s?|forces)\s+(?:struck|strike[sd]?|bombed)\s+[a-z][^.!?;]{0,95}\b(?:in|near|outside)\s+[a-z]/i;
+  if (!negativeMatches && !localCrimeNoise && !militaryAdminNoise &&
+      !/\b(?:anniversary|retrospective|simulation|drill|exercise|could|might|may|will|threatens? to|plans? to)\b/.test(headline) &&
+      [headline, normalizeText(item.summary).slice(0, 340)].some(part => completedStrike.test(part))) {
+    score = Math.max(score, 52);
+  }
+
   return score;
 }
 

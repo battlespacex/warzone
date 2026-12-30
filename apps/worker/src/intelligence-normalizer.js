@@ -8,6 +8,7 @@ import {
   LOCATION_PRECISION,
   cleanStructuredPlace,
   getReportedGeography,
+  hasFiniteCoordinates,
   isPublicNewsReport,
   isMapMarkerPrecision,
   isUnsafeLocationMethod,
@@ -15,6 +16,8 @@ import {
   readEventLocation
 } from "../../shared/event-location-policy.js";
 import { OPERATIONAL_LOCATION_CATALOG } from "./operational-location-catalog.js";
+import { getIntelligenceGeographyVersion, resolveOfflineIntelligenceLocation } from "./offline-intelligence-geography.js";
+import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { aggregateEventQuality, readEventQuality } from "./event-quality.js";
 import { CORROBORATION_STATES, resolveSourceProfile } from "../../shared/source-quality-policy.js";
 
@@ -30,6 +33,7 @@ const LIVE_HAPPENING_SIGNAL_RE =
   /\b(airstrike|air strike|missile strike|drone strike|strikes|struck|attacks|attacked|shelling|bombardment|explosion|explosions|exploded|explodes|blast|blasts|detonation|detonated|launched|launches|fired|fires|intercepted|interception|shot down|shoots down|downed|crash|crashed|hit|hits|impact|killed|wounded|casualties|clash|clashes|fighting|combat|offensive|incursion|raid|raids|air raid|siren|red alert|take shelter|notam|airspace closed|airspace restricted|closure|restriction|blockade|seized|cyberattack|cyber attack|outage|disrupted|disruption|ransomware|malware|power grid attack|infrastructure attack)\b/i;
 
 const REPORTED_ATTACK_RE = /\b(?:ambushed|ambush|opened fire|came under fire|clashed)\b/i;
+const REPORTED_AIRSTRIKE_RE = /\bair ?strikes?\b/i;
 const INCIDENT_AREA_PREFIX_RE =
   /\b(?:in|near|at|around|outside|over|across)\s+(?:(?:the (?:city|town) of|the outskirts of|[a-z]+(?:\s+[a-z]+)?['\u2019]s)\s+)?$/i;
 
@@ -507,11 +511,13 @@ function getEventNarrativeText(item = {}) {
 }
 
 function hasOperationalEventSignal(text = "") {
-  return OPERATIONAL_EVENT_SIGNAL_RE.test(text) || REPORTED_ATTACK_RE.test(text) || hasReportedAirspaceViolation(text);
+  return OPERATIONAL_EVENT_SIGNAL_RE.test(text) || REPORTED_AIRSTRIKE_RE.test(text) ||
+    REPORTED_ATTACK_RE.test(text) || hasReportedAirspaceViolation(text);
 }
 
 function hasLiveHappeningSignal(text = "") {
-  return LIVE_HAPPENING_SIGNAL_RE.test(text) || REPORTED_ATTACK_RE.test(text) || hasReportedAirspaceViolation(text);
+  return LIVE_HAPPENING_SIGNAL_RE.test(text) || REPORTED_AIRSTRIKE_RE.test(text) ||
+    REPORTED_ATTACK_RE.test(text) || hasReportedAirspaceViolation(text);
 }
 
 function hasReportedAirspaceViolation(text) {
@@ -524,12 +530,7 @@ function isIntelWireOnlyNewsText(text = "") {
 }
 
 function isValidCoordinate(latValue, lonValue) {
-  const lat = safeNumber(latValue);
-  const lon = safeNumber(lonValue);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
-  if (Math.abs(lat) < 0.000001 && Math.abs(lon) < 0.000001) return false;
-  return true;
+  return hasFiniteCoordinates(latValue, lonValue);
 }
 
 function isCoarseCountryCentroid(latValue, lonValue, labelValue = "") {
@@ -886,7 +887,8 @@ function findQualifiedIncidentCountry(title = "") {
     if (!folded.includes(country)) return false;
     for (const match of title.matchAll(aliasPattern(country, "gi"))) {
       const before = title.slice(Math.max(0, match.index - 32), match.index);
-      if (/\b(?:in|inside|within|across|throughout)\s+(?:northern|southern|eastern|western|central|northeastern|northwestern|southeastern|southwestern)\s+$/i.test(before)) return true;
+      if (/\b(?:in|inside|within|across|throughout)\s+(?:northern|southern|eastern|western|central|northeastern|northwestern|southeastern|southwestern)\s+$/i.test(before) ||
+          /\b(?:air ?strikes?|missile strikes?|drone strikes?|military strikes?)\s+(?:on|against)\s+$/i.test(before)) return true;
     }
     return false;
   });
@@ -959,6 +961,9 @@ function buildLocationMetadata(event = {}, location = {}) {
       regional_anchor_latitude: hasRegionalAnchor ? Number(location.anchor_lat) : null,
       regional_anchor_longitude: hasRegionalAnchor ? Number(location.anchor_lon) : null,
       precision: location.precision || LOCATION_PRECISION.UNKNOWN,
+      level: getGeographicLevel(location),
+      bounds: location.bounds || null,
+      resolver_version: location.version || null,
       confidence: Number.isFinite(Number(location.confidence)) ? Number(location.confidence) : 0,
       method: location.method || location.source || "not_found",
       reference: location.reference || null
@@ -969,6 +974,7 @@ function buildLocationMetadata(event = {}, location = {}) {
       map_eligible: location.mapEligible === true,
       location_quality: location.quality || "unknown",
       location_precision: location.precision || LOCATION_PRECISION.UNKNOWN,
+      location_level: getGeographicLevel(location),
       location_detail: location.detail || null,
       location_confidence: Number.isFinite(Number(location.confidence)) ? Number(location.confidence) : 0,
       location_method: location.method || location.source || "not_found",
@@ -990,6 +996,7 @@ function normalizeEventRowForStorage(event = {}) {
   if (!event || typeof event !== "object") return null;
   const location = resolveEventLocation(event);
   const publicReport = isPublicNewsReport(event);
+  const resolvedCode = lookupLocalCountry(location.country)?.alpha2;
   const locationLabel = publicReport ? cleanStructuredPlace(location.label) : normalizeLocationLabel(location.label || event.location_label);
   const title = cleanTitle(event.title) || buildEventTitleFallback(event);
   const summary = cleanDisplayText(event.summary, 1500) || title;
@@ -1014,6 +1021,7 @@ function normalizeEventRowForStorage(event = {}) {
     source_name: sourceName || null,
     lat: location.mapEligible ? safeNumber(location.lat) : null,
     lon: location.mapEligible ? safeNumber(location.lon) : null,
+    ...((publicReport || resolvedCode) && { country_code: resolvedCode || null }),
     location_label: locationLabel,
     impact_label: impactLabel,
     origin_label: originLabel,
@@ -1031,7 +1039,7 @@ function normalizeEventRowForStorage(event = {}) {
   };
 }
 
-function resolveEventLocation(item = {}, options = {}) {
+function resolveCatalogLocation(item = {}, options = {}) {
   const geographyOptions = { conflictIntelligence: options.conflictIntelligence === true || isConflictIntelligenceEvent(item) || isPublicNewsReport(item) };
   const existingLocation = readEventLocation(item);
   const news = geographyOptions.conflictIntelligence;
@@ -1194,7 +1202,7 @@ function resolveEventLocation(item = {}, options = {}) {
     (geographyOptions.conflictIntelligence && !explicitCountries.length ? findQualifiedIncidentCountry(item.title) : null);
   if (countryFallback) return countryFallback;
 
-  if (news) return withheld;
+  if (news) return { ...withheld, method: "not_found" };
   const hints = getEventGeographyHints(item);
   return {
     lat: null,
@@ -1216,12 +1224,61 @@ function resolveEventLocation(item = {}, options = {}) {
   };
 }
 
+function getGeographicLevel(location = {}) {
+  if (location.level) return location.level;
+  if (location.precision === LOCATION_PRECISION.EXACT) return "exact";
+  if (location.precision === LOCATION_PRECISION.LOCAL) return "city";
+  if (location.precision === LOCATION_PRECISION.REGIONAL) {
+    return location.detail === "country_context" || location.method === "text_country_context" ? "country" : "administrative";
+  }
+  return "unresolved";
+}
+
+function resolveEventLocation(item = {}, options = {}) {
+  let current;
+  try {
+    current = resolveCatalogLocation(item, options);
+  } catch {
+    return { precision: LOCATION_PRECISION.UNKNOWN, mapEligible: false, method: "resolver_unavailable",
+      lat: null, lon: null, country: null, confidence: null };
+  }
+  if (current.mapEligible || current.method === "geography_unverified" || item.raw?._context_only === true) return current;
+  const publicReport = options.conflictIntelligence === true || isPublicNewsReport(item);
+  const sources = getLocationTextSources(item, { conflictIntelligence: publicReport });
+  try {
+    const hints = {
+      sources,
+      countryHint: current.country || (publicReport ? getReportedGeography(item).country : lookupLocalCountry(item.country_code)?.name),
+      structuredPlace: cleanStructuredPlace(item.incident_location || item.event_location_label ||
+        (!publicReport ? item.location_label : "")),
+    };
+    const version = getIntelligenceGeographyVersion();
+    if (!version && getGeographicLevel(current) === "unresolved") return { ...current, method: "resolver_unavailable" };
+    const key = version && crypto.createHash("sha256").update(JSON.stringify(hints)).digest("hex");
+    const cache = item.raw?._geography_resolution;
+    if (key && cache?.key === key && cache?.version === version &&
+        cache.location && ["country", "administrative", "city"].includes(cache.location.level)) return cache.location;
+    const location = resolveOfflineIntelligenceLocation(hints);
+    const currentLevel = getGeographicLevel(current);
+    if (!location || location.level === "country" && currentLevel !== "unresolved" ||
+        location.level === "administrative" && currentLevel === "administrative" && !location.bounds) return current;
+    if (location.mapEligible && !isConsistentReportCountry(location.lat, location.lon, lookupLocalCountry(location.country)?.alpha2)) {
+      return { ...location, lat: null, lon: null, city: null, label: location.country, region: null,
+        mapEligible: false, precision: LOCATION_PRECISION.REGIONAL, level: "country", method: "text_country_context",
+        detail: "country_context", confidence: 44, reference: null };
+    }
+    return { ...location, country: current.country || location.country, cacheKey: key };
+  } catch {
+    return current;
+  }
+}
+
 function classifyCategory(text = "") {
   const value = String(text || "").toLowerCase();
   if (/\b(cyberattack|cyber attack|ransomware|malware|outage|network disruption|internet disruption|power grid attack|infrastructure attack)\b/.test(value)) return "cyber";
   if (/\b(notam|airspace closed|airspace restricted|airspace closure|flight ban|no-fly|no fly)\b/.test(value)) return "airspace";
   if (/\b(siren|red alert|take shelter|air raid)\b/.test(value)) return "alert";
-  if (/\b(missile strike|drone strike|airstrike|air strike|shelling|artillery|bombardment|explosion|exploded|explodes|blast|strike|strikes|struck|attack|attacks|attacked|hit|hits|impact)\b/.test(value)) return "strike";
+  if (/\b(missile strikes?|drone strikes?|air ?strikes?|shelling|artillery|bombardment|explosions?|exploded|explodes|blasts?|strikes?|struck|attack|attacks|attacked|hit|hits|impact)\b/.test(value)) return "strike";
   if (/\b(red sea|gulf of aden|naval|warship|ship|vessel|tanker|submarine|frigate|destroyer|carrier|maritime|port|blockade|seized)\b/.test(value)) return "naval_activity";
   if (/\b(aircraft|fighter|helicopter|bomber|drone|uav|sortie|scramble|intercepted|interception|shot down|downed|crashed)\b/.test(value)) return "air_activity";
   if (/\b(troop|troops|convoy|ground offensive|clash|clashes|fighting|raid|incursion|combat)\b/.test(value)) return "ground_activity";
@@ -1235,7 +1292,7 @@ function inferWeaponType(text = "") {
   if (/\b(rocket)\b/.test(value)) return "rocket";
   if (/\b(artillery|shelling)\b/.test(value)) return "artillery";
   if (/\b(cyberattack|cyber attack|ransomware|malware)\b/.test(value)) return "cyber";
-  if (/\b(airstrike|air strike|fighter|bomber)\b/.test(value)) return "air strike";
+  if (/\b(air ?strikes?|fighter|bomber)\b/.test(value)) return "air strike";
   if (/\b(warship|submarine|frigate|destroyer|tanker|vessel)\b/.test(value)) return "naval";
   return null;
 }
@@ -1246,6 +1303,16 @@ function inferSeverity(text = "") {
   if (/\b(killed|casualties|wounded|missile strike|airstrike|air strike|destroyed|major attack|explosion|blast)\b/.test(value)) return "high";
   if (/\b(drone|uav|rocket|shelling|artillery|intercepted|shot down|outage|disrupted)\b/.test(value)) return "medium";
   return "low";
+}
+
+function inferReportedStrikeType(text = "") {
+  if (/\b(?:air ?strikes?|aerial bombardment|(?:aircraft|warplanes?|bombers?|f-\d{2}s?)\s+(?:struck|strike[sd]?|bombed))\b/i.test(text)) return "air strike";
+  if (/\b(?:drone strikes?|drone (?:hit|struck|attacked)|struck by (?:a )?drone)\b/i.test(text)) return "drone";
+  if (/\b(?:ballistic missile strike|ballistic missile hit)\b/i.test(text)) return "ballistic missile";
+  if (/\b(?:cruise missile strike|cruise missile hit)\b/i.test(text)) return "cruise missile";
+  if (/\b(?:missile strikes?|missile (?:hit|struck))\b/i.test(text)) return "missile";
+  if (/\b(?:shelling|artillery (?:fire|attack|strike))\b/i.test(text)) return "artillery";
+  return null;
 }
 
 function deriveConfidence(item = {}, severity = "medium", location = {}) {
@@ -1344,6 +1411,30 @@ function makeEventFingerprint(item = {}, fields = {}) {
   return crypto.createHash("sha1").update(rawKey).digest("hex").slice(0, 24);
 }
 
+function readConflictOccurrence(item, narrative) {
+  const value = item.occurred_at || item.raw?._original_occurred_at;
+  const storedDay = item.raw?._occurrence_date;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value || "") ? value :
+    storedDay && (!value || Date.parse(value) === Date.parse(`${storedDay}T00:00:00Z`)) ? storedDay : null;
+  if (value || dateOnly) {
+    return {
+      timestamp: parseAbsolutePublicationDate(dateOnly ? `${dateOnly}T00:00:00Z` : value),
+      dateOnly,
+      supplied: true,
+    };
+  }
+  // Only an absolute calendar date in the opening incident account can override publication time.
+  const lead = String(narrative || "").slice(0, 360);
+  const match = lead.match(/\b(?:struck|attacked|shelled|exploded|carried out (?:an? )?(?:air ?strikes?|attacks?)|launched (?:an? )?(?:air ?strikes?|attacks?))\b[^.!?;]{0,65}\bon\s+(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?(?:(\d{1,2})\s+([a-z]{3,9})\s+(20\d{2})|([a-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2}))/i);
+  if (!match) return {};
+  const month = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    .indexOf((match[2] || match[4]).slice(0, 3).toLowerCase()) + 1;
+  if (!month) return {};
+  const day = `${match[3] || match[6]}-${String(month).padStart(2, "0")}-${(match[1] || match[5]).padStart(2, "0")}`;
+  const timestamp = parseAbsolutePublicationDate(`${day}T00:00:00Z`);
+  return timestamp ? { timestamp, dateOnly: day, supplied: true } : {};
+}
+
 function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolveEventLocation(item, { conflictIntelligence: true })) {
   if (item.raw?._context_only === true) {
     reportLocation = { country: reportLocation.country, region: reportLocation.region,
@@ -1361,6 +1452,8 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     ? existingQuality
     : aggregateEventQuality([item]);
   const raw = item.raw && typeof item.raw === "object" && !Array.isArray(item.raw) ? item.raw : {};
+  const occurrence = readConflictOccurrence(item, getEventNarrativeText(item));
+  const geographyVersion = getIntelligenceGeographyVersion();
   const provenance = getReportingGeography(item);
   return {
     ...item,
@@ -1386,8 +1479,13 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     corroboration_state: quality.corroboration_state,
     raw: {
       ...raw,
+      ...(geographyVersion && reportLocation.method !== "resolver_unavailable" && { _geography_version: geographyVersion }),
+      ...(reportLocation.cacheKey && { _geography_resolution: {
+        key: reportLocation.cacheKey, version: geographyVersion, location: reportLocation
+      } }),
       ...(Object.values(provenance).some(Boolean) ? { _geography_provenance: provenance } : {}),
-      _original_occurred_at: safeDate(item.occurred_at || raw._original_occurred_at),
+      _original_occurred_at: occurrence.timestamp || null,
+      ...(occurrence.dateOnly && { _occurrence_date: occurrence.dateOnly }),
       _event_quality: quality,
       _event_location: {
         country: reportLocation.country || null,
@@ -1403,6 +1501,9 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
           ? safeNumber(reportLocation.anchor_lon)
           : null,
         precision: reportLocation.precision || LOCATION_PRECISION.UNKNOWN,
+        level: getGeographicLevel(reportLocation),
+        bounds: reportLocation.bounds || null,
+        resolver_version: geographyVersion,
         confidence: reportLocation.mapEligible && reportLocation.confidence != null &&
           Number.isFinite(Number(reportLocation.confidence)) ? Number(reportLocation.confidence) : null,
         method: reportLocation.method || reportLocation.source || "not_found",
@@ -1412,27 +1513,43 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
   };
 }
 
-function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEventNarrativeText(item)) {
-  const location = resolveEventLocation(item, { conflictIntelligence: true });
-  const normalizedItem = normalizeConflictFeedItemForStorage(item, location);
-  const title = cleanTitle(normalizedItem.title);
-  const summary = normalizedItem.summary || title;
+function classifyConflictReport(item = {}, narrativeText = getEventNarrativeText(item)) {
+  const title = cleanTitle(item.title);
   // Only narrative/article content can prove that an incident actually happened.
   // Source/feed categories are useful classification hints, but must never promote
   // ordinary news (for example an arms sale) into a map event.
-  const classificationText = [narrativeText, normalizedItem.source_category].filter(Boolean).join(" ");
-  const category = classifyCategory(classificationText);
+  const classificationText = [narrativeText, item.source_category].filter(Boolean).join(" ");
+  const headlineCategory = classifyCategory(title);
+  const category = headlineCategory === "military" ? classifyCategory(classificationText) : headlineCategory;
   const severity = inferSeverity(narrativeText || classificationText);
-  const confidence = deriveConfidence(normalizedItem, severity, location);
-  const weaponType = inferWeaponType(classificationText);
+  const weaponType = category === "strike" ? inferReportedStrikeType(title) || inferReportedStrikeType(narrativeText)
+    : inferWeaponType(classificationText);
   // Advocacy/roundups may mention attacks without reporting a new incident.
-  const backgroundHeadline = /\b(?:roundup|opinion|simulated|simulation|drill|exercise|call(?:s|ed)? for (?:an? )?end|calling for (?:an? )?end|calling for end)\b/i.test(title || "");
-  const hasIncidentSignal = Boolean(title && !backgroundHeadline && hasOperationalEventSignal(narrativeText));
-  const intelWireOnly = item.raw?._context_only === true || isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
+  const backgroundHeadline = /\b(?:roundup|opinion|anniversary|retrospective|look(?:s|ing)? back|simulated|simulation|drill|exercise|call(?:s|ed)? for (?:an? )?end|calling for (?:an? )?end|calling for end)\b/i.test(title || "");
+  const explanatoryHeadline = /\?$|\b(?:what we know|what, where and why|does not mean|doesn['’]t support|to save (?:his|her|their) (?:presidency|government))\b/i;
+  const reactionHeadline = /\b(?:(?:air ?)?strikes?|attacks?)\b.{0,55}\b(?:trigger(?:s|ed)? (?:global |international )?backlash|bring(?:s)? anxiety)\b|\bsays?\b.{1,85}\bafter\s+.{0,35}\b(?:(?:air ?)?strikes?|attacks?)\b|\bused\b.{1,45}\bin\b.{1,35}\bstrike\b.{0,35}\bsays?\b/i;
+  const followUpHeadline = explanatoryHeadline.test(title || "") || reactionHeadline.test(title || "");
+  const prospectiveHeadline = /\b(?:threatens?|plans?|prepares?|vows?)\s+to\b|\b(?:possible|potential|proposed|imminent) (?:air ?strike|strike|attack)|\b(?:could|might|may|would|will)\s+(?:(?:soon|reportedly)\s+)?(?:launch|carry out|attack|strike|bomb)\b/i.test(title || "");
+  const contradictedHeadline = /\b(?:false|unfounded) (?:claims?|reports?) of\b|\b(?:no (?:air ?strikes?|attacks?) (?:occurred|took place)|denies? (?:carrying out|launching)\b)/i.test(title || "");
+  const hasIncidentSignal = Boolean(title && !backgroundHeadline && !prospectiveHeadline &&
+    !contradictedHeadline && hasOperationalEventSignal(narrativeText));
+  const intelWireOnly = followUpHeadline || item.raw?._context_only === true || isProcurementHeadline(title) || isIntelWireOnlyNewsText(narrativeText)
     || isStrategicIntelligence(summarizeIntelligenceTopic(title));
-  const occurredAt = safeDate(item.occurred_at || normalizedItem.raw?._original_occurred_at ||
-    normalizedItem.raw?._earliest_supporting_publication_at || normalizedItem.published_at);
-  const mapEligible = Boolean(location.mapEligible && hasIncidentSignal && !intelWireOnly);
+  const eventEligible = Boolean(hasIncidentSignal && !intelWireOnly);
+  return { title, category, severity, weaponType, eventEligible,
+    rejection: !title ? "missing_title" : intelWireOnly ? "intel_wire_only_news" : !hasIncidentSignal ? "not_operational_incident" : null };
+}
+
+function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEventNarrativeText(item)) {
+  const { title, category, severity, weaponType, eventEligible, rejection } = classifyConflictReport(item, narrativeText);
+  const location = resolveEventLocation(item, { conflictIntelligence: true });
+  const normalizedItem = normalizeConflictFeedItemForStorage(item, location);
+  const summary = normalizedItem.summary || title;
+  const confidence = deriveConfidence(normalizedItem, severity, location);
+  const occurrence = readConflictOccurrence(item, narrativeText);
+  const occurredAt = occurrence.supplied ? occurrence.timestamp :
+    parseAbsolutePublicationDate(normalizedItem.raw?._earliest_supporting_publication_at || normalizedItem.published_at);
+  const mapEligible = Boolean(location.mapEligible && eventEligible);
   const locationMetadata = buildLocationMetadata(normalizedItem, { ...location, mapEligible });
   const eventFingerprint = makeEventFingerprint(normalizedItem, { category, location, conflictIntelligence: true });
   const reportUrl = canonicalizeConflictReportUrl(normalizedItem.url || "");
@@ -1443,15 +1560,8 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
 
   return {
     map_eligible: mapEligible,
-    reason: mapEligible
-      ? "eligible"
-      : !title
-        ? "missing_title"
-        : intelWireOnly
-          ? "intel_wire_only_news"
-          : !hasIncidentSignal
-            ? "not_operational_incident"
-            : "unreliable_location",
+    event_eligible: eventEligible,
+    reason: rejection || (mapEligible ? "eligible" : "unreliable_location"),
     event: {
       category,
       subcategory: weaponType || category,
@@ -1484,8 +1594,8 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
           occurred_at: occurredAt,
           published_at: normalizedItem.published_at,
           ingested_at: normalizedItem.fetched_at,
-          timestamp_basis: item.occurred_at || normalizedItem.raw?._original_occurred_at
-            ? "source_occurrence" : "source_publication",
+          timestamp_basis: occurrence.supplied ? "source_occurrence" : "source_publication",
+          ...(occurrence.dateOnly && { occurrence_date: occurrence.dateOnly }),
         },
         event_quality: eventQuality,
         normalization: {
@@ -1505,6 +1615,7 @@ function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEvent
 
 export {
   NORMALIZATION_VERSION,
+  classifyConflictReport,
   canonicalizeConflictReportUrl,
   cleanDisplayText,
   cleanTitle,

@@ -88,3 +88,30 @@ test("retained stories with the same headline remain distinct and contribute bro
     assert.equal(periods[48].east_asia_core, undefined);
     assert.equal(periods[72].central_asia.regionLevel, 1);
 });
+
+test("the existing public summary exposes collection availability without private diagnostics", async () => {
+    for (const [state, staleAt, expected] of [
+        ["success", NOW + 1000, "available"], ["partial", NOW + 1000, "partial"],
+        ["failed", NOW + 1000, "unavailable"], ["success", NOW, "delayed"],
+    ]) {
+        const query = Object.fromEntries(["select", "eq", "gt", "lte", "order"].map(method => [method, () => query]));
+        query.limit = async () => ({ data: [] });
+        let result;
+        const getSupabase = () => ({ from(table) {
+            if (table === "conflict_feed_items") return query;
+            return {
+                select(columns) { assert.equal(columns, "state,completed_at,stale_at"); return this; },
+                eq() { return this; },
+                abortSignal() { return this; },
+                async maybeSingle() { return { data: { state, completed_at: new Date(NOW - 1000).toISOString(),
+                    stale_at: new Date(staleAt).toISOString(), diagnostics: "Private" } }; },
+            };
+        } });
+        await createRegionalIntelligenceSummary({ getSupabase, clock: () => NOW })({}, {
+            setHeader() {}, json(payload) { result = payload; }, status(code) { assert.fail(String(code)); },
+        });
+        assert.equal(result.collectionState, expected);
+        assert.equal(result.periods[72].global.reports, 0);
+        assert.equal(result.diagnostics, undefined);
+    }
+});

@@ -39,7 +39,8 @@ export function summarizeRegionalIntelligence(rows, now) {
                 if (!counts.latestPublishedAt || publishedAt > counts.latestPublishedAt) counts.latestPublishedAt = publishedAt;
                 if (strategic) counts.strategic++;
                 if (!coordinates) {
-                    if (basis === "country") counts.countryLevel++;
+                    if (basis === "country" && row.location_level !== "administrative") counts.countryLevel++;
+                    else if (basis === "country" && row.location_level === "administrative") counts.regionLevel++;
                     else if (basis === "region") counts.regionLevel++;
                     else if (basis === "subject") counts.subjectContext++;
                     else counts.unresolved++;
@@ -48,6 +49,24 @@ export function summarizeRegionalIntelligence(rows, now) {
         }
     }
     return periods;
+}
+
+async function readCollectionState(db, now) {
+    try {
+        const { data, error } = await db.from("stratops_conflict_health")
+            .select("state,completed_at,stale_at").eq("singleton", true)
+            .abortSignal(AbortSignal.timeout(3000)).maybeSingle();
+        const completedAt = Date.parse(data?.completed_at);
+        const staleAt = Date.parse(data?.stale_at);
+        if (error || !Number.isFinite(completedAt) || !Number.isFinite(staleAt) || completedAt > now) return "unknown";
+        if (staleAt <= now) return "delayed";
+        if (data.state === "success") return "available";
+        if (data.state === "partial") return "partial";
+        if (data.state === "failed") return "unavailable";
+    } catch {
+        // The summary stays readable while the monitoring migration is being installed.
+    }
+    return "unknown";
 }
 
 export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.now }) {
@@ -61,8 +80,9 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
             if (retryAfter > now) return res.status(503).json({ state: "unavailable" });
             if (expiresAt <= now) {
                 inFlight ||= (async () => {
-                    const { data, error } = await getSupabase().from("conflict_feed_items")
-                        .select("id,title,country,region,published_at,fetched_at,category,lat,lon")
+                    const db = getSupabase();
+                    const { data, error } = await db.from("conflict_feed_items")
+                        .select("id,title,country,region,published_at,fetched_at,category,lat,lon,location_level:raw->_event_location->>level")
                         .eq("is_conflict_relevant", true)
                         .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
                         .lte("published_at", new Date(now).toISOString())
@@ -73,6 +93,7 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
                         return fetched <= now && fetched > latest ? fetched : latest;
                     }, 0);
                     cached = { asOf: new Date(now).toISOString(), limited: data.length >= CAP,
+                        collectionState: await readCollectionState(db, now),
                         latestStoredFetchAt: latestCollection ? new Date(latestCollection).toISOString() : null,
                         periods: summarizeRegionalIntelligence(data, now) };
                     expiresAt = now + CACHE_MS;

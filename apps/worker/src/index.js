@@ -88,6 +88,7 @@ import { createNavalProviders } from "./tracking/naval/registry.js";
 import { canReadNavalDiagnostics, navalProviderDiagnostics } from "./naval-diagnostics.js";
 import { startOrefPoller, handleIsraelWarRoomMessage } from "./warzone-siren-poller.js";
 import { runConflictFeedSync } from "./conflict-feed-runner.js";
+import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
 import { getStatusFeedHealth, runStatusFeedSync } from "./status-feed-runner.js";
 import {
     formatSourceFailure,
@@ -107,7 +108,9 @@ import { generateScheduledDailyPipelines } from "./reporting-pipeline-service.js
 
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 import {
+    classifyConflictReport,
     cleanDisplayText,
+    isValidCoordinate,
     makeEventFingerprint,
     normalizeEventRowForStorage,
     normalizeSourceName,
@@ -1066,6 +1069,7 @@ async function resolveLocationFromText(text, options = {}) {
     if (catalogLocation.precision !== "UNKNOWN") {
         return catalogLocation;
     }
+    if (options.conflictIntelligence === true) return catalogLocation;
     const coordinateMatch = extractCoordinatesFromText(text);
     if (coordinateMatch) {
         return {
@@ -1386,11 +1390,11 @@ function applyEscalation(existing, incoming) {
 /* ----------------------------------------
  * Supabase helpers
  * -------------------------------------- */
-async function insertEvent(event) {
+async function insertEvent(event, rawEvidence) {
     try {
         const payload = normalizeEventRowForStorage(event);
-        if (!payload || !Number.isFinite(payload.lat) || !Number.isFinite(payload.lon)) return false;
-        const rawItem = await saveRawItem({
+        if (!payload) return false;
+        const rawItem = rawEvidence || await saveRawItem({
             source_name: payload.source_name || "Worker",
             source_type: "worker",
             parser: "main",
@@ -1407,6 +1411,8 @@ async function insertEvent(event) {
             const map = { low: 30, medium: 50, high: 80, verified: 95 };
             payload.confidence = map[payload.confidence.toLowerCase()] || 50;
         }
+        if (!Number.isFinite(payload.confidence)) payload.confidence = Math.round(readEventQuality(payload).confidence || 50);
+        if (payload.lat == null || payload.lon == null) payload.metadata.normalization.retained_in_feed = true;
         let { data, error } = await supabase
             .from("events")
             .insert([payload])
@@ -1426,7 +1432,9 @@ async function insertEvent(event) {
         }
         const insertedEvent = Array.isArray(data) ? data[0] : data;
         if (insertedEvent?.id) {
-            await findOrCreateCluster(insertedEvent);
+            if (Number.isFinite(insertedEvent.lat) && Number.isFinite(insertedEvent.lon)) {
+                await findOrCreateCluster(insertedEvent);
+            }
             if (rawItem?.id) {
                 try {
                     await linkEventSources(supabase, [
@@ -1713,7 +1721,6 @@ async function insertEventIfValid(event, result) {
     if (isConflictIntelligenceEvent(event) && !isActiveConflictItem(event)) return false;
     event = normalizeEventRowForStorage(event);
     if (!event) return false;
-    if (!Number.isFinite(event.lat) || !Number.isFinite(event.lon)) return false;
     if (!shouldPromoteToOperationalEvent(event)) return false;
     const sourceConfig = await getSourceConfig(event.feed_name || event.source_name);
     if (sourceConfig) {
@@ -1770,7 +1777,7 @@ async function insertEventIfValid(event, result) {
         console.log("Merged+Escalated:", existing.title);
         return true;
     }
-    return insertEvent(event);
+    return insertEvent(event, result?.rawEvidence);
 }
 async function pruneStaleData() {
     const now = new Date();
@@ -1835,6 +1842,7 @@ async function fetchAcledEvents() {
     return response.data;
 }
 function normalizeAcledEvent(item, feed) {
+    const hasCoordinates = isValidCoordinate(item.latitude, item.longitude);
     return {
         category: feed.category || "conflict",
         title: item.event_type || "ACLED event",
@@ -1842,8 +1850,8 @@ function normalizeAcledEvent(item, feed) {
         source_name: "ACLED",
         source_url: "https://acleddata.com",
         occurred_at: earliestConflictDate(item.event_date),
-        lat: Number(item.latitude),
-        lon: Number(item.longitude),
+        lat: hasCoordinates ? Number(item.latitude) : null,
+        lon: hasCoordinates ? Number(item.longitude) : null,
         location_label: [item.location, item.admin1, item.country].filter(Boolean).join(", ") || null,
         confidence: 75,
         actor_side: "unknown",
@@ -1853,7 +1861,7 @@ function normalizeAcledEvent(item, feed) {
         impact_type: "unknown",
         report_type: "conflict",
         severity: "medium",
-        country_code: item.iso || "",
+        country_code: lookupLocalCountry(item.country)?.alpha2 || item.iso || "",
         tags: ["acled"],
         airspace_status: "unknown",
         cyber_status: "unknown",
@@ -1871,9 +1879,9 @@ function normalizeAcledEvent(item, feed) {
  * UCDP
  * -------------------------------------- */
 function normalizeUcdpEvent(item, feed) {
-    const lat = Number(item.latitude);
-    const lon = Number(item.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const hasCoordinates = isValidCoordinate(item.latitude, item.longitude);
+    const lat = hasCoordinates ? Number(item.latitude) : null;
+    const lon = hasCoordinates ? Number(item.longitude) : null;
     const country = String(item.country || "");
     const region = String(item.region || "");
     const dyad = String(item.dyad_name || "");
@@ -1918,7 +1926,7 @@ function normalizeUcdpEvent(item, feed) {
         impact_type: deaths > 0 ? "lethal" : "unknown",
         report_type: "conflict",
         severity,
-        country_code: item.country_id || "",
+        country_code: lookupLocalCountry(country)?.alpha2 || item.country_id || "",
         tags: uniqueTags(["ucdp", "conflict", country.toLowerCase()]),
         airspace_status: "unknown",
         cyber_status: "unknown",
@@ -2085,7 +2093,7 @@ function shouldPromoteToOperationalEvent(event = {}) {
     if (OPERATIONAL_REPORT_TYPES.has(reportType)) return true;
     const text = getEventOperationalText(event);
     if (isIntelWireOnlyNewsText(text)) return false;
-    if (isNewsLikeEvent(event)) return hasOperationalEventSignal(text);
+    if (isNewsLikeEvent(event)) return classifyConflictReport(event, text).eventEligible;
     return true;
 }
 function deriveAirspaceStatusFromText(text = "") {
@@ -2228,7 +2236,7 @@ async function processRssFeed(feed, progress) {
         if (!event) continue;
         accepted++;
         progress.stage = "storage";
-        if (!event.occurred_at || !Number.isFinite(event.lat) || !Number.isFinite(event.lon)) {
+        if (!event.occurred_at) {
             const raw = await saveRawItem({
                 source_name: event.source_name,
                 source_type: "rss",
@@ -2358,7 +2366,6 @@ async function processNotamFeed(feed) {
                             event.lon = geocoded.lon;
                         }
                     }
-                    if (!Number.isFinite(event.lat) || !Number.isFinite(event.lon)) continue;
                     await insertEventIfValid(event);
                     await upsertAirspaceStatus({
                         region: event.location_label,
@@ -2429,20 +2436,13 @@ async function processNotamFeed(feed) {
                 const notamId = item?.properties?.coreNOTAMData?.notam?.id || "";
                 const startDate = item?.properties?.coreNOTAMData?.notam?.effectiveStart;
                 const endDate = item?.properties?.coreNOTAMData?.notam?.effectiveEnd;
-                // Try to get coordinates
+                // Only the published geometry supplies a point here.
                 const coords = item?.geometry?.coordinates;
                 let lat = null;
                 let lon = null;
-                if (Array.isArray(coords) && coords.length >= 2) {
+                if (Array.isArray(coords) && isValidCoordinate(coords[1], coords[0])) {
                     lon = Number(coords[0]);
                     lat = Number(coords[1]);
-                }
-                if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-                    // Try geocoding the location code
-                    const geocoded = await geocodeLocation(location);
-                    if (!geocoded) continue;
-                    lat = geocoded.lat;
-                    lon = geocoded.lon;
                 }
                 let status = "restricted";
                 if (text.includes("prohibited")) status = "closed";
@@ -3136,8 +3136,9 @@ async function processTelegramFeed(feed) {
                         const rawText = msg.message || msg.text || "";
                         if (await handleIsraelWarRoomMessage(rawText, event)) continue;
                     }
-                    if (!Number.isFinite(Number(event.lat)) || !Number.isFinite(Number(event.lon))) {
-                        await saveRawItem({
+                    let rawEvidence;
+                    if (event.lat == null || event.lon == null) {
+                        rawEvidence = await saveRawItem({
                             source_name: event.source_name,
                             source_type: "telegram",
                             parser: "telegram",
@@ -3153,9 +3154,8 @@ async function processTelegramFeed(feed) {
                             published_at: event.occurred_at,
                             location_hint: event.location_label
                         });
-                        continue;
                     }
-                    const inserted = await insertEventIfValid(event);
+                    const inserted = await insertEventIfValid(event, { rawEvidence });
                     if (inserted && event.category === "alert") {
                         const alertRegion = cleanDisplayText(event.location_label, 120) || "Alert area";
                         await upsertActiveAlert({
@@ -3366,8 +3366,9 @@ async function processXFeed(feed) {
         try {
             const event = await normalizeXPost(post, feed, authorMap, placeMap);
             if (!event) continue;
-            if (!Number.isFinite(Number(event.lat)) || !Number.isFinite(Number(event.lon))) {
-                await saveRawItem({
+            let rawEvidence;
+            if (event.lat == null || event.lon == null) {
+                rawEvidence = await saveRawItem({
                     source_name: event.source_name,
                     source_type: "x",
                     parser: "x-search",
@@ -3382,9 +3383,8 @@ async function processXFeed(feed) {
                     published_at: event.occurred_at,
                     location_hint: event.location_label
                 });
-                continue;
             }
-            await insertEventIfValid(event);
+            await insertEventIfValid(event, { rawEvidence });
             const createdAtMs = new Date(post?.created_at || 0).getTime();
             if (Number.isFinite(createdAtMs) && createdAtMs > newestSeenAtMs) {
                 newestSeenAtMs = createdAtMs;
@@ -3544,8 +3544,9 @@ async function processRedditFeed(feed) {
         try {
             const event = await normalizeRedditPost(post, feed);
             if (!event) continue;
-            if (!Number.isFinite(Number(event.lat)) || !Number.isFinite(Number(event.lon))) {
-                await saveRawItem({
+            let rawEvidence;
+            if (event.lat == null || event.lon == null) {
+                rawEvidence = await saveRawItem({
                     source_name: event.source_name,
                     source_type: "reddit",
                     parser: "reddit",
@@ -3560,9 +3561,8 @@ async function processRedditFeed(feed) {
                     published_at: event.occurred_at,
                     location_hint: event.location_label
                 });
-                continue;
             }
-            await insertEventIfValid(event);
+            await insertEventIfValid(event, { rawEvidence });
         } catch (error) {
             console.error("Reddit parse error:", feed.name, post?.id, error.message);
         }
@@ -4236,10 +4236,7 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
     if (!baseEvent) return null;
     const startedAt = Date.parse(baseEvent.occurred_at || "");
     if (!Number.isFinite(startedAt) || startedAt > Date.now()) return null;
-    const location =
-        await resolveLocationFromText(baseEvent.location_label || "", { requireBBox: false }) ||
-        await geocodeLocation(baseEvent.location_label || "");
-    if (!location) return null;
+    const country = lookupLocalCountry(extra.country_code) || lookupLocalCountry(baseEvent.location_label);
     const severity = baseEvent.severity || "medium";
     const cyberStatus =
         severity === "critical" ? "critical" :
@@ -4254,9 +4251,9 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
         source_url: extra.source_url || feed.url || "",
         occurred_at: baseEvent.occurred_at,
         expires_at: baseEvent.expires_at || null,
-        lat: Number(location.lat),
-        lon: Number(location.lon),
-        location_label: baseEvent.location_label || location.label || null,
+        lat: null,
+        lon: null,
+        location_label: baseEvent.location_label || country?.name || null,
         confidence: Number(extra.confidence ?? 72),
         actor_side: "unknown",
         target_side: "unknown",
@@ -4265,7 +4262,8 @@ async function finalizeNetworkEvent(baseEvent, feed, extra = {}) {
         impact_type: "digital",
         report_type: extra.report_type || "network",
         severity,
-        country_code: extra.country_code || "",
+        country_code: country?.alpha2 || "",
+        ...(country && { metadata: { normalization: { event_country: country.name } } }),
         tags: uniqueTags([...(baseEvent.tags || []), "network"]),
         airspace_status: "unknown",
         cyber_status: cyberStatus,
@@ -4676,8 +4674,14 @@ async function runConflictFeedCycle() {
             includeReliefWeb: CONFLICT_FEED_INCLUDE_RELIEFWEB,
             promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS
         });
-        workerHealth.complete("conflict", {
-            ok: result.ok && !(result.collection === "unavailable" && result.failed_source_count > 0),
+        const reconciliation = await reconcileIntelligenceGeography(supabase, {
+            async authorizeLegacy(sourceName) {
+                const config = await getSourceConfig(sourceName);
+                return config && config.enabled !== false && config.promotion_mode !== "restricted";
+            },
+        });
+        const checkpoint = workerHealth.complete("conflict", {
+            ok: result.ok && result.collection !== "unavailable" && CONFLICT_FEED_PROMOTE_EVENTS,
             partial: result.failed_source_count > 0 || result.cooldown_source_count > 0,
             successfulOperations: result.successful_source_count,
             failedOperations: result.failed_source_count,
@@ -4696,6 +4700,10 @@ async function runConflictFeedCycle() {
                 unchanged: result.write?.unchanged_count,
                 freshnessOnly: result.write?.freshness_count,
                 promoted: result.promoted_event_count,
+                retainedWithoutPoint: result.promotion?.retained_without_point_count,
+                reconciliation,
+                promotionEligible: result.promotion?.eligible_event_count,
+                eligibleByRegion: result.promotion?.eligible_report_regions,
                 promotionRejections: result.promotion?.rejection_reasons,
                 storedByScope: result.storedByScope,
                 retention: {
@@ -4706,11 +4714,27 @@ async function runConflictFeedCycle() {
             },
             durationMs: Date.now() - startedAt,
         });
+        await persistConflictHealth(checkpoint);
     } catch (err) {
-        workerHealth.complete("conflict", { ok: false });
+        const checkpoint = workerHealth.complete("conflict", { ok: false });
+        await persistConflictHealth(checkpoint);
         console.error("[conflict] Conflict feed cycle failed:", err?.message || err);
     } finally {
         isConflictFeedRunning = false;
+    }
+}
+
+async function persistConflictHealth(checkpoint) {
+    try {
+        const { error } = await supabase.rpc("record_stratops_conflict_health", {
+            p_completed_at: checkpoint.completedAt,
+            p_stale_at: new Date(Date.parse(checkpoint.completedAt) + CONFLICT_FEED_INTERVAL_MS * 3).toISOString(),
+            p_state: checkpoint.state,
+            p_diagnostics: checkpoint,
+        }).abortSignal(AbortSignal.timeout(10000));
+        if (error) console.warn("[conflict] Health checkpoint unavailable:", error.code || "database_error");
+    } catch {
+        console.warn("[conflict] Health checkpoint could not be written");
     }
 }
 async function runStatusFeedCycle() {

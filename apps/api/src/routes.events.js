@@ -16,6 +16,7 @@ import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { civilianObservationLayer, isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
+import { applyEventLongitudeBounds } from "../../shared/event-region-membership.js";
 import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
@@ -187,8 +188,8 @@ function readMapBounds(queryParams = {}) {
         maxLon: Number(queryParams.max_lon),
     };
     if (!Object.values(bounds).every(Number.isFinite)) return null;
-    if (bounds.minLat < -90 || bounds.maxLat > 90 || bounds.minLon < -180 || bounds.maxLon > 180) return null;
-    if (bounds.minLat > bounds.maxLat || bounds.minLon > bounds.maxLon) return null;
+    if (bounds.minLat < -90 || bounds.maxLat > 90 || Math.abs(bounds.minLon) > 180 || Math.abs(bounds.maxLon) > 180) return null;
+    if (bounds.minLat > bounds.maxLat) return null;
     return bounds;
 }
 
@@ -222,9 +223,8 @@ export function buildMapEventsQuery(supabase, options = {}) {
         .select(MAP_EVENTS_SELECT_COLUMNS)
         .gte("occurred_at", options.cutoffIso)
         .gte("lat", bounds.minLat)
-        .lte("lat", bounds.maxLat)
-        .gte("lon", bounds.minLon)
-        .lte("lon", bounds.maxLon);
+        .lte("lat", bounds.maxLat);
+    eventsQuery = applyEventLongitudeBounds(eventsQuery, bounds);
     eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
     eventsQuery = applyPublicNavalSignalQueryFilter(eventsQuery, options.now);
     eventsQuery = applyConflictRetentionQuery(eventsQuery, options.now);
@@ -561,6 +561,56 @@ export function createSatelliteObservationsHandler({getSupabaseClient=getSupabas
     };
 }
 
+export function createIntelFeedHandler({ getSupabaseClient = getSupabase, clock = Date.now } = {}) {
+    return async (req, res) => {
+        try {
+            const requestedLimit = Number(req.query.limit);
+            const limit = Number.isFinite(requestedLimit)
+                ? clamp(Math.floor(requestedLimit), 25, MAX_INTEL_FEED_LIMIT) : DEFAULT_INTEL_FEED_LIMIT;
+            const db = getSupabaseClient();
+            const now = clock();
+            const cutoff = new Date(now - CONFLICT_RETENTION_MS).toISOString();
+            const end = new Date(now).toISOString();
+            const mediaBaseUrl = getPublicMediaBaseUrl(req);
+            const results = await Promise.allSettled([
+                db.from("conflict_feed_items")
+                    .select("id, source_id, source_name, source_type, source_category, title, summary, url, published_at, fetched_at, region, country, category, confidence_score, is_conflict_relevant, raw")
+                    .eq("is_conflict_relevant", true).gt("published_at", cutoff).lte("published_at", end)
+                    .order("published_at", { ascending: false }).order("fetched_at", { ascending: false })
+                    .order("id").limit(limit).abortSignal(AbortSignal.timeout(8000)),
+                applyGeneralEventDeliveryFilters(db.from("events")
+                    .select("id, source_name, source_url, report_type, dedupe_key, title, summary, occurred_at, lat, lon, location_label, country_code, category, severity, metadata")
+                    .or("and(lat.is.null,lon.is.null),metadata->normalization->>retained_in_feed.eq.true")
+                    .gt("occurred_at", cutoff).lte("occurred_at", end))
+                    .order("occurred_at", { ascending: false }).order("id").limit(limit).abortSignal(AbortSignal.timeout(8000)),
+            ]);
+            const [reports, events] = results.map(result =>
+                result.status === "fulfilled" && !result.value.error ? result.value.data : null);
+            if (!Array.isArray(reports) && !Array.isArray(events)) return res.status(503).json({ error: "Intel feed unavailable" });
+            const items = (reports || []).map(item => toPublicIntelWireItem(item, { mediaBaseUrl }));
+            const reportUrls = new Map((reports || []).filter(item => item.url).map(item => [item.url, item.title]));
+            for (const event of events || []) {
+                const reportTitle = reportUrls.get(event.source_url);
+                const alreadyRepresented = reportTitle && (reportTitle === event.title || String(event.dedupe_key || "").startsWith("conflict-feed:"));
+                if (isUnverifiedSirenReport(event) || isArchivedNavalSignal(event, now) || alreadyRepresented) continue;
+                const detail = toPublicEvent(event);
+                const location = { ...event.metadata?.event_location, country: detail.event_country,
+                    region: detail.event_region, latitude: null, longitude: null };
+                items.push(toPublicIntelWireItem({
+                    id: event.id, title: detail.title, summary: detail.summary, source_name: detail.source_name,
+                    source_type: "event", url: detail.source_url, published_at: detail.metadata?.timeline?.published_at || detail.occurred_at,
+                    category: detail.category, country: detail.event_country, is_conflict_relevant: true,
+                    raw: { _event_location: location, event_quality: detail.metadata.event_quality },
+                }));
+            }
+            items.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+            return res.json({ items: items.slice(0, limit), partial: !reports || !events });
+        } catch {
+            return res.status(503).json({ error: "Intel feed unavailable" });
+        }
+    };
+}
+
 export function eventsRouter({ broadcast }) {
     const router = express.Router();
 
@@ -797,31 +847,7 @@ export function eventsRouter({ broadcast }) {
 
     // ── Intel Wire feed items ─────────────────────────────────────
     router.get("/regional-intelligence-summary", createRegionalIntelligenceSummary({ getSupabase }));
-    router.get("/intel-feed", async (req, res) => {
-        try {
-            const requestedLimit = Number(req.query.limit);
-            const limit = Number.isFinite(requestedLimit)
-                ? clamp(Math.floor(requestedLimit), 25, MAX_INTEL_FEED_LIMIT)
-                : DEFAULT_INTEL_FEED_LIMIT;
-            const supabase = getSupabase();
-            const now = Date.now();
-            const { data, error } = await supabase
-                .from("conflict_feed_items")
-                .select("id, source_id, source_name, source_type, source_category, title, summary, url, published_at, fetched_at, region, country, category, confidence_score, is_conflict_relevant, raw")
-                .eq("is_conflict_relevant", true)
-                .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
-                .lte("published_at", new Date(now).toISOString())
-                .order("published_at", { ascending: false, nullsFirst: false })
-                .order("fetched_at", { ascending: false })
-                .limit(limit);
-            if (error) return res.status(500).json({ error: "Failed" });
-            const mediaBaseUrl = getPublicMediaBaseUrl(req);
-            const items = (data || []).map((item) => toPublicIntelWireItem(item, { mediaBaseUrl }));
-            res.json({ items });
-        } catch {
-            res.status(500).json({ error: "Failed" });
-        }
-    });
+    router.get("/intel-feed", createIntelFeedHandler());
 
     router.get("/intel-feed/media/:itemId/:kind/:index/:variant", async (req, res) => {
         try {

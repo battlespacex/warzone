@@ -1,4 +1,4 @@
-import { cleanStructuredPlace, getReportedGeography, hasFiniteCoordinates, hasTrustedMapCoordinates, readEventLocation } from "../../../apps/shared/event-location-policy.js";
+import { cleanStructuredPlace, getReportedAreaBounds, getReportedGeography, hasFiniteCoordinates, hasTrustedMapCoordinates, readEventLocation } from "../../../apps/shared/event-location-policy.js";
 
 export function readReplayLocationEvidence(event) {
     const location = readEventLocation(event);
@@ -80,7 +80,8 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
         : /air.?strike|aerial attack/i.test(value) || attackContext && /\bdrones?\b|\buavs?\b|unmanned (?:aerial vehicle|aircraft)/i.test(value) ? "neutral" : "";
     const typedKind=kindOf(weapon),reportedKind=attackContext?kindOf(text):"";
     const originPoint=reportedStrikeOrigin(event);
-    const incidentArea = allowIncidentArea && /\b(?:border clashes?|airspace violations?|incursions?|intercept(?:ed|ion)|shelling|explosions?)\b/i.test(text);
+    const incidentArea = allowIncidentArea && (getReportedAreaBounds(readEventLocation(event)) ||
+        /\b(?:border clashes?|airspace violations?|incursions?|intercept(?:ed|ion)|shelling|explosions?)\b/i.test(text));
     const kind=(typedKind==='neutral'&&reportedKind?reportedKind:typedKind) || reportedKind || (incidentArea||/air.?strike|aerial attack/.test(category)||originPoint&&/^(?:strike|missiles?|rockets?|drone|uav)$/.test(category)?"neutral":"");
     const date = event.occurred_at || event.occurredAt || event.published_at || null;
     const timestamp = Date.parse(date || "");

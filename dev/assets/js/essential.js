@@ -19,14 +19,14 @@ import { updateNewsTicker, updateDefcon } from "./warzone-ui.js";
 import { createWarzoneHotspotLayer } from "./warzone-hotspots.js";
 import { showSirenAlert, sirenAlertFromEvent, isSirenEvent } from "./warzone-siren-alert.js";
 import { initMilitaryTracks, isMilitaryTrackEvent } from "./warzone-military-tracks.js";
-import { onRegionChange, filterEventsByRegion, getActiveRegion, getActiveLens, getRegionRequestBounds, isRegionTransitionInFlight } from "./warzone-region-selector.js";
+import { onRegionChange, filterEventsByRegion, getActiveRegion, getActiveLens, getRegionEventRequestBounds, getRegionRequestBounds, isRegionTransitionInFlight } from "./warzone-region-selector.js";
 import { initLayerPanel, onLayerChange, isEventVisible, isLayerEnabled, getEventLayerId, LAYER_DEFS, hydrateLayerStateFromStorage, requestLayerToggle } from "./warzone-layers.js";
 import { renderRanges, clearRanges, getRangeDiagnostics } from "./warzone-ranges.js";
 import { renderSweepers, clearSweepers, getSweeperDiagnostics } from "./warzone-sweeper.js";
 import { renderGnssInterferenceLayer, clearGnssInterferenceLayer, getGnssDiagnostics } from "./warzone-gnss.js";
 import { resolveEventTheater, getTheaterById } from "./warzone-theaters.js";
 import { theaterMatchesRegion } from "./warzone-theaters.js";
-import { refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
+import { getReportCollectionMessage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -1320,7 +1320,7 @@ function filterEventsToActiveRegion(events = [], region = getActiveRegion?.()) {
     return filterEventsByRegion(source, region);
 }
 function getMapEventsRegionRequest(region = getActiveRegion?.()) {
-    const bounds = getRegionRequestBounds?.(region) || region?.bounds || null;
+    const bounds = getRegionEventRequestBounds(region);
     return region && bounds ? { id: region.id, bounds } : null;
 }
 function mergeMapBootstrapWithRealtime(events = [], region = getActiveRegion?.()) {
@@ -1469,8 +1469,9 @@ function normalizeIntelWireItem(item = {}) {
         item.displaySummary,
     ]) || summary;
     const sourceName = getIntelWirePublicSourceDisplay(item);
-    const rawLocationLabel = sanitizeEventPopupText(item.region || item.country || item.location_label || item.locationLabel || "", "");
-    const locationLabel = isMeaningfulIntelWireText(rawLocationLabel) ? rawLocationLabel : "";
+    const rawLocationLabel = sanitizeEventPopupText(item.location || item.region || item.country || item.location_label || item.locationLabel || "", "");
+    const locationLabel = item.location_level === "unresolved" ? "Unresolved location" :
+        isMeaningfulIntelWireText(rawLocationLabel) ? rawLocationLabel : "";
     const rawMedia = item.media && typeof item.media === "object"
         ? item.media
         : (item.metadata?.media && typeof item.metadata.media === "object"
@@ -1502,7 +1503,11 @@ function normalizeIntelWireItem(item = {}) {
         published_at: occurredAt,
         country: item.country || "",
         region: item.region || "",
+        event_country: item.country || null,
+        event_region: item.region || null,
         location_precision: item.location_precision || null,
+        location_level: item.location_level || null,
+        location_bounds: item.location_bounds || null,
         location_confidence: item.location_confidence ?? null,
         location_label: locationLabel,
         report_type: "intel_wire",
@@ -1629,6 +1634,7 @@ function normalizeIntelWireCountryFilterValue(country = "") {
     return normalized;
 }
 function getIntelWireCountryLabel(event = {}) {
+    if (event.location_level === "unresolved") return "Unresolved location";
     const cacheVersion = [
         event.updated_at,
         event.country,
@@ -1897,7 +1903,7 @@ const debouncedRenderUI = debounce((events) => {
 const debouncedRenderRaw = debounce(() => {
     const region = getActiveRegion();
     const scopedEvents = applyOperationalScopeFilters(__eventsCache || []);
-    refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary());
+    refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary(), refreshHotspotActivityStatus);
     const signature = `${region?.id}:${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents, true)}`;
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
@@ -2776,6 +2782,7 @@ function buildPopupRelatedEventDetail(item = {}, parentDetail = {}) {
         locationLabel: String(item?.display_location_label || item?.location_label || ""),
         occurredAt: String(item?.occurred_at || ""),
         timestampBasis: item.metadata?.timeline?.timestamp_basis,
+        occurrenceDate: item.metadata?.timeline?.occurrence_date,
         confidence: item?.confidence ?? null,
         weaponType: String(item?.weapon_type || ""),
         sourceUrl: String(item?.source_url || ""),
@@ -2960,6 +2967,7 @@ function mergeEnrichedEventPopupDetail(detail = {}, event = {}) {
         locationLabel: event.display_location_label || event.location_label || detail.locationLabel || "",
         occurredAt: event.occurred_at || detail.occurredAt || "",
         timestampBasis: event.metadata?.timeline?.timestamp_basis || detail.timestampBasis,
+        occurrenceDate: event.metadata?.timeline?.occurrence_date || detail.occurrenceDate,
         confidence: event.confidence ?? detail.confidence,
         weaponType: event.weapon_type || detail.weaponType || "",
         satelliteContext: event.satellite_context || detail.satelliteContext || null,
@@ -3240,16 +3248,20 @@ function bindGlobeEventPopup() {
             summaryEl.textContent = buildEventPopupSummary(detail, clusterCount);
         }
         if (locationEl) {
-            const text = locationText ? `Location: ${locationText}` : "";
+            const label = detail.locationPrecision === "LOCAL" ? "Approximate location" : "Location";
+            const text = locationText ? `${label}: ${locationText}` : "";
             locationEl.textContent = text;
             locationEl.hidden = !text;
         }
         if (timeEl) {
-            const basis = detail.timestampBasis || __eventsCache.find((event) => event.id === detail.id)?.metadata?.timeline?.timestamp_basis;
+            const timeline = __eventsCache.find((event) => event.id === detail.id)?.metadata?.timeline;
+            const dateOnly = detail.occurrenceDate || timeline?.occurrence_date;
+            const basis = detail.timestampBasis || timeline?.timestamp_basis;
             const label = basis === "source_indexed" ? "Indexed by source (incident time unknown)"
                 : basis === "source_publication" ? "Published (incident time unknown)"
                 : basis === "source_occurrence" ? "Reported occurrence" : "Time";
-            const text = occurredAt ? `${label}: ${formatTime(occurredAt)}` : "";
+            const text = dateOnly ? `Reported occurrence date: ${dateOnly}`
+                : occurredAt ? `${label}: ${formatTime(occurredAt)}` : "";
             timeEl.textContent = text;
             timeEl.hidden = !text;
         }
@@ -9454,12 +9466,18 @@ function selectHotspotActivityEvents(events, hours, now = Date.now()) {
     const cutoff = now - hours * 3600000;
     return getHotspotSourceEvents(events).filter(event => {
         const timestamp = Date.parse(event.occurred_at || "");
-        return Number.isFinite(timestamp) && timestamp >= cutoff && timestamp <= now && isEventVisible(event);
+        return Number.isFinite(timestamp) && timestamp > cutoff && timestamp <= now && isEventVisible(event);
     });
 }
 function getHotspotActivityWindow() {
     const hours = Number(document.getElementById("wz-hotspot-activity-window")?.value);
     return [24, 48, 72].includes(hours) ? hours : 72;
+}
+let hotspotActivityCount = 0;
+function refreshHotspotActivityStatus() {
+    if (!__hotspotLayer || !isLayerEnabled("hotspots")) return;
+    updateHotspotActivityStatus(getRegionalEventFeedMessage() || getReportCollectionMessage() ||
+        (hotspotActivityCount ? "" : "No mapped reports in this window. Regional source coverage may be incomplete."));
 }
 function syncHotspotLayerEvents(events = []) {
     if (!__hotspotLayer) return;
@@ -9471,10 +9489,10 @@ function syncHotspotLayerEvents(events = []) {
     // An empty viewport may still have eligible records elsewhere in the active region.
     const source = events.length ? events : applyHotspotFilters(__eventsCache, { respectRegion: true });
     const filtered = selectHotspotActivityEvents(source, getHotspotActivityWindow());
-    const feedMessage = getRegionalEventFeedMessage();
     try {
         __hotspotLayer.setEvents(filtered);
-        updateHotspotActivityStatus(feedMessage || (filtered.length ? "" : "No eligible activity in this window with the current layers."));
+        hotspotActivityCount = filtered.length;
+        refreshHotspotActivityStatus();
     } catch (error) {
         updateHotspotActivityStatus("Activity clusters could not be rendered.");
         throw error;

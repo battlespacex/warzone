@@ -110,29 +110,52 @@
 
                             <section>
                                 <h2 id="wz-login-title" class="decode" data-account-title>StratOps Sign In</h2>
-                                <p data-account-description>Sign in to your StratOps account to access the platform and available member features.</p>
+                                <p data-account-description>Sign in to your StratOps account to access the platform and
+                                    available member features.</p>
                                 <p data-account-status role="status" aria-live="polite" hidden></p>
                                 <form id="intro-auth-form" method="post" data-account-form
                                     aria-labelledby="wz-login-title" novalidate>
                                     <div class="wz-form-container">
-                                        <label class="wz-form-fieldbox" hidden>Name
-                                            <input id="intro-auth-name" name="name" type="text" maxlength="80"
-                                                autocomplete="name" class="wz--input" disabled />
-                                        </label>
-                                        <label class="wz-form-fieldbox">E-mail
-                                            <input id="intro-auth-email" name="email" type="email" maxlength="254"
-                                                autocomplete="username" inputmode="email" class="wz--input" required />
-                                        </label>
-                                        <label class="wz-form-fieldbox">Password
-                                            <input id="intro-auth-password" name="password" type="password"
-                                                minlength="12" maxlength="72" autocomplete="current-password"
-                                                class="wz--input" required />
-                                        </label>
-                                        <label class="wz-check" hidden>
-                                            <input name="consent" type="checkbox" disabled />
-                                            <span>I agree to create a StratOps account and receive account verification
-                                                emails.</span>
-                                        </label>
+                                        <div class="wz-form-fieldbox" data-account-name hidden>
+                                            <label for="intro-auth-name">Name</label>
+                                            <input type="text" id="intro-auth-name" name="name" class="wz--input"
+                                                autocomplete="name" maxlength="80"
+                                                aria-describedby="intro-auth-name-help" disabled />
+                                            <span id="intro-auth-name-help" class="sr-only">
+                                                Enter your full name
+                                            </span>
+                                        </div>
+
+                                        <div class="wz-form-fieldbox" data-account-email>
+                                            <label for="intro-auth-email">Email</label>
+                                            <input type="email" id="intro-auth-email" name="email" class="wz--input"
+                                                autocomplete="username" inputmode="email" maxlength="254"
+                                                aria-describedby="intro-auth-email-help" required />
+                                            <span id="intro-auth-email-help" class="sr-only">
+                                                Enter your registered email address
+                                            </span>
+                                        </div>
+
+                                        <div class="wz-form-fieldbox" data-account-password>
+                                            <label for="intro-auth-password">Password</label>
+                                            <input type="password" id="intro-auth-password" name="password"
+                                                class="wz--input" autocomplete="current-password" minlength="12"
+                                                maxlength="72" aria-describedby="intro-auth-password-help" required />
+                                            <span id="intro-auth-password-help" class="sr-only">
+                                                Enter your account password
+                                            </span>
+                                        </div>
+
+                                        <div data-account-consent hidden>
+                                            <label class="wz-check" for="intro-auth-consent">
+                                                <input type="checkbox" id="intro-auth-consent" name="consent"
+                                                    disabled />
+                                                <span>
+                                                    I agree to create a StratOps account and receive account
+                                                    verification emails.
+                                                </span>
+                                            </label>
+                                        </div>
                                     </div>
                                     <a data-account-privacy href="#wz-intro-privacy" hidden>Privacy Policy</a>
                                     <button class="btn-primary" data-account-submit type="submit" disabled><span>Sign
@@ -734,29 +757,36 @@
                             </p>
                             <p id="auth-authed-user" class="wz-auth-user" hidden aria-live="polite"></p>
                             <p id="auth-error" class="wz-error-container" hidden aria-live="assertive" role="alert"></p>
-                            <form id="auth-login-form" novalidate aria-labelledby="wz-login-modal-title">
+
+                            <form id="auth-login-form" method="post" novalidate aria-labelledby="wz-login-modal-title">
                                 <div id="auth-login-fields" class="wz-form-container" role="group"
                                     aria-labelledby="auth-login-fields-label">
-                                    <span id="auth-login-fields-label" class="sr-only">Login credentials</span>
+                                    <span id="auth-login-fields-label" class="sr-only">
+                                        Login credentials
+                                    </span>
                                     <div class="wz-form-fieldbox">
-                                        <label for="auth-email">E-mail</label>
-                                        <input id="auth-email" type="email" autocomplete="username" inputmode="email"
-                                            class="wz--input" required aria-required="true"
-                                            aria-describedby="email-help" />
-                                        <span id="email-help" class="sr-only">Enter your registered email address</span>
+                                        <label for="auth-email">Email</label>
+                                        <input type="email" id="auth-email" name="email" class="wz--input"
+                                            autocomplete="username" inputmode="email" maxlength="254"
+                                            aria-describedby="auth-email-help" required />
+                                        <span id="auth-email-help" class="sr-only">
+                                            Enter your registered email address
+                                        </span>
                                     </div>
                                     <div class="wz-form-fieldbox">
                                         <label for="auth-password">Password</label>
-                                        <input id="auth-password" type="password" autocomplete="current-password"
-                                            class="wz--input" required aria-required="true"
-                                            aria-describedby="password-help" />
-                                        <span id="password-help" class="sr-only">Enter your account password</span>
+                                        <input type="password" id="auth-password" name="password" class="wz--input"
+                                            autocomplete="current-password" aria-describedby="auth-password-help"
+                                            required />
+                                        <span id="auth-password-help" class="sr-only">
+                                            Enter your account password
+                                        </span>
                                     </div>
                                 </div>
-                                <div class="wz-check" for="auth-remember">
-                                    <input id="auth-remember" type="checkbox" />
+                                <label class="wz-check" for="auth-remember">
+                                    <input type="checkbox" id="auth-remember" name="remember" />
                                     <span>Stay connected</span>
-                                </div>
+                                </label>
                                 <button id="auth-login-btn" class="btn-primary" type="button" data-mode="guest"
                                     aria-disabled="false">
                                     <span class="wz-auth-btn__icon" aria-hidden="true"></span>

@@ -1,6 +1,8 @@
 import {
     LOCATION_PRECISION,
     cleanStructuredPlace,
+    getLocationLevel,
+    getReportedAreaBounds,
     getReportedGeography,
     hasFiniteCoordinates,
     hasTrustedMapCoordinates,
@@ -295,7 +297,11 @@ function toPublicEvent(event = {}) {
     const withholdGeography = unverifiedAlert || (publicNews && !coordinatesOk);
     const country = withholdGeography ? (!unverifiedAlert && !reported.conflicting && !reported.publisherPoint &&
         !reported.unsafeMethod && !reported.malformed ? reported.country : null) : eventLocation.event_country;
-    const publicLocationLabel = withholdGeography ? country : locationLabel;
+    const broadLocation = withholdGeography && country && !coordinatesOk &&
+        ["administrative", "country"].includes(getLocationLevel(eventLocation));
+    const locationLevel = withholdGeography && !broadLocation ? country ? "country" : "unresolved" :
+        getLocationLevel({ ...eventLocation, precision: eventLocation.precision || (coordinatesOk ? LOCATION_PRECISION.EXACT : null) });
+    const publicLocationLabel = withholdGeography ? (broadLocation ? locationLabel || country : country) : locationLabel;
     const unverifiedTelegram = /^oref\|iwr:/i.test(event.dedupe_key || "");
     const sourceName = unverifiedTelegram ? "IsraelWarRoom (Telegram)" : cleanSourceName(event.source_name);
     const rawTitle = cleanPublicText(event.title, 240);
@@ -356,13 +362,16 @@ function toPublicEvent(event = {}) {
         ...eventQuality,
         ...(civilian && { confidence: null, confidence_score: null }),
         event_country: country,
-        event_region: withholdGeography ? null : eventLocation.event_region,
+        event_region: withholdGeography && !broadLocation ? null : eventLocation.event_region,
         event_city: withholdGeography ? null : eventLocation.event_city,
         event_place: withholdGeography ? null : eventLocation.event_place,
         source_country: eventLocation.source_country,
         source_region: eventLocation.source_region,
         location_precision: withholdGeography ? (country ? LOCATION_PRECISION.REGIONAL : LOCATION_PRECISION.UNKNOWN)
             : eventLocation.precision || (coordinatesOk ? LOCATION_PRECISION.EXACT : LOCATION_PRECISION.UNKNOWN),
+        location_level: locationLevel,
+        location_bounds: country ? getReportedAreaBounds({ ...eventLocation, level: locationLevel, event_country: country,
+            bounds: broadLocation ? eventLocation.bounds : null }) : null,
         location_confidence: withholdGeography ? null : eventLocation.confidence,
         location_method: withholdGeography ? "geography_unverified" : eventLocation.method,
         display_title: title,
@@ -467,6 +476,8 @@ function toPublicMapEvent(event = {}) {
         source_country: publicEvent.source_country,
         source_region: publicEvent.source_region,
         location_precision: publicEvent.location_precision,
+        location_level: publicEvent.location_level,
+        location_bounds: publicEvent.location_bounds,
         location_confidence: publicEvent.location_confidence,
         location_method: publicEvent.location_method,
         lat: publicEvent.lat,

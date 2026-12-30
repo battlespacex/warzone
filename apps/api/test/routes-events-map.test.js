@@ -237,6 +237,16 @@ test("invalid or missing region bounds are rejected", async () => {
     assert.equal(res.statusCode, 400);
 });
 
+test("map longitude filters cover both sides of the antimeridian", () => {
+    const options = parseMapEventsRequest(mapRequest({
+        region_id: "oceania", min_lat: "-55", max_lat: "25", min_lon: "110", max_lon: "-120",
+    }).query);
+    const recorder = createSupabaseResult();
+    buildMapEventsQuery(recorder.supabase, options);
+    assert.ok(recorder.calls.some(([method, value]) => method === "or" && value === "lon.gte.110,lon.lte.-120"));
+    assert.equal(parseMapEventsRequest(mapRequest({ min_lon: "181" }).query), null);
+});
+
 test("map endpoint exposes the next page instead of silently truncating the region", async () => {
     const recorder = createSupabaseResult(Array.from({ length: 51 }, (_, i) => ({
         id: `event-${i}`, category: "strike", title: "Explosion in Kyiv", lat: 50.45, lon: 30.52,

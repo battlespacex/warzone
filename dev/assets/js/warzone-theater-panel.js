@@ -9,7 +9,7 @@ let reportSummaryFailed = false;
 let refreshAfter = 0;
 let pendingSummary = false;
 
-export function refreshTheaterReportSummary(loadSummary) {
+export function refreshTheaterReportSummary(loadSummary, onRefresh) {
     if (!containerEl || pendingSummary || Date.now() < refreshAfter) return;
     pendingSummary = true;
     Promise.resolve().then(loadSummary).then((result) => {
@@ -22,7 +22,17 @@ export function refreshTheaterReportSummary(loadSummary) {
         refreshAfter = Date.now() + 5 * 60_000;
         pendingSummary = false;
         updateTheaterPanel(...lastUpdate);
+        onRefresh?.();
     });
+}
+export function getReportCollectionMessage() {
+    if (reportSummaryFailed) return "Regional report totals unavailable";
+    switch (reportSummary?.collectionState) {
+        case "unavailable": return "Conflict collection unavailable";
+        case "delayed": return "Conflict collection delayed";
+        case "partial": return "Conflict collection is partial";
+        default: return "";
+    }
 }
 export function initTheaterPanel() {
     containerEl = document.getElementById("wz-theater-panel");
@@ -81,7 +91,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const usableSummary = reportSummary && (!reportSummaryFailed || (age >= 0 && age < 15 * 60_000));
     const totals = usableSummary ? reportSummary.periods[hours === 24 ? 24 : 72]?.[region?.id || "global"] : null;
     const latestPublished = Date.parse(totals?.latestPublishedAt || "");
-    const reportStatus = totals
+    const totalsStatus = totals
         ? (reportSummaryFailed ? "Stale report summary: " : "") + (reportSummary.limited ? "Latest report sample: " : "")
             + totals.reports + " regional reports"
             + (totals?.strategic ? " · " + totals.strategic + " strategic" : "")
@@ -92,6 +102,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
             + (Number.isFinite(latestPublished) ? " · Latest publication " + new Date(latestPublished).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "")
         : reportSummaryFailed ? "Regional report totals unavailable."
             : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
+    const reportStatus = [getReportCollectionMessage(), totalsStatus].filter(Boolean).join(" · ");
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)

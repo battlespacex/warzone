@@ -80,9 +80,14 @@ const OPERATIONAL_LOCATION_CATALOG = [
     ["Seoul", "South Korea", "East Asia", 37.56600, 126.97840, 1835848],
     ["Yangon", "Myanmar", "Southeast Asia", 16.80528, 96.15611, 1298824],
     ["Manila", "Philippines", "Southeast Asia", 14.60420, 120.98220, 1701668],
-  ].map(([city, country, region, lat, lon, id]) => ({
+    ["Havana", "Cuba", "Caribbean", 23.13302, -82.38304, 3553478, ["la habana"]],
+    ["Kingston", "Jamaica", "Caribbean", 17.99702, -76.79358, 3489854],
+    ["Port-au-Prince", "Haiti", "Caribbean", 18.54349, -72.33881, 3718426],
+    ["Mexico City", "Mexico", "Central America", 19.42847, -99.12766, 3530597, ["ciudad de méxico"]],
+    ["Bogotá", "Colombia", "South America", 4.60971, -74.08175, 3688689, ["bogota"]],
+  ].map(([city, country, region, lat, lon, id, aliases = []]) => ({
     label: `${city}, ${country}`, city, country, region, lat, lon, precision: "city",
-    aliases: [city.toLowerCase()], conflictOnly: true, requireIncidentArea: true,
+    aliases: [city.toLowerCase(), ...aliases], conflictOnly: true, requireIncidentArea: true,
     reference: `https://www.geonames.org/${id}/`,
   })),
   ...[
@@ -103,6 +108,12 @@ const OPERATIONAL_LOCATION_CATALOG = [
     ["Niger", "Africa"], ["Nigeria", "Africa"], ["Libya", "Africa"], ["Mozambique", "Africa"],
     ["Belarus", "Europe"], ["Poland", "Europe"], ["Estonia", "Europe"], ["Latvia", "Europe"],
     ["Lithuania", "Europe"], ["Serbia", "Europe"], ["Kosovo", "Europe"], ["Albania", "Europe"],
+    ["Cuba", "Caribbean"], ["Haiti", "Caribbean"], ["Jamaica", "Caribbean"], ["Dominican Republic", "Caribbean"],
+    ["Puerto Rico", "Caribbean"], ["Bahamas", "Caribbean"], ["Trinidad and Tobago", "Caribbean"],
+    ["Mexico", "Central America"], ["Guatemala", "Central America"], ["Belize", "Central America"],
+    ["El Salvador", "Central America"], ["Honduras", "Central America"], ["Nicaragua", "Central America"],
+    ["Costa Rica", "Central America"], ["Panama", "Central America"],
+    ["Colombia", "South America"], ["Venezuela", "South America"], ["Ecuador", "South America"], ["Brazil", "South America"],
   ].map(([country, region]) => ({
     label: country, country, region, precision: "country_hint", mapEligible: false,
     aliases: [country.toLowerCase()], conflictOnly: true,

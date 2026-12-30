@@ -109,9 +109,10 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
             (lastLog.state !== state && now - lastLog.time >= TRANSITION_MS)) {
             lastLogs.set(job, { state, time: now });
             logger[state === "failed" ? "warn" : "log"]("[worker-health]", JSON.stringify({
-                event: "cycle_completed", job, version: applicationVersion, database, ...record,
+                event: "cycle_completed", job, version: applicationVersion, database, ...record, ...coverage,
             }));
         }
+        return { ...record, ...diagnostics, ...coverage };
     }
 
     return {

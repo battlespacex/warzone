@@ -69,12 +69,35 @@ function readEventLocation(event = {}) {
     method: method || null,
     confidence: Number.isFinite(confidenceValue) ? confidenceValue : null,
     event_country: event.event_country || event.eventCountry || eventLocation.country || normalization.event_country || null,
+    level: event.location_level || eventLocation.level || normalization.location_level || null,
+    bounds: event.location_bounds || eventLocation.bounds || null,
     event_region: event.event_region || event.eventRegion || eventLocation.region || normalization.event_region || null,
     event_city: event.event_city || event.eventCity || eventLocation.city || normalization.event_city || null,
     event_place: event.event_place || event.eventPlace || eventLocation.place || normalization.event_place || null,
     source_country: event.source_country || event.sourceCountry || normalization.source_country || normalization.publisher_country || null,
     source_region: event.source_region || event.sourceRegion || normalization.source_region || normalization.publisher_region || null,
   };
+}
+
+function getLocationLevel(location = {}) {
+  if (["exact", "city", "administrative", "country", "unresolved"].includes(location.level)) return location.level;
+  if (location.precision === LOCATION_PRECISION.EXACT) return "exact";
+  if (location.precision === LOCATION_PRECISION.LOCAL) return "city";
+  if (location.event_country) return location.event_region && location.method !== "text_country_context" ? "administrative" : "country";
+  return "unresolved";
+}
+
+function getReportedAreaBounds(location = {}) {
+  const level = getLocationLevel(location);
+  if (!["country", "administrative"].includes(level)) return null;
+  const countryCode = lookupLocalCountry(location.event_country)?.alpha2;
+  const bounds = location.bounds || (level === "country" && PUBLIC_REPORT_COUNTRY_BOUNDS[countryCode]);
+  if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite)) return null;
+  const [west, south, east, north] = bounds;
+  if (west < -180 || east > 180 || south < -90 || north > 90 ||
+      east <= west || east - west > 180 || north <= south) return null;
+  const centerLat = (south + north) / 2, centerLon = (west + east) / 2;
+  return isPointWithinReportCountry(centerLat, centerLon, countryCode) ? bounds : null;
 }
 
 function isMapMarkerPrecision(value) {
@@ -204,6 +227,8 @@ export {
   readEventLocation,
   cleanStructuredPlace,
   getReportedGeography,
+  getLocationLevel,
+  getReportedAreaBounds,
   isPointWithinReportCountry,
   isPublicNewsReport,
   isUnverifiedSirenReport,

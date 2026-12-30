@@ -15,7 +15,7 @@ import { haveMatchingConflictEvidence, mergeEventQuality, readEventQuality } fro
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
 
 const DEFAULT_PROMOTION_LIMIT = 40;
-const EVENT_SELECTION = "id, occurred_at, metadata, confidence, status, source_count, dedupe_key, source_url, country_code";
+const EVENT_SELECTION = "id, occurred_at, metadata, confidence, status, source_count, dedupe_key, source_url, country_code,lat,lon";
 const EVENT_LOOKUP_BATCH_SIZE = 32;
 
 function readPositiveInteger(value, fallback) {
@@ -138,21 +138,30 @@ function promotionUpdate(existing, incoming) {
       ? "signal"
       : "developing";
   const occurredAt = earliestConflictDate(existing.occurred_at, incoming.occurred_at);
+  const ranks = { unresolved: 0, country: 1, administrative: 2, city: 3, exact: 4 };
+  const oldLocation = metadata.event_location || {};
+  const incomingLocation = incoming.metadata?.event_location || {};
+  const oldRank = ranks[oldLocation.level] ?? (existing.lat != null ? 3 : existing.country_code ? 1 : 0);
+  const newRank = ranks[incomingLocation.level] ?? 0;
+  const improveLocation = existing.id && newRank > oldRank &&
+    (!existing.country_code || !incoming.country_code || existing.country_code === incoming.country_code);
   if (isDeepStrictEqual(quality, existingQuality) &&
       confidence === existing.confidence && status === existing.status &&
       quality.raw_report_count === existing.source_count && occurredAt === existing.occurred_at &&
-      (!incoming.country_code || existing.country_code)) {
+      (!incoming.country_code || existing.country_code) && !improveLocation) {
     return null;
   }
   return {
     metadata: {
       ...metadata, intelligence_pipeline: "conflict", event_quality: quality,
       timeline: { ...incoming.metadata?.timeline, ...metadata.timeline, occurred_at: occurredAt },
+      ...(improveLocation && { event_location: incomingLocation, normalization: incoming.metadata.normalization }),
     },
     confidence,
     status,
     source_count: quality.raw_report_count,
     occurred_at: occurredAt,
+    ...(improveLocation && { lat: incoming.lat, lon: incoming.lon, location_label: incoming.location_label }),
     ...(incoming.country_code && !existing.country_code ? { country_code: incoming.country_code } : {}),
   };
 }
@@ -192,6 +201,7 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
     eligible_report_regions: {},
     skipped_low_relevance_count: 0,
     skipped_no_location_count: 0,
+    retained_without_point_count: 0,
     error_count: 0,
     errors: []
   };
@@ -237,9 +247,8 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
       reject("normalization_failed");
       continue;
     }
-    if (!normalized.map_eligible) {
-      if (normalized.reason === "unreliable_location") result.skipped_no_location_count += 1;
-      else result.insufficient_evidence_count += 1;
+    if (!normalized.event_eligible) {
+      result.insufficient_evidence_count += 1;
       reject(normalized.reason);
       continue;
     }
@@ -251,6 +260,7 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
       continue;
     }
     result.eligible_event_count += 1;
+    if (!normalized.map_eligible) result.retained_without_point_count += 1;
     const region = payload.metadata?.normalization?.event_region || "unassigned";
     result.eligible_report_regions[region] = (result.eligible_report_regions[region] || 0) + 1;
     eligible.push(payload);
@@ -299,6 +309,10 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
         }
         const { error } = await insertPromotedEvent(payload, db);
         if (error) {
+          if (error.code === "23505") {
+            const existing = await findExistingEvent(payload, db);
+            if (existing) { result.duplicate_count += 1; continue; }
+          }
           result.error_count += 1;
           result.errors.push(error.message || String(error));
           logger.warn?.(`[conflict] event promotion insert failed: ${error.message || error}`);

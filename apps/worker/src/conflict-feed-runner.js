@@ -13,6 +13,7 @@ import { readConflictBackfill, maintainConflictRetention } from "./conflict-rete
 import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
 import { describeCollectionOperation } from "./collection-diagnostics.js";
 import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { getIntelligenceGeographyVersion } from "./offline-intelligence-geography.js";
 
 const backlogCaches = new WeakMap();
 const publisherArticleIds = new Set(getRssSources({ includeDisabled: true }).flatMap(source =>
@@ -152,7 +153,7 @@ function areNearDuplicateItems(a = {}, b = {}) {
   const entitySimilarity = jaccardSimilarity(comparisonFeature(a, 'entities', () => getEntityTokenSet(a)), comparisonFeature(b, 'entities', () => getEntityTokenSet(b)));
   const locationA = comparisonFeature(a, 'location', () => getLocationBucket(a));
   const locationB = comparisonFeature(b, 'location', () => getLocationBucket(b));
-  const locationCompatible = !locationA || !locationB || locationA === locationB;
+  const locationCompatible = locationA === locationB;
   const actionA = comparisonFeature(a, 'action', () => getIncidentAction(a));
   const actionB = comparisonFeature(b, 'action', () => getIncidentAction(b));
   const actionCompatible = actionA === actionB || actionA === "denial" || actionB === "denial";
@@ -162,6 +163,11 @@ function areNearDuplicateItems(a = {}, b = {}) {
   const within18Hours = timeDeltaMs <= 18 * 60 * 60 * 1000;
 
   if (!actionCompatible) return false;
+  if (!locationA || !locationB) {
+    // Without a common incident location, only identical substantive reporting supports a merge.
+    return within6Hours && summaryTokensA.size >= 6 && safeText(a.title) === safeText(b.title) &&
+      safeText(a.summary) === safeText(b.summary);
+  }
   if (titleSimilarity >= 0.96 && within18Hours && locationCompatible &&
       (!summaryTokensA.size || !summaryTokensB.size || summarySimilarity >= 0.56)) return true;
   if (titleSimilarity >= 0.84 && summarySimilarity >= 0.56 && within12Hours && locationCompatible) return true;
@@ -388,7 +394,7 @@ async function runConflictFeedFetch(options = {}) {
     successful_source_count: sourceCount - unavailableCount,
     failed_source_count: failedSourceCount,
     cooldown_source_count: cooldownSourceCount,
-    collection: unavailableCount === 0 ? "available" : unavailableCount >= sourceCount ? "unavailable" : "degraded",
+    collection: unavailableCount >= sourceCount ? "unavailable" : unavailableCount === 0 ? "available" : "degraded",
     empty_source_count: sourceHealth.entries.filter((entry) => entry.outcome === "empty").length,
     fetched_item_count:
       (rssResult.fetched_item_count || 0)
@@ -467,17 +473,21 @@ async function runConflictFeedSync(options = {}) {
         memoize = backlogCaches.get(db)(options.backlogMetrics);
       }
       const backlog = await readConflictBackfill(db, { now });
-      const locationRepairs = backlog.filter((item) => item.raw?._context_only !== true && (item.lat == null || item.lon == null))
+      const geographyVersion = getIntelligenceGeographyVersion();
+      const locationRepairs = backlog.filter((item) => item.raw?._context_only !== true &&
+        (item.lat == null || item.lon == null) && (!geographyVersion || item.raw?._geography_version !== geographyVersion))
+        .slice(0, 24)
         .map((item) => {
           const repair = () => {
             const normalized = normalizeConflictFeedItemForStorage(item);
+            const reviewed = geographyVersion && normalized.raw?._geography_version === geographyVersion;
             const resolvedPoint = normalized.lat != null && normalized.lon != null;
             const resolvedCountry = !item.country && item.is_conflict_relevant && normalized.country &&
               ["text_region", "text_country_context"].includes(normalized.raw?._event_location?.method) &&
               hasOperationalEventSignal(item.title) && !isStrategicIntelligence(summarizeIntelligenceTopic(item.title, item.summary));
-            return resolvedPoint || resolvedCountry ? normalized : null;
+            return reviewed || resolvedPoint || resolvedCountry ? normalized : null;
           };
-          return memoize ? memoize("geography", item, repair, (value) => value === null) : repair();
+          return memoize ? memoize(`geography:${geographyVersion || "catalog"}`, item, repair, (value) => value === null) : repair();
         })
         .filter(Boolean);
       if (locationRepairs.length) {

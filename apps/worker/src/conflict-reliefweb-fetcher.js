@@ -1,6 +1,7 @@
 // apps/worker/src/conflict-reliefweb-fetcher.js
 
 import { enrichConflictItem } from "./conflict-filter.js";
+import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import { getSourceHealth, recordSourceFailure, recordSourceSuccess, shouldAttemptSource } from "./source-health.js";
 
 const RELIEFWEB_API_URL =
@@ -18,14 +19,16 @@ function cleanHtml(value = "") {
     .trim();
 }
 
-function normalizeReliefWebItem(row = {}) {
+export function normalizeReliefWebItem(row = {}) {
   const fields = row.fields || {};
 
   const sourceName =
     fields.source?.[0]?.name ||
     "ReliefWeb";
 
-  const country = fields.country?.length === 1 ? fields.country[0].name : null;
+  // ReliefWeb country tags describe the report's scope, not a verified incident location.
+  const origin = /^https:\/\/[^\s]+$/i.test(fields.origin || "") ? fields.origin : null;
+  const sourceUrl = origin || fields.url || null;
 
   return {
     source_id: "reliefweb-reports",
@@ -35,11 +38,8 @@ function normalizeReliefWebItem(row = {}) {
 
     title: cleanHtml(fields.title || "Untitled ReliefWeb Report"),
     summary: cleanHtml(fields.body || fields["body-html"] || ""),
-    url: fields.url || null,
-    guid: row.id ? `reliefweb-${row.id}` : fields.url || null,
-
-    country,
-    event_country: country,
+    url: sourceUrl,
+    guid: row.id ? `reliefweb-${row.id}` : sourceUrl,
     region: null,
 
     published_at: fields.date?.original || null,
@@ -58,15 +58,22 @@ async function fetchReliefWebConflictItems(options = {}) {
   const limit = options.limit || 50;
   const minimumScore = options.minimumScore || 10;
 
+  const now = Date.now();
   const body = {
     limit,
-    sort: ["date:desc"],
+    sort: ["date.original:desc", "id:desc"],
+    filter: {
+      field: "date.original",
+      value: { from: new Date(now - CONFLICT_RETENTION_MS).toISOString(), to: new Date(now).toISOString() },
+    },
     query: {
       value: [
         "conflict",
         "war",
         "military",
         "airstrike",
+        "\"air strikes\"",
+        "\"military strikes\"",
         "shelling",
         "missile",
         "drone",
@@ -81,6 +88,7 @@ async function fetchReliefWebConflictItems(options = {}) {
       include: [
         "title",
         "url",
+        "origin",
         "date.original",
         "source.name",
         "country.name",

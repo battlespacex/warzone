@@ -7,6 +7,13 @@ export function navigableObservations(items, failed = new Set()) {
         const key = item.uniqueKey || item.id || item.imageUrl; if (seen.has(key)) return false; seen.add(key); return true;
     });
 }
+export function observationAvailabilityMessage(providers = []) {
+    const checked = providers.filter(provider => provider?.enabled === true);
+    const empty = checked.filter(provider => provider.status === "no_imagery").length;
+    if (!checked.length || !empty) return "Satellite imagery availability could not be verified.";
+    if (empty < checked.length) return "No imagery found in available sources. Some sources could not be checked.";
+    return "No imagery found in the sources checked.";
+}
 export function closeObservationControls() { if (active) { active.controller.abort(); active = null; } document.querySelector('.wz-observation-tooltip')?.remove(); }
 export function mountObservationControls({ viewer, detail, context, load, render, session = null }) {
     if (!session) { closeObservationControls(); session = { controller: new AbortController(), items: context.imageUrl ? [{ ...context, providerId: context.providerId || 'copernicus' }] : [], failed: new Set(), index: 0, loading: true, error: null }; active = session; }
@@ -41,7 +48,11 @@ export function mountObservationControls({ viewer, detail, context, load, render
         const request = hit && hit.expires > Date.now() ? Promise.resolve(hit.payload) : /^[a-f0-9-]{36}$/i.test(key) ? load(key, { signal: session.controller.signal }) : Promise.resolve({ providers: [], observations: [] });
         request.then(payload => {
             if (active !== session || session.controller.signal.aborted) return; if (key) { cache.set(key, { payload, expires: Date.now() + 300000 }); if (cache.size > 20) cache.delete(cache.keys().next().value); }
-            session.items = payload.observations?.length ? payload.observations : session.items; session.loading = false; show();
+            session.items = payload.observations?.length ? payload.observations : session.items;
+            if (!navigableObservations(session.items, session.failed).length) {
+                session.error = observationAvailabilityMessage(payload.providers);
+            }
+            session.loading = false; show();
         }).catch(() => { if (active !== session || session.controller.signal.aborted) return; session.loading = false; session.error = session.items.length ? null : 'Satellite imagery temporarily unavailable.'; show(); });
     }
     if (session.focus) { const target = session.focus === 'next' && !next.disabled ? next : prev.disabled ? next : prev; if (!target.disabled) target.focus(); session.focus = null; }

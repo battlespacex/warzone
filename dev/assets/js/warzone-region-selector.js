@@ -3,8 +3,9 @@ import * as Cesium from "cesium";
 import { getTheaterDefinitions } from "./warzone-theaters.js";
 import { isLayerEnabled } from "./warzone-layers.js";
 import { lookupLocalCountry } from '../../../apps/shared/country-reference.js';
-import { matchesEventCountryMembership } from '../../../apps/shared/event-region-membership.js';
+import { intersectsLongitudeBounds, matchesEventCountryMembership } from '../../../apps/shared/event-region-membership.js';
 import { isReportedConflictMapEvent } from '../../../apps/shared/map-event-policy.js';
+import { getReportRegionCountries } from '../../../apps/shared/regional-intelligence.js';
 
 const REGION_MODAL_EXIT_MS = 1000;
 const REGIONS = [
@@ -68,6 +69,8 @@ const ASIA_FALLBACK_COUNTRIES = {
     south_asia: new Set(["AF", "BD", "BT", "IN", "LK", "MV", "NP", "PK"]),
     east_asia: new Set(["BN", "CN", "HK", "ID", "JP", "KH", "KP", "KR", "LA", "MM", "MN", "MO", "MY", "PH", "SG", "TH", "TL", "TW", "VN"]),
 };
+const CARIBBEAN_REPORT_COUNTRIES = getReportRegionCountries("latin_america");
+const OCEANIA_REPORT_COUNTRIES = getReportRegionCountries("oceania");
 let __regionFlyLoaderTimer = 0;
 let __regionFlyGeneration = 0;
 let __cancelPendingRegionFly = null;
@@ -242,6 +245,12 @@ function primeRegionCountryBounds() {
                 }).filter(Boolean));
                 // The low-resolution country asset omits some islands, including Maldives.
                 for (const code of ASIA_FALLBACK_COUNTRIES[region.id] || []) members.add(code);
+                if (region.id === "latin_america") {
+                    for (const code of CARIBBEAN_REPORT_COUNTRIES) members.add(code);
+                }
+                if (region.id === "oceania") {
+                    for (const code of OCEANIA_REPORT_COUNTRIES) members.add(code);
+                }
                 regionCountryMembership.set(region.id, members);
                 const regionBounds = computeRegionBoundsFromFeatures(regionFeatures);
                 if (regionBounds) {
@@ -873,7 +882,10 @@ export function filterEventsByRegion(events, region) {
     if (!region || region.id === "global") return events;
     const bounds = getRegionRequestBounds(region);
     if (!bounds) return [];
-    const { minLat, maxLat, minLon, maxLon } = bounds;
+    const conflictBounds = getRegionEventRequestBounds(region);
+    const countries = regionCountryMembership.get(region.id) ||
+        (region.id === "latin_america" ? CARIBBEAN_REPORT_COUNTRIES : region.id === "oceania"
+            ? OCEANIA_REPORT_COUNTRIES : ASIA_FALLBACK_COUNTRIES[region.id]);
     const metersToLatDeg = (meters) => meters / 111320;
     const metersToLonDeg = (meters, atLatDeg) => {
         const cosLat = Math.cos((Number(atLatDeg) * Math.PI) / 180);
@@ -889,14 +901,16 @@ export function filterEventsByRegion(events, region) {
     };
     return events.filter((e) => {
         // Rectangles are fetch envelopes, not evidence of incident-country membership.
-        if (isReportedConflictMapEvent(e) && !matchesEventCountryMembership(e, regionCountryMembership.get(region.id) || ASIA_FALLBACK_COUNTRIES[region.id])) return false;
+        const reported = isReportedConflictMapEvent(e);
+        if (reported && !matchesEventCountryMembership(e, countries)) return false;
+        const { minLat, maxLat, minLon, maxLon } = reported ? conflictBounds : bounds;
         const rawLat = e.display_lat ?? e.lat ?? e.impact_lat;
         const rawLon = e.display_lon ?? e.lon ?? e.impact_lon;
         if (rawLat == null || rawLon == null || rawLat === "" || rawLon === "") return false;
         const lat = Number(rawLat);
         const lon = Number(rawLon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-        if (lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon) {
+        if (lat >= minLat && lat <= maxLat && intersectsLongitudeBounds(lon, lon, minLon, maxLon)) {
             return true;
         }
         // Keep radius-based overlays if their footprint intersects the region.
@@ -911,8 +925,7 @@ export function filterEventsByRegion(events, region) {
         const intersects =
             eventMaxLat >= minLat &&
             eventMinLat <= maxLat &&
-            eventMaxLon >= minLon &&
-            eventMinLon <= maxLon;
+            intersectsLongitudeBounds(eventMinLon, eventMaxLon, minLon, maxLon);
         return intersects;
     });
 }
@@ -933,6 +946,11 @@ export function getRegionRequestBounds(region = __activeRegion) {
         minLon: Number(bounds.minLon),
         maxLon: Number(bounds.maxLon),
     };
+}
+export function getRegionEventRequestBounds(region = __activeRegion) {
+    if (region?.id === "oceania") return { minLat: -55, maxLat: 25, minLon: 110, maxLon: -120 };
+    if (region?.id === "latin_america") return region.bounds;
+    return getRegionRequestBounds(region);
 }
 function notifyScopeChange(options = {}) {
     try { localStorage.setItem(STORAGE_KEY, __activeRegion.id); } catch { }

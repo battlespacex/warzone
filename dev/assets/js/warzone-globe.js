@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-globe.js
 import * as Cesium from "cesium";
+import { createImpactSurface } from "./warzone-impact-surface.js";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
 import {
     getAnimationSchedulerDiagnostics,
@@ -1747,6 +1748,14 @@ function applyEventLod(viewer) {
             ? Math.min(numberVar("--warzone-event-ring-fill-alpha", 0.14) * 1.6, 0.38)
             : numberVar("--warzone-event-ring-fill-alpha", 0.14);
         if (isEventOutline || isEventFill || isEventPulse) {
+            if (entity.__wzStrikePulseRadius) {
+                const showPulse = mode !== "heatmap" && allowMarkers && !suppressMarkers &&
+                    showIndividualEvents && !isCluster && shouldShowEventMarkerPulseAtCurrentZoom(viewer);
+                entity.ellipse.show = showPulse;
+                if (showPulse && entity.__wzPulseSettings?.enabled) registerEventPulseEntity(entity);
+                else unregisterEventPulseEntity(entity);
+                continue;
+            }
             if (isEventMarkerFill) {
                 const showMarkerFill = isReportClusterSummary || (mode !== "heatmap"
                     && !suppressMarkers
@@ -2473,6 +2482,14 @@ function applyEventPulseFrame(entity) {
         return;
     }
     const ellipse = entity?.ellipse;
+    if (entity.__wzStrikePulseRadius) {
+        const phase = getEventPulseValue(settings);
+        const wave = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI);
+        const radius = entity.__wzStrikePulseRadius * (0.92 + settings.radiusScale * wave);
+        const opacity = clamp01(numberVar("--warzone-event-pulse-alpha-max", 0.96)) * (1 - wave * 0.65);
+        ellipse.material.setRing(radius, entity.__wzPulseColor, opacity, entity.__wzStrikePulseWidth);
+        return;
+    }
     const markerBaseSizePx = Number(entity?.__wzMarkerBaseSizePx);
     if (ellipse && Number.isFinite(markerBaseSizePx) && markerBaseSizePx > 0) {
         const metersPerPixel = getEventMarkerMetersPerPixel(entity);
@@ -3702,6 +3719,7 @@ function isImmersiveEventHeat(event) {
         !event._isClusterParentRing && getEventClusterCount(event) > 1;
 }
 function createEventMarkerPulseEntity(event, options = {}) {
+    if (event.category === "strike" && event.location_level === "city" && Number(event.cluster_count || 1) === 1) return null;
     const heat = isImmersiveEventHeat(event);
     const settings = getEventPulseSettings(heat ? { ...event, _immersiveHeat: true } : event);
     if (!settings.enabled && !(heat && prefersImmersiveReducedMotion() &&
@@ -3709,14 +3727,19 @@ function createEventMarkerPulseEntity(event, options = {}) {
     const colorCss = heat ? (getClusterSeverityRank(event.severity) >= 3 ? "#ff553f" : "#ff9a40")
         : getEventPulseColorCss(event);
     const count = Number(event?.cluster_count || 1);
+    const strikePulse = event.category === "strike" && count === 1 && !event._civilianObservation;
     const markerSizePx = getEventMarkerSizePx(count, event.weighted_activity_score || event._activityScore);
     const startScale = Math.max(0.8, Math.min(1.6, numberVar("--warzone-event-pulse-start-scale", 1.08)));
     const pulseSizePx = Math.max(markerSizePx * startScale, markerSizePx + 6);
     const suppressMarkers = options?.suppressMarkers === true;
     return {
         id: `${event.id}-pulse`,
-        position: createEventPositionProperty(event),
-        billboard: {
+        position: strikePulse ? Cesium.Cartesian3.fromDegrees(event.lon, event.lat) : createEventPositionProperty(event),
+        ...(strikePulse ? { ellipse: {
+            ...createImpactSurface(Math.max(1, numberVar("--warzone-event-pulse-radius", 22000)) *
+                (1 + settings.radiusScale)),
+            show: false,
+        } } : { billboard: {
             image: createEventPulseRingCanvas(colorCss, heat ? 128 : 512, heat),
             width: pulseSizePx,
             height: pulseSizePx * getEventMarkerPerspectiveSquash(window.__warzoneViewer),
@@ -3729,7 +3752,7 @@ function createEventMarkerPulseEntity(event, options = {}) {
                 && (count === 1 || event._civilianObservation)
                 && getEventZoomState(window.__warzoneViewer) === ZOOM_UX_STATES.EVENT
                 && shouldShowEventMarkerPulseAtCurrentZoom(window.__warzoneViewer),
-        },
+        } }),
         properties: {
             event_id: event.id,
             isEventPulse: true,
@@ -3970,7 +3993,13 @@ function addEventEntity(viewer, event, options = {}) {
         registerEventPulseEntity(fillEntity);
     }
     if (pulseEntity) {
-        if (isImmersiveEventHeat(event)) {
+        if (pulseEntity.ellipse) {
+            pulseEntity.__wzStrikePulseRadius = Math.max(1, numberVar("--warzone-event-pulse-radius", 22000));
+            pulseEntity.__wzStrikePulseWidth = Math.max(1, numberVar("--warzone-event-pulse-line-width", 8) / 4);
+            pulseEntity.__wzPulseSettings = getEventPulseSettings(event);
+            pulseEntity.__wzPulseColor = Cesium.Color.fromCssColorString(getEventPulseColorCss(event));
+            applyEventPulseFrame(pulseEntity);
+        } else if (isImmersiveEventHeat(event)) {
             pulseEntity.__wzImmersiveHeat = true;
             pulseEntity.__wzImmersiveEventId = String(event.id);
             const density = Math.min(1, Math.log2(Math.max(2, count)) / 6);
@@ -8539,25 +8568,14 @@ function animateIncomingWarning(viewer, missileId) {
     }
 }
 function makeImpactPulseEntities(viewer, missileId, lon, lat) {
-    const stroke = cssVar("--warzone-missile-impact-color", "#ff2a2a");
-    const img = createRingCanvas(
-        stroke,
-        512,
-        numberVar("--warzone-missile-impact-ring-line-width", 10)
-    );
-    const height = numberVar("--warzone-missile-impact-height", 5000);
+    const radius = Math.max(1, numberVar("--warzone-missile-impact-ring-radius-m", 22000));
     const rings = [];
     const ringCount = Math.max(3, numberVar("--warzone-missile-impact-ring-count", 3));
     for (let i = 0; i < ringCount; i += 1) {
         const ring = viewer.entities.add({
-            position: Cesium.Cartesian3.fromDegrees(lon, lat, height),
-            billboard: {
-                image: img,
-                scale: 0.03,
-                color: Cesium.Color.WHITE.withAlpha(0.01),
-                verticalOrigin: Cesium.VerticalOrigin.CENTER,
-                disableDepthTestDistance: Number.POSITIVE_INFINITY,
-            },
+            position: Cesium.Cartesian3.fromDegrees(lon, lat),
+            ellipse: createImpactSurface(radius),
+            show: false,
         });
         rings.push(ring);
     }
@@ -8573,7 +8591,10 @@ function animateImpactPulse(viewer, missileId, rings) {
     const cycleDuration = Math.max(1200, numberVar("--warzone-missile-impact-cycle-duration", 5580));
     const staggerMs = Math.max(80, numberVar("--warzone-missile-impact-ring-stagger-ms", 620));
     const minScale = numberVar("--warzone-missile-impact-ring-min-scale", 0.02);
-    const maxScale = numberVar("--warzone-missile-impact-ring-max-scale", 0.30);
+    const maxScale = Math.max(0.01, numberVar("--warzone-missile-impact-ring-max-scale", 0.30));
+    const radius = Math.max(1, numberVar("--warzone-missile-impact-ring-radius-m", 22000));
+    const stroke = Cesium.Color.fromCssColorString(cssVar("--warzone-missile-impact-color", "#ff2a2a"));
+    const width = Math.max(1, numberVar("--warzone-missile-impact-ring-line-width", 10) * maxScale);
     const alphaMax = clamp01(numberVar("--warzone-missile-impact-ring-alpha-max", 0.60));
     const totalDuration = cycles * cycleDuration;
     const tick = () => {
@@ -8599,13 +8620,12 @@ function animateImpactPulse(viewer, missileId, rings) {
         const activeWindow = cycleDuration * 0.9;
         for (let i = 0; i < rings.length; i += 1) {
             const ring = rings[i];
-            if (!ring?.billboard) continue;
             const localElapsed = cycleTime - (i * staggerMs);
             if (localElapsed <= 0 || localElapsed >= activeWindow) {
-                ring.billboard.scale = minScale;
-                ring.billboard.color = Cesium.Color.WHITE.withAlpha(0);
+                ring.show = false;
                 continue;
             }
+            ring.show = true;
             const t = clamp01(localElapsed / activeWindow);
             const grow = easeOutCubic(t);
             const scale = lerp(minScale, maxScale, grow);
@@ -8617,8 +8637,7 @@ function animateImpactPulse(viewer, missileId, rings) {
                 alpha = alphaMax * Math.pow(1 - fadeT, 2.15);
             }
             alpha *= globalFade;
-            ring.billboard.scale = scale;
-            ring.billboard.color = Cesium.Color.WHITE.withAlpha(alpha);
+            ring.ellipse.material.setRing(radius * scale / maxScale, stroke, alpha, width);
         }
         viewer.scene.requestRender();
         track.impactFxFrame = requestAnimationFrame(tick);
@@ -9746,17 +9765,12 @@ export async function initWarzoneGlobe(options = {}) {
             const lon = Number(feature?.properties?.LABEL_X), lat = Number(feature?.properties?.LABEL_Y);
             return Number.isFinite(lon) && Number.isFinite(lat) ? { lon, lat, country, name: feature.properties.ADMIN } : null;
         },
-        createReplayImpactRings(lon, lat) {
-            const height = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(lon, lat));
-            return [0, 1, 2].map(() => {
-                let ring; ring = viewer.entities.add({
-                    position: Cesium.Cartesian3.fromDegrees(lon, lat), ellipse: {
-                        semiMajorAxis: new Cesium.CallbackProperty(() => ring?.__replayRadius || 1, false), semiMinorAxis: new Cesium.CallbackProperty(() => ring?.__replayRadius || 1, false), height: (Number.isFinite(height) ? height : 0) + 20,
-                        material: Cesium.Color.TRANSPARENT, outline: true, outlineColor: Cesium.Color.WHITE,
-                    }, polyline: { positions: new Cesium.CallbackProperty(() => ring?.__replayPositions || [], false), width: 2, material: Cesium.Color.WHITE, clampToGround: false }
-                });
-                ring.__replayImpactAnchor = { lon, lat, height: (Number.isFinite(height) ? height : 0) + 20 }; return ring;
-            });
+        createReplayImpactRings(lon, lat, radius) {
+            return [0, 1, 2].map(() => viewer.entities.add({
+                position: Cesium.Cartesian3.fromDegrees(lon, lat),
+                ellipse: createImpactSurface(radius),
+                show: false,
+            }));
         },
         animateMissileTrack(event) {
             return animateMissileTrack(viewer, event);

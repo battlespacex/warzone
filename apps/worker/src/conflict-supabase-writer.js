@@ -73,11 +73,17 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
         const publication = earliestConflictDate(old.published_at, item.published_at);
         // Recovering a date must not silently expose historical undated rows to deletion.
         const historicalRecovery = !old.published_at && publication && Date.parse(publication) <= now - CONFLICT_RETENTION_MS;
+        const offlineMiss = !item.raw?._geography_version && old.raw?._geography_resolution && item.lat == null && item.lon == null;
+        const keepGeography = (item.raw?._event_location?.method === "resolver_unavailable" || offlineMiss) &&
+          item.title === old.title && item.summary === old.summary && old.raw?._event_location &&
+          (old.country || old.lat != null && old.lon != null);
         return {
           ...item,
+          ...(keepGeography && { lat: old.lat, lon: old.lon, region: old.region, country: old.country }),
           published_at: historicalRecovery ? null : publication,
           raw: {
             ...old.raw, ...item.raw,
+            ...(keepGeography && { _event_location: old.raw._event_location }),
             _original_occurred_at: earliestConflictDate(old.raw?._original_occurred_at, item.raw?._original_occurred_at),
             ...(old.raw?._earliest_supporting_publication_at || item.raw?._earliest_supporting_publication_at
               ? { _earliest_supporting_publication_at: earliestConflictDate(

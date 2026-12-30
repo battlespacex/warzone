@@ -1,5 +1,5 @@
 import { getPublicEventQuality } from "./public-event-quality.js";
-import { cleanStructuredPlace, getReportedGeography } from "../../shared/event-location-policy.js";
+import { cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 
 function normalizeToken(value = "") {
@@ -1634,6 +1634,8 @@ function toPublicIntelWireItem(item = {}, options = {}) {
     const countryEvidence = Boolean(geo.namedCountry || (incidentLocation.country && /^text_/i.test(incidentLocation.method || "")));
     const country = inconsistent || !countryEvidence || item.raw?._geography_unverified ? "" : geo.country || "";
     const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : "";
+    const level = !country ? "unresolved" : incidentLocation.level === "city" ? "city" :
+        incidentLocation.level === "administrative" ? "administrative" : incidentLocation.level === "exact" ? "exact" : "country";
     const hasLocationConfidence = Boolean(country && incidentLocation.precision === "LOCAL" &&
         /^text_(?:near_)?(?:city|capital|locality|town)$/i.test(incidentLocation.method || "") &&
         incidentLocation.latitude != null && incidentLocation.longitude != null && !item.raw?._context_only);
@@ -1655,13 +1657,18 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         } : {}),
         category: item.category || item.source_category || "intel",
         severity: extractSeverity(item),
-        location: stripNonEnglishText(country || region, ""),
+        location: [level === "city" ? cleanStructuredPlace(incidentLocation.city) :
+            level === "administrative" ? region : null, country].filter(Boolean).join(", "),
         timestamp,
         published_at: item.published_at || null,
         fetched_at: item.fetched_at || null,
         region: stripNonEnglishText(region, "") || null,
         country: stripNonEnglishText(country, "") || null,
-        location_precision: hasLocationConfidence ? "LOCAL" : country ? "REGIONAL" : null,
+        location_precision: level === "city" ? "LOCAL" : level === "exact" ? "EXACT" : country ? "REGIONAL" : null,
+        location_level: level,
+        location_bounds: country ? getReportedAreaBounds({
+            level, event_country: country, bounds: incidentLocation.bounds,
+        }) : null,
         location_confidence: hasLocationConfidence ? incidentLocation.confidence ?? null : null,
         confidence: hasLocationConfidence ? item.confidence_score ?? null : null,
         confidence_score: hasLocationConfidence ? item.confidence_score ?? null : null,

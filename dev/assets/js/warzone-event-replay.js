@@ -9,6 +9,8 @@ import { readEventLocation, isUnsafeLocationMethod } from '../../../apps/shared/
 import { REGIONS, getActiveRegion, isRegionTransitionInFlight, onRegionChange } from './warzone-region-selector.js';
 import { createReportedAreaPanel, trackReportedAreaPanel } from "./warzone-replay-presentation.js";
 import { createReplayReportContext } from "./warzone-satellite-hover-preview.js";
+import { createImpactSurface } from "./warzone-impact-surface.js";
+import { getReportedAreaBounds } from "../../../apps/shared/event-location-policy.js";
 
 export const REPLAY_MODELS = Object.freeze({ drone: "Drone-Kamikazi.glb", cruise: "Missile-Tomahawk.glb", missile: "Missile-ICBM.glb" });
 export const REPLAY_FIELDS = ["scale", "scale-min", "scale-max", "min-pixel-size", "heading", "pitch", "roll"];
@@ -500,21 +502,15 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                         ? style.demoPulseOpacity * Math.sin(Math.PI * phase) : 0;
                 }
             } else material.color = Cesium.Color.WHITE.withAlpha(fade);
-        } else if (ring.ellipse) {
-            if (!ring.__replayImpactAnchor) { ring.ellipse.semiMajorAxis = radius; ring.ellipse.semiMinorAxis = radius; }
-            ring.ellipse.material = color().withAlpha(style['impact-fill-opacity'] * (1 - impactProgress));
         }
         rings.forEach((item, index) => {
-            item.show = ring.show; const phase = (impactProgress + index / 3) % 1;
-            if (item.billboard) { item.billboard.scale = style['impact-scale'] * (0.02 + 0.18 * phase); item.billboard.color = Cesium.Color.WHITE.withAlpha(Math.max(0, Math.min(1, style['impact-opacity'] * (1 - impactProgress)))); }
+            item.show = ring.show;
+            const phase = (impactProgress + index / rings.length) % 1;
             const ringRadius = Math.max(1, style['impact-radius'] * style['impact-scale'] * (0.2 + phase));
-            if (item.ellipse) { if (item.__replayImpactAnchor) item.__replayRadius = ringRadius; else item.ellipse.semiMajorAxis = item.ellipse.semiMinorAxis = ringRadius; item.ellipse.outline = true; item.ellipse.outlineWidth = style['impact-border-width']; item.ellipse.outlineColor = color().withAlpha(style['impact-opacity'] * (1 - impactProgress)); item.ellipse.material = color().withAlpha(style['impact-fill-opacity'] * (1 - impactProgress)); }
-            if (item.polyline && item.__replayImpactAnchor) {
-                const a = item.__replayImpactAnchor, r = ringRadius, points = [];
-                if (item.show) { const ground = viewer.scene.globe?.getHeight?.(Cesium.Cartographic.fromDegrees(a.lon, a.lat)); if (Number.isFinite(ground)) { a.height = ground + 20; item.ellipse.height = a.height; } }
-                for (let i = 0; i <= 48; i++) { const angle = i * Math.PI / 24; points.push(Cesium.Cartesian3.fromDegrees(a.lon + r * Math.cos(angle) / (111320 * Math.max(.01, Math.cos(a.lat * Math.PI / 180))), a.lat + r * Math.sin(angle) / 111320, a.height)); }
-                item.__replayPositions = points; item.polyline.width = style['impact-border-width']; item.polyline.material = color().withAlpha(style['impact-opacity'] * (1 - impactProgress));
-            }
+            // A wave wraps only when fully transparent, and staggered waves have distinct radii.
+            const fade = (1 - impactProgress) * Math.sin(Math.PI * phase);
+            item.ellipse.material.setRing(ringRadius, color(), style['impact-opacity'] * fade,
+                style['impact-border-width'], style['impact-fill-opacity'] * fade);
         });
         if (line) {
             line.show = showLine;
@@ -665,7 +661,9 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         });
         if (isDemo()) updateDemoLabel();
         if (locationOnly) model.label.text = `${incidentLabel || 'Reported event location'} — illustrative; trajectory and interception altitude unknown`;
-        rings = locationOnly || isDemo() ? [] : viewer.__warzone?.createReplayImpactRings?.(target.lon, target.lat) || [];
+        const maxImpactRadius = style['impact-radius'] * style['impact-scale'] * 1.2;
+        rings = locationOnly || isDemo() ? [] : viewer.__warzone?.createReplayImpactRings?.(target.lon, target.lat, maxImpactRadius) ||
+            [viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(target.lon, target.lat), ellipse: createImpactSurface(maxImpactRadius) })];
         ring = locationOnly ? { show: false } : rings[0] || viewer.entities.add({
             id: `${task}:impact`, position: stageTransform ? updateCompletionPosition(routeSamples.at(-1), true) : anchor,
             ellipse: isDemo() ? {
@@ -673,8 +671,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 // With no explicit height, Cesium drapes the ellipse over the terrain.
                 ...(stageTransform && { classificationType: Cesium.ClassificationType?.TERRAIN }),
                 material: stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion)
-            }
-                : { height: ground, semiMajorAxis: 1, semiMinorAxis: 1, material: color() },
+            } : undefined,
             ...(isDemo() && !stageTransform && { billboard: createReportedAreaLabel("Fictional demonstration complete", style.areaLabel) })
         });
         entities = [model, ...(locationOnly ? [] : rings.length ? rings : [ring])];
@@ -687,8 +684,13 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         draw();
     };
     const refresh = () => {
+        const previousRadius = style && style['impact-radius'] * style['impact-scale'];
         style = readReplayStyle(kind, overrides, cssScope);
         rebuildRoute();
+        const impactRadius = style['impact-radius'] * style['impact-scale'];
+        if (previousRadius !== impactRadius) {
+            for (const item of rings) Object.assign(item.ellipse, createImpactSurface(impactRadius * 1.2));
+        }
         if (isDemo() && ring?.ellipse) {
             updateDemoLabel();
             ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = style.demoRadius;
@@ -818,12 +820,15 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     const animationKind = info.animationKind && Object.hasOwn(REPLAY_MODELS, info.animationKind) ? info.animationKind : null;
     if (!info.eligible || (compact && !animationKind)) { controls.delete(host); return; }
     const geography = readEventLocation(event);
+    const bounds = !info.available && !isUnsafeLocationMethod(geography.method) ? getReportedAreaBounds(geography) : null;
     const region = !info.available && geography.precision === 'REGIONAL' && !isUnsafeLocationMethod(geography.method)
-        ? REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
+        ? bounds ? { label: info.reportedLocationLabel || geography.event_region || geography.event_country,
+            bounds: { minLon: bounds[0], minLat: bounds[1], maxLon: bounds[2], maxLat: bounds[3] } }
+            : REGIONS.find(item => item.id !== 'global' && [item.id.replaceAll('_', ' '), item.label.toLowerCase()].includes(String(geography.event_region || '').trim().toLowerCase().replaceAll('_', ' '))) : null;
     // Render only actions that pass the existing geographic checks.
     const canShowArea = () => Boolean((info.available || region) &&
         isWithinReplayRegion(info.impact || replayRegionCenter(region), getActiveRegion()));
-    const canPlay = () => Boolean(animationKind && canShowArea() &&
+    const canPlay = () => Boolean(info.available && geography.level !== 'city' && animationKind && canShowArea() &&
         isWithinReplayRegion(info.impact || replayRegionCenter(region), getActiveRegion(),
             readReplayStyle(animationKind).demoChaseDistance + 3500));
     const canVisualize = canPlay();
