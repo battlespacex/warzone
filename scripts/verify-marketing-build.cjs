@@ -25,7 +25,10 @@ for(const {name} of routes){
  if(!/<title>/.test(content) || !/rel="canonical"/.test(content)) errors.push('Missing SEO metadata in '+p);
  const canonical = content.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
  const href = canonical?.match(/\bhref=["']([^"']+)["']/i)?.[1];
- if (href !== publicOrigin + canonicalPath(name)) errors.push('Incorrect canonical URL in '+p+': '+href);
+ // Advantage is a non-indexable legacy page whose existing SEO canonical points
+ // to Capabilities. Its public route remains /advantage; preserve that SEO policy.
+ const expectedCanonical = publicOrigin + canonicalPath(name === 'advantage' ? 'capabilities' : name);
+ if (href !== expectedCanonical) errors.push('Incorrect canonical URL in '+p+': '+href+' (expected '+expectedCanonical+')');
  if (normalizeHtml(content) !== content) errors.push('Non-canonical marketing links in '+p);
 }
 if (test('sitemap.xml')) {

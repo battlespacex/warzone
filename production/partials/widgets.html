@@ -16,19 +16,18 @@
                     <section class="wz-layer-guest-notice" data-stratops-guest-notice hidden>
                         <div class="wz-layer-item">
                             <span class="wz-layer-icon static-icon stratops-ico-lock-1" aria-hidden="true"></span>
-                            <h3>Limited Access</h3>
+                            <h3>Guest Access</h3>
                         </div>
-                        <p>You are currently exploring StratOps as a guest. Create an account to unlock additional
-                            intelligence layers and extended data access.</p>
+                        <p>You are exploring StratOps as a guest. Create a free account to access available registered-user features.</p>
                         <button class="btn-primary" type="button" data-open-stratops-account="register">Create
                             Account</button>
                     </section>
                     <div class="wz-form-fieldbox">
-                        <h3 for="wz-hotspot-activity-window" class="wz-layer-section__title">
+                        <h3 id="wz-hotspot-activity-window-label" class="wz-layer-section__title">
                             Activity Window
                         </h3>
                         <span class="wz-selector">
-                            <select id="wz-hotspot-activity-window" class="wz--dropdown">
+                            <select id="wz-hotspot-activity-window" class="wz--dropdown" aria-labelledby="wz-hotspot-activity-window-label">
                                 <option value="24">Last 24 hours</option>
                                 <option value="48">Last 48 hours</option>
                                 <option value="72" selected>Last 72 hours</option>
@@ -64,7 +63,7 @@
                         <div class="mini-stat"><span>Mapped</span> <strong id="stat-mapped"
                                 class="font-counter">—</strong></div>
                     </section>
-                    <section class="wz-theater-history" for="wz-theater-history-period">
+                    <section class="wz-theater-history" aria-label="Theater activity history">
                         <div class="wz-form-field sr-only">
                             <label class="sr-only" for="wz-theater-history-period">
                                 Reported activity
@@ -80,6 +79,7 @@
                             </span>
                         </div>
                         <div id="wz-theater-panel" class="wz-theater-panel" aria-live="polite"></div>
+                    </section>
                 </div>
             </div>
         </aside>
@@ -193,7 +193,7 @@
                             <h3 id="escalation-score" class="text-xxl font-counter">Unavailable</h3>
                         </div>
                         <h3 id="escalation-label" class="text-lg">Loading regional data</h3>
-                        <small>StratOps assessment. Independent of official DEFCON.</small>
+                        <small>StratOps assessment of available data, not an official DEFCON level or threat warning.</small>
                         <ul id="escalation-breakdown" class="escalation-list wz-list-view"></ul>
                     </div>
                 </div>
@@ -253,7 +253,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <div class="static-icon stratops-ico-assets-alert-1"></div>
-                        <p>Sign in to access real-time military aircraft data</p>
+                        <p>Sign in to access available aircraft observations</p>
                         <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Aircraft layer is
@@ -308,7 +308,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <div class="static-icon stratops-ico-assets-alert-1"></div>
-                        <p>Sign in to access live naval tracking</p>
+                        <p>Sign in to access available naval observations</p>
                         <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div class="wz-widget-layer-off-state" data-widget-layer-state aria-live="polite">Naval layer is off
@@ -367,7 +367,7 @@
                 <div class="panel-content">
                     <div class="wz-lock-overlay" aria-label="Sign in required">
                         <div class="static-icon stratops-ico-assets-alert-1"></div>
-                        <p>Sign in to access orbital satellite intelligence</p>
+                        <p>Sign in to access predicted orbital positions</p>
                         <button type="button" class="btn-primary" onclick="window.__openLoginModal?.()">Sign In</button>
                     </div>
                     <div id="wz-orbital-panel" aria-live="polite"></div>
@@ -414,17 +414,17 @@
             aria-live="polite" aria-labelledby="wz-gnss-legend-title">
             <div class="panel-container">
                 <div class="panel-head">
-                    <h2 id="wz-gnss-legend-title">GNSS Jamming <span id="wz-gnss-legend-demo"
+                    <h2 id="wz-gnss-legend-title">GNSS Interference <span id="wz-gnss-legend-demo"
                             class="wz-gnss-legend__tag" hidden>STAGED</span></h2>
                     <div class="panel-actions">
                         <button type="button" class="static-icon" data-panel-collapse aria-expanded="true"
-                            aria-label="Collapse GNSS Jamming legend" title="Collapse widget">
+                            aria-label="Collapse GNSS interference legend" title="Collapse widget">
                             <span class="stratops-ico-top-1" aria-hidden="true"></span>
                         </button>
                     </div>
                 </div>
                 <div class="panel-content">
-                    <section class="wz-gnss-panel__body" aria-label="GNSS Jamming and Interference Monitoring">
+                    <section class="wz-gnss-panel__body" aria-label="GNSS interference monitoring">
 
                         <!-- GNSS Status -->
                         <div id="wz-gnss-legend-status" class="wz-gnss-legend__status" role="status" aria-live="polite"
@@ -532,9 +532,7 @@
                                 GPSInterference.com
                             </a>
                             / adsb.lol.
-                            Aircraft navigation accuracy degradation may indicate GNSS interference
-                            but does not independently confirm GPS jamming or spoofing.
-                            No independent spoofing verification is currently available.
+                            Navigation accuracy degradation may indicate GNSS interference but does not establish a jammer location or independently confirm jamming or spoofing. Review observation dates, coverage and source health. Not for navigation or safety decisions.
                         </p>
 
                     </section>
@@ -618,7 +616,7 @@
             </dl>
 
             <p class="wz-orbital-hover-card__note">
-                Positions are propagated estimates, not direct sensor detections.
+                Positions are predicted from public orbital elements, not live satellite telemetry. Models and orbital geometry do not establish mission, payload or active sensor coverage.
             </p>
 
         </aside>
