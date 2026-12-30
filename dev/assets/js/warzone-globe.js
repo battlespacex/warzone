@@ -8,7 +8,7 @@ import {
     unregisterAnimationTask,
 } from "./warzone-animation-scheduler.js";
 import { resolveDisplayCoordinates } from "./warzone-location-resolver.js";
-import { shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { hasFiniteCoordinates, shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
 import { buildCivilianObservationMarkers, CIVILIAN_ACTIVITY_HOURS } from "./warzone-civilian-clusters.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import { classifyStrikeIntelligence, readReplayLocationEvidence } from "./warzone-event-replay-policy.js";
@@ -2136,7 +2136,7 @@ function setTrackedEventLayerVisible(viewer, layerId = "", visible = true) {
     if (show) startEventPulseRenderLoop(viewer);
     viewer.scene.requestRender?.();
 }
-function setSatelliteImageryLayerVisible(viewer, visible = true) {
+export function setSatelliteImageryLayerVisible(viewer, visible = true) {
     if (!viewer) return false;
     const show = visible !== false;
     viewer.__warzoneSatelliteImageryLayerVisible = show;
@@ -2146,6 +2146,8 @@ function setSatelliteImageryLayerVisible(viewer, visible = true) {
         entity.show = show;
         if (entity.billboard) entity.billboard.show = show;
     }
+    for (const { entity } of independentSatelliteLayers.get(viewer)?.markers.values() || []) entity.show = show;
+    if (!show) hideSatelliteHoverPreview(viewer.scene.canvas);
     viewer.scene?.requestRender?.();
     return show;
 }
@@ -3547,10 +3549,9 @@ function createEventSatelliteBadgeEntity(event, options = {}) {
             horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
             verticalOrigin: Cesium.VerticalOrigin.CENTER,
 
-            pixelOffset: new Cesium.Cartesian2(
-                offsetX,
-                offsetY
-            ),
+            pixelOffset: options.independentObservation
+                ? Cesium.Cartesian2.ZERO
+                : new Cesium.Cartesian2(offsetX, offsetY),
 
             eyeOffset: new Cesium.Cartesian3(
                 0,
@@ -3573,6 +3574,51 @@ function createEventSatelliteBadgeEntity(event, options = {}) {
                 count
             ),
     };
+}
+
+const independentSatelliteLayers = new WeakMap();
+
+export function setIndependentSatelliteObservations(viewer, observations = []) {
+    const state = independentSatelliteLayers.get(viewer) || { markers: new Map(), expiry: null };
+    independentSatelliteLayers.set(viewer, state);
+    clearTimeout(state.expiry);
+    const now = Date.now();
+    const eligible = new Map();
+    for (const observation of observations) {
+        const { lat, lon, context } = observation;
+        if (!context?.id || !hasFiniteCoordinates(lat, lon) || !(Date.parse(context.expiresAt) > now)) continue;
+        eligible.set(`stored-satellite:${context.id}`, observation);
+    }
+    for (const [id, marker] of state.markers) {
+        if (eligible.has(id) && marker.signature === JSON.stringify(eligible.get(id))) continue;
+        viewer.entities.remove(marker.entity);
+        state.markers.delete(id);
+        hideSatelliteHoverPreview(viewer.scene.canvas);
+    }
+    let nextExpiry = Infinity;
+    const show = viewer.__warzoneSatelliteImageryLayerVisible === true;
+    for (const [id, observation] of eligible) {
+        const { lat, lon, context } = observation;
+        if (!state.markers.has(id)) {
+            const badge = createEventSatelliteBadgeEntity({
+                id, lat, lon,
+                title: "Independent Satellite Observation",
+                source_name: context.provider,
+                satellite_context: context,
+            }, { independentObservation: true });
+            if (!badge) continue;
+            badge.properties.independentObservation = true;
+            const entity = viewer.entities.add({ ...badge, show });
+            state.markers.set(id, { entity, signature: JSON.stringify(observation) });
+        }
+        nextExpiry = Math.min(nextExpiry, Date.parse(context.expiresAt));
+    }
+    if (Number.isFinite(nextExpiry)) {
+        state.expiry = setTimeout(() => {
+            if (!viewer.isDestroyed?.()) setIndependentSatelliteObservations(viewer, [...eligible.values()]);
+        }, Math.min(2147483647, Math.max(0, nextExpiry - Date.now())));
+    }
+    viewer.scene.requestRender?.();
 }
 
 function createEventSatelliteRingEntity(event, options = {}) {
@@ -4191,6 +4237,7 @@ function buildPickedSatelliteImageryDetail(entity, screenPosition = null, viewer
         occurredAt: parentDetail.occurredAt || String(getEntityPropertyValue(entity, "occurred_at", "")),
         satelliteContext: parentDetail.satelliteContext || getEntityPropertyValue(entity, "satellite_context", null),
         satelliteAvailable: true,
+        independentObservation: getEntityPropertyValue(entity, "independentObservation", false),
         screenPosition: screenPosition && Number.isFinite(screenPosition.x) && Number.isFinite(screenPosition.y)
             ? { x: Number(screenPosition.x), y: Number(screenPosition.y) }
             : null,
@@ -4212,7 +4259,7 @@ function safePickEventMarkerScene(viewer, windowPosition) {
         return null;
     }
 }
-function bindEventMarkerPicking(viewer) {
+export function bindEventMarkerPicking(viewer) {
     if (!viewer || viewer.__warzoneEventMarkerPickBound) return;
     viewer.__warzoneEventMarkerPickBound = true;
     const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -9377,6 +9424,9 @@ export async function initWarzoneGlobe(options = {}) {
         },
         setSatelliteImageryLayerVisible(visible) {
             return setSatelliteImageryLayerVisible(viewer, visible);
+        },
+        setIndependentSatelliteObservations(observations) {
+            setIndependentSatelliteObservations(viewer, observations);
         },
         isSatelliteImageryLayerVisible() {
             return viewer.__warzoneSatelliteImageryLayerVisible !== false;

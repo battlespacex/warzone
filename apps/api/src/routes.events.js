@@ -10,7 +10,7 @@ import { gnssBoundary } from "../../shared/gnss-geometry.js";
 import { toPublicStatusSignal, evaluateCountryStatuses } from "../../shared/status-signal-policy.js";
 import { classifyCyberRelevance, cyberIsPublishable, filterCyberEvent, filterCyberReport } from "../../shared/cyber-relevance.js";
 import { attachEventMediaToEvents } from "./event-media-context.js";
-import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents } from "./satellite-context.js";
+import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents, listIndependentSatelliteObservations } from "./satellite-context.js";
 import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
 import { hasCurrentIncidentGeography, hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
@@ -260,10 +260,14 @@ export function createMapEventsHandler({
                 (event.category !== 'cyber' || event.lat != null) && retainReportedConflictMapEvent(event, requestStartedAt) &&
                 (!civilianObservationLayer(event) || isCurrentCivilianObservation(event, requestStartedAt)) &&
                 !isArchivedNavalSignal(event, requestStartedAt) && !isUnverifiedSirenReport(event));
-            const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
+            const [eventsWithSatellite, observations] = await Promise.all([
+                attachSatellite(supabase, eligibleRows, options),
+                options.offset === 0 ? listIndependentSatelliteObservations(supabase, options) : null,
+            ]);
             const events = eventsWithSatellite.map(toPublicMapEvent);
             const payload = JSON.stringify({
                 events,
+                ...(observations && { satellite_observations: observations }),
                 meta: {
                     region_id: options.regionId,
                     civilian_observations_delivered: events.filter(event => event.map_eligible && civilianObservationLayer(event)).length,

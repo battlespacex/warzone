@@ -4,6 +4,8 @@ import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents
 import { toPublicEvent, toPublicMapEvent } from "../src/public-event-normalizer.js";
 import { buildEventBbox } from "../../worker/src/copernicus-utils.js";
 const sourcePreview = "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(2fb65e32-21ba-423b-ab39-959fe37e4c81)/$value";
+const now = Date.parse("2026-08-28T00:00:00Z");
+const expires = "2026-08-30T00:00:00Z";
 
 test("publishes only safe available satellite image URLs", () => {
     const context = toPublicSatelliteContext({
@@ -44,7 +46,7 @@ test("does not publish failed or malformed satellite image rows", () => {
 });
 
 test("attaches satellite context in bounded event-id batches", async () => {
-    const events = Array.from({ length: 205 }, (_, index) => ({ id: `event-${index}` }));
+    const events = Array.from({ length: 205 }, (_, index) => ({ id: `event-${index}`, lat: 45.764, lon: 4.8357 }));
     const requestedBatches = [];
     const supabase = {
         from() {
@@ -63,6 +65,7 @@ test("attaches satellite context in bounded event-id batches", async () => {
                             event_id: "event-204",
                             status: "available",
                             image_url: sourcePreview,
+                            centre_latitude: 45.764, centre_longitude: 4.8357, expires_at: expires,
                             updated_at: "2026-08-27T20:00:00Z",
                         }] : [],
                         error: null,
@@ -73,7 +76,7 @@ test("attaches satellite context in bounded event-id batches", async () => {
         },
     };
 
-    const attached = await attachSatelliteContextToEvents(supabase, events);
+    const attached = await attachSatelliteContextToEvents(supabase, events, { now });
 
     assert.deepEqual(requestedBatches.map((batch) => batch.length), [100, 100, 5]);
     assert.equal(attached[204].satellite_context.id, "observation-204");
@@ -94,6 +97,7 @@ test("map satellite attachment uses stored available previews without source req
                 order() { return Promise.resolve({ data: [{
                     id: "obs-map", event_id: "evt-map", status: "available",
                     source_item_id: "unused-source-item", image_url: sourcePreview,
+                    centre_latitude: 45.764, centre_longitude: 4.8357,
                     expires_at: "2026-09-25T00:00:00Z",
                 }], error: null }); },
             };
@@ -101,7 +105,7 @@ test("map satellite attachment uses stored available previews without source req
         },
     };
     try {
-        const attached = await attachAvailableSatelliteContextToEvents(supabase, [{ id: "evt-map" }]);
+        const attached = await attachAvailableSatelliteContextToEvents(supabase, [{ id: "evt-map", lat: 45.764, lon: 4.8357 }], { now });
         assert.equal(attached[0].satellite_context.imageUrl, sourcePreview);
         assert.equal(attached[0].satellite_context.productId, "unused-source-item");
         assert.equal(attached[0].satellite_context.expiresAt, "2026-09-25T00:00:00Z");
@@ -141,7 +145,7 @@ test("existing previews reach the map and event detail only at matching reviewed
     const rows = events.map(({ id }) => ({
         id: `obs-${id}`, event_id: id, status: "available", image_url: sourcePreview,
         acquisition_time: acquisitionTime, event_time_relation: "after", source_item_id: "S2A_Lyon",
-        centre_latitude: null, centre_longitude: null, bbox,
+        centre_latitude: null, centre_longitude: null, bbox, expires_at: expires,
     }));
     Object.assign(rows[1], { centre_latitude: event.lat, centre_longitude: event.lon, bbox: null });
     Object.assign(rows[2], { centre_latitude: 48.8566, centre_longitude: 2.3522 });
@@ -162,8 +166,8 @@ test("existing previews reach the map and event detail only at matching reviewed
     let fetchCalls = 0;
     globalThis.fetch = async () => { fetchCalls += 1; throw new Error("unexpected source request"); };
     try {
-        const map = (await attachAvailableSatelliteContextToEvents(supabase, events)).map(toPublicMapEvent);
-        const details = (await attachSatelliteContextToEvents(supabase, events)).map(toPublicEvent);
+        const map = (await attachAvailableSatelliteContextToEvents(supabase, events, { now })).map(toPublicMapEvent);
+        const details = (await attachSatelliteContextToEvents(supabase, events, { now })).map(toPublicEvent);
         assert.deepEqual(map.filter(item => item.satellite_available).map(item => item.id), ["legacy-box", "stored-centre"]);
         assert.deepEqual(details.filter(item => item.satellite_available).map(item => item.id), ["legacy-box", "stored-centre"]);
         assert.equal(map[0].satellite_context.imageUrl, sourcePreview);

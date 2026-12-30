@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import express from "express";
 import { INCIDENT_GEOGRAPHY_POLICY } from "../../shared/event-location-policy.js";
 import {
     MAP_EVENTS_LIMIT,
@@ -15,7 +16,7 @@ import {
 function createSupabaseResult(data = [], error = null) {
     const calls = [];
     const query = {};
-    ["select", "gte", "lte", "gt", "not", "or", "order", "limit", "range", "eq", "maybeSingle"].forEach((method) => {
+    ["select", "gte", "lte", "gt", "not", "or", "order", "limit", "range", "eq", "in", "maybeSingle"].forEach((method) => {
         query[method] = (...args) => {
             calls.push([method, ...args]);
             return query;
@@ -70,6 +71,62 @@ function mapRequest(overrides = {}) {
         protocol: "http",
     };
 }
+
+test("GET /events/map delivers stored observations independently of incident coordinates", async () => {
+    const now = Date.parse("2026-09-14T12:00:00Z");
+    const event = {
+        id: "verified", report_type: "news", title: "Reported incident in Amman",
+        category: "military", country_code: "JO", location_label: "Amman, Jordan",
+        lat: 31.95, lon: 35.93, occurred_at: "2026-09-14T11:00:00Z",
+        metadata: { event_location: { policy_version: INCIDENT_GEOGRAPHY_POLICY, precision: "LOCAL",
+            level: "city", method: "text_city", country: "Jordan", city: "Amman" } },
+    };
+    const unresolved = { ...event, id: "unresolved-event", lat: null, lon: null };
+    const mismatched = { ...event, id: "moved-event", lat: 32.55, lon: 35.85, location_label: "Irbid, Jordan",
+        metadata: { event_location: { ...event.metadata.event_location, city: "Irbid" } } };
+    const valid = {
+        id: "valid-observation", event_id: event.id, events: event, status: "available",
+        image_url: "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(2fb65e32-21ba-423b-ab39-959fe37e4c81)/$value",
+        centre_latitude: 31.95, centre_longitude: 35.93, event_time_relation: "after",
+        acquisition_time: "2026-09-14T11:05:00Z", expires_at: "2026-09-17T11:00:00Z",
+    };
+    const rows = [
+        valid,
+        { ...valid, id: "independent", events: unresolved, event_id: unresolved.id },
+        { ...valid, id: "mismatched", events: mismatched, event_id: mismatched.id },
+        { ...valid, id: "expired", events: unresolved, expires_at: new Date(now).toISOString() },
+        { ...valid, id: "invalid", events: unresolved, centre_latitude: null },
+    ];
+    const eventData = createSupabaseResult([event, mismatched]);
+    const observationData = createSupabaseResult(rows);
+    const supabase = { from: table => (table === "events" ? eventData : observationData).supabase.from(table) };
+    const app = express();
+    app.get("/events/map", createMapEventsHandler({ getSupabaseClient: () => supabase, clock: () => now, logger: {} }));
+    const server = await new Promise((resolve, reject) => {
+        const pending = app.listen(0, "127.0.0.1", () => resolve(pending));
+        pending.on("error", reject);
+    });
+    try {
+        const response = await fetch(`http://127.0.0.1:${server.address().port}/events/map?${new URLSearchParams(mapRequest().query)}`);
+        assert.equal(response.status, 200);
+        const result = await response.json();
+        assert.equal(result.events.find(item => item.id === event.id).satellite_context.id, valid.id);
+        assert.equal(result.events.find(item => item.id === mismatched.id).satellite_context, undefined);
+        assert.ok(!result.events.some(item => item.id === unresolved.id));
+        assert.deepEqual(result.satellite_observations.map(item => item.context.id), ["independent", "mismatched"]);
+        const [independent] = result.satellite_observations;
+        assert.equal(independent.lat, valid.centre_latitude);
+        assert.equal(independent.lon, valid.centre_longitude);
+        assert.equal(independent.context.acquisitionTime, valid.acquisition_time);
+        assert.equal(independent.context.provider, "Copernicus");
+        assert.equal(independent.context.eventTimeRelation, null);
+        assert.equal(independent.context.status, "available");
+        assert.match(independent.context.disclaimer, /No incident location or attack is confirmed/);
+        assert.ok(observationData.calls.some(call => call[0] === "gt" && call[1] === "expires_at"));
+    } finally {
+        await new Promise(resolve => server.close(resolve));
+    }
+});
 
 test("map request uses a 72-hour, paginated region-scoped query and no select star", () => {
     const options = parseMapEventsRequest(mapRequest().query, Date.parse("2026-09-14T12:00:00.000Z"));

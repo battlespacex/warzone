@@ -1927,10 +1927,15 @@ function getRegionalEventFeedMessage() {
         default: return "";
     }
 }
+let independentSatelliteObservations = [];
 function recordRegionalEventRead(state, meta) {
     __regionalEventFeed.state = state;
     if (state === "ready" || state === "partial") {
         __regionalEventFeed.lastSuccessAt = meta?.loadedAt || new Date().toISOString();
+        if (Array.isArray(meta?.satelliteObservations)) {
+            independentSatelliteObservations = meta.satelliteObservations;
+            window.__warzoneViewer?.__warzone?.setIndependentSatelliteObservations?.(independentSatelliteObservations);
+        }
     } else if (state === "stale" || state === "unavailable" || state === "failed") {
         __regionalEventFeed.lastFailureAt = new Date().toISOString();
     }
@@ -2511,7 +2516,7 @@ function closeSatelliteImageryViewer() {
     viewer.classList.remove("is-visible", "is-loading", "has-error");
 }
 export function openSatelliteImageryViewer(detail = {}) {
-    const discoveryAllowed = isLayerEnabled('satellite-imagery') && /^[a-f0-9-]{36}$/i.test(String(detail.id || '')) && hasTrustedMapCoordinates(detail);
+    const discoveryAllowed = !detail.independentObservation && isLayerEnabled('satellite-imagery') && /^[a-f0-9-]{36}$/i.test(String(detail.id || '')) && hasTrustedMapCoordinates(detail);
     const context = normalizeSatelliteContextForPopup(detail.satelliteContext || detail.satellite_context || null)
         || (discoveryAllowed ? {status:'searching',provider:'Satellite imagery',collection:'',imageUrl:'',nativeResolutions:[],attribution:'',license:'',authentication:'',disclaimer:'Imagery availability is being checked.'} : null);
     if (!context || (context.status !== "available" && !discoveryAllowed && !detail._observationSession)) {
@@ -2558,7 +2563,7 @@ export function openSatelliteImageryViewer(detail = {}) {
         ["Polarization", Array.isArray(context.polarization) ? context.polarization.join(', ') : context.polarization || "Not available"],
         ["Processing level", context.processingLevel || "Not available"],
         ["Location", location],
-        ["Coordinates", coords],
+        [detail.independentObservation ? "Observation search centre" : "Coordinates", coords],
     ].filter((row) => row[1]);
     if (titleEl) titleEl.textContent = title;
     if (body) {
@@ -10135,6 +10140,8 @@ async function initializeWarzoneAppOnce() {
                 selectGnssObservationPeriod(periodInput?.value || "72h");
             });
             onRegionChange(() => {
+                independentSatelliteObservations = [];
+                window.__warzoneViewer?.__warzone?.setIndependentSatelliteObservations?.([]);
                 const reloadSeq = ++__regionReloadSeq;
                 __regionReloadController?.abort();
                 __regionReloadController = null;
@@ -10536,6 +10543,7 @@ async function initializeWarzoneAppOnce() {
             const globe = window.__warzoneViewer?.__warzone;
             window.__warzoneAoiLens?.setEnabled?.(isLayerEnabled("aoi"));
             globe?.setTerrainVisible?.(isLayerEnabled("terrain"));
+            globe?.setIndependentSatelliteObservations?.(independentSatelliteObservations);
             globe?.setSatelliteImageryLayerVisible?.(isLayerEnabled("satellite-imagery"));
             globe?.setMapLabelsLayerVisible?.(isLayerEnabled("map-labels"));
             globe?.setRaisedRegionVisible?.(isLayerEnabled("region-plate"), getActiveRegion?.());

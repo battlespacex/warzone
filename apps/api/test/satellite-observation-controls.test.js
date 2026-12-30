@@ -55,6 +55,26 @@ test('a single successful image hides navigation and suppresses other-source fai
   try{mountObservationControls({viewer,detail:{id:'33333333-3333-4333-8333-333333333333'},context:first,load:async()=>{throw Error('provider unavailable');},render});await flush();assert.equal(footer.querySelector('[data-observation-navigation]').hidden,true);assert.equal(footer.querySelector('[data-observation-provider]').textContent,'Copernicus');assert.equal(footer.querySelector('select'),null);assert.equal(footer.querySelector('.wz-observation-source-status'),null);}
   finally{closeObservationControls();delete globalThis.document;delete globalThis.window;}
 });
+test('the full viewer opens a stored independent observation without discovery', () => {
+  const { viewer, footer } = setup();
+  try {
+    const session = mountObservationControls({
+      viewer, context: first,
+      detail: { id: '33333333-3333-4333-8333-333333333333', independentObservation: true },
+      load: () => assert.fail('Stored independent imagery must not start discovery'),
+      render: () => assert.fail('The initial stored image is already rendered'),
+    });
+    assert.equal(session.loading, false);
+    assert.equal(footer.querySelector('[data-observation-provider]').textContent, 'Copernicus');
+    assert.equal(footer.querySelector('[data-observation-count]').textContent, '1 / 1');
+    assert.equal(footer.querySelector('[data-observation-navigation]').hidden, true);
+    assert.equal(viewer.querySelector('.wz-observation-view-tools').hidden, false);
+  } finally {
+    closeObservationControls();
+    delete globalThis.document;
+    delete globalThis.window;
+  }
+});
 test('image rendering failures are removed and the next valid image is selected',()=>{
   const {viewer,image}=setup();let selected;
   try{const session=mountObservationControls({viewer,detail:{id:'local-failure'},context:first,load:async()=>({}),render:observation=>{selected=observation;}});session.items.push(second);image.fire('error');assert.equal(selected.id,'two');assert.equal(session.failed.has(first.imageUrl),true);}

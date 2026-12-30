@@ -16,7 +16,7 @@ export function observationAvailabilityMessage(providers = []) {
 }
 export function closeObservationControls() { if (active) { active.controller.abort(); active = null; } document.querySelector('.wz-observation-tooltip')?.remove(); }
 export function mountObservationControls({ viewer, detail, context, load, render, session = null }) {
-    if (!session) { closeObservationControls(); session = { controller: new AbortController(), items: context.imageUrl ? [{ ...context, providerId: context.providerId || 'copernicus' }] : [], failed: new Set(), index: 0, loading: true, error: null }; active = session; }
+    if (!session) { closeObservationControls(); session = { controller: new AbortController(), items: context.imageUrl ? [{ ...context, providerId: context.providerId || 'copernicus' }] : [], failed: new Set(), index: 0, loading: !detail.independentObservation, error: null }; active = session; }
     if (session !== active || session.controller.signal.aborted) return session;
     const footer = viewer.querySelector('.wz-satellite-imagery-viewer__image-footer'); if (!footer) return session;
     const template = document.getElementById('tpl-wz-observation-controls'); if (!template?.content) return session;

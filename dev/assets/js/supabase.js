@@ -597,7 +597,9 @@ export const api = {
         });
         assertCurrent();
         const rows = retainMapEventRows(mergeMapSnapshot(__mapEventsRegionCache.get(cacheKey)?.rows || [], fetchedRows));
-        const meta = { ...(json.meta || {}), cached: false };
+        const meta = { ...(json.meta || {}), cached: false,
+            satelliteObservations: json.satellite_observations,
+        };
         __mapEventsRegionCache.set(cacheKey, { rows, meta, storedAt: Date.now() });
         return { data: rows, error: null, meta };
     },

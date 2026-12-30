@@ -30,7 +30,7 @@ const ALL_LAYER_DEFS = [
     { id: "hotspots", label: "Activity Areas", description: "Passive density circles behind clickable event markers", icon: "AREA", color: "#00d8b2", uiOnly: true },
     { id: "aoi", label: "Areas of Interest", description: "Draw and scan a selected operational area", icon: "AOI", color: "#18e2db", uiOnly: true },
     { id: "orbital-assets", label: "Orbital Satellite Intel", description: "Public orbital estimates for military-associated and dual-use satellites", icon: "ORB", color: "#9fd7ff", premium: true },
-    { id: "satellite-imagery", label: "Satellite Observations", description: "Available Sentinel image observations tied to events", icon: "IMG", color: "#18e2db", uiOnly: true, premium: true },
+    { id: "satellite-imagery", label: "Satellite Observations", description: "Available Sentinel imagery and geographically matched event observations", icon: "IMG", color: "#18e2db", uiOnly: true, premium: true },
     { id: "terrain", label: "Satellite Basemap", description: "Satellite basemap imagery on the globe", icon: "SAT", color: "#4a9eff", uiOnly: true },
     { id: "map-labels", label: "Map Labels", description: "Country, province, city and place names on the map", icon: "LBL", color: "#9fd7ff", uiOnly: true },
     { id: "region-plate", label: "Raised Regions", description: "Elevated selected-region focus plate", icon: "REG", color: "#18e2db", uiOnly: true },
