@@ -1,8 +1,27 @@
 import { isSatelliteSourcePreviewUrl, resolveSatelliteSourcePreview } from "../../shared/satellite-source-preview.js";
-import { isPublicNewsReport, matchesObservationCentre } from "../../shared/event-location-policy.js";
+import { isPublicNewsReport, matchesObservationCentre, readEventLocation } from "../../shared/event-location-policy.js";
 
 const PUBLIC_SATELLITE_STATUSES = new Set(["available", "pending", "searching", "processing", "retryable_error"]);
 const SATELLITE_CONTEXT_EVENT_BATCH_SIZE = 100;
+
+function matchesStoredObservation(event, row) {
+  const { level, precision } = readEventLocation(event);
+  if (event.display_anchor || precision === "REGIONAL" ||
+      ["administrative", "country", "unresolved"].includes(level)) return false;
+  if (matchesObservationCentre(event, row)) return true;
+  if (row.centre_latitude != null || row.centre_longitude != null ||
+      row.status !== "available" || !isSatelliteSourcePreviewUrl(row.image_url) ||
+      !Array.isArray(row.bbox) || row.bbox.length !== 4 || !row.bbox.every(Number.isFinite)) return false;
+
+  // The Copernicus worker stores the event-centred search box, not the scene footprint.
+  // A box clipped at a geographic limit cannot recover the original centre.
+  const [west, south, east, north] = row.bbox;
+  if (west <= -180 || east >= 180 || south <= -90 || north >= 90 || east <= west || north <= south) return false;
+  return matchesObservationCentre(event, {
+    centre_latitude: (south + north) / 2,
+    centre_longitude: (west + east) / 2,
+  });
+}
 
 function toPublicSatelliteContext(row = {}) {
   const status = String(row.status || "").toLowerCase();
@@ -52,7 +71,7 @@ async function attachSatelliteContextToEvents(supabase, events = [], { available
     const batchResults = await Promise.all(batches.map((batch) => {
       let query = supabase
         .from("event_satellite_observations")
-        .select("id, event_id, status, collection, observation_type, acquisition_time, event_time_relation, cloud_cover, source_item_id, image_url, expires_at, mime_type, width, height, byte_size, updated_at, centre_latitude, centre_longitude")
+        .select("id, event_id, status, collection, observation_type, acquisition_time, event_time_relation, cloud_cover, source_item_id, image_url, expires_at, mime_type, width, height, byte_size, updated_at, centre_latitude, centre_longitude, bbox")
         .in("event_id", batch);
       query = availableOnly
         ? query.eq("status", "available")
@@ -66,7 +85,7 @@ async function attachSatelliteContextToEvents(supabase, events = [], { available
 
     const byEvent = new Map();
     for (const row of data || []) {
-      if (!eventsById.has(row.event_id) || byEvent.has(row.event_id) || !matchesObservationCentre(eventsById.get(row.event_id), row)) continue;
+      if (!eventsById.has(row.event_id) || byEvent.has(row.event_id) || !matchesStoredObservation(eventsById.get(row.event_id), row)) continue;
       const sourceImageUrl = row.status === "available"
         ? availableOnly ? row.image_url : await resolveSatelliteSourcePreview(row)
         : null;

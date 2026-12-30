@@ -88,8 +88,10 @@ test("satellite hover uses only approved thumbnail metadata and clamps to the vi
   const oldWindow = globalThis.window;
   const oldStyle = globalThis.getComputedStyle;
   const makeElement = () => ({
-    children: [], style: {}, classList: new Set(),
+    children: [], style: {}, classList: new Set(), listeners: new Map(),
     append(...children) { this.children.push(...children); },
+    prepend(child) { this.children.unshift(child); },
+    addEventListener(type, listener) { this.listeners.set(type, listener); },
     setAttribute() {}, getAttribute() { return this.src; },
     getBoundingClientRect() { return { width: 200, height: 140 }; },
   });
@@ -102,14 +104,21 @@ test("satellite hover uses only approved thumbnail metadata and clamps to the vi
     showSatelliteHoverPreview(anchor, { status: "available", imageUrl: "https://example.org/unapproved" }, "Hidden", 290, 190);
     assert.equal(body.children.length, 0);
     const imageUrl = "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(12345678-1234-1234-1234-123456789abc)/$value";
-    showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionDate: "2026-12-20", attribution: "Copernicus" }, "Fixture event", 290, 190);
+    showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionDate: "2026-12-20", attribution: "Copernicus" }, "Fixture event", 290, 190,
+      { location_label: "Lyon, France", location_precision: "LOCAL" });
     const [preview] = body.children;
     preview.classList.remove = preview.classList.delete.bind(preview.classList);
     const [header, content] = preview.children[0].children;
-    const [image, credit] = content.children;
+    const [media, details, credit] = content.children;
+    const [image, loader, unavailable] = media.children;
     assert.equal(header.className, "panel-head");
     assert.equal(header.children[0].textContent, "Fixture event");
     assert.equal(image.src, imageUrl);
+    assert.equal(loader.hidden, false);
+    image.listeners.get("load")();
+    assert.equal(loader.hidden, true);
+    assert.equal(unavailable.hidden, true);
+    assert.match(details.textContent, /Reported location: Lyon, France\nPrecision: LOCAL/);
     assert.equal(credit.textContent, "Copernicus · 20 Dec 2026");
     showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionTime: "2026-12-20T13:45:00-05:00" }, "Fixture event", 290, 190);
     assert.match(credit.textContent, /20 Dec 2026.*18:45 UTC/);
@@ -122,6 +131,22 @@ test("satellite hover uses only approved thumbnail metadata and clamps to the vi
     globalThis.window = oldWindow;
     globalThis.getComputedStyle = oldStyle;
   }
+});
+
+test("satellite focus icon follows the imagery layer toggle and observation availability", () => {
+  const node = { el: elementStub(), satelliteEl: elementStub(), satelliteAvailable: true, satelliteLayerVisible: true };
+  const anchor = { x: 100, y: 100 };
+  const viewport = { width: 800, height: 600 };
+  applyHotspotNodeAnchorPosition(node, anchor, viewport);
+  assert.equal(node.satelliteEl.hidden, false);
+  node.satelliteLayerVisible = false;
+  applyHotspotNodeAnchorPosition(node, anchor, viewport);
+  assert.equal(node.satelliteEl.hidden, true);
+  node.satelliteLayerVisible = true;
+  node.satelliteAvailable = false;
+  applyHotspotNodeAnchorPosition(node, anchor, viewport);
+  assert.equal(node.satelliteEl.hidden, true);
+  assert.equal(node.el.hidden, false);
 });
 
 test("a degenerate globe tangent hides only the circle and a tilted projection restores it", () => {

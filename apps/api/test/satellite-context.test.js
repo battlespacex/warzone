@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents, toPublicSatelliteContext } from "../src/satellite-context.js";
+import { toPublicEvent, toPublicMapEvent } from "../src/public-event-normalizer.js";
+import { buildEventBbox } from "../../worker/src/copernicus-utils.js";
 const sourcePreview = "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(2fb65e32-21ba-423b-ab39-959fe37e4c81)/$value";
 
 test("publishes only safe available satellite image URLs", () => {
@@ -104,6 +106,71 @@ test("map satellite attachment uses stored available previews without source req
         assert.equal(attached[0].satellite_context.productId, "unused-source-item");
         assert.equal(attached[0].satellite_context.expiresAt, "2026-09-25T00:00:00Z");
         assert.deepEqual(statuses, [["status", "available"]]);
+        assert.equal(fetchCalls, 0);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test("existing previews reach the map and event detail only at matching reviewed locations", async () => {
+    const acquisitionTime = "2026-08-27T19:00:00Z";
+    const event = {
+        occurred_at: "2026-08-27T18:00:00Z",
+        report_type: "news",
+        title: "Officials report an incident in Lyon",
+        location_label: "Lyon, France",
+        country_code: "FR",
+        lat: 45.764,
+        lon: 4.8357,
+        metadata: { event_location: { policy_version: "incident-v4", country: "France", city: "Lyon",
+            level: "city", precision: "LOCAL", method: "text_city" } },
+    };
+    const bbox = buildEventBbox(event.lat, event.lon);
+    const broadLocation = { ...event.metadata.event_location, level: "administrative", precision: "REGIONAL", method: "text_administrative" };
+    const events = [
+        { ...event, id: "legacy-box" },
+        { ...event, id: "stored-centre" },
+        { ...event, id: "moved-incident" },
+        { ...event, id: "nearby-box" },
+        { ...event, id: "partial-centre" },
+        { ...event, id: "clipped-box" },
+        { ...event, id: "regional", metadata: { event_location: broadLocation }, lat: null, lon: null,
+            display_anchor: { lat: event.lat, lon: event.lon } },
+        { ...event, id: "unreviewed", metadata: { event_location: { ...event.metadata.event_location, policy_version: null } } },
+    ];
+    const rows = events.map(({ id }) => ({
+        id: `obs-${id}`, event_id: id, status: "available", image_url: sourcePreview,
+        acquisition_time: acquisitionTime, event_time_relation: "after", source_item_id: "S2A_Lyon",
+        centre_latitude: null, centre_longitude: null, bbox,
+    }));
+    Object.assign(rows[1], { centre_latitude: event.lat, centre_longitude: event.lon, bbox: null });
+    Object.assign(rows[2], { centre_latitude: 48.8566, centre_longitude: 2.3522 });
+    rows[3].bbox = buildEventBbox(event.lat + 0.01, event.lon);
+    rows[4].centre_latitude = event.lat;
+    rows[5].bbox = [-180, bbox[1], bbox[2], bbox[3]];
+    const supabase = {
+        from() {
+            return {
+                select(columns) { assert.ok(columns.endsWith(", bbox")); return this; },
+                in() { return this; },
+                eq() { return this; },
+                order() { return Promise.resolve({ data: rows, error: null }); },
+            };
+        },
+    };
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = async () => { fetchCalls += 1; throw new Error("unexpected source request"); };
+    try {
+        const map = (await attachAvailableSatelliteContextToEvents(supabase, events)).map(toPublicMapEvent);
+        const details = (await attachSatelliteContextToEvents(supabase, events)).map(toPublicEvent);
+        assert.deepEqual(map.filter(item => item.satellite_available).map(item => item.id), ["legacy-box", "stored-centre"]);
+        assert.deepEqual(details.filter(item => item.satellite_available).map(item => item.id), ["legacy-box", "stored-centre"]);
+        assert.equal(map[0].satellite_context.imageUrl, sourcePreview);
+        assert.equal(details[0].satellite_context.acquisitionTime, acquisitionTime);
+        assert.equal(details[0].satellite_context.provider, "Copernicus");
+        assert.equal(details[0].satellite_context.eventTimeRelation, "after");
+        assert.match(details[0].satellite_context.disclaimer, /does not independently confirm/);
         assert.equal(fetchCalls, 0);
     } finally {
         globalThis.fetch = originalFetch;
