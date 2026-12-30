@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const sourceRoot = new URL('../../../dev/', import.meta.url);
+
+test('intro and operational viewers use the same native credit surface outside the globe image role', () => {
+    const globe = readFileSync(new URL('assets/js/warzone-globe.js', sourceRoot), 'utf8');
+    const html = readFileSync(new URL('partials/globe.html', sourceRoot), 'utf8');
+    assert.match(html, /id="warzone-globe"[^>]+>[\s]*<\/div>\s*<aside id="warzone-cesium-credit-container"/);
+    assert.equal([...globe.matchAll(/creditContainer: cesiumCreditsEl,\s*creditViewport: cesiumCreditsEl/g)].length, 2);
+    const start = globe.indexOf('function getCesiumCreditContainer(');
+    const end = globe.indexOf('\nfunction ', start + 1);
+    let mounted;
+    const document = {
+        getElementById: () => mounted,
+        createElement: tag => ({ tag, setAttribute(name, value) { this[name] = value; } }),
+    };
+    const mount = runInNewContext(`${globe.slice(start, end)}\ngetCesiumCreditContainer`, { document });
+    const globeElement = { after(element) { mounted = element; } };
+    const node = mount(globeElement);
+    assert.equal(node.tag, 'aside');
+    assert.equal(node.hidden, undefined);
+    assert.equal(node['aria-hidden'], undefined);
+    assert.equal(mount(globeElement), node);
+});
+
+test('a capture snapshots the current frame credit list and paints its text and logos', async () => {
+    const source = readFileSync(new URL('assets/js/warzone-capture-shot.js', sourceRoot), 'utf8');
+    const credit = (textContent, images = []) => ({ textContent, querySelectorAll: () => images });
+    const logo = { src: 'https://example.test/provider.png', alt: 'Native provider logo' };
+    let frameCredits = [credit('Previous provider')];
+    let onFrame;
+    const drawn = [], glyphs = [];
+    const canvas = { width: 800, height: 400, getContext: () => ctx };
+    const ctx = {
+        canvas, save() {}, restore() {}, fillRect() {},
+        drawImage(image) { drawn.push(image); },
+        fillText(value) { glyphs.push(value); },
+        measureText(value) { return { width: value.length * 7 }; },
+    };
+    const scene = {
+        canvas: { width: 800, height: 400 }, requestRender() {},
+        postRender: { addEventListener(callback) { onFrame = callback; return () => {}; } },
+    };
+    const api = runInNewContext(`${source.replace(/\bexport /g, '')}\n({ copyNextSceneFrame, paintMapCaptureCredits })`, {
+        document: { createElement: () => canvas, getElementById: () => ({ querySelectorAll: () => frameCredits }) },
+        window: { clearTimeout, setTimeout }, queueMicrotask,
+        Image: class {
+            naturalHeight = 18;
+            naturalWidth = 40;
+            set src(value) { this.url = value; this.onload(); }
+        },
+    });
+    const pending = api.copyNextSceneFrame({ scene });
+    onFrame();
+    frameCredits = [credit('Current Imagery'), credit('Terrain Contributors'), credit('', [logo]), credit('Current Imagery')];
+    const frame = await pending;
+    frameCredits = [credit('Subsequent provider')];
+    await api.paintMapCaptureCredits(ctx, frame);
+    assert.deepEqual(glyphs.filter(text => text !== '·'), ['Current', 'Imagery', 'Terrain', 'Contributors']);
+    assert.equal(drawn[0], scene.canvas);
+    assert.equal(drawn[1].url, logo.src);
+});

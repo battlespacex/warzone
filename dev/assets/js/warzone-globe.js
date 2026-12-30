@@ -6192,7 +6192,7 @@ function logSelfHostedTerrain(message) {
 }
 
 function setSelfHostedTerrainCredit(visible) {
-    const credits = document.getElementById("warzone-map-credits");
+    const credits = document.getElementById("warzone-cesium-credit-container");
     if (!credits) return;
     let credit = document.getElementById("wz-selfhosted-terrain-credit");
     if (visible && !credit) {
@@ -6211,6 +6211,11 @@ function setSelfHostedTerrainCredit(visible) {
 async function initConfiguredTerrain(viewer) {
     if (viewer.__warzoneTerrainInitStarted) return;
     viewer.__warzoneTerrainInitStarted = true;
+    // Native Cesium credits follow the active provider. Keep the existing
+    // supplemental attribution for our terrain manifests in sync as well.
+    viewer.scene.globe?.terrainProviderChanged?.addEventListener(provider => {
+        setSelfHostedTerrainCredit(provider?.__warzoneProviderKind === "selfhosted");
+    });
     const config = window.__stratopsConfig?.terrain || {};
     if (config.provider !== "selfhosted") return;
     const baseUrl = String(config.selfhosted?.baseUrl || "").trim();
@@ -6266,7 +6271,6 @@ async function initConfiguredTerrain(viewer) {
             viewer.__warzoneFlatTerrainProvider = flatProvider;
             viewer.scene.globe.maximumScreenSpaceError = originalSse;
             viewer.scene.globe.loadingDescendantLimit = originalLoadingLimit;
-            setSelfHostedTerrainCredit(false);
             logSelfHostedTerrain("errors=1 reason=tile_failed; using ellipsoid");
             viewer.scene.requestRender?.();
         });
@@ -6278,7 +6282,6 @@ async function initConfiguredTerrain(viewer) {
         if (viewer.__warzoneFocusedTerrainActive !== true) viewer.terrainProvider = provider;
         viewer.scene.globe.maximumScreenSpaceError = Math.max(8, originalSse);
         viewer.scene.globe.loadingDescendantLimit = Math.min(16, originalLoadingLimit);
-        setSelfHostedTerrainCredit(true);
         logSelfHostedTerrain("provider_ready=true");
         viewer.scene.requestRender?.();
     } catch (error) {
@@ -6427,11 +6430,10 @@ function getCesiumCreditContainer(globeEl) {
     if (!globeEl || typeof document === "undefined") return undefined;
     const existing = document.getElementById("warzone-cesium-credit-container");
     if (existing) return existing;
-    const container = document.createElement("div");
+    const container = document.createElement("aside");
     container.id = "warzone-cesium-credit-container";
-    container.hidden = true;
-    container.setAttribute("aria-hidden", "true");
-    globeEl.appendChild(container);
+    container.setAttribute("aria-label", "Map data attribution");
+    globeEl.after(container);
     return container;
 }
 function getContourOverlayState(viewer) {
@@ -9096,17 +9098,49 @@ function highlightAlertRegion(viewer, event) {
 }
 function labelCesiumCredits(creditsEl) {
     if (!creditsEl || typeof MutationObserver === "undefined") return;
+    const expand = creditsEl.querySelector('.cesium-credit-expand-link');
+    const overlay = creditsEl.querySelector('.cesium-credit-lightbox-overlay');
+    const close = overlay?.querySelector('.cesium-credit-lightbox-close');
+    if (expand && overlay && close) {
+        overlay.id = 'warzone-cesium-credit-details';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-label', 'Map data providers');
+        expand.setAttribute('aria-controls', overlay.id);
+        close.setAttribute('aria-label', 'Close map data attribution');
+        for (const control of [expand, close]) {
+            control.setAttribute('role', 'button');
+            control.tabIndex = 0;
+            control.addEventListener('keydown', event => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                control.click();
+            });
+        }
+        overlay.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                event.stopPropagation();
+                close.click();
+            }
+        });
+        expand.setAttribute('aria-expanded', 'false');
+        new MutationObserver(() => {
+            const opened = overlay.style.display === 'block';
+            if (String(opened) === expand.getAttribute('aria-expanded')) return;
+            expand.setAttribute('aria-expanded', String(opened));
+            (opened ? close : expand).focus({ preventScroll: true });
+        }).observe(overlay, { attributes: true, attributeFilter: ['style'] });
+    }
     const applyLabels = () => {
-        creditsEl.setAttribute("aria-label", "Map imagery credits");
         creditsEl.querySelectorAll("img").forEach((img) => {
             if (!img.hasAttribute("alt")) {
-                img.setAttribute("alt", "Map provider credit");
+                const link = img.closest('a');
+                img.alt = img.title || link?.title || link?.hostname || "Map provider credit";
             }
         });
         creditsEl.querySelectorAll("a").forEach((link) => {
             if (!link.getAttribute("aria-label")) {
                 const imgAlt = link.querySelector("img")?.getAttribute("alt");
-                const label = imgAlt || link.textContent?.trim() || "Map imagery credit";
+                const label = imgAlt || link.textContent?.trim() || link.title || link.hostname || "Map provider credit";
                 link.setAttribute("aria-label", label);
             }
         });
@@ -9139,8 +9173,10 @@ export function initWarzoneIntroGlobe() {
         skyAtmosphere: false,
         terrain: undefined,
         creditContainer: cesiumCreditsEl,
+        creditViewport: cesiumCreditsEl,
         imageryProvider: false,
     });
+    labelCesiumCredits(cesiumCreditsEl);
     viewer.__terrainVisible = true;
     viewer.__warzoneMapStyle = getInitialMapStyle();
     viewer.__warzoneActiveBasemapProvider = "";
@@ -9165,7 +9201,6 @@ export function initWarzoneIntroGlobe() {
 
 export async function initWarzoneGlobe(options = {}) {
     const globeEl = document.getElementById("warzone-globe");
-    const creditsEl = document.getElementById("warzone-map-credits");
     if (!globeEl) return null;
     const cesiumCreditsEl = getCesiumCreditContainer(globeEl);
     const initialMapStyle = getInitialMapStyle();
@@ -9200,7 +9235,8 @@ export async function initWarzoneGlobe(options = {}) {
         },
         skyAtmosphere: false,
         terrain: undefined,
-        creditContainer: selfHostedRequested ? (creditsEl || cesiumCreditsEl) : (cesiumCreditsEl || creditsEl),
+        creditContainer: cesiumCreditsEl,
+        creditViewport: cesiumCreditsEl,
         imageryProvider: false,
     });
     installGlobalCameraInteractionGuards(viewer);

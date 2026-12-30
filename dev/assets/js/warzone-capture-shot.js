@@ -7,6 +7,7 @@ export const CAPTURE_OPERATIONAL_OVERLAY_SELECTORS = Object.freeze([
 ]);
 
 let captureInFlight = false;
+const capturedMapCredits = new WeakMap();
 
 export function initWarzoneCaptureShot(viewer) {
     if (!viewer?.scene?.canvas) return null;
@@ -86,6 +87,7 @@ async function composeCaptureBlob(viewer) {
     await waitForOverlayFrame();
     await drawOperationalOverlayLayers(ctx, output, viewer.scene.canvas);
     await drawBranding(ctx, width, height);
+    await paintMapCaptureCredits(ctx, output);
     assertCaptureReadable(output, "branding");
     return new Promise((resolve, reject) => {
         try {
@@ -229,7 +231,15 @@ export function copyNextSceneFrame(viewer, onFrame) {
                 onFrame?.();
                 window.clearTimeout(timeoutId);
                 removePostRender?.();
-                resolve(output);
+                // Cesium updates the native credit DOM at endFrame, after postRender.
+                queueMicrotask(() => {
+                    try {
+                        capturedMapCredits.set(output, readMapCaptureCredits(document.getElementById("warzone-cesium-credit-container")));
+                        resolve(output);
+                    } catch (error) {
+                        reject(captureStageError(error, "map attribution"));
+                    }
+                });
             } catch (error) {
                 window.clearTimeout(timeoutId);
                 removePostRender?.();
@@ -238,6 +248,85 @@ export function copyNextSceneFrame(viewer, onFrame) {
         });
         scene.requestRender?.();
     });
+}
+
+export function readMapCaptureCredits(container) {
+    if (!container) return [];
+    const elements = container.querySelectorAll(".cesium-widget-credits .cesium-credit-wrapper, .cesium-credit-lightbox li, #wz-selfhosted-terrain-credit");
+    const unique = new Map();
+    for (const element of elements) {
+        const text = element.textContent.replace(/\s+/g, " ").trim();
+        const logos = [...element.querySelectorAll("img")].filter(image => image.src).map(image => ({
+            src: image.currentSrc || image.src,
+            label: image.title || image.alt || image.closest("a")?.hostname || "",
+        }));
+        if (text || logos.length) unique.set(JSON.stringify({ text, logos }), { text, logos });
+    }
+    return [...unique.values()];
+}
+
+export async function paintMapCaptureCredits(ctx, frame, { top, right = false } = {}) {
+    const credits = capturedMapCredits.get(frame) || [];
+    if (!credits.length) return;
+    const { width, height } = ctx.canvas;
+    const scale = Math.max(1, Math.min(2, width / 1200));
+    const padding = 8 * scale;
+    const gap = 5 * scale;
+    const rowHeight = 22 * scale;
+    const maxWidth = Math.floor(width * (top == null ? 0.7 : 0.48)) - padding * 2;
+    const rows = [];
+    const entries = await Promise.all(credits.map(async ({ text, logos }) => ({
+        text,
+        logos: await Promise.all(logos.map(async logo => {
+            try { return { image: await loadImage(logo.src) }; }
+            catch (error) {
+                if (!logo.label || logo.label === "Map provider credit") throw captureStageError(error, "map attribution");
+                return { text: logo.label };
+            }
+        })),
+    })));
+    ctx.save();
+    try {
+        ctx.font = `${13 * scale}px system-ui, sans-serif`;
+        ctx.textBaseline = "middle";
+        let row = [], rowWidth = 0;
+        for (const { text, logos } of entries) {
+            const parts = [...logos, ...text.split(" ").filter(Boolean).map(word => ({ text: word }))];
+            if (row.length) parts.unshift({ text: "·" });
+            for (const part of parts) {
+                const width = part.image ? Math.min(maxWidth, 18 * scale * part.image.naturalWidth / part.image.naturalHeight) : Math.min(maxWidth, ctx.measureText(part.text).width);
+                if (row.length && rowWidth + width > maxWidth) {
+                    rows.push({ parts: row, width: rowWidth - gap });
+                    row = [];
+                    rowWidth = 0;
+                }
+                row.push({ ...part, width });
+                rowWidth += width + gap;
+            }
+        }
+        if (row.length) rows.push({ parts: row, width: rowWidth - gap });
+        const boxWidth = Math.max(...rows.map(row => row.width)) + padding * 2;
+        const boxHeight = rows.length * rowHeight + padding;
+        const x = right ? width - boxWidth - padding : padding;
+        const y = top ?? height - boxHeight - padding;
+        if (y < 0 || y + boxHeight > height) throw new Error("Capture is too small to display the map attribution.");
+        ctx.fillStyle = "#111820";
+        ctx.fillRect(x, y, boxWidth, boxHeight);
+        ctx.fillStyle = "#fff";
+        rows.forEach(({ parts }, index) => {
+            let left = x + padding;
+            const center = y + padding / 2 + rowHeight * (index + 0.5);
+            for (const part of parts) {
+                if (part.image) {
+                    const logoHeight = part.width * part.image.naturalHeight / part.image.naturalWidth;
+                    ctx.drawImage(part.image, left, center - logoHeight / 2, part.width, logoHeight);
+                } else ctx.fillText(part.text, left, center, part.width);
+                left += part.width + gap;
+            }
+        });
+    } finally {
+        ctx.restore();
+    }
 }
 
 async function drawBranding(ctx, width, height) {

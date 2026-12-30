@@ -1,4 +1,5 @@
 import { cleanStructuredPlace, getReportedAreaBounds, getReportedGeography, hasFiniteCoordinates, hasTrustedMapCoordinates, readEventLocation } from "../../../apps/shared/event-location-policy.js";
+import { isProcurementHeadline } from "../../../apps/shared/map-event-policy.js";
 
 export function readReplayLocationEvidence(event) {
     const location = readEventLocation(event);
@@ -68,6 +69,19 @@ function illustrativeCountry(event,text) {
     const countries=new Set(matches.map(match=>resolveReplayCountryReference(match[1])).filter(Boolean));
     return countries.size===1?{country:[...countries][0],basis:'reported weapon association; launch location unknown'}:null;
 }
+
+function reportedStrikeLead(event) {
+    const title = event.display_title || event.displayTitle || event.title || '';
+    const summary = event.display_summary || event.displaySummary || event.summary || '';
+    const speculative = /\b(?:will|would|could|might|plans?|propos\w*|expected to|threaten\w*|capable of|simulat\w*|exercises?|drills?|trials?|test[- ](?:launch|firing)|unconfirmed|alleged|denied)\b/i;
+    const nonIncident = /\b(?:contracts?|procurement|sales?|purchases?|acquisitions?|prototypes?|unveil\w*|demonstrat\w*|develops?|developing|upgrades?|upgrading)\b/i;
+    if (isProcurementHeadline(title) || speculative.test(title) || nonIncident.test(title)) return '';
+    return [title, summary].map(value => value.replace(/<[^>]*>/g, ' ').split(/[.!?;](?:\s|$)/, 1)[0])
+        .find(lead => !speculative.test(lead) && !nonIncident.test(lead) &&
+            /\b(?:drones?|uavs?|missiles?|rockets?|tomahawks?|loitering munitions?)\b/i.test(lead) &&
+            /\b(?:hit|hits|struck|attacked|bombed|fired|launched|targeted|detonated|(?:strikes?|attacks?)\s+(?:on|against|in|near|reported|confirmed)|(?:reported|confirmed)\b[^.!?;]{0,45}\b(?:strikes?|attacks?))\b/i.test(lead)) || '';
+}
+
 // Categories may be supported by the report text when structured weapon data is absent.
 export function classifyEventReplay(event = {}, now = Date.now(), { allowIncidentArea = false } = {}) {
     const weapon = String(event.weapon_type || event.weaponType || event.metadata?.weapon_type || "").toLowerCase().replace(/[_-]/g, " ");
@@ -93,11 +107,19 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
     const country=eligible?illustrativeCountry(event,text):null;
     const origin=eligible?originPoint:null;
     const intelligence=classifyStrikeIntelligence(event);
-    // Area eligibility is not flight eligibility. Never infer a weapon from the generic strike category.
-    const animationKind = !eligible ? null
-        : intelligence.incidentType === 'Reported drone strike' && (kind === 'drone' || kind === 'neutral') ? 'drone'
-        : intelligence.incidentType === 'Reported cruise missile strike' && kind === 'cruise' ? 'cruise'
-        : intelligence.incidentType === 'Reported missile strike' && kind === 'missile' ? 'missile'
+    const strikeLead = reportedStrikeLead(event);
+    const evidenceKind = kindOf(strikeLead);
+    const disputed = /^(?:disputed|unverified)$/i.test(event.verification_state || event.corroboration_status || '');
+    if (!strikeLead && /^Reported .* strike$/.test(intelligence.incidentType)) {
+        intelligence.incidentType = 'Reported activity';
+        intelligence.visualizationEffect = 'reported-location';
+        intelligence.visualizationType = 'incident-only';
+    }
+    const animationKind = !eligible || !strikeLead || disputed ? null
+        : intelligence.incidentType === 'Reported drone strike' && [kind, evidenceKind].every(value => value === 'drone' || value === 'neutral') ? 'drone'
+        : intelligence.incidentType === 'Reported cruise missile strike' && kind === 'cruise' &&
+            (evidenceKind === 'cruise' || typedKind === 'cruise' && evidenceKind === 'missile') ? 'cruise'
+        : intelligence.incidentType === 'Reported missile strike' && kind === 'missile' && evidenceKind === 'missile' ? 'missile'
         : null;
     return {
         id: String(event.id || ""), eligible, available: located, kind, animationKind,

@@ -355,6 +355,72 @@ display: flex;
     }
 /* #endregion =========== */
 /* #region =========== MAP CREDITS =========== */
+#warzone-cesium-credit-container {
+    position: absolute;
+    inset: 0;
+    z-index: 23;
+    max-width: min(68ch, calc(100% - 1rem));
+    padding: 0;
+    color: #fff;
+    font: 1.2rem / 1 var(--text-font);
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    transform: scale(0.8);
+    bottom: 1.8rem;
+    left: auto;
+    right: 0;
+    top: auto;
+}
+
+#warzone-cesium-credit-container:empty {
+    display: none;
+}
+
+body.wz-pre-entry-active #warzone-cesium-credit-container {
+    position: fixed;
+    z-index: 101;
+}
+
+#warzone-cesium-credit-container .cesium-widget-credits {
+    display: block !important;
+    right: auto;
+    bottom: auto;
+    font: inherit;
+}
+
+#warzone-cesium-credit-container a,
+#warzone-cesium-credit-container [role="button"] {
+    color: #fff;
+    text-decoration: underline;
+}
+
+#warzone-cesium-credit-container :focus-visible {
+    outline: 2px solid #ffdf70;
+    outline-offset: 2px;
+}
+
+#warzone-cesium-credit-container .cesium-credit-lightbox-overlay {
+    position: absolute;
+    inset: auto;
+    bottom: calc(100% + 1rem);
+    right: 0;
+    width: 36rem;
+    max-width: 85vw;
+    height: auto;
+    max-height: 60vh;
+    overflow-y: auto;
+    background: transparent;
+    z-index: 100;
+}
+
+#warzone-cesium-credit-container .cesium-credit-lightbox {
+    position: relative;
+    margin: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
 .warzone-map-credits {
     display: flex;
     text-shadow: none;
@@ -363,7 +429,7 @@ display: flex;
     flex-direction: row;
     align-items: center;
     bottom: 2rem;
-    right: 2.5rem;
+    right: 23rem;
     position: absolute;
     z-index: 1;
     gap: 1.5rem;
@@ -377,7 +443,7 @@ body.wz-pre-entry-active .warzone-map-credits {
 }
 
 body.wz-pre-entry-complete .warzone-map-credits {
-    opacity: 0.4;
+    opacity: 0.5;
 }
 body.wz-basemap-selfhosted .warzone-map-credits {
     opacity: 1;
@@ -417,6 +483,8 @@ body.wz-basemap-selfhosted .warzone-map-credits__logo {
     display: flex !important;
     position: relative !important;
     text-shadow: none !important;
+    opacity: 0.7;
+    filter: grayscale(1);
     }
 
         .cesium-credit-textContainer *, .cesium-credit-logoContainer * {

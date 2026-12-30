@@ -1,6 +1,6 @@
 import { cloneNoticeTemplate, noticeField, noticeAction, setNoticeButtonLabel } from './warzone-notice-templates.js';
 import * as Cesium from 'cesium';
-import { copyNextSceneFrame, assertCaptureReadable, loadImage, downloadBlob, canUseSavePicker } from './warzone-capture-shot.js';
+import { copyNextSceneFrame, assertCaptureReadable, loadImage, downloadBlob, canUseSavePicker, paintMapCaptureCredits } from './warzone-capture-shot.js';
 import { noticeGeometryPoints, noticeStatus } from '../../../apps/shared/geospatial-notices.js';
 let activeCancel = null;
 export function captureRectangle(start, end, width, height) {
@@ -144,6 +144,7 @@ export async function composeNoticeCapture(viewer, notice, selection, { entity =
     ctx.drawImage(frame, selection.x * sx, selection.y * sy, selection.width * sx, selection.height * sy, 0, 0, width, height);
     const anchor = { x: (projected.x - selection.x) * ratio, y: (projected.y - selection.y) * ratio };
     await paintNoticeExport(ctx, notice, logos, capturedAt, width, height, anchor, 1);
+    await paintMapCaptureCredits(ctx, frame, { top: Math.round(height * 0.2), right: anchor.x < width / 2 });
     assertCaptureReadable(output, 'NOTAM annotations and branding');
     return new Promise((resolve, reject) => { output.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG encoding failed; no image was saved.')), 'image/png'); });
 }

@@ -22,6 +22,7 @@ $posterOutputs = @(
     (Join-Path $production 'pages\poster.html')
 )
 $stateKey = 'assets/.stratops-frontend-state.json'
+$marketingRouteNames = @(Get-Content -Raw -LiteralPath (Join-Path $root 'dev/marketing/config/routes.json') | ConvertFrom-Json | ForEach-Object { $_.name })
 
 
 function Get-PosterAssetReferences {
@@ -360,10 +361,14 @@ function Get-InvalidationPaths($Site, $Changed) {
         '/' + $key
         if ($key -ceq 'pages/index.html') { '/'; '/index.html' }
         if ($Site.App -and $key -cin @('poster/index.html','pages/poster.html')) { '/poster'; '/poster/' }
-        if (!$Site.App -and $key -cmatch '^pages/(about|advantage|capabilities|contact|intelligence|partners)\.html$') {
+        if (!$Site.App -and $key -cmatch '^pages/([a-z0-9-]+)\.html$' -and $Matches[1] -cin $marketingRouteNames) {
             $name = [IO.Path]::GetFileNameWithoutExtension($key)
             '/' + $name
             '/' + $name + '/'
+            '/' + $name + '.html'
+            '/pages/' + $name
+            '/pages/' + $name + '/'
+            if ($name -ceq 'advantage') { '/advantages'; '/advantages/'; '/advantages.html'; '/pages/advantages'; '/pages/advantages/'; '/pages/advantages.html' }
         }
     }
 }
@@ -533,6 +538,18 @@ function Complete-SitePublication($Plan) {
                 if ([int]$response.StatusCode -ne 200 -or $response.Headers['Content-Type'] -notmatch '^text/html' -or
                     (Get-ResponseBodyHash $response) -cne $index.SHA256) {
                     throw "Live HTML does not match the verified build: $($site.Domain)$path"
+                }
+                if (!$site.App) {
+                    foreach ($entry in $active | Where-Object { $_.Key -cmatch '^pages/([a-z0-9-]+)\.html$' -and $Matches[1] -cin $marketingRouteNames -and $_.Key -cne 'pages/index.html' }) {
+                        $name = [IO.Path]::GetFileNameWithoutExtension($entry.Key)
+                        $routePath = '/' + $name
+                        if ($routePath -cnotin $paths) { continue }
+                        $response = Invoke-WebRequest -Uri ("https://" + $site.Domain + $routePath) -UseBasicParsing -TimeoutSec 30
+                        if ([int]$response.StatusCode -ne 200 -or $response.Headers['Content-Type'] -notmatch '^text/html' -or
+                            (Get-ResponseBodyHash $response) -cne $entry.SHA256) {
+                            throw "Live marketing route does not match the verified build: $($site.Domain)$routePath"
+                        }
+                    }
                 }
             }
         }

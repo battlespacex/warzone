@@ -52,3 +52,27 @@ body.wz-report-capture-mode .wz-aircraft-focus-panel {
 .cesium-viewer-bottom {
     display: none !important;
 }
+
+/* Report images include the provider list that Cesium normally keeps in its lightbox. */
+body.wz-report-capture-mode #warzone-cesium-credit-container .cesium-credit-lightbox-overlay {
+    display: block !important;
+    position: static;
+    background: transparent;
+}
+
+body.wz-report-capture-mode #warzone-cesium-credit-container .cesium-credit-lightbox {
+    position: static;
+    min-height: 0;
+    margin: 0 !important;
+    background: transparent;
+}
+
+body.wz-report-capture-mode #warzone-cesium-credit-container .cesium-credit-lightbox ul {
+    margin: 0;
+    padding: 0 0 0 1rem;
+    font: inherit;
+}
+
+body.wz-report-capture-mode #warzone-cesium-credit-container :is(.cesium-credit-expand-link, .cesium-credit-lightbox-title, .cesium-credit-lightbox-close) {
+    display: none !important;
+}

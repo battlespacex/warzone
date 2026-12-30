@@ -49,6 +49,31 @@ test('area-only reports never gain a flight animation from a generic strike cate
         assert.equal(info.animationKind, null, title);
     }
 });
+test('equipment, future plans and technology coverage keep location context without flight playback', () => {
+    const examples = [
+        'Air force orders new attack drones',
+        'Military plans to launch cruise missiles next year',
+        'Manufacturer unveils technology for cruise missile strikes',
+        'New missile prototype launched in a drill',
+        'Cruise missile factory opens in Iran',
+    ];
+    for (const title of examples) {
+        const info = classifyEventReplay({ ...event, category: 'strike', title }, Date.now(), { allowIncidentArea: true });
+        assert.equal(info.animationKind, null, title);
+        assert.equal(info.available, true, title);
+        assert.equal(info.intelligence.incidentType, 'Reported activity', title);
+    }
+    for (const [title, weapon, kind] of [
+        ['Cruise missiles hit a warehouse', 'cruise_missile', 'cruise'],
+        ['Attack drones struck a depot', 'drone', 'drone'],
+        ['Ballistic missiles hit a depot', 'missile', 'missile'],
+    ]) {
+        assert.equal(classifyEventReplay({ ...event, title, weapon_type: weapon }).animationKind, kind, title);
+    }
+    const unrelatedType = { ...event, weapon_type: 'unknown', title: 'Attack drones struck a depot',
+        original_source_content: 'The base also manufactures cruise missiles.' };
+    assert.notEqual(classifyEventReplay(unrelatedType).animationKind, 'cruise');
+});
 test('missing, synthetic and regional coordinates yield summaries without guessed positions', () => {
     for (const patch of [{ lat: null }, { lon: undefined }, { location_precision: 'REGIONAL' }, { location_method: 'country_centroid' }, { location_method: 'synthetic' }]) {
         const info = classifyEventReplay({ ...event, ...patch }); assert.equal(info.available, false, JSON.stringify(patch)); assert.equal(info.impact, null);
@@ -436,12 +461,15 @@ test('public fictional playback uses a model, holds the finished view and fades 
     for (let i = 4; i <= 43; i++)h.tick(i * 100);
     assert.ok(c.following.some(([, offset]) => offset?.z === 450 &&
         Math.hypot(offset.x - initialOffset.x, offset.y - initialOffset.y) > 300), 'the camera changes its offset as the flyby turns');
-    assert.equal(completion.show, true);
-    assert.ok(completion.ellipse.material.color.alpha > 0.99);
+    assert.equal(completion.show, false);
+    assert.equal(object.show, false);
+    assert.equal(trail.show, false);
     const arrivalProgress = h.replay.getState().progress;
     h.tick(4400);
     assert.equal(h.replay.getState().progress, arrivalProgress);
     c.flights[1].options.complete();
+    assert.equal(completion.show, true);
+    assert.ok(completion.ellipse.material.color.alpha > 0.99);
     for (let i = 45; i <= 129; i++)h.tick(i * 100);
     assert.equal(completion.ellipse.material.color.alpha, 1);
     for (let i = 130; i <= 135; i++)h.tick(i * 100);
@@ -453,6 +481,36 @@ test('public fictional playback uses a model, holds the finished view and fades 
     assert.deepEqual(c.returns[0].destination, c.snapshot.destination);
     assert.equal(h.entities.size, 0);
     assert.equal(h.tasks.size, 0);
+});
+
+test('fictional completion keeps its shared terrain anchor after the arrival camera starts', () => {
+    const h = harness(), c = cameraHarness(h);
+    h.css['--warzone-replay-demo-pulse-duration-ms'] = '8000';
+    let terrain = 200;
+    h.viewer.scene.globe = { getHeight: () => terrain };
+    h.replay.load('missile', null, { preview: true, managed: true, presentationAnchor: { lon: 40, lat: 25 } });
+    const [model, circle, trail] = h.entities;
+    h.replay.frame();
+    c.flights[0].options.complete();
+    const progressAt = ms => h.replay.seek(ms / (4000 + 8000 + 3500 + 750));
+    progressAt(3950);
+    assert.ok(model.model.color.alpha > 0 && model.model.color.alpha < 1);
+    assert.ok(trail.polyline.material.color.alpha > 0 && trail.polyline.material.color.alpha < 1);
+    terrain = 400;
+    progressAt(4001);
+    const anchor = h.replay.getCompletionPosition();
+    assert.equal(anchor.height, 400);
+    assert.ok(Math.abs(anchor.lat - model.position.lat) < 1e-9);
+    assert.ok(Math.abs(anchor.lon - model.position.lon) < 1e-9);
+    assert.equal(c.flights[1].sphere.center, anchor);
+    assert.equal(circle.show, false);
+    terrain = 700;
+    c.flights[1].options.complete();
+    progressAt(5000);
+    assert.equal(circle.show, true);
+    assert.equal(circle.position, anchor);
+    assert.equal(h.replay.getCompletionPosition(), anchor);
+    h.replay.dispose();
 });
 
 test('each cinematic GLB uses the same local presentation geometry regardless of the report', () => {

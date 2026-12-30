@@ -7,7 +7,19 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const CssMinimizerPlugin = require('css-minimizer-webpack-plugin');
 const domains = require('./apps/shared/stratops-domains.json');
 const contactSettings = require('./dev/marketing/config/contact.json');
-const marketingRoutes = require('./dev/marketing/config/routes.json');
+const publicRoutes = require('./dev/marketing/config/public-routes.cjs');
+const marketingRoutes = publicRoutes.routes;
+
+class CleanMarketingUrlsPlugin {
+  apply(compiler) {
+    compiler.hooks.compilation.tap('CleanMarketingUrlsPlugin', compilation => {
+      HtmlWebpackPlugin.getHooks(compilation).beforeEmit.tap('CleanMarketingUrlsPlugin', data => {
+        data.html = publicRoutes.normalizeHtml(data.html);
+        return data;
+      });
+    });
+  }
+}
 
 // Marketing output is always separate from the operational app's production/ directory.
 // Both builds reuse dev/assets/fonts/stratops without modifying that source directory.
@@ -35,7 +47,7 @@ module.exports = (_env = {}, argv = {}) => {
       .replace("{{STRATOPS_ACCOUNT_DIALOG}}", () => fs.readFileSync(path.join(root, 'dev/partials/stratops-account.html'), 'utf8'))
       .replace(/{{PORTAL_ORIGIN}}/g, portalDomains.portalOrigin)
       .replace(/{{HOME_PREFIX}}/g, page === 'index' ? '' : '/')
-      .replace(/{{DOMAIN_LINK_(\w+)}}/g, (_, domain) => page === 'index' ? '#domains' : '/capabilities/#' + domain)
+      .replace(/{{DOMAIN_LINK_(\w+)}}/g, (_, domain) => page === 'index' ? '#domains' : '/capabilities#' + domain)
       .replace(/{{NAV_GROUP_(\w+)}}/g, (_, section) => marketingRoutes.find(r => r.name === page)?.parent === section.toLowerCase() ? 'data-current-section' : '')
       .replace(/{{NAV_ROUTE_([\w-]+)}}/g, (_, route) => page === route ? 'aria-current="page"' : '')
       .replace(/{{NAV_(HOME|ADVANTAGE|CAPABILITIES|INTELLIGENCE|ABOUT|PARTNERS|CONTACT|LEGAL)}}/g,
@@ -70,6 +82,7 @@ module.exports = (_env = {}, argv = {}) => {
         STRATOPS_ACCOUNTS_PUBLIC: JSON.stringify((process.env.STRATOPS_ACCOUNTS_PUBLIC ?? "true") === "true"),
       }),
       ...(!isDev ? [new MiniCssExtractPlugin({ filename: 'assets/site.[contenthash:8].css' })] : []),
+      new CleanMarketingUrlsPlugin(),
       // Build only the active marketing pages declared in config/routes.json.
       ...marketingRoutes.map(route => buildPage(route.name)),
       new HtmlWebpackPlugin({ template: path.join(siteRoot, 'pages/404.html'), filename: 'pages/404.html', inject: false }),
@@ -88,7 +101,7 @@ module.exports = (_env = {}, argv = {}) => {
             to: 'assets/images/web/battlespacex-full-logo.svg'
           }] : []),
           { from: 'dev/marketing/seo/robots.txt', to: 'robots.txt' },
-          { from: 'dev/marketing/seo/sitemap.xml', to: 'sitemap.xml' },
+          { from: 'dev/marketing/seo/sitemap.xml', to: 'sitemap.xml', transform: content => publicRoutes.normalizeSitemap(content.toString('utf8')) },
           ...['mkt-report-dashboard.webp', 'mkt-notam-shot.webp', 'mkt-military-3d.webp', 'mkt-operational-globe.webp'].map(name => ({
             from: 'dev/assets/images/web/' + name,
             to: 'assets/images/web/' + name,
@@ -120,23 +133,19 @@ module.exports = (_env = {}, argv = {}) => {
         { directory: illustrationAssets, publicPath: '/assets/images/illustration', watch: false },
         { directory: path.join(root, 'dev/assets/fonts/stratops'), publicPath: '/assets/fonts/stratops', watch: false }
       ],
-      // Friendly URLs resolve to HTML files in one generated pages/ directory.
-      // Keep public URLs and canonical tags unchanged (/about/, /intelligence/, etc.).
-      historyApiFallback: {
-        disableDotRule: true,
-        rewrites: [
-          // Missing assets must return a real 404, not an HTML page.
-          { from: /^\/assets\//, to: context => context.parsedUrl.pathname },
-          { from: /^\/(?:index\.html)?$/, to: '/pages/index.html' },
-          ...marketingRoutes.filter(route => route.name !== 'index').map(({ name }) => ({
-            from: new RegExp('^/' + name + '/?$'), to: '/pages/' + name + '.html'
-          })),
-          { from: /^\/404\/?$/, to: '/pages/404.html' }
-        ]
-      },
+      // Resolve clean marketing URLs before webpack's asset middleware.
+      // Unknown URLs must not fall back to the homepage.
+      historyApiFallback: false,
       hot: true, liveReload: true, headers: { 'Cache-Control': 'no-store' },
       setupMiddlewares(middlewares, devServer) {
         require('./scripts/dev-stratops-accounts.cjs').mountDevStratOpsAccounts(devServer.app);
+        middlewares.unshift({ name: 'clean-marketing-routes', middleware: (req, res, next) => {
+          if ((req.method === 'GET' || req.method === 'HEAD') && /^\/404\/?(?:\?|$)/.test(req.url)) {
+            req.url = req.url.replace(/^\/404\/?/, '/pages/404.html');
+            return next();
+          }
+          return publicRoutes.routeMiddleware(req, res, next);
+        } });
         return middlewares;
       },
       client: { overlay: { errors: true, warnings: false, runtimeErrors: true } }

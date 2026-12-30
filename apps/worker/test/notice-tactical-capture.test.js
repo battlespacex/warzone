@@ -3,18 +3,18 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {noticeGeometryPoints,noticeStatus,validateGeometry,intersectsBounds,containsNotice} from '../../shared/geospatial-notices.js';
 const code=fs.readFileSync(new URL('../../../dev/assets/js/warzone-notice-capture.js',import.meta.url),'utf8');
 function harness({logoError=false,taint=false,offscreen=false}={}){
- const elements=[],canvases=[],listeners=new Map(),windowListeners=new Map(),downloads=[],logos=[],compositions=[];
+ const elements=[],canvases=[],listeners=new Map(),windowListeners=new Map(),downloads=[],logos=[],compositions=[],attributions=[];
  class Element{constructor(tag){this.tag=tag;this.style={};this.children=[];this.events=new Map();this.classes=new Set();this.classList={toggle:(name,on)=>on?this.classes.add(name):this.classes.delete(name)};}setAttribute(){}append(...nodes){this.children.push(...nodes);}addEventListener(name,fn){this.events.set(name,fn);}removeEventListener(name){this.events.delete(name);}closest(selector){return selector==='button'&&this.tag==='button'?this:null;}getBoundingClientRect(){return {width:550,height:100};}setPointerCapture(){}releasePointerCapture(){}remove(){const i=elements.indexOf(this);if(i>=0)elements.splice(i,1);}getContext(){if(!this.ctx)this.ctx={draws:[],texts:[],drawImage(...args){this.draws.push(args);},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},save(){},restore(){},measureText(text){return {width:text.length*6};},fillText(text){this.texts.push(text);}};return this.ctx;}toBlob(fn,type){fn(new Blob(['fixture only'],{type}));}}
  const sceneCanvas={width:1600,height:1200,getBoundingClientRect:()=>({left:20,top:40,width:800,height:600})};
  const viewer={scene:{canvas:sceneCanvas,globe:{tilesLoaded:true},screenSpaceCameraController:{enableInputs:true}}};
  const c=vm.createContext({Cesium:{...RealCesium,SceneTransforms:{worldToWindowCoordinates:()=>offscreen?{x:900,y:800}:{x:300,y:250}}},noticeGeometryPoints,noticeStatus,
-  copyNextSceneFrame:async(_viewer,fn)=>{fn?.();return sceneCanvas;},assertCaptureReadable(){if(taint)throw Error('Canvas security blocked');},loadImage:async url=>{if(logoError)throw Error('Logo unavailable');const image={src:url,naturalWidth:400,naturalHeight:80};logos.push(image);return image;},downloadBlob:(blob,name)=>downloads.push({blob,name}),canUseSavePicker:()=>false,
+  copyNextSceneFrame:async(_viewer,fn)=>{fn?.();return sceneCanvas;},paintMapCaptureCredits:async(ctx,frame)=>attributions.push({ctx,frame}),assertCaptureReadable(){if(taint)throw Error('Canvas security blocked');},loadImage:async url=>{if(logoError)throw Error('Logo unavailable');const image={src:url,naturalWidth:400,naturalHeight:80};logos.push(image);return image;},downloadBlob:(blob,name)=>downloads.push({blob,name}),canUseSavePicker:()=>false,
   getComputedStyle:()=>({getPropertyValue:name=>name==='--wz-notice-export-max-pixels'?'16000000':''}),Blob,document:{documentElement:{},querySelectorAll:()=>[],createElement:tag=>{const el=new Element(tag);if(tag==='canvas')canvases.push(el);return el;},body:{append:el=>elements.push(el)},addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:name=>listeners.delete(name)},
   window:{addEventListener:(name,fn)=>windowListeners.set(name,fn),removeEventListener:name=>windowListeners.delete(name)}});
 installNoticeTemplates(c);
  vm.runInContext(code.replace(/^\uFEFF/,'').replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,''),c);
  c.paintNoticeExport=async(...args)=>compositions.push(args);
- return {c,viewer,elements,canvases,listeners,windowListeners,downloads,logos,compositions,event(el,type,x,y,target=el){el.events.get(type)({type,target,clientX:x+20,clientY:y+40,pointerId:1,button:0,preventDefault(){},stopPropagation(){}});}};
+ return {c,viewer,elements,canvases,listeners,windowListeners,downloads,logos,compositions,attributions,sceneCanvas,event(el,type,x,y,target=el){el.events.get(type)({type,target,clientX:x+20,clientY:y+40,pointerId:1,button:0,preventDefault(){},stopPropagation(){}});}};
 }
 const notice=()=>({id:'fixture',sourceId:'A0001/26',title:'NOTAM A0001/26',noticeType:'notam',country:'India',provider:'notac',geometry:{type:'Point',coordinates:[65,24]},effectiveFrom:new Date(Date.now()-60000).toISOString(),effectiveUntil:new Date(Date.now()+3600000).toISOString(),metadata:{}});
 
@@ -46,6 +46,7 @@ test('capture rectangle clamps reverse drags and native crop preserves DPI, geog
  const blob=await h.c.composeNoticeCapture(h.viewer,notice(),{x:100,y:100,width:400,height:300});assert.equal(blob.type,'image/png');
  const out=h.canvases[0];assert.equal(out.width,800);assert.equal(out.height,600);assert.deepEqual(out.ctx.draws[0].slice(1),[200,200,800,600,0,0,800,600]);assert.equal(out.ctx.draws[0][0],h.viewer.scene.canvas);
  assert.equal(h.logos.length,2);assert.equal(h.compositions[0][1].sourceId,'A0001/26');assert.ok(Number.isFinite(h.compositions[0][3].getTime()));assert.equal(h.downloads.length,0);
+ assert.deepEqual(h.attributions,[{ctx:out.ctx,frame:h.sceneCanvas}]);
 });
 test('capture composition receives exported pixel coordinates when framebuffer axes differ',async()=>{
  const h=harness(),moves=[],create=h.c.document.createElement;h.viewer.scene.canvas.height=1800;

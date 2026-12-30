@@ -290,17 +290,14 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     let listener = () => { };
     let route = null, routeSamples = [], locationOnly = false, incidentLabel = '', failure = null, loadingSince = null;
     let stageTransform = null, completionPosition = null, completionHeight = null;
-    // The decorative surface overlay must not inherit the airborne preview endpoint's height.
-    // Keep the synthetic path itself unchanged.
-    const updateCompletionPosition = (endpoint, force = false) => {
+    // Sample the vertical projection of the fictional endpoint before arrival.
+    // Keep one anchor for the circle, arrival framing and report card during the reveal.
+    const updateCompletionPosition = endpoint => {
         const cartographic = Cesium.Cartographic.fromCartesian(endpoint);
         const sampled = viewer.scene.globe?.getHeight?.(cartographic);
-        const height = Number.isFinite(sampled) ? sampled : (force ? 0 : completionHeight ?? 0);
-        if (force || !completionPosition || height !== completionHeight) {
-            completionHeight = height;
-            completionPosition = Cesium.Cartesian3.fromRadians(cartographic.longitude, cartographic.latitude, height);
-            if (ring && stageTransform) ring.position = completionPosition;
-        }
+        completionHeight = Number.isFinite(sampled) ? sampled : completionHeight ?? 0;
+        completionPosition = Cesium.Cartesian3.fromRadians(cartographic.longitude, cartographic.latitude, completionHeight);
+        if (ring) ring.position = completionPosition;
         return completionPosition;
     };
     const stageOffset = t => {
@@ -466,15 +463,19 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         const attitude = stageTransform ? stageAttitude(flight) : route
             ? replayPresentationAttitude(route.start, route.end, flight, route.baseHeight, route.endHeight, route.peak) : { heading: 0, pitch: 0 };
         model.orientation = createReplayOrientation(position, attitude, style, kind);
+        const handoffMs = Math.max(1, Math.min(flightDuration(), style['line-fade-duration']));
+        const fadeBeforeContext = Boolean(stageTransform && managedPlayback);
+        const handoff = fadeBeforeContext ? Math.max(0, Math.min(1, (flightDuration() - elapsed) / handoffMs)) : 1;
+        const handoffAlpha = handoff * handoff * (3 - 2 * handoff);
         if (model.model) Object.assign(model.model, {
             scale: isDemo() && !stageTransform ? style.demoScale : style.scale,
-            minimumPixelSize: isDemo() && !stageTransform ? style.demoMinPx : style['min-pixel-size'], maximumScale: style['scale-max']
+            minimumPixelSize: isDemo() && !stageTransform ? style.demoMinPx : style['min-pixel-size'], maximumScale: style['scale-max'],
+            ...(fadeBeforeContext && { color: Cesium.Color.WHITE.withAlpha(handoffAlpha) })
         });
         model.show = locationOnly || showModel && !!route && flight < 1;
         model.label.show = locationOnly || synthetic && !stageTransform && (isDemo() || style['label-show'] >= 0.5);
         model.label.font = style.labelFont;
         ring.show = !locationOnly && showImpact && (!route || flight >= 1);
-        if (stageTransform && ring.show) updateCompletionPosition(routeSamples.at(-1));
         const radius = isDemo() ? style.demoRadius : Math.max(1, style['impact-radius'] * style['impact-scale'] * (0.2 + impactProgress));
         if (isDemo()) {
             const fade = Math.max(0, 1 - impactProgress);
@@ -515,13 +516,6 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         if (line) {
             line.show = showLine;
             const opacity = style['line-opacity'] * Math.min(1, elapsed / Math.max(1, style['line-fade-duration']));
-            // The fictional airborne endpoint and the terrain context are separate graphics.
-            // Fade the public preview before the ground-context pulse is shown.
-            const fadeBeforeContext = Boolean(stageTransform && managedPlayback && isDemo());
-            const handoffMs = Math.max(1, Math.min(flightDuration(), style['line-fade-duration']));
-            const handoffAlpha = fadeBeforeContext
-                ? Math.max(0, Math.min(1, (flightDuration() - elapsed) / handoffMs))
-                : 1;
             if (isDemo()) {
                 line.polyline.width = style.demoTrailWidth;
                 line.polyline.material.color = style.demoTrailColor
@@ -542,11 +536,16 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         }
         if (route && flight >= 1 && !arrival) {
             arrival = true;
+            if (stageTransform) updateCompletionPosition(routeSamples.at(-1));
             if (cameraOwned && viewer.camera.flyToBoundingSphere) {
                 releaseCamera();
                 const generation = ++cameraGeneration;
                 if (isDemo()) framing = true;
-                const settled = () => { if (generation === cameraGeneration) framing = false; };
+                const settled = () => {
+                    if (generation !== cameraGeneration) return;
+                    framing = false;
+                    if (fadeBeforeContext) draw();
+                };
                 viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(stageTransform ? completionPosition || position : position, Math.max(1, radius)), {
                     duration: style['camera-transition-duration'] / 1000,
                     offset: new Cesium.HeadingPitchRange(0, -Math.PI / 4, Math.max(
@@ -556,6 +555,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
                 });
             }
         }
+        if (fadeBeforeContext && framing) ring.show = false;
         viewer.scene.requestRender();
         listener({ progress, playing, completed: progress >= 1, completionVisible: Boolean(stageTransform && ring.show && impactProgress < 1), trailPositions });
     };
@@ -665,7 +665,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
         rings = locationOnly || isDemo() ? [] : viewer.__warzone?.createReplayImpactRings?.(target.lon, target.lat, maxImpactRadius) ||
             [viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(target.lon, target.lat), ellipse: createImpactSurface(maxImpactRadius) })];
         ring = locationOnly ? { show: false } : rings[0] || viewer.entities.add({
-            id: `${task}:impact`, position: stageTransform ? updateCompletionPosition(routeSamples.at(-1), true) : anchor,
+            id: `${task}:impact`, position: stageTransform ? updateCompletionPosition(routeSamples.at(-1)) : anchor,
             ellipse: isDemo() ? {
                 semiMajorAxis: style.demoRadius, semiMinorAxis: style.demoRadius, granularity: style.areaGranularity,
                 // With no explicit height, Cesium drapes the ellipse over the terrain.
@@ -695,8 +695,8 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             updateDemoLabel();
             ring.ellipse.semiMajorAxis = ring.ellipse.semiMinorAxis = style.demoRadius;
             ring.ellipse.material = stageTransform ? pulseMaterial() : createReportedAreaMaterial(false, style.demoCompletion);
-            if (stageTransform) {
-                updateCompletionPosition(routeSamples.at(-1), true);
+            if (stageTransform && !arrival) {
+                updateCompletionPosition(routeSamples.at(-1));
             }
         }
         draw();
@@ -935,7 +935,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             if (state.completionVisible && reportContext.hidden) {
                 reportContext.hidden = false;
                 unsubscribeAreaPosition?.();
-                unsubscribeAreaPosition = trackReportedAreaPanel(viewer, reportContext, () => historical?.getCompletionPosition?.() || historical?.getPosition(), { placement: 'above-right' });
+                unsubscribeAreaPosition = trackReportedAreaPanel(viewer, reportContext, () => historical?.getCompletionPosition(), { placement: 'above-right' });
             } else if (!state.completionVisible && !reportContext.hidden) {
                 reportContext.hidden = true;
                 unsubscribeAreaPosition?.();

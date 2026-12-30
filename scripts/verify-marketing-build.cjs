@@ -4,8 +4,9 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const site = path.join(root, 'public-site');
 const test = (relative) => fs.existsSync(path.join(site,relative));
-const required = ['pages/index.html','pages/advantage.html','pages/capabilities.html','pages/intelligence.html','pages/about.html',
- 'pages/partners.html','pages/contact.html','pages/404.html','sitemap.xml','robots.txt','assets/stratops.svg',
+const { routes, publicOrigin, canonicalPath, artifactPath, normalizeHtml, normalizeSitemap } = require('../dev/marketing/config/public-routes.cjs');
+const pageFiles = routes.map(({name}) => artifactPath(name).slice(1));
+const required = [...pageFiles, 'pages/404.html','sitemap.xml','robots.txt','assets/stratops.svg',
  'assets/fonts/stratops/stratops-icon-font.woff'];
 let errors = [];
 for (const rel of required) if (!test(rel)) errors.push('Missing marketing artifact: public-site/'+rel);
@@ -15,12 +16,21 @@ else {
  if (!assetNames.some(n => /^site\.[a-f0-9]{8}\.js$/.test(n))) errors.push('Compiled marketing JS missing');
  if (!assetNames.some(n => /^site\.[a-f0-9]{8}\.css$/.test(n))) errors.push('Compiled marketing CSS missing');
 }
-for(const p of ['pages/index.html','pages/advantage.html','pages/capabilities.html','pages/intelligence.html','pages/about.html','pages/partners.html','pages/contact.html']){
+for(const {name} of routes){
+ const p=artifactPath(name).slice(1);
  const filename=path.join(site,p);
  if (!fs.existsSync(filename)) continue;
  const content=fs.readFileSync(filename,'utf8');
  if (/\<\%[=-]?|\{\{NAV_/.test(content)) errors.push('Unresolved template in '+p);
  if(!/<title>/.test(content) || !/rel="canonical"/.test(content)) errors.push('Missing SEO metadata in '+p);
+ const canonical = content.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0];
+ const href = canonical?.match(/\bhref=["']([^"']+)["']/i)?.[1];
+ if (href !== publicOrigin + canonicalPath(name)) errors.push('Incorrect canonical URL in '+p+': '+href);
+ if (normalizeHtml(content) !== content) errors.push('Non-canonical marketing links in '+p);
+}
+if (test('sitemap.xml')) {
+ const sitemap = fs.readFileSync(path.join(site,'sitemap.xml'),'utf8');
+ if (normalizeSitemap(sitemap) !== sitemap) errors.push('Non-canonical marketing URLs in sitemap.xml');
 }
 if(!process.argv.includes('--marketing-only') && !fs.existsSync(path.join(root,'production/pages/index.html'))) errors.push('Operational production/pages/index.html is missing');
 if(errors.length){errors.forEach(e=>console.error('[build-check] '+e));process.exit(1)}

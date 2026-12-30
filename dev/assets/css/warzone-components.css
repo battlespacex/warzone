@@ -3336,6 +3336,17 @@ body.is-map-layers-open .wz-map-layers-pane {
     z-index: 11000;
 }
 
+.wz-about .wz-modal-box a {
+    text-decoration: underline;
+}
+
+.wz-about .wz-modal-box .stratops-site-url {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: 2rem 0 0;
+}
+
 .wz-about.is-visible~.warzone-ui-shell .wz-dock,
 .wz-about.is-visible~.warzone-ui-shell .warzone-region-bar,
 .wz-about.is-visible~.warzone-ui-shell .warzone-actions {

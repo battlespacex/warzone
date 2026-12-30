@@ -225,7 +225,8 @@ p.sec-tag {
   min-height: min(44svh, 800px);
   /* border-bottom: 2px solid var(--border-color);
   backdrop-filter: blur(5px); */
-  margin-bottom: 50px;
+  padding-bottom: 15px;
+  margin-bottom: 35px;
 }
 
 
@@ -2619,8 +2620,8 @@ a.dock-chip:focus-visible {
 @media (max-width: 980px) {
   .page-banner {
     min-height: auto;
-    padding-top: 100px;
-    margin-bottom: 30px
+    padding: 100px 0 10px;
+    margin-bottom: 20px
   }
 
   .banner--split .banner-inner {

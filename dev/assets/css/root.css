@@ -1771,7 +1771,6 @@
     :root {
 
         /* AIR GLB SIZE — normal and Focus share this curve */
-
         --warzone-live-naval-focus-initial-distance: 600;
         --warzone-live-naval-ctr-focused-distance: 600;
     }
@@ -1802,11 +1801,6 @@
         --warzone-satellite-model-rotate-x-deg: 40;
         --warzone-satellite-model-rotate-y-deg: 0;
     }
-}
-
-/* 4K or wider, at least 3840 CSS pixels */
-@media (min-width: 3840px) {
-    :root {}
 }
 
 /* #endregion =========== */

@@ -1871,7 +1871,7 @@ svg:not(.icon-library) {
 }
 
 .workflow-steps li h3 {
-  margin: 20px 0 7px;
+  margin: 20px 0 10px;
   font: 600 var(--fs-h4) var(--heading-font);
   text-transform: uppercase;
   letter-spacing: 2px;
