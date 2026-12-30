@@ -1,5 +1,5 @@
 import { getPublicEventQuality } from "./public-event-quality.js";
-import { cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
+import { INCIDENT_GEOGRAPHY_POLICY, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 
 function normalizeToken(value = "") {
@@ -1632,7 +1632,9 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         (incidentLocation.latitude != null && incidentLocation.longitude != null &&
             !isConsistentReportCountry(incidentLocation.latitude, incidentLocation.longitude, geo.code));
     const countryEvidence = Boolean(geo.namedCountry || (incidentLocation.country && /^text_/i.test(incidentLocation.method || "")));
-    const country = inconsistent || !countryEvidence || item.raw?._geography_unverified ? "" : geo.country || "";
+    const approvedGeography = incidentLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY || item.category === 'cyber';
+    const country = !approvedGeography || inconsistent || !countryEvidence || (!geo.authoritative && item.raw?._geography_unverified)
+        ? "" : geo.country || "";
     const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : "";
     const level = !country ? "unresolved" : incidentLocation.level === "city" ? "city" :
         incidentLocation.level === "administrative" ? "administrative" : incidentLocation.level === "exact" ? "exact" : "country";
@@ -1666,6 +1668,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         country: stripNonEnglishText(country, "") || null,
         location_precision: level === "city" ? "LOCAL" : level === "exact" ? "EXACT" : country ? "REGIONAL" : null,
         location_level: level,
+        location_policy_version: incidentLocation.policy_version || null,
         location_bounds: country ? getReportedAreaBounds({
             level, event_country: country, bounds: incidentLocation.bounds,
         }) : null,

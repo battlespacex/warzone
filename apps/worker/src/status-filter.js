@@ -1,5 +1,6 @@
 // apps/worker/src/status-filter.js
 // StratOps cyber + airspace + infrastructure status relevance filter.
+import { classifyCyberRelevance, readCyberIncidentGeography } from "../../shared/cyber-relevance.js";
 
 const GPS_KEYWORDS = [
   "gps jamming",
@@ -482,12 +483,16 @@ function hasOperationalStatusSignal(text = "", category = "general") {
 }
 
 function enrichStatusItem(item = {}, options = {}) {
+  const cyber = classifyCyberRelevance(item);
+  if (cyber.cyber) {
+    const country = readCyberIncidentGeography(item, cyber)?.country || null;
+    return { ...item, category: 'cyber_advisory', severity: item.severity || 'unknown', country, region: null, lat: null, lon: null,
+      is_status_relevant: cyber.verdict === 'relevant' };
+  }
   // Only the dedicated official adapters produce this structured contract.
   const signal = item.raw?.status_signal;
-  if ((item.source_id === "cisa-kev" && signal?.kind === "vulnerability") ||
-      (item.source_id === 'easa-czib' && signal?.kind === 'aviation_advisory') ||
+  if ((item.source_id === 'easa-czib' && signal?.kind === 'aviation_advisory') ||
       (item.source_id === 'ioda-summary' && signal?.kind === 'network_activity') ||
-      (item.source_id === 'alienvault-otx' && signal?.kind === 'threat_intelligence') ||
       (['cloudflare-radar','cloudflare-radar-l3','cloudflare-radar-l7'].includes(item.source_id) && ['internet_outage','network_activity'].includes(signal?.kind)) ||
       (item.source_id === "faa-nas-status" && signal?.domain === "airspace")) {
     return { ...item, category: signal.domain === "cyber" ? "cyber_advisory" : "aviation_disruption",

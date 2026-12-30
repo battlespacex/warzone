@@ -1,4 +1,5 @@
 import { isSatelliteSourcePreviewUrl, resolveSatelliteSourcePreview } from "../../shared/satellite-source-preview.js";
+import { isPublicNewsReport, matchesObservationCentre } from "../../shared/event-location-policy.js";
 
 const PUBLIC_SATELLITE_STATUSES = new Set(["available", "pending", "searching", "processing", "retryable_error"]);
 const SATELLITE_CONTEXT_EVENT_BATCH_SIZE = 100;
@@ -39,6 +40,7 @@ function toPublicSatelliteContext(row = {}) {
 
 async function attachSatelliteContextToEvents(supabase, events = [], { availableOnly = false } = {}) {
   const source = Array.isArray(events) ? events : [];
+  const eventsById = new Map(source.map(event => [event.id, event]));
   const eventIds = [...new Set(source.map((event) => event?.id).filter(Boolean))];
   if (!eventIds.length) return source;
 
@@ -50,7 +52,7 @@ async function attachSatelliteContextToEvents(supabase, events = [], { available
     const batchResults = await Promise.all(batches.map((batch) => {
       let query = supabase
         .from("event_satellite_observations")
-        .select("id, event_id, status, collection, observation_type, acquisition_time, event_time_relation, cloud_cover, source_item_id, image_url, expires_at, mime_type, width, height, byte_size, updated_at")
+        .select("id, event_id, status, collection, observation_type, acquisition_time, event_time_relation, cloud_cover, source_item_id, image_url, expires_at, mime_type, width, height, byte_size, updated_at, centre_latitude, centre_longitude")
         .in("event_id", batch);
       query = availableOnly
         ? query.eq("status", "available")
@@ -64,7 +66,7 @@ async function attachSatelliteContextToEvents(supabase, events = [], { available
 
     const byEvent = new Map();
     for (const row of data || []) {
-      if (byEvent.has(row.event_id)) continue;
+      if (!eventsById.has(row.event_id) || byEvent.has(row.event_id) || !matchesObservationCentre(eventsById.get(row.event_id), row)) continue;
       const sourceImageUrl = row.status === "available"
         ? availableOnly ? row.image_url : await resolveSatelliteSourcePreview(row)
         : null;
@@ -76,7 +78,9 @@ async function attachSatelliteContextToEvents(supabase, events = [], { available
 
     return source.map((event) => {
       const satelliteContext = byEvent.get(event.id);
-      return satelliteContext ? { ...event, satellite_context: satelliteContext } : event;
+      return satelliteContext ? { ...event, satellite_context: satelliteContext } :
+        isPublicNewsReport(event) && (event.satellite_context || event.satelliteContext)
+          ? { ...event, satellite_context: null, satelliteContext: null } : event;
     });
   } catch {
     return source;

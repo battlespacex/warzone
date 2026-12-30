@@ -1,14 +1,12 @@
-import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
-import { getLocationLevel, readEventLocation } from "../../shared/event-location-policy.js";
+import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport } from "../../shared/event-location-policy.js";
 import { enrichConflictItem } from "./conflict-filter.js";
 import { upsertConflictFeedItems } from "./conflict-supabase-writer.js";
 import { getIntelligenceGeographyVersion } from "./offline-intelligence-geography.js";
-import { classifyConflictReport, normalizeEventRowForStorage, safeDate } from "./intelligence-normalizer.js";
+import { classifyConflictReport, normalizeConflictFeedItemForStorage, normalizeEventRowForStorage, safeDate } from "./intelligence-normalizer.js";
 
 const BATCH = 24;
 const LEGACY_PARSERS = ["rss", "telegram", "x-search", "reddit", "main"];
 const NO_LEGACY_POINT = "raw_payload->stratops_location->normalization->>map_eligible.eq.false,raw_payload->metadata->normalization->>map_eligible.eq.false";
-const RANKS = { unresolved: 0, country: 1, administrative: 2, city: 3, exact: 4 };
 const retryByDatabase = new WeakMap();
 
 function unreviewed(path, version) {
@@ -42,10 +40,9 @@ function toLegacyReport(row) {
     }
 }
 
-export async function reconcileIntelligenceGeography(db, { now = Date.now(), authorizeLegacy, logger = console } = {}) {
+export async function reconcileIntelligenceGeography(db, { now = Date.now(), authorizeLegacy, logger = console, dryRun = false, batchSize = BATCH } = {}) {
     const version = getIntelligenceGeographyVersion();
     if (!version) return { available: false };
-    const cutoff = new Date(now - CONFLICT_RETENTION_MS).toISOString();
     const results = { available: true, reports: 0, evidence: 0, events: 0, failed: [], deferred: [] };
     const retries = retryByDatabase.get(db) || new Map();
     retryByDatabase.set(db, retries);
@@ -65,20 +62,30 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
     };
 
     await run("reports", async () => {
-        // The existing promotion loop owns the current 72-hour window. Older retained
-        // reports receive geography only and keep their original dates and lifetime.
         const rows = await readRows(db.from("conflict_feed_items").select("*")
-            .eq("is_conflict_relevant", true).is("lat", null)
-            .or(`published_at.lte.${cutoff},published_at.is.null`)
-            .or(unreviewed("raw->>_geography_version", version))
-            .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(BATCH));
-        if (!rows.length) return 0;
-        const update = await upsertConflictFeedItems(rows, { db, now });
-        if (!update.ok) throw Error("Stored report geography could not be updated");
-        return update.updated_count;
+            .eq("is_conflict_relevant", true)
+            .or(unreviewed("raw->>_incident_geography_policy", INCIDENT_GEOGRAPHY_POLICY))
+            .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(batchSize));
+        let reviewed = 0;
+        for (const row of rows) {
+            const item = normalizeConflictFeedItemForStorage(row);
+            if (item.raw?._event_location?.method === 'resolver_unavailable') continue;
+            if (!dryRun) {
+                let write = db.from('conflict_feed_items').update({ lat: item.lat, lon: item.lon,
+                    country: item.country, region: item.region, raw: { ...row.raw,
+                        _incident_geography_policy: INCIDENT_GEOGRAPHY_POLICY, _geography_version: version,
+                        _geography_resolution: item.raw._geography_resolution || null,
+                        _geography_provenance: item.raw._geography_provenance || null, _event_location: item.raw._event_location,
+                    } }).eq('id', row.id);
+                if (row.fetched_at) write = write.eq('fetched_at', row.fetched_at);
+                await assertSaved(write);
+            }
+            reviewed++;
+        }
+        return reviewed;
     });
 
-    if (authorizeLegacy) await run("evidence", async () => {
+    if (authorizeLegacy && !dryRun) await run("evidence", async () => {
         const rows = await readRows(db.from("raw_items")
             .select("id,source_name,source_type,parser,external_id,url,raw_title,raw_text,raw_payload,published_at,created_at")
             .in("parser", LEGACY_PARSERS)
@@ -105,28 +112,34 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
 
     await run("events", async () => {
         const rows = await readRows(db.from("events")
-            .select("id, title, summary, category, report_type, occurred_at, source_name, source_url, country_code, location_label, metadata")
-            .is("lat", null).is("lon", null)
-            .or(unreviewed("metadata->normalization->>geography_reconciled_version", version))
-            .order("occurred_at", { ascending: false }).order("id").limit(BATCH));
-        let resolved = 0;
+            .select("id, title, summary, category, report_type, occurred_at, source_name, source_url, country_code, location_label, metadata, lat, lon, dedupe_key")
+            .or('report_type.in.(news,osint,conflict,reddit,strike),metadata->>intelligence_pipeline.eq.conflict,dedupe_key.like.conflict-feed:*')
+            .or(unreviewed("metadata->normalization->>geography_reconciled_version", INCIDENT_GEOGRAPHY_POLICY))
+            .order("occurred_at", { ascending: false }).order("id").limit(batchSize));
+        let reviewed = 0;
         for (const row of rows) {
-            const event = normalizeEventRowForStorage(row);
-            if (event.metadata.normalization.location_method === "resolver_unavailable") continue;
-            const oldLocation = readEventLocation(row);
-            const newLocation = readEventLocation(event);
-            const improved = RANKS[getLocationLevel(newLocation)] > RANKS[getLocationLevel(oldLocation)];
-            const selected = improved ? event : row;
+            if (!isPublicNewsReport(row)) continue;
+            const { data, error } = row.source_url ? await db.from('conflict_feed_items').select('title,summary,raw,source_id,source_type')
+                .eq('url', row.source_url).limit(1).abortSignal(AbortSignal.timeout(8000)) : { data: [] };
+            if (error) throw error;
+            const evidence = data?.[0];
+            const event = normalizeEventRowForStorage({ ...row, ...(evidence || {}) });
+            if (event?.metadata.normalization.location_method === 'resolver_unavailable') continue;
+            const normalization = event?.metadata.normalization || row.metadata?.normalization;
             const patch = {
-                metadata: { ...selected.metadata, normalization: {
-                    ...selected.metadata?.normalization, geography_reconciled_version: version, retained_in_feed: true,
+                metadata: { ...row.metadata, ...(event && { event_location: event.metadata.event_location }), normalization: {
+                    ...normalization, geography_reconciled_version: INCIDENT_GEOGRAPHY_POLICY, retained_in_feed: true,
                 } },
-                ...(improved && { lat: event.lat, lon: event.lon, location_label: event.location_label, country_code: event.country_code }),
+                ...(event && { lat: event.lat, lon: event.lon, location_label: event.location_label, country_code: event.country_code }),
             };
-            await assertSaved(db.from("events").update(patch).eq("id", row.id).is("lat", null).is("lon", null));
-            if (improved && event.lat != null) resolved++;
+            if (!dryRun) {
+                let write = db.from('events').update(patch).eq('id', row.id).eq('title', row.title);
+                if (row.summary != null) write = write.eq('summary', row.summary);
+                await assertSaved(write);
+            }
+            reviewed++;
         }
-        return resolved;
+        return reviewed;
     });
     return results;
 }

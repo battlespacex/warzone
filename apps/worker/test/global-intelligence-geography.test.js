@@ -142,7 +142,7 @@ test("classification, storage and Intel Wire survive unresolved geography and la
 });
 
 test("the feed keeps unresolved operational events available when the report query fails", async () => {
-    const unknown = normalizeConflictItemToEventPayload(story("A communications outage was reported at an undisclosed location"));
+    const unknown = normalizeConflictItemToEventPayload(story("An explosion was reported at an undisclosed location"));
     const res = await getIntelFeed(null, [{ ...unknown.event, id: "not-on-map" }]);
     assert.equal(res.partial, true);
     assert.equal(res.items[0].id, "not-on-map");

@@ -5,6 +5,7 @@ import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
 import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
 import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
 import { applyEventLongitudeBounds, intersectsLongitudeBounds } from "../../../apps/shared/event-region-membership.js";
+import { INCIDENT_GEOGRAPHY_POLICY, hasCurrentIncidentGeography } from "../../../apps/shared/event-location-policy.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
     isReportedConflictMapEvent,
@@ -98,6 +99,7 @@ function getMapEventsCacheKey(region = {}) {
         bounds.minLon,
         bounds.maxLon,
         MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS,
+        INCIDENT_GEOGRAPHY_POLICY,
     ].join(":");
 }
 
@@ -540,7 +542,7 @@ export const api = {
                     .range(offset, offset + MAP_EVENTS_BOOTSTRAP_LIMIT - 1);
                 if (error) return { data: [], error };
                 if (!Array.isArray(data)) throw new Error("Invalid map event response");
-                rows.push(...data);
+                rows.push(...data.filter(hasCurrentIncidentGeography));
                 if (data.length < MAP_EVENTS_BOOTSTRAP_LIMIT) break;
             }
             assertCurrent();
@@ -601,20 +603,23 @@ export const api = {
     },
 
     mergeRealtimeMapEvent(event = {}) {
-        if ([event.lat, event.lon].some(value => value == null || (typeof value === "string" && value.trim() === ""))) return;
+        if (!event.id) return;
+        const missingPoint = [event.lat, event.lon].some(value => value == null || (typeof value === "string" && value.trim() === ""));
         const lat = Number(event.lat);
         const lon = Number(event.lon);
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const eligible = !missingPoint && Number.isFinite(lat) && Number.isFinite(lon) &&
+            event.map_eligible !== false && hasCurrentIncidentGeography(event);
         for (const [key, cached] of __mapEventsRegionCache.entries()) {
             const parts = key.split(":");
             const minLat = Number(parts[1]);
             const maxLat = Number(parts[2]);
             const minLon = Number(parts[3]);
             const maxLon = Number(parts[4]);
-            if (lat < minLat || lat > maxLat || !intersectsLongitudeBounds(lon, lon, minLon, maxLon)) continue;
+            const belongs = eligible && lat >= minLat && lat <= maxLat && intersectsLongitudeBounds(lon, lon, minLon, maxLon);
+            if (!belongs && !cached.rows.some(row => row.id === event.id)) continue;
             __mapEventsRegionCache.set(key, {
                 ...cached,
-                rows: mergeMapEventRows(cached.rows, event),
+                rows: belongs ? mergeMapEventRows(cached.rows, event) : cached.rows.filter(row => row.id !== event.id),
             });
         }
     },

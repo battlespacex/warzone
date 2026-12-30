@@ -48,7 +48,7 @@ test("shared cache coalesces requests and storage failure is unavailable, not a 
         assert.equal(limit, 1000);
         reads++;
         return failure ? { error: new Error("private storage detail") } : { data: [row("Attack in Pakistan", "Pakistan", 1,
-            { fetched_at: new Date(NOW - 60000).toISOString() })] };
+            { fetched_at: new Date(NOW - 60000).toISOString(), incident_policy: 'incident-v2' })] };
     };
     const handler = createRegionalIntelligenceSummary({ getSupabase: () => ({ from: (name) => {
         assert.equal(name, "conflict_feed_items");

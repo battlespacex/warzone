@@ -1,5 +1,27 @@
 import { lookupLocalCountry } from "./country-reference.js";
 import { PUBLIC_REPORT_COUNTRY_BOUNDS } from "./public-report-country-bounds.js";
+export const INCIDENT_GEOGRAPHY_POLICY = "incident-v2";
+
+export function hasCurrentIncidentGeography(event) {
+  return !isPublicNewsReport(event) || readEventLocation(event).policyVersion === INCIDENT_GEOGRAPHY_POLICY ||
+    event.metadata?.cyber_relevance?.verdict === 'relevant';
+}
+
+export function shareIncidentGeography(left, right) {
+  const a = readEventLocation(left), b = readEventLocation(right);
+  const aCountry = lookupLocalCountry(a.event_country || left.country_code)?.alpha2;
+  const bCountry = lookupLocalCountry(b.event_country || right.country_code)?.alpha2;
+  return !(aCountry && bCountry && aCountry !== bCountry) &&
+    !(aCountry && aCountry === bCountry && a.event_region && b.event_region && a.event_region !== b.event_region);
+}
+
+export function matchesObservationCentre(event, observation) {
+  if (!isPublicNewsReport(event)) return true;
+  if (readEventLocation(event).policyVersion !== INCIDENT_GEOGRAPHY_POLICY || !hasTrustedMapCoordinates(event) ||
+      !hasFiniteCoordinates(observation.centre_latitude, observation.centre_longitude)) return false;
+  return Math.abs(Number(event.lat) - Number(observation.centre_latitude)) < 0.0001 &&
+    Math.abs(Number(event.lon) - Number(observation.centre_longitude)) < 0.0001;
+}
 
 const LOCATION_PRECISION = Object.freeze({
   EXACT: "EXACT",
@@ -70,6 +92,7 @@ function readEventLocation(event = {}) {
     confidence: Number.isFinite(confidenceValue) ? confidenceValue : null,
     event_country: event.event_country || event.eventCountry || eventLocation.country || normalization.event_country || null,
     level: event.location_level || eventLocation.level || normalization.location_level || null,
+    policyVersion: event.location_policy_version || eventLocation.policy_version || normalization.geography_policy_version || null,
     bounds: event.location_bounds || eventLocation.bounds || null,
     event_region: event.event_region || event.eventRegion || eventLocation.region || normalization.event_region || null,
     event_city: event.event_city || event.eventCity || eventLocation.city || normalization.event_city || null,
@@ -141,6 +164,7 @@ function isUnverifiedSirenReport(event = {}) {
 
 function isPublicNewsReport(event = {}) {
   return /^(news|osint|conflict|reddit|strike)$/i.test(event.report_type || "") ||
+    /^GDELT$/i.test(event.source_name || "") ||
     event.metadata?.intelligence_pipeline === "conflict" || /^conflict-feed:/i.test(event.dedupe_key || "");
 }
 
@@ -167,6 +191,12 @@ function explicitPlaceCountry(value) {
 function getReportedGeography(event = {}, location = readEventLocation(event)) {
   const raw = asObject(event.raw);
   const rawLocation = asObject(raw._event_location);
+  const authoritative = location.policyVersion === INCIDENT_GEOGRAPHY_POLICY || rawLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY;
+  if (authoritative) {
+    const country = lookupLocalCountry(rawLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY ? rawLocation.country : location.event_country);
+    return { code: country?.alpha2 || null, country: country?.name || null, namedCountry: null,
+      conflicting: false, publisherPoint: false, malformed: false, unsafeMethod: false, authoritative };
+  }
   const metadataLocation = asObject(event.metadata?.event_location);
   const normalization = asObject(event.metadata?.normalization);
   const labelCountry = explicitPlaceCountry(event.location_label);

@@ -8,10 +8,11 @@ import { getGpsInterferenceSnapshot, getRollingGpsInterferenceSnapshot, selectGp
 import { gnssRasterStore, gnssRasterRoutes } from "./gnss-raster.js";
 import { gnssBoundary } from "../../shared/gnss-geometry.js";
 import { toPublicStatusSignal, evaluateCountryStatuses } from "../../shared/status-signal-policy.js";
+import { classifyCyberRelevance, cyberIsPublishable, filterCyberEvent, filterCyberReport } from "../../shared/cyber-relevance.js";
 import { attachEventMediaToEvents } from "./event-media-context.js";
 import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents } from "./satellite-context.js";
 import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
-import { hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
+import { hasCurrentIncidentGeography, hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
 import { civilianObservationLayer, isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
@@ -256,7 +257,8 @@ export function createMapEventsHandler({
             const serializationStartedAt = clock();
             const hasMore = (data || []).length > options.limit;
             const page = (data || []).slice(0, options.limit);
-            const eligibleRows = page.filter((event) => retainReportedConflictMapEvent(event, requestStartedAt) &&
+            const eligibleRows = page.map(filterCyberEvent).filter((event) => event && hasCurrentIncidentGeography(event) &&
+                (!event.metadata?.cyber_relevance || event.lat != null) && retainReportedConflictMapEvent(event, requestStartedAt) &&
                 (!civilianObservationLayer(event) || isCurrentCivilianObservation(event, requestStartedAt)) &&
                 !isArchivedNavalSignal(event, requestStartedAt) && !isUnverifiedSirenReport(event));
             const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
@@ -313,9 +315,10 @@ export function createEventDetailHandler({
                 .eq("id", eventId)
                 .maybeSingle();
             if (error) return res.status(500).json({ error: "Failed" });
-            if (!data || isArchivedNavalSignal(data)) return res.status(404).json({ error: "Not found" });
+            const safeEvent = data && filterCyberEvent(data);
+            if (!safeEvent || isArchivedNavalSignal(safeEvent)) return res.status(404).json({ error: "Not found" });
             const mediaBaseUrl = getPublicMediaBaseUrl(req);
-            const [eventWithSatellite] = await attachSatellite(supabase, [data]);
+            const [eventWithSatellite] = await attachSatellite(supabase, [safeEvent]);
             const [eventWithMedia] = await attachMedia(supabase, [eventWithSatellite], { mediaBaseUrl });
             return res.json({ event: toPublicEvent(eventWithMedia) });
         } catch {
@@ -548,10 +551,11 @@ export function createSatelliteObservationsHandler({getSupabaseClient=getSupabas
             const supabase=getSupabaseClient();
             const {data,error}=await supabase.from('events').select('*').eq('id',id).maybeSingle();
             if(error)return res.status(503).json({error:'Observation metadata unavailable'});
-            if(!data||isArchivedNavalSignal(data))return res.status(404).json({error:'Not found'});
-            if(!hasTrustedMapCoordinates(data))return res.status(422).json({error:'Reliable event location required'});
-            const payload=await service.search(data,{signal:controller.signal});
-            const [event]=await attachSatellite(supabase,[data]);
+            const safeEvent = data && filterCyberEvent(data);
+            if(!safeEvent||isArchivedNavalSignal(safeEvent))return res.status(404).json({error:'Not found'});
+            if(!hasCurrentIncidentGeography(safeEvent)||!hasTrustedMapCoordinates(safeEvent))return res.status(422).json({error:'Reliable event location required'});
+            const payload=await service.search(safeEvent,{signal:controller.signal});
+            const [event]=await attachSatellite(supabase,[safeEvent]);
             const existing=event?.satellite_context;
             const copernicus=existing?.status==='available'?[{...existing,providerId:'copernicus',uniqueKey:existing.productId?`sentinel:${existing.productId.replace(/[.]SAFE$/i,'')}`:`copernicus:${existing.id}`,previewAvailable:true,attribution:'Contains Copernicus Sentinel data',license:'Copernicus Sentinel data terms',authentication:'Public quicklook'}]:[];
             const providers=payload.providers.map(p=>p.id==='copernicus'?{...p,status:copernicus.length?'operational':'no_imagery',enabled:copernicus.length>0}:p);
@@ -587,9 +591,10 @@ export function createIntelFeedHandler({ getSupabaseClient = getSupabase, clock 
             const [reports, events] = results.map(result =>
                 result.status === "fulfilled" && !result.value.error ? result.value.data : null);
             if (!Array.isArray(reports) && !Array.isArray(events)) return res.status(503).json({ error: "Intel feed unavailable" });
-            const items = (reports || []).map(item => toPublicIntelWireItem(item, { mediaBaseUrl }));
-            const reportUrls = new Map((reports || []).filter(item => item.url).map(item => [item.url, item.title]));
-            for (const event of events || []) {
+            const visibleReports = (reports || []).map(filterCyberReport).filter(Boolean);
+            const items = visibleReports.map(item => toPublicIntelWireItem(item, { mediaBaseUrl }));
+            const reportUrls = new Map(visibleReports.filter(item => item.url).map(item => [item.url, item.title]));
+            for (const event of (events || []).map(filterCyberEvent).filter(Boolean)) {
                 const reportTitle = reportUrls.get(event.source_url);
                 const alreadyRepresented = reportTitle && (reportTitle === event.title || String(event.dedupe_key || "").startsWith("conflict-feed:"));
                 if (isUnverifiedSirenReport(event) || isArchivedNavalSignal(event, now) || alreadyRepresented) continue;
@@ -636,7 +641,7 @@ export function eventsRouter({ broadcast }) {
             });
             if (error) return res.status(500).json({ error: "Failed" });
             const mediaBaseUrl = getPublicMediaBaseUrl(req);
-            const eventsWithSatellite = await attachSatelliteContextToEvents(supabase, (data || []).filter((event) => !isArchivedNavalSignal(event)));
+            const eventsWithSatellite = await attachSatelliteContextToEvents(supabase, (data || []).map(filterCyberEvent).filter((event) => event && !isArchivedNavalSignal(event)));
             const eventsWithMedia = await attachEventMediaToEvents(supabase, eventsWithSatellite, { mediaBaseUrl });
             const events = eventsWithMedia.map(toPublicEvent);
             res.json({ events });
@@ -661,7 +666,7 @@ export function eventsRouter({ broadcast }) {
             });
             if (error) return res.status(500).json({ error: "Failed" });
             const mediaBaseUrl = getPublicMediaBaseUrl(req);
-            const eventsWithSatellite = await attachSatelliteContextToEvents(supabase, (data || []).filter((event) => !isArchivedNavalSignal(event)));
+            const eventsWithSatellite = await attachSatelliteContextToEvents(supabase, (data || []).map(filterCyberEvent).filter((event) => event && !isArchivedNavalSignal(event)));
             const eventsWithMedia = await attachEventMediaToEvents(supabase, eventsWithSatellite, { mediaBaseUrl });
             const events = eventsWithMedia.map(toPublicEvent);
             res.json({ events });
@@ -680,7 +685,8 @@ export function eventsRouter({ broadcast }) {
                 .eq("status", "active")
                 .order("updated_at", { ascending: false });
             if (error) return res.status(500).json({ error: "Failed" });
-            res.json({ alerts: (data || []).filter(alert => !isUnverifiedSirenReport(alert)) });
+            res.json({ alerts: (data || []).filter(alert => cyberIsPublishable(alert) && !isUnverifiedSirenReport(alert))
+                .map(alert => classifyCyberRelevance(alert).cyber ? { ...alert, region: 'Geographic attribution unavailable' } : alert) });
         } catch {
             res.status(500).json({ error: "Failed" });
         }
@@ -811,11 +817,19 @@ export function eventsRouter({ broadcast }) {
 
     router.get("/status-feed", async (req, res) => {
         try {
-            const { data, error } = await getSupabase().from("status_feed_items")
-                .select("id, guid, title, summary, category, source_name, url, published_at, fetched_at, country, region, raw")
-                .eq("is_status_relevant", true)
-                .gte("fetched_at", new Date(Date.now() - 30 * 86400000).toISOString())
-                .order("fetched_at", { ascending: false }).limit(300);
+            const db = getSupabase();
+            const now = Date.now();
+            const cutoff = new Date(now - 7 * 86400000).toISOString();
+            const [status, conflict, general] = (await Promise.allSettled([
+                db.from("status_feed_items").select("id, guid, title, summary, category, source_name, url, published_at, fetched_at, country, region, raw")
+                    .eq("is_status_relevant", true).gte("fetched_at", new Date(now - 30 * 86400000).toISOString())
+                    .order("fetched_at", { ascending: false }).limit(300),
+                db.from("conflict_feed_items").select("id,title,summary,category,source_name,url,published_at,fetched_at,raw")
+                    .eq("is_conflict_relevant", true).eq("category", "cyber").gte("published_at", cutoff)
+                    .order("published_at", { ascending: false }).limit(80),
+                db.from("events").select("id,title,summary,category,report_type,source_name,source_url,occurred_at,created_at,metadata")
+                    .eq("category", "cyber").gte("occurred_at", cutoff).order("occurred_at", { ascending: false }).limit(80),
+            ])).map(result => result.status === 'fulfilled' && !result.value.error ? result.value.data : null);
             let noticeItems=[];
             let noticeAvailable = false;
             let noticeIncomplete = false;
@@ -830,15 +844,26 @@ export function eventsRouter({ broadcast }) {
                     noticeIncomplete = true;
                 }
             }
-            if (error && !noticeAvailable) return res.status(503).json({ error: "Status sources unavailable", state: "unavailable" });
-            const seen = new Set();
-            const items = (data || []).map(item => toPublicStatusSignal(item)).filter(item => {
-                if (!item || seen.has(item.id)) return false;
-                seen.add(item.id); return true;
+            if (!status && !conflict && !general && !noticeAvailable) return res.status(503).json({ error: "Status sources unavailable", state: "unavailable" });
+            const cyberReports = [...(conflict || []), ...(general || []).map(event => ({
+                ...event, url: event.source_url, published_at: event.occurred_at, fetched_at: event.created_at,
+            }))].flatMap(item => {
+                const cyber = classifyCyberRelevance(item);
+                if (cyber.verdict !== 'relevant') return [];
+                const signal = { domain: 'cyber', kind: cyber.reason === 'documented-strategic-exposure' ? 'vulnerability' : 'reported_signal' };
+                return [{ ...item, raw: { ...item.raw, status_signal: { ...item.raw?.status_signal, ...signal } } }];
             });
+            const seen = new Set();
+            const items = [...(status || []), ...cyberReports].map(item => toPublicStatusSignal(item, now)).filter(Boolean)
+                .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at)).filter(item => {
+                    const key = JSON.stringify([item.domain, item.source_url, item.title]);
+                    if (seen.has(key)) return false;
+                    seen.add(key); return true;
+                });
             res.setHeader("Cache-Control", "public, max-age=60");
             const combined=[...items,...noticeItems];
-            const state = error || noticeIncomplete || data?.length === 300 ? 'partial' : combined.length ? 'ready' : 'limited_data';
+            const state = !status || !conflict || !general || noticeIncomplete || status.length === 300 || conflict.length === 80 || general.length === 80
+                ? 'partial' : combined.length ? 'ready' : 'limited_data';
             res.json({ items:combined,country_evaluations:evaluateCountryStatuses(combined),state,refreshAfterMs:15*60*1000 });
         } catch {
             res.status(503).json({ error: "Status sources unavailable", state: "unavailable" });
@@ -936,8 +961,11 @@ export function eventsRouter({ broadcast }) {
             if (!adminKey || req.headers["x-admin-key"] !== adminKey) {
                 return res.status(403).json({ error: "Forbidden" });
             }
-            const e = req.body || {};
-            if (!e.title || !e.occurred_at || typeof e.lat !== "number" || typeof e.lon !== "number") {
+            const input = req.body || {};
+            const e = filterCyberEvent(input);
+            if (!e) return res.status(422).json({ error: "Strategic cyber evidence is required" });
+            if (!e.title || !e.occurred_at || (!classifyCyberRelevance(input).cyber &&
+                (typeof e.lat !== "number" || typeof e.lon !== "number"))) {
                 return res.status(400).json({ error: "Missing required fields" });
             }
             const sql = `

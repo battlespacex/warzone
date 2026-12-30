@@ -3217,7 +3217,7 @@ a.dock-chip:focus-visible {
 }
 
 .reference-sidebar:nth-child(1):after {
-  background: var(--activity-air);
+  background: var(--accent);
 }
 
 .reference-sidebar:nth-child(2):after {
@@ -3840,10 +3840,25 @@ html:has(.reference-sidebar) {
 /* Shared account/newsletter privacy policy, rendered directly on the About page. */
 .page-about .audience-policy-inline {
   margin-top: clamp(24px, 3vw, 48px);
-  padding: clamp(18px, 2.5vw, 36px);
   background: var(--panel);
   min-width: 0;
   overflow-wrap: anywhere;
+  --policy-accent-width: 10px;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  padding: clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px) clamp(18px, 2vw, 30px) calc(clamp(18px, 2vw, 30px) + var(--policy-accent-width));
+}
+
+
+.page-about .audience-policy-inline:after {
+    content: "";
+    position: absolute;
+    inset: -2px auto -2px -2px;
+    width: var(--policy-accent-width);
+    height: auto;
+    background: var(--color-orange-glow);
+    pointer-events: none;
 }
 
 .page-about .audience-policy-inline>h3 {

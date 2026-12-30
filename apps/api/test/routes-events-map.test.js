@@ -124,7 +124,7 @@ test("map endpoint returns lightweight fields plus available satellite context",
         lon: 55.27,
         metadata: {
             intelligence_pipeline: "conflict",
-            event_location: { country: "United Arab Emirates", city: "Dubai", precision: "LOCAL", method: "text_near_city" },
+            event_location: { country: "United Arab Emirates", city: "Dubai", precision: "LOCAL", method: "text_near_city", policy_version: 'incident-v2' },
             source_provenance: [{ raw: true }],
         },
         media: { images: [{ full_url: "https://example.com/image.jpg" }] },

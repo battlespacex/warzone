@@ -1,6 +1,8 @@
 import { readReportingConfig } from "./reporting-config.js";
 import { resolveSatelliteSourcePreview } from "./satellite-source-preview.js";
 import { applyGeneralEventDeliveryFilters } from "./map-event-policy.js";
+import { CYBER_RELEVANCE_VERSION, cyberIsPublishable, filterCyberEvent, filterCyberReport } from "./cyber-relevance.js";
+import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport, matchesObservationCentre, readEventLocation } from "./event-location-policy.js";
 import {
   SNAPSHOT_SCHEMA_VERSION,
   buildReportingFoundation,
@@ -8,7 +10,8 @@ import {
 } from "./reporting-snapshot.js";
 
 const REPORT_VERSION = "2026-07-stratops-report-v2";
-const NORMALIZATION_VERSION = "event-normalizer-current";
+export const REPORT_NORMALIZATION_VERSION = `event-normalizer-cyber-${CYBER_RELEVANCE_VERSION}-${INCIDENT_GEOGRAPHY_POLICY}`;
+const NORMALIZATION_VERSION = REPORT_NORMALIZATION_VERSION;
 const VALID_REPORT_TYPES = new Set(["daily", "weekly", "72hour"]);
 const VALID_SCOPE_TYPES = new Set(["global", "region", "country", "aoi"]);
 const HIGH_SEVERITIES = new Set(["high", "critical"]);
@@ -226,6 +229,7 @@ function eventMatchesScope(event = {}, scope = normalizeScope()) {
     );
   }
   if (scope.type === "aoi" && Array.isArray(scope.bbox)) {
+    if (event.lat == null || event.lon == null) return false;
     const lon = Number(event.lon);
     const lat = Number(event.lat);
     const [west, south, east, north] = scope.bbox;
@@ -408,7 +412,10 @@ async function fetchEventsForDay(supabase, dateKey, scope, period = getDayRange(
       .lt("occurred_at", endIso)
   ).order("occurred_at", { ascending: false }).order("id", { ascending: true }),
     { maxRows: Date.parse(endIso) - Date.parse(startIso) > 86400000 ? 30000 : 8000 });
-  return data;
+  return data.map(filterCyberEvent).filter(Boolean).map(event => isPublicNewsReport(event) &&
+    !event.metadata?.cyber_relevance && readEventLocation(event).policyVersion !== INCIDENT_GEOGRAPHY_POLICY
+    ? { ...event, lat: null, lon: null, location_label: null, country_code: null, metadata: { ...event.metadata, event_location: null, normalization: null } }
+    : event);
 }
 
 async function fetchConflictIntelligenceForDay(supabase, dateKey, period = getDayRange(dateKey)) {
@@ -432,7 +439,9 @@ async function fetchConflictIntelligenceForDay(supabase, dateKey, period = getDa
     .order("fetched_at", { ascending: false })
     .order("id", { ascending: true }), { maxRows: 30000 });
   const unique = new Map();
-  [...published, ...fetchedWithoutPublishTime].forEach((item) => {
+  [...published, ...fetchedWithoutPublishTime].map(filterCyberReport).filter(Boolean).forEach((row) => {
+    const item = row.raw?._incident_geography_policy === INCIDENT_GEOGRAPHY_POLICY || row.category === 'cyber'
+      ? row : { ...row, country: null, region: null, lat: null, lon: null, raw: { ...row.raw, _event_location: null } };
     const key = item.id || item.url || item.guid;
     if (key && !unique.has(String(key))) unique.set(String(key), item);
   });
@@ -516,19 +525,14 @@ async function fetchPreviousSnapshot(supabase, dateKey, scopeKey) {
 
 async function countAlerts(supabase, dateKey, period = getDayRange(dateKey), strict = false) {
   const { startIso, endIso } = period;
-  if (strict) {
-    const { count, error } = await supabase.from("active_alerts").select("id", { count: "exact", head: true })
-      .gte("updated_at", startIso).lt("updated_at", endIso);
-    if (error) throw error;
-    return Number(count || 0);
+  try {
+    const rows = await fetchPagedRows(() => supabase.from("active_alerts").select("id,category,title,summary")
+      .gte("updated_at", startIso).lt("updated_at", endIso).order("id"));
+    return rows.filter(cyberIsPublishable).length;
+  } catch (error) {
+    if (strict) throw error;
+    return 0;
   }
-  return safeCount(
-    supabase
-      .from("active_alerts")
-      .select("id", { count: "exact", head: true })
-      .gte("updated_at", startIso)
-      .lt("updated_at", endIso)
-  );
 }
 
 async function countSatellite(supabase, dateKey, period = getDayRange(dateKey), strict = false) {
@@ -558,8 +562,7 @@ async function fetchStatusSignalsForPeriod(supabase, period) {
     .order("published_at", { ascending: false })
     .order("id", { ascending: true }), { maxRows: 10000 });
   const unique = new Map();
-  rows.forEach((row) => {
-    if (row.raw?.status_signal?.kind === "vulnerability") return;
+  rows.map(filterCyberReport).filter(Boolean).forEach((row) => {
     const key = String(row.guid || row.url || row.id || "");
     if (!key || unique.has(key)) return;
     unique.set(key, {
@@ -570,21 +573,21 @@ async function fetchStatusSignalsForPeriod(supabase, period) {
   return [...unique.values()];
 }
 
-async function fetchSatellitePreviewForEvents(supabase, eventIds = []) {
-  const ids = Array.isArray(eventIds)
-    ? eventIds.map((value) => String(value || "").trim()).filter(Boolean).slice(0, 250)
-    : [];
+async function fetchSatellitePreviewForEvents(supabase, events = []) {
+  const byId = new Map(events.filter(event => event.id).slice(0, 250).map(event => [event.id, event]));
+  const ids = [...byId.keys()];
   if (!ids.length) return null;
   const { data, error } = await supabase
     .from("event_satellite_observations")
-    .select("event_id, source_item_id, image_url, acquisition_time, collection, provider, cloud_cover, updated_at")
+    .select("event_id, source_item_id, image_url, acquisition_time, collection, provider, cloud_cover, updated_at, centre_latitude, centre_longitude")
     .eq("status", "available")
     .in("event_id", ids)
     .not("image_url", "is", null)
     .order("updated_at", { ascending: false })
-    .limit(1);
+    .limit(25);
   if (error || !Array.isArray(data) || !data.length) return null;
-  const row = data[0] || {};
+  const row = data.find(item => byId.has(item.event_id) && matchesObservationCentre(byId.get(item.event_id), item));
+  if (!row) return null;
   const sourcePreview = await resolveSatelliteSourcePreview(row);
   if (!sourcePreview) return null;
   return {
@@ -700,7 +703,8 @@ function buildSnapshotPayload({
     naval_total: counts.naval_total,
     alerts_total: counts.alerts_total,
     airspace_total: events.filter((event) => String(event.airspace_status || event.category || "").toLowerCase().includes("airspace")).length,
-    cyber_total: events.filter((event) => String(event.cyber_status || event.category || "").toLowerCase().includes("cyber") || String(event.report_type || "").includes("network")).length,
+    cyber_total: events.filter((event) => String(event.category || "").toLowerCase() === "cyber" ||
+      String(event.report_type || "").includes("network")).length,
     gnss_total: events.filter((event) => String(event.category || event.report_type || "").toLowerCase().includes("gnss")).length,
     satellite_total: counts.satellite_total,
     escalation_score: escalationScore,
@@ -772,7 +776,7 @@ async function generateDailySnapshot({ supabase, dateKey = getPreviousUtcDateKey
   };
   const satellitePreview = await fetchSatellitePreviewForEvents(
     supabase,
-    events.map((event) => event.id)
+    events
   );
   const snapshot = await upsertSnapshot(supabase, buildSnapshotPayload({
     dateKey,

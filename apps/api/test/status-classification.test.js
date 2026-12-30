@@ -47,8 +47,10 @@ test('NOTAM bridge preserves validity and altitude; schedule boundaries update w
  item=toNoticeStatusSignals([{...n,schedule:'DAILY 1201-1300',effectiveFrom:'2026-11-15T00:00:00Z',effectiveUntil:'2026-11-17T00:00:00Z'}])[0];assert.equal(assessStatusSignal(item,now).status,'unknown');assert.equal(assessStatusSignal(item,now+60001).status,'partial');
 });
 test('public normalization carries explicit proof without leaking raw payloads; current OTX evidence is monitoring only',()=>{
- const raw={guid:'fixture',title:'Fixture',category:'cyber',url:'https://otx.alienvault.com/pulse/fixture',country:'IN',published_at:stamp,fetched_at:stamp,raw:{secret:'private',status_signal:{domain:'cyber',kind:'threat_intelligence',status:'reported'}}};
+ const raw={guid:'fixture',title:'Ransomware disrupted the power grid in India',category:'cyber',url:'https://otx.alienvault.com/pulse/fixture',country:'US',published_at:stamp,fetched_at:stamp,raw:{secret:'private',status_signal:{domain:'cyber',kind:'threat_intelligence',status:'reported'}}};
  const item=toPublicStatusSignal(raw,now);assert.equal(item.assessment.status,'monitoring');assert.equal(item.status,'reported');assert.equal('raw' in item,false);assert.equal(JSON.stringify(item).includes('private'),false);
+ assert.equal(item.country,'India');
+ assert.equal(toPublicStatusSignal({...raw,title:'A routine ransomware incident hit a retailer'},now),null);
  const verified=toPublicStatusSignal({...raw,raw:{status_signal:{domain:'cyber',kind:'reported_signal',scope_level:'country',verified:true,confidence:'high',incident_state:'ongoing',operational_status:'active'}}},now);assert.equal(verified.assessment.status,'active');
 });
 

@@ -18,7 +18,7 @@ const mockService=rows=>createNoticeService({env:{NOTICES_ENABLED:'true',NOTICES
 test('local status and notice routes share configured backend data and preserve notice scope without upstream connections',async()=>{
  const date=new Date().toISOString(),notice={...normalizeNotice(input),status:'active',lastFetchedAt:date};let queries=0,disposed=0;
  const service={list:async query=>{queries++;assert.equal(query.minLat,'20');return {state:'ready',notices:[notice]};}};
- const row={guid:'fixture-status',title:'Published fixture report',category:'cyber_advisory',country:'PK',url:'https://example.org/report',published_at:date,fetched_at:date,raw:{status_signal:{domain:'cyber',kind:'threat_intelligence',status:'reported'}}};
+ const row={guid:'fixture-status',title:'Ransomware disrupted a power grid in Pakistan',category:'cyber_advisory',country:'PK',url:'https://example.org/report',published_at:date,fetched_at:date,raw:{status_signal:{domain:'cyber',kind:'threat_intelligence',status:'reported'}}};
  const app=express(),stop=mountLocalNotices(app,{env:{},service,statusCache:{list:async()=>({items:[row],state:'ready',refreshAfterMs:900000}),dispose(){disposed++;}}}),server=await listen(app);
  try{const response=await fetch(server.url+'/api/events/status-feed?include_notices=true&minLat=20&maxLat=30&minLon=60&maxLon=70');assert.equal(response.status,200);const body=await response.json();assert.equal(body.items.length,2);assert.equal(body.items[0].kind,'threat_intelligence');assert.equal(body.items[1].kind,'published_notice');assert.equal(body.items[1].status,'reported');assert.equal(queries,1);
    assert.equal((await fetch(server.url+'/api/notices?minLat=20&maxLat=30&minLon=60&maxLon=70')).status,200);assert.equal(queries,2);

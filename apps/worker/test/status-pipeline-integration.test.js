@@ -7,16 +7,18 @@ import {fetchAllStatusItems} from '../src/status-fetcher.js';
 import {getStatusSources} from '../src/status-sources.js';
 import {toPublicStatusSignal} from '../../shared/status-signal-policy.js';
 
-test('ingestion preserves the supported 30-day CISA window through the API contract and existing widget',async()=>{
+test('ingestion preserves the 30-day window for documented strategic advisories through the widget',async()=>{
   const original=globalThis.fetch,configuredAge=process.env.STATUS_FEED_MAX_AGE_DAYS;delete process.env.STATUS_FEED_MAX_AGE_DAYS;
   const at=Date.now(),older=new Date(at-20*86400000).toISOString().slice(0,10),recent=new Date(at-2*86400000).toISOString().slice(0,10);
   const source={...getStatusSources().find(s=>s.id==='cisa-kev'),url:'https://fixture.example/kev',fallback_urls:[]};
   let calls=0;
   try{globalThis.fetch=async()=>{calls++;return Response.json({dateReleased:new Date(at).toISOString(),vulnerabilities:[
-    {cveID:'CVE-2026-90001',vulnerabilityName:'Older fixture',shortDescription:'Published advisory, not a national incident',dateAdded:older},
-    {cveID:'CVE-2026-90002',vulnerabilityName:'Recent fixture',dateAdded:recent},
-    {cveID:'CVE-2026-90002',vulnerabilityName:'Recent fixture',dateAdded:recent}]});};
-    const result=await runStatusFeedFetch({sources:[source]});assert.equal(result.total_items,2,'the public 30-day advisory contract must survive worker filtering');
+    {cveID:'CVE-2026-90001',vulnerabilityName:'Older fixture',shortDescription:'The vulnerability affects military communications',dateAdded:older},
+    {cveID:'CVE-2026-90002',vulnerabilityName:'Recent fixture',shortDescription:'The vulnerability affects satellite control',dateAdded:recent},
+    {cveID:'CVE-2026-90002',vulnerabilityName:'Recent fixture',shortDescription:'The vulnerability affects satellite control',dateAdded:recent},
+    {cveID:'CVE-2026-90003',vulnerabilityName:'Commercial fixture',shortDescription:'A security patch is available',dateAdded:recent}]});};
+    const result=await runStatusFeedFetch({sources:[source]});assert.equal(result.total_items,2,'the public 30-day advisory contract applies to strategic records');
+    assert.equal(result.rejected_items.length,1);
     const items=result.items.map(row=>toPublicStatusSignal(row,at));assert.ok(items.every(row=>row.country===null && row.status==='advisory'));assert.equal(items[0].published_at,older);
     const frontend=fs.readFileSync(new URL('../../../dev/assets/js/essential.js',import.meta.url),'utf8'),start=frontend.indexOf('function renderStatusFeedRows(');
     const c=vm.createContext({__statusFeedItemsCache:items,__statusFeedUnavailable:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),

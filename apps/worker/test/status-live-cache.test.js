@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createStatusFeedCache} from '../src/status-feed-runner.js';
-const row={source_id:'cisa-kev',title:'Fixture advisory',guid:'fixture:1',url:'https://example.org/fixture',published_at:new Date().toISOString(),fetched_at:new Date().toISOString(),
+const row={source_id:'cisa-kev',title:'Fixture advisory',summary:'The vulnerability affects military communications',guid:'fixture:1',url:'https://example.org/fixture',published_at:new Date().toISOString(),fetched_at:new Date().toISOString(),
   raw:{status_signal:{domain:'cyber',kind:'vulnerability',status:'advisory'}}};
 test('shared cache publishes normalized available sources before the entire background cycle completes',async()=>{
  let finish,calls=0;const cache=createStatusFeedCache({env:{},fetchStatus:({onSourceResult})=>{calls++;onSourceResult({source:{id:'cisa-kev'},ok:true,items:[row]});return new Promise(resolve=>{finish=resolve;});}});

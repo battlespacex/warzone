@@ -14,7 +14,7 @@ const faa = getEnabledStatusSources().find(s => s.id === "faa-nas-status");
 const kev = getEnabledStatusSources().find(s => s.id === "cisa-kev");
 const xml = `<AIRPORT_STATUS_INFORMATION><Update_Time>${new Date(now).toUTCString()}</Update_Time><Delay_type><Name>Airport Closures</Name><Airport_Closure_List><Airport><ARPT>LAX</ARPT><Reason>Closed to transient traffic except prior permission</Reason><Start>Oct 28</Start></Airport></Airport_Closure_List></Delay_type></AIRPORT_STATUS_INFORMATION>`;
 const catalog = { dateReleased: new Date(now).toISOString(), vulnerabilities: [
-  { cveID: "CVE-2026-10001", vulnerabilityName: "Example vulnerability", dateAdded: new Date(now - 86400000).toISOString().slice(0, 10), shortDescription: "Known exploitation; no incident location" },
+  { cveID: "CVE-2026-10001", vulnerabilityName: "Example vulnerability", dateAdded: new Date(now - 86400000).toISOString().slice(0, 10), shortDescription: "The vulnerability affects military communications and has no incident location" },
   { cveID: "CVE-2000-10001", vulnerabilityName: "Historical", dateAdded: "2000-01-01" },
 ] };
 
@@ -76,6 +76,6 @@ test("status widgets filter actual coverage and label unattributed vulnerability
   let html='';const container={insertAdjacentHTML:(_,markup)=>{html+=markup;}};
   assert.equal(context.renderStatusFeedRows(container,'airspace'),false);
   assert.equal(context.renderStatusFeedRows(container,'cyber'),true);
-  assert.match(html,/Vulnerability advisory/);assert.match(html,/geographic attribution unavailable/);
+  assert.match(html,/Vulnerability advisory/);assert.match(html,/geographic attribution unavailable/i);
   assert.doesNotMatch(html,/critical|attack in Saudi Arabia/i);
 });

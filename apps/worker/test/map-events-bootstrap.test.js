@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
+import { intersectsLongitudeBounds } from "../../shared/event-region-membership.js";
+import { hasCurrentIncidentGeography } from "../../shared/event-location-policy.js";
 
 const readSource = (relativePath) => readFile(new URL(relativePath, import.meta.url), "utf8");
 
@@ -10,7 +12,8 @@ test("realtime map cache keeps unresolved geography out and accepts a genuine ze
     const method = source.match(/^    mergeRealtimeMapEvent\([^]*?^    \},/m)[0];
     const key = "synthetic:-1:1:-1:1:72";
     const cache = new Map([[key, { rows: [] }]]);
-    const context = vm.createContext({ __mapEventsRegionCache: cache, mergeMapEventRows: (rows, event) => [...rows, event] });
+    const context = vm.createContext({ __mapEventsRegionCache: cache, intersectsLongitudeBounds, hasCurrentIncidentGeography,
+        mergeMapEventRows: (rows, event) => [...rows, event] });
     const api = vm.runInContext(`({${method}})`, context);
     api.mergeRealtimeMapEvent({ id: "missing", lat: null, lon: null });
     api.mergeRealtimeMapEvent({ id: "blank", lat: " ", lon: "" });
@@ -19,6 +22,8 @@ test("realtime map cache keeps unresolved geography out and accepts a genuine ze
     const observation = { id: "real-zero", lat: 0, lon: 0 };
     api.mergeRealtimeMapEvent(observation);
     assert.deepEqual(cache.get(key).rows, [observation]);
+    api.mergeRealtimeMapEvent({ ...observation, lat: null, lon: null, map_eligible: false });
+    assert.equal(cache.get(key).rows.length, 0);
 });
 
 test("bootstrap aborts the old region and returns only the current region snapshot", async () => {

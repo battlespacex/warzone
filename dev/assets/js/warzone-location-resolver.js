@@ -1,5 +1,7 @@
 ﻿// File Path: /assets/js/warzone-location-resolver.js
 import {
+    INCIDENT_GEOGRAPHY_POLICY,
+    isPublicNewsReport,
     LOCATION_PRECISION,
     hasTrustedMapCoordinates,
     isMapMarkerPrecision,
@@ -256,6 +258,12 @@ function scanTextForCountry(text) {
 }
 export function extractPlaceMatch(event = {}) {
     const eventLocation = readEventLocation(event);
+    if (isPublicNewsReport(event) || event.display_surface === 'intel_wire') {
+        if (eventLocation.policyVersion !== INCIDENT_GEOGRAPHY_POLICY) return null;
+        const entry = tryExactLookup(eventLocation.event_country);
+        return entry ? { ...entry, type: eventLocation.event_city ? 'reported_city' : 'reported_area',
+            name: eventLocation.event_city || eventLocation.event_region || eventLocation.event_country } : null;
+    }
     const priorityFields = [
         eventLocation.event_place,
         eventLocation.event_city,
@@ -312,6 +320,14 @@ export function isMovingTrackEvent(event = {}) {
 }
 export function resolveDisplayCoordinates(event = {}) {
     const eventLocation = readEventLocation(event);
+    if (isPublicNewsReport(event)) {
+        const verified = eventLocation.policyVersion === INCIDENT_GEOGRAPHY_POLICY && hasTrustedMapCoordinates(event);
+        const place = extractPlaceMatch(event);
+        return { lat: verified ? Number(event.lat) : null, lon: verified ? Number(event.lon) : null,
+            reason: verified ? 'event_coordinates' : 'untrusted_or_missing_event_coordinates', mismatch: false,
+            precision: eventLocation.precision, countryCode: place?.country || '', countryName: eventLocation.event_country || '',
+            resolvedPlaceName: place?.name || '' };
+    }
     const movingTrack = isMovingTrackEvent(event);
     const rawLat = movingTrack && isFiniteCoord(event.source_lat)
         ? Number(event.source_lat)

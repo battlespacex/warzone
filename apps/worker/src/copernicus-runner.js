@@ -2,6 +2,7 @@ import { readCopernicusConfig, getCopernicusConfigStatus } from "./copernicus-co
 import { buildObservationCacheKey, CopernicusHttpError, findBestObservation } from "./copernicus-service.js";
 import { deleteSatellitePreviewFromS3 } from "./copernicus-storage.js";
 import { isSatelliteSourcePreviewUrl, resolveSatelliteSourcePreview } from "../../shared/satellite-source-preview.js";
+import { INCIDENT_GEOGRAPHY_POLICY, hasTrustedMapCoordinates, isPublicNewsReport, readEventLocation } from "../../shared/event-location-policy.js";
 import {
   canCreateSatellitePreview,
   canStartSatelliteJob,
@@ -71,7 +72,7 @@ async function listCandidateEvents(supabase, config) {
   const cutoffIso = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
   const { data, error } = await supabase
     .from("events")
-    .select("id, category, subcategory, severity, title, summary, occurred_at, created_at, lat, lon, location_label, weapon_type")
+    .select("id, category, subcategory, severity, title, summary, occurred_at, created_at, lat, lon, location_label, weapon_type, report_type, source_name, country_code, metadata, dedupe_key")
     .gte("occurred_at", cutoffIso)
     .in("severity", ["high", "critical"])
     .not("lat", "is", null)
@@ -79,7 +80,8 @@ async function listCandidateEvents(supabase, config) {
     .order("occurred_at", { ascending: false })
     .limit(Math.max(config.batchSize * 6, 500));
   if (error) throw error;
-  return data || [];
+  return (data || []).filter(event => !isPublicNewsReport(event) ||
+    readEventLocation(event).policyVersion === INCIDENT_GEOGRAPHY_POLICY && hasTrustedMapCoordinates(event));
 }
 
 async function getObservationForEvent(supabase, eventId) {

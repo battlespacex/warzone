@@ -7,11 +7,16 @@ const dataFile = new URL("../data/intelligence-geography.json.gz", import.meta.u
 const aliasFile = new URL("../data/intelligence-city-aliases.bin.gz", import.meta.url);
 const RETRY_MS = 15 * 60_000;
 const MAX_NAME_WORDS = 8;
-const INCIDENT_PREFIX = /\b(?:explosions?|strikes?|airstrikes?|shelling|attacks?|clashes|shooting|bombardment|detonation|crashes?|outage|disruption|(?:airspace|border) closure|occurred|happened|struck|attacked|exploded|shelled|damaged|hit|reported|fighting)\b/i;
-const LOCATION_CUE = /\b(?:in|near|outside|inside|around|within|across|against|over|at|on)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
+const INCIDENT_PREFIX = /\b(?:explosions?|blasts?|strikes?|airstrikes?|shelling|attacks?|clash(?:es|ed)?|ambush(?:ed|es)?|shooting|bombardment|detonation|crashes?|outage|disruption|(?:airspace|border) closure|occurred|happened|struck|attacked|exploded|shelled|damaged|hit|reported|fighting)\b/i;
+const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|over|at|on|struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
+const LEGACY_CUE = /\b(?:in|near|outside|inside|around|within|across|against|over|at|on)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
+const DIRECT_TARGET = /^(?:struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)$/i;
+const REPORTING_CONTEXT = /\b(?:headquarters?|headquartered|based|published|dateline|reporting from|reported by|reporters?|bureau|statement|according to|officials? said|announced)\b/i;
+const NON_OCCURRENCE = /\b(?:could|might|threaten(?:s|ed)? to|plans? to|prepar(?:es|ing) to|discuss(?:es|ed|ing)|speculat\w*|simulat\w*|fictional)\b/i;
+const AFFECTED_SUBJECT = /^([\p{Lu}][^.!?;]{1,70}?)\s+(?:(?:was|were|is)\s+)?(?:hit by|struck by|attacked by|under attack|suffered (?:an? )?(?:attack|strike|outage))\b/u;
 const STOP_WORDS = new Set(["a", "an", "the", "undisclosed", "unknown", "unidentified", "unconfirmed", "anonymized",
     "and", "also", "after", "before", "because", "but", "when", "while", "with", "said", "says", "on", "at", "in", "near"]);
-const NAME_END = new Set([...STOP_WORDS, "or", "has", "have", "was", "were", "during", "this", "last", "today",
+const NAME_END = new Set([...STOP_WORDS, "or", "has", "have", "was", "were", "during", "this", "last", "today", "as", "where", "following", "amid",
     "yesterday", "overnight", "early", "late", "according", "leaving", "killing", "injuring"]);
 const ADMIN_SUFFIX = /^(?:district|province|region|county|governorate|municipality|state|prefecture|department)$/;
 let index;
@@ -108,12 +113,15 @@ function readCandidate(value, data, countryHint, administrativeHint) {
         // "Georgia" without a qualifier must also account for the country and subdivision.
         if (countryCodes.length && !countryHint && (divisions.length || cities.length)) return { ambiguous: true };
         if (countryCodes.length === 1) return { code: countryCodes[0] };
-        const capitals = countryHint ? cities.filter(city => city.type === "PPLC") : [];
+        const capitals = cities.filter(city => city.type === "PPLC");
         if (capitals.length === 1) {
             const [city] = capitals;
             return { code: city.code, city, division: data.divisions.get(city.admin) };
         }
         if (divisions.length > 0) {
+            if (cities.length === 1 && divisions.every(row => row.key === cities[0].admin) && !administrativeWording) {
+                return { code: cities[0].code, city: cities[0], division: divisions[0] };
+            }
             const resolved = divisions.find(row => row.boundaryId) || divisions[0];
             if (divisions.every(row => row.key === resolved.key || row.id && row.id === resolved.id)) {
                 return { code: resolved.code, division: resolved };
@@ -153,7 +161,7 @@ export function getIntelligenceGeographyVersion() {
     return loadIndex()?.version || null;
 }
 
-export function resolveOfflineIntelligenceLocation({ sources, countryHint, structuredPlace } = {}) {
+export function resolveOfflineIntelligenceLocation({ sources, countryHint, structuredPlace, strictIncident = false } = {}) {
     const data = loadIndex();
     if (!data) return null;
     const countryCode = lookupLocalCountry(countryHint)?.alpha2;
@@ -162,16 +170,42 @@ export function resolveOfflineIntelligenceLocation({ sources, countryHint, struc
     let fallback = countryCode ? { code: countryCode } : null;
     for (let index = 0; index < groups.length; index++) {
         const [text] = groups[index];
-        const value = String(text || "").slice(0, 850);
-        const places = structuredPlace && index === 0 ? [value] : [...value.matchAll(LOCATION_CUE)]
+        const value = String(text || "").slice(0, 1400).replace(/^.{2,55}\s+[—–]\s+(?=[\p{Lu}])/u, prefix =>
+            strictIncident && !INCIDENT_PREFIX.test(prefix) ? '' : prefix);
+        const places = structuredPlace && index === 0 ? [value] : [...value.matchAll(strictIncident ? LOCATION_CUE : LEGACY_CUE)]
             .filter(match => {
                 const before = value.slice(0, match.index).split(/[;.!?]/).at(-1);
-                return INCIDENT_PREFIX.test(before);
+                if (!strictIncident) return INCIDENT_PREFIX.test(before);
+                if (NON_OCCURRENCE.test(before)) return false;
+                if (DIRECT_TARGET.test(match[1])) return true;
+                if (REPORTING_CONTEXT.test(before)) return false;
+                return INCIDENT_PREFIX.test(before.replace(/\b(?:reported|occurred|happened)\b/gi, ''));
             }).slice(0, 8).map(match => value.slice(match.index + match[0].length));
+        const subject = strictIncident && value.match(AFFECTED_SUBJECT)?.[1];
+        if (subject) places.unshift(subject);
         const matches = [];
-        for (const place of places) {
-            const parts = place.split(/[.;!?]/, 1)[0].split(",").slice(0, 3);
+        const candidatesToCheck = strictIncident ? places.flatMap(place => {
+            const clause = place.split(/[.;!?]/, 1)[0];
+            if (candidates(data.countryNames, nameKey(clause)).length) return [clause];
+            return clause.split(/\s+(?:and|or)\s+(?=\p{Lu})/u).slice(0, 4);
+        }) : places;
+        for (const place of candidatesToCheck) {
+            const text = strictIncident ? place.replace(/^(?:(?:somewhere in|northern|southern|eastern|western|central)\s+)/i, '') : place;
+            const directCountry = strictIncident && lookupLocalCountry(text.trim());
+            if (directCountry && text.trim().length > 3 && !candidates(data.divisionNames, nameKey(text)).some(row => row.code !== directCountry.alpha2)) {
+                matches.push({ code: directCountry.alpha2 });
+                continue;
+            }
+            const parts = text.split(/[.;!?]/, 1)[0].split(",").slice(0, 3);
             let qualifier = countryCode;
+            const possessive = parts[0].match(/^([\p{L}\s-]{2,45})['’]s\s+(.+)$/u);
+            if (possessive && lookupLocalCountry(possessive[1])) {
+                const code = lookupLocalCountry(possessive[1]).alpha2;
+                if (qualifier && qualifier !== code) continue;
+                qualifier = code;
+                parts[0] = possessive[2].replace(/^[\p{L}-]+-held\s+/iu, '');
+            }
+            if (strictIncident || possessive) parts[0] = parts[0].replace(/\s+(?:refinery|port|airport)\s*$/i, '');
             const namedCountry = parts.slice(1).map(part => candidates(data.countryNames, nameKey(part))[0]).find(Boolean);
             if (namedCountry && countryCode && namedCountry !== countryCode) continue;
             qualifier ||= namedCountry;
@@ -191,6 +225,9 @@ export function resolveOfflineIntelligenceLocation({ sources, countryHint, struc
         }
         const countries = new Set(matches.map(match => match.code));
         if (countries.size > 1) return null;
+        if (strictIncident && candidatesToCheck.length > places.length && matches.length < candidatesToCheck.length) {
+            return describe(countries.size === 1 ? { code: [...countries][0] } : fallback, data.version);
+        }
         const cities = new Map(matches.filter(match => match.city).map(match => [match.city.id, match]));
         if (cities.size === 1) return describe([...cities.values()][0], data.version);
         const divisions = new Map(matches.filter(match => match.division).map(match => [match.division.key, match]));

@@ -10,6 +10,7 @@ export function conflictDatabase(initial = {}) {
     let operation = "read", payload, slice;
     const q = {
       select() { return q; },
+      abortSignal() { return q; },
       eq(key, value) {
         filters.push((row) => key.includes("->") ? row.metadata?.event_quality?.event_fingerprint === value : row[key] === value);
         return q;

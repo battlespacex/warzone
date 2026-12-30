@@ -1507,6 +1507,7 @@ function normalizeIntelWireItem(item = {}) {
         event_region: item.region || null,
         location_precision: item.location_precision || null,
         location_level: item.location_level || null,
+        location_policy_version: item.location_policy_version || null,
         location_bounds: item.location_bounds || null,
         location_confidence: item.location_confidence ?? null,
         location_label: locationLabel,
@@ -6607,7 +6608,7 @@ function renderStatusFeedRows(container, domain, summaryMarkup = null) {
     const items = __statusFeedItemsCache.filter(item => {
         if (item.domain !== domain) return false;
         if(!isCurrentStatusReport(item,domain))return false;
-        // Global vulnerability guidance has no incident country; label it as such.
+        // Keep strategically relevant reports with unresolved incident geography visible.
         if (!item.country) return domain === "cyber";
         return !region || region.id === "global" || whitelist.has(normalizeCountryName(countryNameFromCode(item.country) || item.country));
     }).slice(0, 6);
@@ -6629,7 +6630,7 @@ function renderStatusFeedRows(container, domain, summaryMarkup = null) {
                 <details>
                     <summary>
                         <span class="wz-status-report__head"><strong>${domain === "cyber" ? '<img class="wz-cyber-status-icon" src="/assets/images/markers/cyber-status.svg" alt="" /> ' : ""}${escapeHtml(item.title)}</strong><span class="status-pill status-pill--${stale ? "unknown" : "elevated"}">${escapeHtml(label)}</span></span>
-                        ${domain === "cyber" ? `<span class="wz-cyber-status-caption">${escapeHtml(item.country ? countryNameFromCode(item.country) || item.country : "Global advisory")} · ${escapeHtml(label)}</span>` : ""}
+                        ${domain === "cyber" ? `<span class="wz-cyber-status-caption">${escapeHtml(item.country ? countryNameFromCode(item.country) || item.country : "Geographic attribution unavailable")} · ${escapeHtml(label)}</span>` : ""}
                         ${summary ? `<span class="wz-status-report__preview">${escapeHtml(summary)}</span>` : ""}
                         <span class="wz-status-report__meta"><span>${escapeHtml(item.source_name || "Source unavailable")}</span><time datetime="${escapeHtml(item.published_at || "")}">${escapeHtml(publishedText)}</time></span>
                     </summary>

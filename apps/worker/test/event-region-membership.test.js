@@ -51,7 +51,7 @@ test('actual regional country catalogue rejects Middle Eastern membership in Afr
 });
 
 test('existing regional reports remain informational with normalized geography and no invented point',()=>{
-  const report=toPublicIntelWireItem({id:'fixture',title:'Regional report',country:null,region:null,published_at:'2026-12-05T12:00:00Z',raw:{_event_location:{country:'Iran',region:'Middle East',precision:'REGIONAL',level:'administrative',method:'text_administrative',confidence:60}}});
+  const report=toPublicIntelWireItem({id:'fixture',title:'Regional report',country:null,region:null,published_at:'2026-12-05T12:00:00Z',raw:{_event_location:{country:'Iran',region:'Middle East',precision:'REGIONAL',level:'administrative',method:'text_administrative',confidence:60,policy_version:'incident-v2'}}});
   assert.equal(report.country,'Iran');assert.equal(report.region,'Middle East');assert.equal(report.location_precision,'REGIONAL');assert.equal(report.location_confidence,null);
   assert.equal(report.lat,undefined);assert.equal(report.lon,undefined);
 });
@@ -89,8 +89,8 @@ test('Asian fixture reports survive storage, deduplication, promotion, API proje
     ['Beijing', 'CN', 'east_asia'], ['Taipei', 'TW', 'east_asia'], ['Tokyo', 'JP', 'east_asia'], ['Pyongyang', 'KP', 'east_asia'],
     ['Seoul', 'KR', 'east_asia'], ['Yangon', 'MM', 'east_asia'], ['Manila', 'PH', 'east_asia'],
   ];
-  const items = entries.map(([city], index) => enrichConflictItem({
-    title: `Drone strike reported in ${city}`, summary: `A drone strike damaged buildings in ${city}.`,
+  const items = entries.map(([city, code], index) => enrichConflictItem({
+    title: `Drone strike reported in ${city}, ${lookupLocalCountry(code).name}`, summary: `A drone strike damaged buildings in ${city}.`,
     source_name: 'Synthetic fixture publisher', source_type: 'rss', url: `https://example.test/report/${index}`,
     published_at: '2026-12-05T12:00:00Z', fetched_at: '2026-12-05T12:10:00Z',
   }));
@@ -186,3 +186,4 @@ test('December 28 Havana reporting reaches the Caribbean map through RSS, storag
   assert.equal(outcome.rejection_reasons.intel_wire_only_news, 1);
   assert.equal(db.tables.events.length, 1);
 });
+import { lookupLocalCountry } from "../../shared/country-reference.js";

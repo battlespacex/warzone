@@ -90,6 +90,8 @@ import { startOrefPoller, handleIsraelWarRoomMessage } from "./warzone-siren-pol
 import { runConflictFeedSync } from "./conflict-feed-runner.js";
 import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
 import { getStatusFeedHealth, runStatusFeedSync } from "./status-feed-runner.js";
+import { reviewCyberIntelligence } from "./cyber-reclassification.js";
+import { classifyCyberRelevance, cyberIsPublishable } from "../../shared/cyber-relevance.js";
 import {
     formatSourceFailure,
     getSourceHealth,
@@ -1305,6 +1307,7 @@ function isGarbageEvent(event) {
     if (/^(breaking|update|urgent|alert|reports?|video|watch|developing)$/i.test(title)) return true;
     // Reject URL-only summaries
     if (/^https?:\/\//i.test(summary)) return true;
+    if (event.metadata?.cyber_relevance?.verdict === 'relevant') return false;
     // Reject civilian noise — strict block
     if (CIVILIAN_NOISE_TERMS.some((term) => combined.includes(term))) return true;
     // Trusted infrastructure-status signals are allowed even when they don't
@@ -1324,6 +1327,7 @@ function isGarbageEvent(event) {
 }
 function isMilitaryRelevantEvent(event) {
     if (!event) return false;
+    if (event.metadata?.cyber_relevance?.verdict === 'relevant') return true;
     const category = String(event.category || "").toLowerCase();
     const weapon = String(event.weapon_type || "").toLowerCase();
     const reportType = String(event.report_type || "").toLowerCase();
@@ -1457,6 +1461,7 @@ async function insertEvent(event, rawEvidence) {
     }
 }
 async function upsertActiveAlert(alert) {
+    if (!cyberIsPublishable(alert)) return false;
     const payload = {
         alert_key: alert.alert_key,
         category: alert.category || "alert",
@@ -1853,6 +1858,8 @@ function normalizeAcledEvent(item, feed) {
         lat: hasCoordinates ? Number(item.latitude) : null,
         lon: hasCoordinates ? Number(item.longitude) : null,
         location_label: [item.location, item.admin1, item.country].filter(Boolean).join(", ") || null,
+        metadata: { reported_incident: { role: 'affected_site', country: item.country,
+            place: [item.location, item.admin1, item.country].filter(Boolean).join(", ") || null } },
         confidence: 75,
         actor_side: "unknown",
         target_side: "unknown",
@@ -1915,6 +1922,8 @@ function normalizeUcdpEvent(item, feed) {
         lon,
         location_label: [item.where_prec === 1 ? item.where_description : "", country]
             .filter(Boolean).join(", ") || null,
+        metadata: { reported_incident: { role: 'affected_site', country,
+            place: Number(item.where_prec) === 1 ? item.where_description : null } },
         confidence: 78,
         actor_side: actorSide,
         target_side: targetSide,
@@ -2089,6 +2098,7 @@ function isNewsLikeEvent(event = {}) {
     );
 }
 function shouldPromoteToOperationalEvent(event = {}) {
+    if (event.metadata?.cyber_relevance?.verdict === 'relevant') return true;
     const reportType = String(event.report_type || "").toLowerCase();
     if (OPERATIONAL_REPORT_TYPES.has(reportType)) return true;
     const text = getEventOperationalText(event);
@@ -2141,12 +2151,13 @@ async function normalizeRssItem(item, feed) {
     const publishedAt = ["pubDate", "published", "dc:date"]
         .map(tag => parseAbsolutePublicationDate(rssTag(item, tag))).find(Boolean) || null;
     const fullText = `${title} ${summary}`;
-    if (!passesMilitaryFilter(fullText)) return null;
-    if (!hasOperationalEventSignal(fullText) || isIntelWireOnlyNewsText(fullText)) return null;
+    const cyber = classifyCyberRelevance({ title, summary, category: feed.category });
+    if (cyber.cyber ? cyber.verdict !== 'relevant' :
+        !passesMilitaryFilter(fullText) || !hasOperationalEventSignal(fullText) || isIntelWireOnlyNewsText(fullText)) return null;
     const cleanTitle = normalizeText(title).slice(0, 240);
     const cleanSummary = normalizeText(summary).slice(0, 1500);
     if (!cleanTitle) return null;
-    const category = rssCategory(feed.category, fullText);
+    const category = cyber.cyber ? 'cyber' : rssCategory(feed.category, fullText);
     const severity = rssSeverity(fullText);
     const airspaceStatus = category === "airspace"
         ? deriveAirspaceStatusFromText(fullText)
@@ -3853,9 +3864,9 @@ function normalizeCyberKevItem(item, feed) {
         source_name: "CISA KEV",
         source_url: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
         occurred_at: dateAdded,
-        lat: 38.8977,
-        lon: -77.0365,
-        location_label: "Washington, DC, United States",
+        lat: null,
+        lon: null,
+        location_label: null,
         confidence: 88,
         actor_side: "unknown",
         target_side: "unknown",
@@ -3864,7 +3875,7 @@ function normalizeCyberKevItem(item, feed) {
         impact_type: "digital",
         report_type: "cyber",
         severity,
-        country_code: "US",
+        country_code: null,
         tags: uniqueTags([
             "cyber",
             "kev",
@@ -4674,6 +4685,7 @@ async function runConflictFeedCycle() {
             includeReliefWeb: CONFLICT_FEED_INCLUDE_RELIEFWEB,
             promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS
         });
+        if (!STATUS_FEED_ENABLED) await reviewCyberIntelligence(supabase);
         const reconciliation = await reconcileIntelligenceGeography(supabase, {
             async authorizeLegacy(sourceName) {
                 const config = await getSourceConfig(sourceName);
@@ -4743,6 +4755,7 @@ async function runStatusFeedCycle() {
     isStatusFeedRunning = true;
     try {
         const result = await runStatusFeedSync();
+        await reviewCyberIntelligence(supabase);
         workerHealth.complete("status", {
             ok: result.ok,
             partial: result.failed_source_count > 0 || result.write?.identity_conflict_count > 0,

@@ -120,7 +120,8 @@ function buildMapEventHistoricalQueryFilter(options = {}) {
 function applyGeneralEventDeliveryFilters(query) {
   return query
     .or(GENERAL_EVENT_REPORT_TYPE_FILTER)
-    .or(GENERAL_EVENT_SOURCE_FILTER);
+    .or(GENERAL_EVENT_SOURCE_FILTER)
+    .or("metadata->cyber_relevance->>verdict.is.null,metadata->cyber_relevance->>verdict.in.(relevant,outside-domain)");
 }
 
 function applyMapEventHistoricalQueryFilter(query, options = {}) {

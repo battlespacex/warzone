@@ -6,6 +6,7 @@ import {
   normalizeSourceName,
   safeDate
 } from "./intelligence-normalizer.js";
+import { classifyCyberRelevance, readCyberIncidentGeography } from "../../shared/cyber-relevance.js";
 
 function normalizeStatusSeverity(value = "") {
   const severity = String(value || "").trim().toLowerCase();
@@ -16,6 +17,8 @@ function normalizeStatusSeverity(value = "") {
 export function prepareStatusItemForDb(item = {}) {
   const title = cleanTitle(item.title);
   const summary = cleanDisplayText(item.summary, 1200);
+  const cyber = classifyCyberRelevance(item);
+  const incident = cyber.cyber ? readCyberIncidentGeography(item, cyber) : null;
 
   return {
     source_id: item.source_id || null,
@@ -28,14 +31,14 @@ export function prepareStatusItemForDb(item = {}) {
     guid: String(item.guid || "").trim() || null,
     published_at: safeDate(item.published_at),
     fetched_at: safeDate(item.fetched_at) || new Date().toISOString(),
-    region: cleanDisplayText(item.region, 80) || null,
-    country: cleanDisplayText(item.country, 80) || null,
-    lat: item.lat ?? null,
-    lon: item.lon ?? null,
+    region: cyber.cyber ? null : cleanDisplayText(item.region, 80) || null,
+    country: cyber.cyber ? incident?.country || null : cleanDisplayText(item.country, 80) || null,
+    lat: cyber.cyber ? null : item.lat ?? null,
+    lon: cyber.cyber ? null : item.lon ?? null,
     severity: normalizeStatusSeverity(item.severity),
     category: cleanDisplayText(item.category, 80) || "general",
     confidence_score: Number(item.confidence_score || 0) || 0,
-    is_status_relevant: item.is_status_relevant === true,
+    is_status_relevant: item.is_status_relevant === true && (!cyber.cyber || cyber.verdict === 'relevant'),
     raw: item.raw || item
   };
 }

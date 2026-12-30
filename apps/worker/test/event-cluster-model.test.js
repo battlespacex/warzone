@@ -71,7 +71,7 @@ test("accepted conflict points cluster at 15 km and separate at 10 km without pr
 test("three activity centers retain counts across a coarse-to-local zoom and the date line", () => {
   const groups = [[179, 3], [179.95, 2], [-179.05, 3]];
   const rows = groups.flatMap(([lon, count], group) => Array.from({ length: count }, (_, index) =>
-    event(`${group}-${index}`, 1, lon, { country_code: index % 2 ? "FJ" : "TO" })));
+    event(`${group}-${index}`, 1, lon, { country_code: group === 1 ? "FJ" : "TO" })));
   const theater = buildSpatialEventClusters(rows, { nowMs: NOW, zoomBucket: "theater" });
   assert.equal(theater.reduce((sum, cluster) => sum + cluster.actual_event_count, 0), 8);
   const regional = buildSpatialEventClusters(rows, { nowMs: NOW, zoomBucket: "regional" });
@@ -79,6 +79,11 @@ test("three activity centers retain counts across a coarse-to-local zoom and the
   const street = buildSpatialEventClusters(rows, { nowMs: NOW, zoomBucket: "street" });
   assert.deepEqual(street.map(cluster => cluster.actual_event_count).sort(), [2, 3, 3]);
   assert.equal(new Set(street.flatMap(cluster => cluster.event_ids)).size, 8);
+});
+
+test('nearby reports from different verified jurisdictions remain separate', () => {
+  const rows = [event('a', 1, 179, { country_code: 'TO' }), event('b', 1, 179.01, { country_code: 'FJ' })];
+  assert.equal(buildSpatialEventClusters(rows, { nowMs: NOW, distanceKm: 50 }).length, 2);
 });
 
 test("historical fingerprints deduplicate articles without counting industry or expired reports", () => {

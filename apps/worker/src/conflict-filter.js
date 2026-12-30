@@ -1,4 +1,5 @@
 import { summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { classifyCyberRelevance } from "../../shared/cyber-relevance.js";
 
 // apps/worker/src/conflict-filter.js
 // StratOps conflict + military technology + weapons procurement filter.
@@ -1409,14 +1410,15 @@ function conflictRejectionReason(item) {
 
 function enrichConflictItem(item = {}, options = {}) {
   const minimumScore = options.minimumScore || 30;
+  const cyber = classifyCyberRelevance(item);
   const confidenceScore = scoreConflictNews(item);
-  const category = summarizeIntelligenceTopic(item.title, item.summary || item.description) || detectCategory(item);
+  const category = cyber.cyber ? 'cyber' : summarizeIntelligenceTopic(item.title, item.summary || item.description) || detectCategory(item);
 
   return {
     ...item,
     category,
     confidence_score: confidenceScore,
-    is_conflict_relevant: confidenceScore >= minimumScore
+    is_conflict_relevant: cyber.cyber ? cyber.verdict === 'relevant' : confidenceScore >= minimumScore
   };
 }
 

@@ -927,6 +927,7 @@ svg:not(.icon-library) {
   font-size: var(--fs-l);
   line-height: 1.2 !important;
   font-weight: 500;
+  text-align: right;
 }
 
 .text-link {
@@ -5374,6 +5375,10 @@ body.stratops-public dialog.newsletter-dialog[open] {
   .demo-visual .img-slot {
     aspect-ratio: auto !important;
   }
+
+  .large-copy {
+  text-align: left;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

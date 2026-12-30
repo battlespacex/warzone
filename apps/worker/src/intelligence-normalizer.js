@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { classifyCyberRelevance, filterCyberEvent, readCyberIncidentGeography } from "../../shared/cyber-relevance.js";
 import { lookupLocalCountry } from "../../shared/country-reference.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
@@ -6,6 +7,7 @@ import { isConflictIntelligenceEvent } from "../../shared/conflict-retention.js"
 import { isProcurementHeadline } from "../../shared/map-event-policy.js";
 import {
   LOCATION_PRECISION,
+  INCIDENT_GEOGRAPHY_POLICY,
   cleanStructuredPlace,
   getReportedGeography,
   hasFiniteCoordinates,
@@ -924,6 +926,10 @@ function getReportingGeography(item = {}) {
       provenance.reporting_country)?.name || null,
     reporting_region: cleanStructuredPlace(item.reporting_region || raw.reporting_region || normalization.reporting_region ||
       provenance.reporting_region),
+    publication_location: cleanStructuredPlace(item.publication_location || raw.publication_location ||
+      normalization.publication_location || provenance.publication_location),
+    mentioned_locations: [item.mentioned_locations, raw.mentioned_locations, provenance.mentioned_locations]
+      .filter(Array.isArray).flat().map(cleanStructuredPlace).filter(Boolean).slice(0, 30),
   };
 }
 
@@ -964,6 +970,7 @@ function buildLocationMetadata(event = {}, location = {}) {
       level: getGeographicLevel(location),
       bounds: location.bounds || null,
       resolver_version: location.version || null,
+      policy_version: location.policyVersion || null,
       confidence: Number.isFinite(Number(location.confidence)) ? Number(location.confidence) : 0,
       method: location.method || location.source || "not_found",
       reference: location.reference || null
@@ -975,6 +982,8 @@ function buildLocationMetadata(event = {}, location = {}) {
       location_quality: location.quality || "unknown",
       location_precision: location.precision || LOCATION_PRECISION.UNKNOWN,
       location_level: getGeographicLevel(location),
+      geography_policy_version: location.policyVersion || null,
+      ...(location.policyVersion && { geography_reconciled_version: location.policyVersion }),
       location_detail: location.detail || null,
       location_confidence: Number.isFinite(Number(location.confidence)) ? Number(location.confidence) : 0,
       location_method: location.method || location.source || "not_found",
@@ -994,6 +1003,8 @@ function buildLocationMetadata(event = {}, location = {}) {
 
 function normalizeEventRowForStorage(event = {}) {
   if (!event || typeof event !== "object") return null;
+  const cyber = classifyCyberRelevance(event);
+  if (cyber.cyber && cyber.verdict !== 'relevant') return null;
   const location = resolveEventLocation(event);
   const publicReport = isPublicNewsReport(event);
   const resolvedCode = lookupLocalCountry(location.country)?.alpha2;
@@ -1013,7 +1024,7 @@ function normalizeEventRowForStorage(event = {}) {
     category: normalizeCategory(event.category, "military"),
     location,
   });
-  return {
+  const normalized = {
     ...event,
     category: normalizeCategory(event.category, "military"),
     title,
@@ -1037,6 +1048,7 @@ function normalizeEventRowForStorage(event = {}) {
       }
     }
   };
+  return cyber.cyber ? filterCyberEvent(normalized) : normalized;
 }
 
 function resolveCatalogLocation(item = {}, options = {}) {
@@ -1235,6 +1247,50 @@ function getGeographicLevel(location = {}) {
 }
 
 function resolveEventLocation(item = {}, options = {}) {
+  const cyber = classifyCyberRelevance(item);
+  if (cyber.cyber) {
+    const geography = readCyberIncidentGeography(item, cyber);
+    const country = geography?.country || null;
+    const explicitPoint = options.conflictIntelligence !== true && geography?.lat != null;
+    return { lat: explicitPoint ? geography.lat : null, lon: explicitPoint ? geography.lon : null,
+      country, label: country, mapEligible: explicitPoint, precision: explicitPoint ? 'EXACT' : country ? 'REGIONAL' : 'UNKNOWN',
+      level: explicitPoint ? 'exact' : country ? 'country' : 'unresolved',
+      method: explicitPoint ? 'verified_affected_site' : country ? 'text_country_context' : 'not_found' };
+  }
+  if (options.conflictIntelligence === true || isPublicNewsReport(item)) {
+    const raw = getNestedObject(item.raw);
+    const unresolved = { lat: null, lon: null, country: null, label: null, mapEligible: false,
+      precision: LOCATION_PRECISION.UNKNOWN, level: 'unresolved', method: 'not_found' };
+    if (raw._context_only === true) return { ...unresolved, policyVersion: INCIDENT_GEOGRAPHY_POLICY };
+    try {
+      const version = getIntelligenceGeographyVersion();
+      if (!version) return { ...unresolved, method: 'resolver_unavailable' };
+      const reported = getNestedObject(item.metadata?.reported_incident || raw.reported_incident);
+      const sources = [
+        ['title', item.title], ['description', item.summary || item.description],
+        ['article', item.original_source_content || item.metadata?.original_source_content || raw.full_content ||
+          raw.content || raw.raw_text || raw.contentSnippet || item.description || item.text],
+      ].map(([source, text]) => [source, cleanDisplayText(text, 2400)]).filter(([, text]) => text);
+      const structuredPlace = cleanStructuredPlace(item.incident_location || (reported.role === 'affected_site' && reported.place));
+      const countryHint = lookupLocalCountry(item.incident_country || (reported.role === 'affected_site' && reported.country))?.name;
+      const hints = { sources, structuredPlace, countryHint, strictIncident: true };
+      const key = crypto.createHash('sha256').update(JSON.stringify([INCIDENT_GEOGRAPHY_POLICY, hints])).digest('hex');
+      const stored = raw._geography_resolution;
+      if (stored?.key === key && stored.version === version && stored.location?.policyVersion === INCIDENT_GEOGRAPHY_POLICY) {
+        return stored.location;
+      }
+      const resolved = resolveOfflineIntelligenceLocation(hints);
+      if (!resolved) return { ...unresolved, policyVersion: INCIDENT_GEOGRAPHY_POLICY };
+      const code = lookupLocalCountry(resolved.country)?.alpha2;
+      if (resolved.mapEligible && (!code || !isConsistentReportCountry(resolved.lat, resolved.lon, code))) {
+        return { ...unresolved, country: resolved.country, label: resolved.country, level: 'country',
+          precision: LOCATION_PRECISION.REGIONAL, method: 'text_country_context', policyVersion: INCIDENT_GEOGRAPHY_POLICY };
+      }
+      return { ...resolved, cacheKey: key, policyVersion: INCIDENT_GEOGRAPHY_POLICY };
+    } catch {
+      return { ...unresolved, method: 'resolver_unavailable' };
+    }
+  }
   let current;
   try {
     current = resolveCatalogLocation(item, options);
@@ -1436,8 +1492,9 @@ function readConflictOccurrence(item, narrative) {
 }
 
 function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolveEventLocation(item, { conflictIntelligence: true })) {
+  const cyber = classifyCyberRelevance(item);
   if (item.raw?._context_only === true) {
-    reportLocation = { country: reportLocation.country, region: reportLocation.region,
+    reportLocation = { country: reportLocation.country, region: reportLocation.region, policyVersion: reportLocation.policyVersion,
       precision: LOCATION_PRECISION.UNKNOWN, method: "context_only", mapEligible: false };
   }
   const title = cleanTitle(item.title);
@@ -1466,11 +1523,11 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     lon: reportLocation.mapEligible ? safeNumber(reportLocation.lon) : null,
     region: reportLocation.region || null,
     country: reportLocation.country || null,
-    category: cleanDisplayText(item.category, 80) || "general",
+    category: cyber.cyber ? 'cyber' : cleanDisplayText(item.category, 80) || "general",
     confidence_score: !hasExistingQuality && Number.isFinite(Number(item.confidence_score))
       ? Number(item.confidence_score)
       : Number.isFinite(Number(quality.confidence)) ? Number(quality.confidence) : 0,
-    is_conflict_relevant: item.is_conflict_relevant === true,
+    is_conflict_relevant: item.is_conflict_relevant === true && (!cyber.cyber || cyber.verdict === 'relevant'),
     source_class: sourceProfile.source_class,
     source_tier: sourceProfile.source_tier,
     source_reliability: sourceProfile.source_reliability,
@@ -1480,6 +1537,7 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     raw: {
       ...raw,
       ...(geographyVersion && reportLocation.method !== "resolver_unavailable" && { _geography_version: geographyVersion }),
+      ...(reportLocation.policyVersion && { _incident_geography_policy: reportLocation.policyVersion }),
       ...(reportLocation.cacheKey && { _geography_resolution: {
         key: reportLocation.cacheKey, version: geographyVersion, location: reportLocation
       } }),
@@ -1504,6 +1562,7 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
         level: getGeographicLevel(reportLocation),
         bounds: reportLocation.bounds || null,
         resolver_version: geographyVersion,
+        policy_version: reportLocation.policyVersion || null,
         confidence: reportLocation.mapEligible && reportLocation.confidence != null &&
           Number.isFinite(Number(reportLocation.confidence)) ? Number(reportLocation.confidence) : null,
         method: reportLocation.method || reportLocation.source || "not_found",
@@ -1541,7 +1600,11 @@ function classifyConflictReport(item = {}, narrativeText = getEventNarrativeText
 }
 
 function normalizeConflictItemToEventPayload(item = {}, narrativeText = getEventNarrativeText(item)) {
-  const { title, category, severity, weaponType, eventEligible, rejection } = classifyConflictReport(item, narrativeText);
+  const classification = classifyConflictReport(item, narrativeText);
+  const cyber = classifyCyberRelevance(item);
+  const { title, severity, weaponType, rejection } = classification;
+  const category = cyber.cyber ? 'cyber' : classification.category;
+  const eventEligible = classification.eventEligible && (!cyber.cyber || cyber.verdict === 'relevant');
   const location = resolveEventLocation(item, { conflictIntelligence: true });
   const normalizedItem = normalizeConflictFeedItemForStorage(item, location);
   const summary = normalizedItem.summary || title;

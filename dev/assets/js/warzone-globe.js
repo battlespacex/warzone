@@ -8,6 +8,7 @@ import {
     unregisterAnimationTask,
 } from "./warzone-animation-scheduler.js";
 import { resolveDisplayCoordinates } from "./warzone-location-resolver.js";
+import { shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
 import { buildCivilianObservationMarkers, CIVILIAN_ACTIVITY_HOURS } from "./warzone-civilian-clusters.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import { classifyStrikeIntelligence, readReplayLocationEvidence } from "./warzone-event-replay-policy.js";
@@ -1381,7 +1382,7 @@ function mergeOverlappingEventMarkers(viewer, events = [], maxItems = 520) {
             const distance = Math.hypot(group.x - point.x, group.y - point.y);
             const sameSplitGroup = groupSplitId && eventSplitId && groupSplitId === eventSplitId;
             const mergeDistance = (group.radius + radius) * (sameSplitGroup ? 1.18 : 0.88);
-            if (distance <= mergeDistance) {
+            if (distance <= mergeDistance && group.entries.every(entry => shareIncidentGeography(event, entry.event))) {
                 target = group;
                 break;
             }

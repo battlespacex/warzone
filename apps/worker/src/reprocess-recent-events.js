@@ -1,5 +1,6 @@
 import { loadWorkerEnv } from "./env.js";
 import { supabase } from "./supabase.js";
+import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
 import {
   NORMALIZATION_VERSION,
   isCoarseCountryCentroid,
@@ -259,6 +260,17 @@ async function resetSatelliteErrorsForEvents(eventIds = []) {
 
 async function main() {
   const apply = hasFlag("apply");
+  if (hasFlag('incident-geography')) {
+    const batchSize = clampInt(readArg('limit', 100), 100, 1, 200);
+    const batches = apply ? clampInt(readArg('batches', 1), 1, 1, 50) : 1;
+    for (let batch = 1; batch <= batches; batch++) {
+      const result = await reconcileIntelligenceGeography(supabase, { batchSize, dryRun: !apply });
+      console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry_run', batch, ...result }));
+      if (!result.available || result.failed?.length || result.deferred?.length) throw Error('Incident geography review did not complete');
+      if (!result.reports && !result.events) break;
+    }
+    return;
+  }
   const resetSatelliteErrors = hasFlag("reset-satellite-errors");
   const hours = clampInt(
     readArg("hours", DEFAULT_WINDOW_HOURS),

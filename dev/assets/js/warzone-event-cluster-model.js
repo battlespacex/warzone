@@ -419,6 +419,7 @@ function clusterEventGroups(events, distanceKm, historicalDistanceKm, nowMs) {
             if (group.historical !== historical) continue;
             const distance = haversineDistanceKm(event, group.centroid);
             if (distance > diameter || distance >= selectedDistance) continue;
+            if (!group.events.every(member => shareIncidentGeography(event, member))) continue;
             if (!group.points.has(pointKey) && [...group.points.values()].some((member) => haversineDistanceKm(event, member) > diameter)) continue;
             selected = group;
             selectedDistance = distance;
@@ -549,3 +550,4 @@ export {
     scoreToRadius,
     weightedSphericalCentroid,
 };
+import { shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";

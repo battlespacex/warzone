@@ -172,7 +172,9 @@ test("attacker nationality does not veto a named foreign incident locality", () 
 
 test("resolver considers later location mentions and possessive geographic context", () => {
   assert.equal(resolveEventLocation({ title: "Kharkiv newspaper says explosion reported in Kharkiv" }).mapEligible, true);
-  assert.equal(resolveEventLocation({ title: "Blasts reported in Yemen's Houthi-held Hodeidah" }).label, "Hodeidah, Yemen");
+  const possessive = resolveEventLocation({ title: "Blasts reported in Yemen's Houthi-held Hodeidah" }, { conflictIntelligence: true });
+  assert.equal(possessive.country, 'Yemen');
+  assert.equal(possessive.mapEligible, false);
   const unknown = resolveEventLocation({ title: "Attack reported somewhere in Kuwait" });
   assert.equal(unknown.mapEligible, false);
 });

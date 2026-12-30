@@ -1,11 +1,15 @@
 import { noticeStatus } from './geospatial-notices.js';
 import { lookupLocalCountry, listLocalCountries } from './country-reference.js';
+import { classifyCyberRelevance, readCyberIncidentGeography } from './cyber-relevance.js';
 // Public status contract. These records inform widgets; they never create map attacks.
 export function toPublicStatusSignal(item = {}, now = Date.now()) {
   const signal = item.raw?.status_signal || {};
   const category = String(item.category || "");
   const domain = signal.domain || (/airspace|aviation/.test(category) ? "airspace" : /cyber|internet/.test(category) ? "cyber" : "");
   if (!domain || !item.title) return null;
+  const cyber = classifyCyberRelevance(item);
+  if (cyber.cyber && cyber.verdict !== 'relevant') return null;
+  const cyberCountry = cyber.cyber ? readCyberIncidentGeography(item, cyber)?.country : null;
   const published = Date.parse(item.published_at || "");
   const fetched = Date.parse(item.fetched_at || "");
   const maximumAge = signal.kind === "vulnerability" ? 30 * 86400000 : domain === "airspace" ? 86400000 : 7 * 86400000;
@@ -21,8 +25,8 @@ export function toPublicStatusSignal(item = {}, now = Date.now()) {
     title: String(item.title).slice(0, 300), summary: String(item.summary || "").slice(0, 1200),
     source_name: String(item.source_name || ""), source_url: url.href,
     published_at: item.published_at, fetched_at: item.fetched_at,
-    country: signal.kind === "vulnerability" ? null : item.country || null,
-    coverage: signal.coverage || item.region || "Geographic attribution unavailable",
+    country: cyber.cyber ? cyberCountry || null : item.country || null,
+    coverage: cyber.cyber ? cyberCountry || "Geographic attribution unavailable" : signal.coverage || item.region || "Geographic attribution unavailable",
     evidence: {
       scope: signal.kind === 'airport_restriction' || item.raw?.airport ? 'airport' : signal.scope_level || 'unknown',
       authoritative: signal.authoritative === true, verified: signal.verified === true,

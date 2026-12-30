@@ -6,6 +6,7 @@ import { buildReportObjectKeys, buildSnapshotKey } from "../../shared/reporting-
 import { s3DeleteObject, s3PutObject } from "../../shared/reporting-s3.js";
 import {
   REPORT_VERSION,
+  REPORT_NORMALIZATION_VERSION,
   generateDailySnapshot,
   generate72HourSnapshot,
   getPreviousUtcDateKey,
@@ -484,6 +485,7 @@ async function runDailyReportPipeline({
       await lease?.assertOwner();
       stage = PIPELINE_STAGES.SNAPSHOT;
       snapshot = force ? null : await loadSnapshot(supabase, snapshotKey);
+      if (snapshot?.normalization_version !== REPORT_NORMALIZATION_VERSION) snapshot = null;
       if (!snapshot) snapshot = is72Hour
         ? await generate72HourSnapshot({ supabase, period, scope: normalizedScope, config })
         : await generateDailySnapshot({ supabase, dateKey, scope: normalizedScope, config });

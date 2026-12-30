@@ -1,5 +1,7 @@
 import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { classifyCyberRelevance, filterCyberReport } from "../../shared/cyber-relevance.js";
+import { INCIDENT_GEOGRAPHY_POLICY } from "../../shared/event-location-policy.js";
 
 const CAP = 1000;
 const CACHE_MS = 5 * 60_000;
@@ -10,7 +12,9 @@ export function summarizeRegionalIntelligence(rows, now) {
     const periods = { 24: { global: emptyCounts() }, 48: { global: emptyCounts() }, 72: { global: emptyCounts() } };
     const seenIds = new Set();
     const seenTitles = new Map();
-    for (const row of rows) {
+    for (const candidate of rows) {
+        const row = filterCyberReport(candidate);
+        if (!row) continue;
         const time = Date.parse(row.published_at || "");
         if (!Number.isFinite(time) || time > now || time <= now - CONFLICT_RETENTION_MS) continue;
         const title = String(row.title || "").normalize("NFKC").toLowerCase()
@@ -25,7 +29,8 @@ export function summarizeRegionalIntelligence(rows, now) {
             if (Math.abs(time - (seenTitles.get(key) ?? Infinity)) <= 12 * 3600_000) continue;
             seenTitles.set(key, time);
         }
-        const { scopes, basis } = getReportScopes(row);
+        const { scopes, basis } = !row.country && (classifyCyberRelevance(row).cyber || Object.hasOwn(row, 'incident_policy'))
+            ? { scopes: [], basis: 'unresolved' } : getReportScopes(row);
         const publishedAt = new Date(time).toISOString();
         const topic = summarizeIntelligenceTopic(row.title);
         const strategic = isStrategicIntelligence(topic) || isStrategicIntelligence(row.category);
@@ -82,7 +87,7 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
                 inFlight ||= (async () => {
                     const db = getSupabase();
                     const { data, error } = await db.from("conflict_feed_items")
-                        .select("id,title,country,region,published_at,fetched_at,category,lat,lon,location_level:raw->_event_location->>level")
+                        .select("id,title,summary,country,region,published_at,fetched_at,category,lat,lon,location_level:raw->_event_location->>level,incident_policy:raw->>_incident_geography_policy")
                         .eq("is_conflict_relevant", true)
                         .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
                         .lte("published_at", new Date(now).toISOString())
@@ -95,7 +100,8 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
                     cached = { asOf: new Date(now).toISOString(), limited: data.length >= CAP,
                         collectionState: await readCollectionState(db, now),
                         latestStoredFetchAt: latestCollection ? new Date(latestCollection).toISOString() : null,
-                        periods: summarizeRegionalIntelligence(data, now) };
+                        periods: summarizeRegionalIntelligence(data.map(row => row.incident_policy === INCIDENT_GEOGRAPHY_POLICY || row.category === 'cyber'
+                            ? row : { ...row, country: null, region: null, lat: null, lon: null }), now) };
                     expiresAt = now + CACHE_MS;
                 })().catch((error) => {
                     retryAfter = clock() + ERROR_RETRY_MS;
