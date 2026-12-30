@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { extractDivContentByClass, extractMiddleEastEyePublication, parseAbsolutePublicationDate } from "./conflict-article-publication.js";
+import { ExpiringCache } from './runtime-bounds.js';
 import {
   formatSourceFailure,
   recordSourceFailure,
@@ -11,7 +12,10 @@ import {
 const ARTICLE_FETCH_TIMEOUT_MS = Number.parseInt(process.env.CONFLICT_ARTICLE_FETCH_TIMEOUT_MS || "", 10) || 12000;
 const ARTICLE_FETCH_CONCURRENCY = Math.max(1, Number.parseInt(process.env.CONFLICT_ARTICLE_FETCH_CONCURRENCY || "", 10) || 4);
 const ARTICLE_FETCH_USER_AGENT = "StratOps Conflict Feed Worker/1.0";
+const ARTICLE_MAX_BYTES = 1024 * 1024;
+const ARTICLE_RETRY_MS = 6 * 60 * 60_000;
 const articleHostQueues = new Map();
+const articleAttempts = new ExpiringCache({ capacity: 2048, ttlMs: ARTICLE_RETRY_MS });
 
 function toArray(value) {
   return Array.isArray(value) ? value : value ? [value] : [];
@@ -134,6 +138,7 @@ async function fetchExistingConflictItemsByUrl(urls = []) {
 
 async function fetchArticleHtml(url = "") {
   const response = await fetch(url, {
+    redirect: 'error',
     signal: AbortSignal.timeout(ARTICLE_FETCH_TIMEOUT_MS),
     headers: {
       "User-Agent": ARTICLE_FETCH_USER_AGENT,
@@ -148,7 +153,28 @@ async function fetchArticleHtml(url = "") {
     throw error;
   }
 
-  return response.text();
+  if (!/\b(?:text\/html|application\/xhtml\+xml)\b/i.test(response.headers.get('content-type') || '')) return '';
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const chunks = [];
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return Buffer.concat(chunks).toString('utf8');
+      bytes += value.byteLength;
+      if (bytes > ARTICLE_MAX_BYTES) return '';
+      chunks.push(Buffer.from(value));
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+}
+
+function hasPublicArticleOrigin(item) {
+  try {
+    const url = new URL(item.url);
+    const allowed = new URL(item.source_base_url || item.raw?.source_base_url || '');
+    return url.protocol === 'https:' && !url.username && !url.password && url.origin === allowed.origin;
+  } catch { return false; }
 }
 
 function getArticleHostSource(url = "") {
@@ -262,8 +288,8 @@ function buildCachedMediaPatch(item = {}, row = {}) {
     image_url: item.image_url || raw.image_url || raw.thumbnail_url || raw.og_image || raw.twitter_image || raw.article_image || null,
     thumbnail_url: item.thumbnail_url || raw.thumbnail_url || raw.image_url || raw.og_image || raw.twitter_image || raw.article_image || null,
     raw: {
+      ...raw,
       ...(item.raw && typeof item.raw === "object" ? item.raw : {}),
-      ...(raw || {})
     }
   };
 }
@@ -275,10 +301,13 @@ function buildEnrichedItem(item = {}, html = "") {
   const ldImages = extractLdJsonImages(html, baseUrl);
   const mee = item.source_id === "middle-east-eye-live";
   const meeArticle = mee ? html.match(/<article\b[^>]*class=["'][^"']*\blive-blog-update\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i)?.[1] || "" : "";
-  const articleText = mee ? stripHtml(extractDivContentByClass(meeArticle, "field-field-text")).slice(0, 1200) : "";
+  const restricted = /"isAccessibleForFree"\s*:\s*(?:false|"false")|class=["'][^"']*\bpaywall\b/i.test(html);
+  const body = restricted ? '' : mee ? extractDivContentByClass(meeArticle, 'field-field-text') :
+    html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] || '';
+  const articleText = stripHtml(body.replace(/<(?:nav|aside|footer)\b[^>]*>[\s\S]*?<\/(?:nav|aside|footer)>/gi, ' ')).slice(0, 16000);
   const publication = mee ? extractMiddleEastEyePublication(html) : null;
   const summary =
-    articleText ||
+    (mee && articleText.slice(0, 1200)) ||
     item.summary ||
     stripHtml(meta.description || meta["og:description"] || meta["twitter:description"] || "");
   const publishedAt =
@@ -317,6 +346,8 @@ function buildEnrichedItem(item = {}, html = "") {
     raw: {
       ...(item.raw && typeof item.raw === "object" ? item.raw : {}),
       summary: summary || item.summary || null,
+      ...(articleText && { full_content: articleText }),
+      _article_checked_at: Date.now(),
       published_at: publishedAt || item.published_at || null,
       _publication_timestamp: publication || item.raw?._publication_timestamp || null,
       og_image: primaryImage || null,
@@ -347,8 +378,10 @@ async function enrichConflictItemsWithArticleMetadata(items = []) {
 
   const existingByUrl = await fetchExistingConflictItemsByUrl(list.map((item) => item.url).filter(Boolean));
   const hydrated = list.map((item) => {
-    if (hasMedia(item) && item.summary && item.published_at) return item;
-    const cached = item.url ? existingByUrl.get(item.url) : null;
+    const stored = existingByUrl.get(item.url);
+    const recent = articleAttempts.get(item.url);
+    const cached = recent ? { ...stored, published_at: stored?.published_at || recent.published_at,
+      raw: { ...stored?.raw, ...recent.raw } } : stored;
     if (cached && (hasMedia({ raw: cached.raw }) || cached.summary || cached.published_at)) {
       return buildCachedMediaPatch(item, cached);
     }
@@ -357,7 +390,10 @@ async function enrichConflictItemsWithArticleMetadata(items = []) {
 
   const toFetch = hydrated
     .map((item, index) => ({ item, index }))
-    .filter(({ item }) => isPublicHttpUrl(item.url) && item.source_type !== "telegram" && (!hasMedia(item) || !item.summary || !item.published_at));
+    .filter(({ item }) => !item.raw?._context_only && item.source_type !== 'telegram' && hasPublicArticleOrigin(item) &&
+      !articleAttempts.has(item.url) && (!hasMedia(item) || !item.published_at ||
+        String(item.raw?.full_content || item.raw?.['content:encoded'] || item.raw?.content || item.summary || '').length < 600) &&
+      !(Date.now() - Number(item.raw?._article_checked_at || 0) < ARTICLE_RETRY_MS));
 
   if (!toFetch.length) return hydrated;
 
@@ -374,8 +410,16 @@ async function enrichConflictItemsWithArticleMetadata(items = []) {
       try {
         const html = await fetchArticleHtml(url);
         recordSourceSuccess(source, 1);
-        return group.map(({ index, item }) => ({ index, item: buildEnrichedItem(item, html) }));
+        const articles = group.map(({ index, item }) => ({ index, item: buildEnrichedItem(item, html) }));
+        const first = articles[0].item;
+        articleAttempts.set(url, { published_at: first.published_at, raw: {
+          _article_checked_at: first.raw?._article_checked_at || Date.now(),
+          ...(first.raw?.full_content && { full_content: first.raw.full_content }),
+          ...(first.raw?.og_image && { og_image: first.raw.og_image }),
+        } });
+        return articles;
       } catch (error) {
+        articleAttempts.set(url, { raw: { _article_checked_at: Date.now() } });
         const health = recordSourceFailure(source, error);
         if (shouldLogSourceFailure(source, health)) {
           console.warn(`[conflict] ${formatSourceFailure(source, health)} RSS metadata fallback`);

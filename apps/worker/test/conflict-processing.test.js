@@ -23,8 +23,9 @@ test("article enrichment shares exact URLs without merging feed attribution", as
   const implementation = source.slice(source.indexOf("async function enrichConflictItemsWithArticleMetadata("), source.lastIndexOf("export {"));
   let requests = 0;
   const enrich = runInNewContext(implementation + "\nenrichConflictItemsWithArticleMetadata", {
-    fetchExistingConflictItemsByUrl: async () => new Map(), hasMedia: () => false, isPublicHttpUrl: () => true,
-    ARTICLE_FETCH_CONCURRENCY: 4, runWithConcurrency: (items, _limit, fn) => Promise.all(items.map(fn)),
+    fetchExistingConflictItemsByUrl: async () => new Map(), hasMedia: () => false, hasPublicArticleOrigin: () => true,
+    articleAttempts: new Map(),
+    ARTICLE_FETCH_CONCURRENCY: 4, ARTICLE_RETRY_MS: 3600000, runWithConcurrency: (items, _limit, fn) => Promise.all(items.map(fn)),
     getArticleHostSource: url => url, runArticleHostTask: (_source, work) => work(), shouldAttemptSource: () => true,
     fetchArticleHtml: async () => { requests++; return "fixture"; }, recordSourceSuccess() {},
     buildEnrichedItem: (item, html) => ({ ...item, summary: html }),
@@ -297,7 +298,7 @@ test("deduplication indexes supporting URLs without confusing distinct query par
   const supporting = { ...primary, url: "https://example.test/live?entry=second", confidence_score: 60 };
   const changedHeadline = { ...supporting, url: "https://example.test/live?entry=second&utm_source=feed",
     title: "An updated report identifies the affected buildings", confidence_score: 40 };
-  assert.equal(dedupeConflictItems([primary, supporting, changedHeadline]).length, 1);
+  assert.equal(dedupeConflictItems([primary, supporting, changedHeadline]).length, 2);
   assert.equal(dedupeConflictItems([
     { ...primary, url: "https://example.test/live?entry=one%26page%3Dtwo" },
     { ...primary, url: "https://example.test/live?entry=one&page=two", title: "An unrelated report with different wording" },

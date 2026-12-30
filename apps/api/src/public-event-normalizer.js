@@ -1,9 +1,10 @@
 import {
-    INCIDENT_GEOGRAPHY_POLICY,
+    isReviewedIncidentGeography,
     LOCATION_PRECISION,
     cleanStructuredPlace,
     getLocationLevel,
     getReportedAreaBounds,
+    getEventDisplayAnchor,
     getReportedGeography,
     hasFiniteCoordinates,
     hasTrustedMapCoordinates,
@@ -292,7 +293,7 @@ function toPublicEvent(event = {}) {
     const eventLocation = readEventLocation(event);
     const cyberReview = event.metadata?.cyber_relevance;
     const reviewedCyber = cyberReview?.version === CYBER_RELEVANCE_VERSION && cyberReview.verdict === 'relevant';
-    const legacyNews = publicNews && !reviewedCyber && eventLocation.policyVersion !== INCIDENT_GEOGRAPHY_POLICY;
+    const legacyNews = publicNews && !reviewedCyber && !isReviewedIncidentGeography(eventLocation.policyVersion);
     const reported = publicNews ? getReportedGeography(event, eventLocation) : null;
     const coordinatesOk =
         !legacyNews &&
@@ -309,6 +310,7 @@ function toPublicEvent(event = {}) {
     const locationLevel = withholdGeography && !broadLocation ? country ? "country" : "unresolved" :
         getLocationLevel({ ...eventLocation, precision: eventLocation.precision || (coordinatesOk ? LOCATION_PRECISION.EXACT : null) });
     const publicLocationLabel = withholdGeography ? (broadLocation ? locationLabel || country : country) : locationLabel;
+    const displayAnchor = broadLocation ? getEventDisplayAnchor(event) : null;
     const unverifiedTelegram = /^oref\|iwr:/i.test(event.dedupe_key || "");
     const sourceName = unverifiedTelegram ? "IsraelWarRoom (Telegram)" : cleanSourceName(event.source_name);
     const rawTitle = cleanPublicText(event.title, 240);
@@ -383,7 +385,8 @@ function toPublicEvent(event = {}) {
         location_bounds: country ? getReportedAreaBounds({ ...eventLocation, level: locationLevel, event_country: country,
             bounds: broadLocation ? eventLocation.bounds : null }) : null,
         location_confidence: withholdGeography ? null : eventLocation.confidence,
-        location_method: withholdGeography ? "geography_unverified" : eventLocation.method,
+        location_method: withholdGeography && !displayAnchor ? "geography_unverified" : eventLocation.method,
+        display_anchor: displayAnchor,
         display_title: title,
         display_summary: summary,
         display_source_name: sourceName,
@@ -406,6 +409,7 @@ function pickMapMetadata(event = {}, publicEvent = {}) {
         : {};
     const allowedKeys = [
         "intelligence_pipeline",
+        "incident_correlation",
         "timeline",
         "track_type",
         "mmsi",
@@ -444,6 +448,9 @@ function pickMapMetadata(event = {}, publicEvent = {}) {
     allowedKeys.forEach((key) => {
         if (metadata[key] !== undefined && metadata[key] !== null) selected[key] = metadata[key];
     });
+    if (metadata.normalization?.incident_disposition === 'reported_incident' && publicEvent.location_policy_version) {
+        selected.incident_disposition = 'reported_incident';
+    }
     selected.event_quality = {
         corroboration_state: publicEvent.corroboration_state,
         raw_report_count: publicEvent.raw_report_count,
@@ -468,7 +475,7 @@ function toPublicMapEvent(event = {}) {
         occurred_at: publicEvent.occurred_at || null,
         category: publicEvent.category,
         subcategory: publicEvent.subcategory || null,
-        report_type: publicEvent.report_type || null,
+        report_type: publicEvent.report_type || (isPublicNewsReport(event) ? 'news' : null),
         title: publicEvent.title,
         summary: publicEvent.summary,
         display_title: publicEvent.display_title,
@@ -491,9 +498,10 @@ function toPublicMapEvent(event = {}) {
         location_bounds: publicEvent.location_bounds,
         location_confidence: publicEvent.location_confidence,
         location_method: publicEvent.location_method,
-        lat: publicEvent.lat,
-        lon: publicEvent.lon,
-        map_eligible: publicEvent.map_eligible,
+        lat: publicEvent.lat ?? publicEvent.display_anchor?.lat ?? null,
+        lon: publicEvent.lon ?? publicEvent.display_anchor?.lon ?? null,
+        map_eligible: publicEvent.map_eligible || Boolean(publicEvent.display_anchor),
+        ...(publicEvent.display_anchor && { display_anchor: publicEvent.display_anchor }),
         severity: publicEvent.severity,
         confidence: publicEvent.confidence ?? null,
         weapon_type: publicEvent.weapon_type || null,

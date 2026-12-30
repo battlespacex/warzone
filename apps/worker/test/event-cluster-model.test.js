@@ -86,18 +86,18 @@ test('nearby reports from different verified jurisdictions remain separate', () 
   assert.equal(buildSpatialEventClusters(rows, { nowMs: NOW, distanceKm: 50 }).length, 2);
 });
 
-test("historical fingerprints deduplicate articles without counting industry or expired reports", () => {
+test("only a proven incident key deduplicates historical reports with matching location and timing", () => {
   const fingerprint = { event_fingerprint: "synthetic-incident-key" };
   const reports = [
-    event("first", 38, 1, { report_type: "news", event_quality: fingerprint }),
-    event("second", 38, 1, { report_type: "osint", title: "Another headline", metadata: { event_quality: fingerprint } }),
+    event("first", 38, 1, { report_type: "news", event_quality: fingerprint, metadata: { incident_correlation: 'known-incident' } }),
+    event("second", 38, 1, { report_type: "osint", title: "Another headline", metadata: { event_quality: fingerprint, incident_correlation: 'known-incident' } }),
     event("distinct", 38, 1, { report_type: "news", title: "Separate incident" }),
     event("duplicate-public", 38, 1, { report_type: "osint", title: "Separate incident" }),
     event("industry", 38, 1, { report_type: "news", title: "Agency announces procurement contract" }),
     event("old", 38, 1, { report_type: "news", occurred_at: "2026-08-05T11:59:59.000Z" }),
   ];
   const [cluster] = buildSpatialEventClusters(reports, { nowMs: NOW, zoomBucket: "theater" });
-  assert.deepEqual(cluster.event_ids, ["distinct", "first"]);
+  assert.deepEqual(cluster.event_ids, ["distinct", "duplicate-public", "first"]);
 });
 
 test("cluster center is an underlying incident coordinate and inputs are not mutated", () => {

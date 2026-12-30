@@ -190,10 +190,8 @@ test("history windows use the original report time and seven days never extends 
 
 test("strategic reports remain visible separately from mapped totals and failed refreshes are stale", async t => {
   const previous = globalThis.document;
-    const makeNode = () => ({ children: [], append(...children) { this.children.push(...children); } });
-    const panel = { ...makeNode(), firstElementChild: {}, set innerHTML(value) { this.html = value; this.children = []; }, get innerHTML() { return this.html; } };
-    const period = { value: "72", addEventListener() {} };
-    globalThis.document = { getElementById: id => id === "wz-theater-panel" ? panel : period, createElement: makeNode };
+  const panel = { innerHTML: "", firstElementChild: {} };
+  globalThis.document = { getElementById: id => id === "wz-theater-panel" ? panel : null };
   t.after(() => { globalThis.document = previous; });
   let now = Date.parse("2026-12-20T10:00:00Z");
   t.mock.method(Date, "now", () => now);
@@ -203,19 +201,10 @@ test("strategic reports remain visible separately from mapped totals and failed 
   refreshTheaterReportSummary(async () => ({
     asOf: new Date(now).toISOString(),
     periods: { 72: { south_asia: { reports: 5, strategic: 5, subjectContext: 5 } } },
-        areaReports: { 72: { latin_america: [{ title: "A tanker was boarded", country: "Cuba", location_level: "country",
-            raw_report_count: 1, verification_state: "REPORTED", published_at: new Date(now - 25 * 3600_000).toISOString() }] } },
   }));
   await flush();
   assert.doesNotMatch(panel.innerHTML, /sr-only/);
   assert.match(panel.firstElementChild.textContent, /5 regional reports.*No reported mapped activity/);
-    updateTheaterPanel([], "", { id: "latin_america", label: "Central America & Caribbean" });
-    assert.equal(panel.children[0].children[0].children[0].textContent, "A tanker was boarded");
-    assert.match(panel.children[0].children[0].children[1].textContent, /Cuba \(country level\).*single source.*reported/);
-    period.value = "24";
-    updateTheaterPanel([], "", { id: "latin_america", label: "Central America & Caribbean" });
-    assert.equal(panel.children.length, 0);
-    period.value = "72";
   updateTheaterPanel([], "Regional data unavailable", { id: "south_asia", label: "South Asia" });
   assert.match(panel.firstElementChild.textContent, /Regional data unavailable.*5 regional reports/);
   assert.doesNotMatch(panel.firstElementChild.textContent, /No reported mapped activity/);

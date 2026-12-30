@@ -4,8 +4,8 @@ import domains from "../../../apps/shared/stratops-domains.json";
 import { boundedAircraftRequest } from "./warzone-aircraft-feed-state.js";
 import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
 import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
-import { applyEventLongitudeBounds, intersectsLongitudeBounds } from "../../../apps/shared/event-region-membership.js";
-import { INCIDENT_GEOGRAPHY_POLICY, hasCurrentIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { applyEventMapBounds, intersectsLongitudeBounds } from "../../../apps/shared/event-region-membership.js";
+import { INCIDENT_GEOGRAPHY_POLICY, getEventDisplayAnchor, hasCurrentIncidentGeography } from "../../../apps/shared/event-location-policy.js";
 import { CYBER_RELEVANCE_VERSION, filterCyberEvent } from "../../../apps/shared/cyber-relevance.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
@@ -122,11 +122,11 @@ function mergeMapEventRows(rows = [], incoming = null) {
 function filterLegacyMapEventsToRegion(rows = [], region = {}) {
     const bounds = region.bounds || {};
     return retainMapEventRows(rows.filter((event) => {
-        const lat = Number(event?.lat);
-        const lon = Number(event?.lon);
-        return Number.isFinite(lat) && Number.isFinite(lon) &&
-            lat >= bounds.minLat && lat <= bounds.maxLat &&
-            lon >= bounds.minLon && lon <= bounds.maxLon;
+        const anchor = getEventDisplayAnchor(event);
+        const lat = Number(anchor?.lat ?? event?.lat ?? NaN);
+        const lon = Number(anchor?.lon ?? event?.lon ?? NaN);
+        return Number.isFinite(lat) && Number.isFinite(lon) && lat >= bounds.minLat && lat <= bounds.maxLat &&
+            intersectsLongitudeBounds(lon, lon, bounds.minLon, bounds.maxLon);
     }));
 }
 
@@ -529,10 +529,8 @@ export const api = {
                 let eventsQuery = supabase
                     .from("events")
                     .select(MAP_EVENTS_SELECT_COLUMNS)
-                    .gte("occurred_at", cutoffIso)
-                    .gte("lat", region.bounds.minLat)
-                    .lte("lat", region.bounds.maxLat);
-                eventsQuery = applyEventLongitudeBounds(eventsQuery, region.bounds);
+                    .gte("occurred_at", cutoffIso);
+                eventsQuery = applyEventMapBounds(eventsQuery, region.bounds);
                 eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
                 eventsQuery = applyConflictRetentionQuery(eventsQuery);
                 if (options.signal) eventsQuery = eventsQuery.abortSignal(options.signal);
@@ -606,11 +604,13 @@ export const api = {
 
     mergeRealtimeMapEvent(event = {}) {
         if (!event.id) return;
-        const missingPoint = [event.lat, event.lon].some(value => value == null || (typeof value === "string" && value.trim() === ""));
-        const lat = Number(event.lat);
-        const lon = Number(event.lon);
+        const anchor = getEventDisplayAnchor(event);
+        const point = anchor || event;
+        const missingPoint = [point.lat, point.lon].some(value => value == null || (typeof value === "string" && value.trim() === ""));
+        const lat = Number(point.lat);
+        const lon = Number(point.lon);
         const eligible = !missingPoint && Number.isFinite(lat) && Number.isFinite(lon) &&
-            event.map_eligible !== false && hasCurrentIncidentGeography(event);
+            (anchor || event.map_eligible !== false) && hasCurrentIncidentGeography(event);
         for (const [key, cached] of __mapEventsRegionCache.entries()) {
             const parts = key.split(":");
             const minLat = Number(parts[1]);

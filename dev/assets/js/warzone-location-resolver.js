@@ -1,6 +1,7 @@
 ﻿// File Path: /assets/js/warzone-location-resolver.js
 import {
-    INCIDENT_GEOGRAPHY_POLICY,
+    isReviewedIncidentGeography,
+    getEventDisplayAnchor,
     isPublicNewsReport,
     LOCATION_PRECISION,
     hasTrustedMapCoordinates,
@@ -259,7 +260,7 @@ function scanTextForCountry(text) {
 export function extractPlaceMatch(event = {}) {
     const eventLocation = readEventLocation(event);
     if (isPublicNewsReport(event) || event.display_surface === 'intel_wire') {
-        if (eventLocation.policyVersion !== INCIDENT_GEOGRAPHY_POLICY) return null;
+        if (!isReviewedIncidentGeography(eventLocation.policyVersion)) return null;
         const entry = tryExactLookup(eventLocation.event_country);
         return entry ? { ...entry, type: eventLocation.event_city ? 'reported_city' : 'reported_area',
             name: eventLocation.event_city || eventLocation.event_region || eventLocation.event_country } : null;
@@ -321,10 +322,11 @@ export function isMovingTrackEvent(event = {}) {
 export function resolveDisplayCoordinates(event = {}) {
     const eventLocation = readEventLocation(event);
     if (isPublicNewsReport(event)) {
-        const verified = eventLocation.policyVersion === INCIDENT_GEOGRAPHY_POLICY && hasTrustedMapCoordinates(event);
+        const verified = isReviewedIncidentGeography(eventLocation.policyVersion) && hasTrustedMapCoordinates(event);
+        const anchor = verified ? null : getEventDisplayAnchor(event);
         const place = extractPlaceMatch(event);
-        return { lat: verified ? Number(event.lat) : null, lon: verified ? Number(event.lon) : null,
-            reason: verified ? 'event_coordinates' : 'untrusted_or_missing_event_coordinates', mismatch: false,
+        return { lat: verified ? Number(event.lat) : anchor?.lat ?? null, lon: verified ? Number(event.lon) : anchor?.lon ?? null,
+            reason: verified ? 'event_coordinates' : anchor ? 'reported_area_anchor' : 'untrusted_or_missing_event_coordinates', mismatch: false,
             precision: eventLocation.precision, countryCode: place?.country || '', countryName: eventLocation.event_country || '',
             resolvedPlaceName: place?.name || '' };
     }

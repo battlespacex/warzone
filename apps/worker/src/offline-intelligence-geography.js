@@ -2,23 +2,31 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { listLocalCountries, lookupLocalCountry } from "../../shared/country-reference.js";
 import { geographyNameKey as nameKey } from "./geography-name-key.js";
+import { countryNamesAndDemonyms } from "./geography-country-names.js";
 
 const dataFile = new URL("../data/intelligence-geography.json.gz", import.meta.url);
 const aliasFile = new URL("../data/intelligence-city-aliases.bin.gz", import.meta.url);
 const RETRY_MS = 15 * 60_000;
 const MAX_NAME_WORDS = 8;
 const INCIDENT_PREFIX = /\b(?:explosions?|blasts?|strikes?|airstrikes?|shelling|attacks?|clash(?:es|ed)?|ambush(?:ed|es)?|shooting|bombardment|detonation|crashes?|outage|disruption|(?:airspace|border) closure|occurred|happened|struck|attacked|exploded|shelled|damaged|hit|reported|fighting|boarded|intercepted|seized|launched|fired)\b/i;
-const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|over|at|on|off the coast of|struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
+const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|over|at|on|off the coast of|struck|strikes?|targeted|targets|attacked|attacks?|bombed|hit|hits|destroyed|damaged|shelled)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
 const LEGACY_CUE = /\b(?:in|near|outside|inside|around|within|across|against|over|at|on)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
-const DIRECT_TARGET = /^(?:struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)$/i;
+const DIRECT_TARGET = /^(?:struck|strikes?|targeted|targets|attacked|attacks?|bombed|hit|hits|destroyed|damaged|shelled)$/i;
 const REPORTING_CONTEXT = /\b(?:headquarters?|headquartered|based|published|dateline|reporting from|reported by|reporters?|bureau|statement|according to|officials? said|announced)\b/i;
 const NON_OCCURRENCE = /\b(?:could|might|threaten(?:s|ed)? to|plans? to|prepar(?:es|ing) to|discuss(?:es|ed|ing)|speculat\w*|simulat\w*|fictional)\b/i;
 const AFFECTED_SUBJECT = /^([\p{Lu}][^.!?;]{1,70}?)\s+(?:(?:was|were|is)\s+)?(?:hit by|struck by|attacked by|under attack|suffered (?:an? )?(?:attack|strike|outage))\b/u;
 const STOP_WORDS = new Set(["a", "an", "the", "undisclosed", "unknown", "unidentified", "unconfirmed", "anonymized",
     "and", "also", "after", "before", "because", "but", "when", "while", "with", "said", "says", "on", "at", "in", "near"]);
-const NAME_END = new Set([...STOP_WORDS, "or", "has", "have", "was", "were", "during", "this", "last", "today", "as", "where", "following", "amid",
+const NAME_END = new Set([...STOP_WORDS, "or", "has", "have", "was", "were", "during", "this", "last", "today", "as", "where", "following", "amid", "over", "that", "which", "early", "until",
     "yesterday", "overnight", "early", "late", "according", "leaving", "killing", "injuring"]);
 const ADMIN_SUFFIX = /^(?:district|province|region|county|governorate|municipality|state|prefecture|department)$/;
+const AFFECTED_ASSET = /\b(?:struck|strikes?|attacked|attacks?|targeted|targets|hit|bombed|destroyed|damaged|shelled)\s+(?:the\s+)?([\p{L}’'-]+(?:\s+[\p{L}’'-]+){0,3})\s+(?:[\p{L}-]+\s+){0,4}(?:shipyard|(?:air)?base|facilit(?:y|ies)|ports?|airport|airfield|airspace|waters|coast|territory|capital|forces|positions|infrastructure|troops|grid|refinery)\b/giu;
+const MARITIME_POSITION = /\b(?:warship|naval vessel|destroyer|frigate|tanker|patrol ship|aircraft carrier)\b.{0,38}\b(?:presence|spotted|observed|deployed|sailed|sailing|boarded)\b/i;
+const DEMONYM_VARIANTS = {
+    AR: ['Argentinian'], MM: ['Burmese'], NZ: ['New Zealand'], PH: ['Philippine'],
+    SA: ['Saudi'], TW: ['Taiwanese'], DO: ['Dominican'], AE: ['Emirati'], GB: ['UK'],
+    CD: ['Congolese'], CG: ['Congolese'], EC: ['Ecuadorian'], SV: ['Salvadoran'], MG: ['Malagasy'],
+};
 let index;
 let retryAt = 0;
 
@@ -74,6 +82,7 @@ function loadIndex() {
         const textBase = rowBase + aliases.readUInt32LE(20);
         const divisionNames = new Map();
         const countryNames = new Map();
+        const countryAdjectives = new Map();
         const divisions = new Map();
         const languages = ["en", "fr", "es", "pt", "ar", "ru", "uk", "tr", "zh", "ja"];
         const countryLabels = languages.map(locale => new Intl.DisplayNames(locale, { type: "region" }));
@@ -82,13 +91,23 @@ function loadIndex() {
                 addName(countryNames, label, country.alpha2);
             }
         }
+        for (const [code, name, officialName, citizenNames] of countryNamesAndDemonyms) {
+            if (!lookupLocalCountry(code)) continue;
+            for (const label of [name, officialName.replace(/^the\s+/i, '')]) addName(countryNames, label, code);
+            for (const label of citizenNames.split(/,\s*/)) {
+                if (label && !/^citizen of\b/i.test(label) && !/\bcitizen$/i.test(label)) addName(countryAdjectives, label, code);
+            }
+        }
+        for (const [code, variants] of Object.entries(DEMONYM_VARIANTS)) {
+            for (const name of variants) addName(countryAdjectives, name, code);
+        }
         for (const [key, id, names, bounds, boundaryId] of data.divisions) {
             const division = { key, id, name: names[0], code: key.split(".")[0], bounds, boundaryId };
             divisions.set(key, division);
             for (const name of names) addName(divisionNames, name, division);
         }
         index = { version: data.version, cities: data.cities, aliases, keyCount, rowBase, textBase,
-            divisionNames, countryNames, divisions };
+            divisionNames, countryNames, countryAdjectives, divisions };
         return index;
     } catch {
         retryAt = Date.now() + RETRY_MS;
@@ -104,7 +123,7 @@ function readCandidate(value, data, countryHint, administrativeHint) {
         const key = words.slice(0, count).join(" ");
         const administrativeWording = ADMIN_SUFFIX.test(words[count] || "");
         if (count < words.length && !administrativeWording && !NAME_END.has(words[count]) && !/^\d/.test(words[count])) continue;
-        const countryCodes = candidates(data.countryNames, key);
+        const countryCodes = candidates(data.countryNames, key).filter(code => !countryHint || code === countryHint);
         const divisions = candidates(data.divisionNames, key).filter(row => !countryHint || row.code === countryHint);
         const cities = (administrativeWording ? [] : readCityCandidates(data, key)).filter(row => (!countryHint || row.code === countryHint) &&
             (!administrativeHint || row.admin === administrativeHint));
@@ -161,48 +180,134 @@ export function getIntelligenceGeographyVersion() {
     return loadIndex()?.version || null;
 }
 
+function readCountryPrefix(value, data, adjective = false) {
+    const words = String(value).trim().split(/\s+/).slice(0, MAX_NAME_WORDS);
+    for (let length = words.length; length > 0; length--) {
+        const prefix = words.slice(0, length).join(' ');
+        const key = nameKey(prefix.replace(/['’]s$/i, ''));
+        const acronym = /^[A-Z]{2,3}$/.test(prefix);
+        if (key.length < 3 && !acronym) continue;
+        const codes = candidates(adjective ? data.countryAdjectives : data.countryNames, key);
+        const alias = !adjective && (key.length > 3 || acronym) ? lookupLocalCountry(prefix.replace(/['’]s$/i, ''))?.alpha2 : null;
+        if (codes.length === 1 || !codes.length && alias) return { code: codes[0] || alias, length, words };
+    }
+    return null;
+}
+
+function incidentClaims(sources, data) {
+    const groups = [];
+    for (const [source, text] of sources || []) {
+        const body = text.replace(/\b(?:[A-Za-z]\.){2,}/g, match => match.replaceAll('.', ''));
+        for (const [index, sentence] of body.split(/(?<=[.!?;])\s+|\n+/).entries()) {
+            const value = sentence.replace(/^.{2,55}\s+[—–]\s+(?=[\p{Lu}])/u, prefix => INCIDENT_PREFIX.test(prefix) ? prefix : '');
+            const candidates = [];
+            const hints = new Set();
+            const lead = value.replace(/\bbefore and after\b/i, 'when');
+            const head = /^\s*(?:bodies|victims|casualties)\s+(?:were\s+)?(?:recovered|found|identified)\s+after\b/i.test(lead)
+                ? lead.split(/\s+(?:as|according to)\s+/i)[0] : lead.split(/\s+(?:as|while|after|following|before|according to)\s+/i)[0];
+            const action = INCIDENT_PREFIX.test(head) || MARITIME_POSITION.test(head) || /\b(?:bombs?|munitions?)\b.{0,23}\b(?:dropped|landed|hit)\b/i.test(head);
+            if (!action || NON_OCCURRENCE.test(head.split(/\b(?:to|over|amid)\b/i)[0])) continue;
+            for (const match of head.matchAll(AFFECTED_ASSET)) {
+                const adjective = readCountryPrefix(match[1].replace(/^(?:a|an|the)\s+/i, ''), data, true);
+                if (adjective) hints.add(adjective.code);
+            }
+            const subject = head.match(AFFECTED_SUBJECT)?.[1];
+            if (subject) candidates.push({ value: subject, direct: true });
+            const assetSubject = head.match(/^([\p{L}’'-]+(?:\s+[\p{L}’'-]+){0,4})\s+(?=[\p{L}\s-]{0,30}(?:shipyard|base|airfield|port|facility)\b)/iu)?.[1];
+            if (assetSubject && /\b(?:hit|struck|bombed|damaged|attacked)\b/i.test(head)) {
+                const country = readCountryPrefix(assetSubject, data, true);
+                if (country) hints.add(country.code);
+            }
+            for (const match of head.matchAll(LOCATION_CUE)) {
+                const before = head.slice(0, match.index);
+                const direct = DIRECT_TARGET.test(match[1]);
+                const tail = head.slice(match.index + match[0].length);
+                const trailingIncident = /^in$/i.test(match[1]) && Boolean(readCountryPrefix(tail, data)) &&
+                    /\b(?:air\s*)?(?:strikes?|attacks?|shelling|bombardment)\b/i.test(tail);
+                if (!direct && !trailingIncident && (!INCIDENT_PREFIX.test(before) && !MARITIME_POSITION.test(before) ||
+                    REPORTING_CONTEXT.test(before) && !/\b(?:strikes?|attacks?|struck|hit|boarded|spotted|launched)\b/i.test(before))) continue;
+                if (/\b(?:headquartered|based|reporting from|published|exercise|fled|took off|launching from|launched from)\b/i.test(before) ||
+                    /\b(?:hopes?|reaction|vows?|slams?|condemns?|against potential|concerns?|prompted (?:talks|debate|cancellations)|drew (?:criticism|protests))\b/i.test(before)) continue;
+                const coast = /^off the coast of$/i.test(match[1]) || MARITIME_POSITION.test(before) && /^(?:around|near)$/i.test(match[1]);
+                candidates.push({ value: tail, direct: direct || /^(?:on|against|across)$/i.test(match[1]), coarse: coast });
+            }
+            if (hints.size || candidates.length) groups.push({ hints, candidates, priority: source === 'title' ? 3 : index < 2 ? 2 : 1 });
+        }
+    }
+    return groups;
+}
+
+function resolveIncidentClaims({ sources, structuredPlace, countryHint }, data) {
+    const groups = incidentClaims(sources, data);
+    if (structuredPlace) groups.unshift({ hints: new Set(), priority: 4, candidates: [{ value: structuredPlace, direct: true }] });
+    const explicit = lookupLocalCountry(countryHint)?.alpha2;
+    // Country evidence is collected from the affected subject/object before any city lookup.
+    for (const group of groups) {
+        group.places = group.candidates.flatMap(candidate => {
+            const clean = value => value.trim().replace(/^(?:(?:somewhere in|in|the|(?:north|south)(?:ern|eastern|western)?|eastern|western|central)\s+)+/i, '');
+            const value = clean(candidate.value.split(/[.;!?]/, 1)[0]);
+            const pieces = readCountryPrefix(value, data)?.length === value.split(/\s+/).length ? [value] : value.split(/\s+(?:and|or)\s+(?=(?:in\s+)?(?:[\p{Lu}]|north|south|east|west|central))/u).map(clean).slice(0, 6);
+            return pieces.map(text => {
+                const [site, ...qualifiers] = text.split(',');
+                const prefix = readCountryPrefix(site, data);
+                const named = qualifiers.map(part => readCountryPrefix(part, data)).find(Boolean)?.code;
+                const rest = prefix && site.split(/\s+/).slice(prefix.length).join(' ');
+                const possessive = prefix && /['’]s$/i.test(prefix.words[prefix.length - 1]);
+                const qualified = prefix && (candidate.coarse || possessive || !rest || /^(?:\(|strikes?\b|attacks?\b|at\b|as\b|over\b|against\b|after\b|amid\b|that\b|on\b|where\b|for\b)/i.test(rest));
+                const ambiguous = prefix && !rest && candidates(data.divisionNames, nameKey(site)).some(row => row.code !== prefix.code);
+                if (named || qualified && !ambiguous) group.hints.add(named || prefix.code);
+                return { ...candidate, site, qualifiers: qualifiers.filter(part => !readCountryPrefix(part, data)),
+                    country: named || (qualified && !ambiguous ? prefix.code : null), countryOnly: qualified && !ambiguous && !qualifiers.length && !possessive,
+                    possessive, rest, multiple: pieces.length > 1 };
+            });
+        });
+    }
+    const highest = Math.max(0, ...groups.filter(group => group.hints.size).map(group => group.priority));
+    const countries = new Set(groups.filter(group => group.priority === highest).flatMap(group => [...group.hints]));
+    if (countries.size > 1 && !explicit) return null;
+    const code = explicit || [...countries][0];
+    const locations = [];
+    let ambiguousMultiple = false;
+    for (const group of groups) {
+        if (code && group.hints.size && !group.hints.has(code)) continue;
+        for (const place of group.places) {
+            if (place.coarse || place.countryOnly) continue;
+            const site = (place.possessive ? place.rest.replace(/^(?:capital(?: city)?|province|region|city)\s+(?:of\s+)?/i, '') : place.site)
+                .replace(/^(?:military|naval)\s+(?:facility|shipyard|base)\s+(?:in|at)\s+/i, '').replace(/\s+(?:refinery|port|airport)\s*$/i, '').trim();
+            if (!/^\p{Lu}/u.test(site) || /^(?:It|Its|The|A|An|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b/.test(site)) continue;
+            const divisions = place.qualifiers.flatMap(part => candidates(data.divisionNames, nameKey(part))).filter(row => !code || row.code === code);
+            const match = readCandidate(site, data, place.country || code, divisions.length === 1 ? divisions[0].key : null);
+            if (match?.code) locations.push(match);
+            if (place.multiple && !match?.city && !match?.division) ambiguousMultiple = true;
+        }
+    }
+    const inferred = new Set(locations.map(location => location.code));
+    if (!code && inferred.size > 1) return null;
+    const resolved = code || [...inferred][0];
+    const cities = new Map(locations.filter(match => match.code === resolved && match.city).map(match => [match.city.id, match]));
+    if (cities.size === 1 && !ambiguousMultiple) return describe([...cities.values()][0], data.version);
+    const divisions = new Map(locations.filter(match => match.code === resolved && match.division).map(match => [match.division.key, match]));
+    const division = !ambiguousMultiple && divisions.size === 1 ? [...divisions.values()][0].division : null;
+    return describe({ code: resolved, division }, data.version);
+}
+
 export function resolveOfflineIntelligenceLocation({ sources, countryHint, structuredPlace, strictIncident = false } = {}) {
     const data = loadIndex();
     if (!data) return null;
+    if (strictIncident) return resolveIncidentClaims({ sources, countryHint, structuredPlace }, data);
     const countryCode = lookupLocalCountry(countryHint)?.alpha2;
     const groups = structuredPlace ? [[structuredPlace], ...(sources || []).map(([, text]) => [text])] :
         (sources || []).map(([, text]) => [text]);
     let fallback = countryCode ? { code: countryCode } : null;
     for (let index = 0; index < groups.length; index++) {
         const [text] = groups[index];
-        const value = String(text || "").slice(0, 1400).replace(/^.{2,55}\s+[—–]\s+(?=[\p{Lu}])/u, prefix =>
-            strictIncident && !INCIDENT_PREFIX.test(prefix) ? '' : prefix);
-        const places = structuredPlace && index === 0 ? [value] : [...value.matchAll(strictIncident ? LOCATION_CUE : LEGACY_CUE)]
-            .filter(match => {
-                const before = value.slice(0, match.index).split(/[;.!?]/).at(-1);
-                if (!strictIncident) return INCIDENT_PREFIX.test(before);
-                if (NON_OCCURRENCE.test(before)) return false;
-                if (DIRECT_TARGET.test(match[1])) return true;
-                if (REPORTING_CONTEXT.test(before)) return false;
-                return INCIDENT_PREFIX.test(before.replace(/\b(?:reported|occurred|happened)\b/gi, ''));
-            }).slice(0, 8).map(match => {
-                const tail = value.slice(match.index + match[0].length);
-                if (match[1]?.toLowerCase() !== 'off the coast of') return tail;
-                // A coastal reference can establish country context without placing a ship on land.
-                const coast = candidates(data.countryNames, nameKey(tail.split(/[.;!?]/, 1)[0]))[0];
-                return coast ? lookupLocalCountry(coast).name : '';
-            }).filter(Boolean);
-        const subject = strictIncident && value.match(AFFECTED_SUBJECT)?.[1];
-        if (subject) places.unshift(subject);
+        const value = String(text || "").slice(0, 1400);
+        const places = structuredPlace && index === 0 ? [value] : [...value.matchAll(LEGACY_CUE)]
+            .filter(match => INCIDENT_PREFIX.test(value.slice(0, match.index).split(/[;.!?]/).at(-1)))
+            .slice(0, 8).map(match => value.slice(match.index + match[0].length));
         const matches = [];
-        const candidatesToCheck = strictIncident ? places.flatMap(place => {
-            const clause = place.split(/[.;!?]/, 1)[0];
-            if (candidates(data.countryNames, nameKey(clause)).length) return [clause];
-            return clause.split(/\s+(?:and|or)\s+(?=\p{Lu})/u).slice(0, 4);
-        }) : places;
-        for (const place of candidatesToCheck) {
-            const text = strictIncident ? place.replace(/^(?:(?:somewhere in|northern|southern|eastern|western|central)\s+)/i, '') : place;
-            const directCountry = strictIncident && lookupLocalCountry(text.trim());
-            if (directCountry && text.trim().length > 3 && !candidates(data.divisionNames, nameKey(text)).some(row => row.code !== directCountry.alpha2)) {
-                matches.push({ code: directCountry.alpha2 });
-                continue;
-            }
-            const parts = text.split(/[.;!?]/, 1)[0].split(",").slice(0, 3);
+        for (const place of places) {
+            const parts = place.split(/[.;!?]/, 1)[0].split(",").slice(0, 3);
             let qualifier = countryCode;
             const possessive = parts[0].match(/^([\p{L}\s-]{2,45})['’]s\s+(.+)$/u);
             if (possessive && lookupLocalCountry(possessive[1])) {
@@ -211,7 +316,7 @@ export function resolveOfflineIntelligenceLocation({ sources, countryHint, struc
                 qualifier = code;
                 parts[0] = possessive[2].replace(/^[\p{L}-]+-held\s+/iu, '');
             }
-            if (strictIncident || possessive) parts[0] = parts[0].replace(/\s+(?:refinery|port|airport)\s*$/i, '');
+            if (possessive) parts[0] = parts[0].replace(/\s+(?:refinery|port|airport)\s*$/i, '');
             const namedCountry = parts.slice(1).map(part => candidates(data.countryNames, nameKey(part))[0]).find(Boolean);
             if (namedCountry && countryCode && namedCountry !== countryCode) continue;
             qualifier ||= namedCountry;
@@ -231,9 +336,6 @@ export function resolveOfflineIntelligenceLocation({ sources, countryHint, struc
         }
         const countries = new Set(matches.map(match => match.code));
         if (countries.size > 1) return null;
-        if (strictIncident && candidatesToCheck.length > places.length && matches.length < candidatesToCheck.length) {
-            return describe(countries.size === 1 ? { code: [...countries][0] } : fallback, data.version);
-        }
         const cities = new Map(matches.filter(match => match.city).map(match => [match.city.id, match]));
         if (cities.size === 1) return describe([...cities.values()][0], data.version);
         const divisions = new Map(matches.filter(match => match.division).map(match => [match.division.key, match]));

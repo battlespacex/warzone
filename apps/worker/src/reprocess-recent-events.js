@@ -1,6 +1,8 @@
 import { loadWorkerEnv } from "./env.js";
 import { supabase } from "./supabase.js";
 import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
+import { promoteConflictFeedItemsToEvents, isPromotableOperationalItem } from './conflict-event-promoter.js';
+import { CONFLICT_RETENTION_MS } from '../../shared/conflict-retention.js';
 import {
   NORMALIZATION_VERSION,
   isCoarseCountryCentroid,
@@ -260,6 +262,22 @@ async function resetSatelliteErrorsForEvents(eventIds = []) {
 
 async function main() {
   const apply = hasFlag("apply");
+  if (hasFlag('recover-incidents')) {
+    const limit = clampInt(readArg('limit', 100), 100, 1, 200);
+    const offset = clampInt(readArg('offset', 0), 0, 0, 1000000);
+    const now = Date.now();
+    const { data, error } = await supabase.from('conflict_feed_items').select('*').eq('is_conflict_relevant', true)
+      .gt('published_at', new Date(now - CONFLICT_RETENTION_MS).toISOString()).lte('published_at', new Date(now).toISOString())
+      .order('published_at', { ascending: true }).order('id').range(offset, offset + limit - 1);
+    if (error) throw error;
+    const rows = data || [];
+    const result = apply ? await promoteConflictFeedItemsToEvents(rows, { db: supabase, now, limit: limit * 12 })
+      : { candidate_count: rows.filter(isPromotableOperationalItem).length };
+    console.log(JSON.stringify({ mode: apply ? 'apply' : 'dry_run', offset, reports: rows.length,
+      next_offset: rows.length === limit ? offset + limit : null, ...result }));
+    if (result.ok === false) throw Error('Incident replay did not complete');
+    return;
+  }
   if (hasFlag('incident-geography')) {
     const batchSize = clampInt(readArg('limit', 100), 100, 1, 200);
     const batches = apply ? clampInt(readArg('batches', 1), 1, 1, 50) : 1;

@@ -147,12 +147,13 @@ function isPointClusterEligible(event = {}) {
     const lat = Number(event.lat);
     const lon = Number(event.lon);
     const precision = getLocationPrecision(event);
+    const area = precision === 'REGIONAL' && getEventDisplayAnchor(event);
     const surface = String(event.display_surface || event.displaySurface || event.metadata?.display_surface || event.metadata?.displaySurface || "").trim().toLowerCase();
     const tags = Array.isArray(event.tags) ? event.tags : [];
-    return event.map_eligible !== false
+    return (area || (event.map_eligible !== false
         && event.mapEligible !== false
         && event.metadata?.map_eligible !== false
-        && event.metadata?.normalization?.map_eligible !== false
+        && event.metadata?.normalization?.map_eligible !== false))
         && !["intel_wire", "intel-wire"].includes(surface)
         && !tags.some(tag => /^intel[-_]wire[-_]only$/i.test(tag.trim?.() || ""))
         && Number.isFinite(lat)
@@ -160,7 +161,7 @@ function isPointClusterEligible(event = {}) {
         && Math.abs(lat) <= 90
         && Math.abs(lon) <= 180
         && !(Math.abs(lat) < 0.000001 && Math.abs(lon) < 0.000001)
-        && (precision === "EXACT" || precision === "LOCAL")
+        && (precision === "EXACT" || precision === "LOCAL" || Boolean(area))
         && !isDedicatedTelemetry(event);
 }
 
@@ -261,16 +262,12 @@ function flattenUniqueEvents(events, nowMs) {
         if (!isPointClusterEligible(event)) return;
         if (isProcurementHeadline(event.title) || !retainReportedConflictMapEvent(event, nowMs)) return;
         const key = eventKey(event, index);
-        const fingerprint = event.event_fingerprint || getEventQuality(event).event_fingerprint;
-        const publicHeadline = normalizeText(event.display_title || event.title);
-        const reportTime = getEventTimeMs(event);
-        const repeatedReport = !fingerprint && isReportedConflictMapEvent(event) && publicHeadline && reportTime
-            ? JSON.stringify([publicHeadline, reportTime, Number(event.lat), Number(event.lon)])
-            : "";
+        const fingerprint = !isReportedConflictMapEvent(event) && (event.event_fingerprint || getEventQuality(event).event_fingerprint);
+        const correlation = event.metadata?.incident_correlation;
         const incidentKeys = [
             ["dedupe", event.dedupe_key],
-            ["fingerprint", fingerprint],
-            ["repeat", repeatedReport],
+            ["fingerprint", fingerprint || null],
+            ["correlation", correlation ? `${event.country_code || event.event_country || ''}:${correlation}` : null],
         ].filter(([, value]) => String(value ?? "").trim())
             .map(([field, value]) => `${field}:${String(value).trim()}`);
         const duplicate = unique.has(key) || incidentKeys.some((identity) => seenIncidents.has(identity));
@@ -550,4 +547,4 @@ export {
     scoreToRadius,
     weightedSphericalCentroid,
 };
-import { shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { getEventDisplayAnchor, shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";

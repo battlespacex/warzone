@@ -5,17 +5,20 @@ import { supabase } from "./supabase.js";
 import { isDeepStrictEqual } from "node:util";
 import {
   getEventNarrativeText,
+  classifyConflictReport,
   hasOperationalEventSignal,
   isIntelWireOnlyNewsText,
   normalizeConflictItemToEventPayload,
+  splitReportedIncidents,
   safeDate
 } from "./intelligence-normalizer.js";
-import { isActiveConflictItem, earliestConflictDate, originalConflictTimestamp, CONFLICT_EVENT_LOOKUP_FILTER } from "../../shared/conflict-retention.js";
+import { isActiveConflictItem, originalConflictTimestamp, CONFLICT_EVENT_LOOKUP_FILTER } from "../../shared/conflict-retention.js";
+import { shareIncidentGeography } from '../../shared/event-location-policy.js';
 import { haveMatchingConflictEvidence, mergeEventQuality, readEventQuality } from "./event-quality.js";
 import { CORROBORATION_STATES } from "../../shared/source-quality-policy.js";
 
 const DEFAULT_PROMOTION_LIMIT = 40;
-const EVENT_SELECTION = "id, occurred_at, metadata, confidence, status, source_count, dedupe_key, source_url, country_code,lat,lon";
+const EVENT_SELECTION = "id, title, summary, category, subcategory, severity, weapon_type, occurred_at, metadata, confidence, status, source_count, dedupe_key, source_url, country_code,lat,lon";
 const EVENT_LOOKUP_BATCH_SIZE = 32;
 
 function readPositiveInteger(value, fallback) {
@@ -32,8 +35,7 @@ function getPromotionRejection(item, text) {
   if (item?.raw?._context_only === true) return "intel_wire_only_news";
   if (item?.is_conflict_relevant === false) return "not_conflict_relevant";
   if (!item?.title || !item?.url) return "missing_title_or_url";
-  if (isIntelWireOnlyNewsText(text)) return "intel_wire_only_news";
-  return hasOperationalEventSignal(text) ? null : "not_operational_incident";
+  return classifyConflictReport(item, text).rejection;
 }
 
 function isPromotableOperationalItem(item = {}) {
@@ -74,22 +76,31 @@ async function findExistingEvent(payload = {}, db = supabase) {
     if (Array.isArray(data) && data.length > 0) return data[0];
   }
 
-  if (payload.source_url) {
+  if (payload.source_url && !payload.metadata?.incident_segment) {
     const { data, error } = await db
       .from("events")
       .select(EVENT_SELECTION)
       .or(CONFLICT_EVENT_LOOKUP_FILTER)
       .eq("source_url", payload.source_url)
-      .limit(1);
+      .limit(8);
     if (error) throw error;
-    if (Array.isArray(data) && data.length > 0) return data[0];
+    const matches = (data || []).filter(row => !row.metadata?.incident_segment);
+    if (matches.length === 1) return matches[0];
+  }
+
+  if (payload.metadata?.incident_correlation) {
+    const { data, error } = await db.from('events').select(EVENT_SELECTION).or(CONFLICT_EVENT_LOOKUP_FILTER)
+      .eq('metadata->>incident_correlation', payload.metadata.incident_correlation).limit(8);
+    if (error) throw error;
+    const matches = (data || []).filter(row => shareIncidentGeography(row, payload));
+    if (matches.length === 1) return matches[0];
   }
 
   const fingerprint = readEventQuality(payload).event_fingerprint;
   if (fingerprint) {
     const { data, error } = await db
       .from("events")
-      .select(`${EVENT_SELECTION}, title, summary`)
+      .select(EVENT_SELECTION)
       .or(CONFLICT_EVENT_LOOKUP_FILTER)
       .eq("metadata->event_quality->>event_fingerprint", fingerprint)
       .order("id", { ascending: true })
@@ -97,7 +108,7 @@ async function findExistingEvent(payload = {}, db = supabase) {
     if (error) throw error;
     // A time bucket and locality can contain several incidents. Require report
     // identity or the same substantive text before merging their evidence.
-    const matches = (data || []).filter(row => haveMatchingConflictEvidence(row, payload));
+    const matches = (data || []).filter(row => shareIncidentGeography(row, payload) && haveMatchingConflictEvidence(row, payload));
     if (matches.length === 1) return matches[0];
   }
 
@@ -137,7 +148,25 @@ function promotionUpdate(existing, incoming) {
     : quality.corroboration_state === CORROBORATION_STATES.UNVERIFIED || quality.corroboration_state === CORROBORATION_STATES.DISPUTED
       ? "signal"
       : "developing";
-  const occurredAt = earliestConflictDate(existing.occurred_at, incoming.occurred_at);
+  const occurredAt = existing.occurred_at || incoming.occurred_at;
+  const evidenceKey = text => String(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const oldSummary = existing.summary || '';
+  const newSummary = incoming.summary || '';
+  const updates = Array.isArray(metadata.incident_updates) ? metadata.incident_updates : [];
+  const known = evidenceKey([oldSummary, ...updates.map(update => update.text)].join(' '));
+  const additions = newSummary.split(/(?<=[.!?])\s+/).filter(sentence => {
+    const key = evidenceKey(sentence);
+    return key.split(' ').length >= 4 && !known.includes(key);
+  });
+  const attributed = additions.length && oldSummary && incoming.source_name ? `${incoming.source_name} reports: ${additions.join(' ')}` : additions.join(' ');
+  const summary = !oldSummary || evidenceKey(oldSummary) === evidenceKey(existing.title || '') && newSummary.length > oldSummary.length
+    ? newSummary || oldSummary : [oldSummary, attributed].filter(Boolean).join(' ').slice(0, 2400);
+  const additionalEvidence = existing.id && additions.length && incoming.source_url && summary.length >= 2400
+    ? { text: additions.join(' ').slice(0, 600), source_url: incoming.source_url, source_name: incoming.source_name } : null;
+  const severityRank = { low: 0, medium: 1, high: 2, critical: 3 };
+  const severity = quality.corroboration_state !== CORROBORATION_STATES.DISPUTED &&
+    severityRank[incoming.severity] > (severityRank[existing.severity] ?? -1) ? incoming.severity : existing.severity;
+  const improveCategory = incoming.category && incoming.category !== 'military' && ['military', 'general', 'unknown_activity'].includes(existing.category);
   const ranks = { unresolved: 0, country: 1, administrative: 2, city: 3, exact: 4 };
   const oldLocation = metadata.event_location || {};
   const incomingLocation = incoming.metadata?.event_location || {};
@@ -148,12 +177,16 @@ function promotionUpdate(existing, incoming) {
   if (isDeepStrictEqual(quality, existingQuality) &&
       confidence === existing.confidence && status === existing.status &&
       quality.raw_report_count === existing.source_count && occurredAt === existing.occurred_at &&
-      (!incoming.country_code || existing.country_code) && !improveLocation) {
+      (!incoming.country_code || existing.country_code) && !improveLocation && !improveCategory &&
+      summary === oldSummary && !additionalEvidence && severity === existing.severity && (metadata.incident_correlation || !incoming.metadata?.incident_correlation)) {
     return null;
   }
   return {
     metadata: {
       ...metadata, intelligence_pipeline: "conflict", event_quality: quality,
+      ...(additionalEvidence && { incident_updates: [...updates.filter(update => update.source_url !== additionalEvidence.source_url), additionalEvidence].slice(-8) }),
+      ...(!metadata.incident_correlation && incoming.metadata?.incident_correlation && { incident_correlation: incoming.metadata.incident_correlation }),
+      ...(incoming.metadata?.incident_segment && { incident_segment: incoming.metadata.incident_segment }),
       timeline: { ...incoming.metadata?.timeline, ...metadata.timeline, occurred_at: occurredAt },
       ...(improveLocation && { event_location: incomingLocation, normalization: incoming.metadata.normalization }),
     },
@@ -161,6 +194,9 @@ function promotionUpdate(existing, incoming) {
     status,
     source_count: quality.raw_report_count,
     occurred_at: occurredAt,
+    ...(summary !== oldSummary && { summary }),
+    ...(severity && severity !== existing.severity && { severity }),
+    ...(improveCategory && { category: incoming.category, subcategory: incoming.subcategory, weapon_type: incoming.weapon_type }),
     ...(improveLocation && { lat: incoming.lat, lon: incoming.lon, location_label: incoming.location_label }),
     ...(incoming.country_code && !existing.country_code ? { country_code: incoming.country_code } : {}),
   };
@@ -210,7 +246,7 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
   const eligible = [];
   const reject = (reason) => { result.rejection_reasons[reason] = (result.rejection_reasons[reason] || 0) + 1; };
 
-  for (const item of sourceItems) {
+  for (const item of sourceItems.flatMap(item => item?.is_conflict_relevant === true && item.url && !item.raw?._context_only ? splitReportedIncidents(item) : [item])) {
     result.considered_count += 1;
 
     const narrative = item?.title && item.url && item.is_conflict_relevant !== false && item.raw?._context_only !== true
@@ -275,7 +311,7 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
       : new Map();
     for (const payload of eligible) {
       try {
-        const cached = exactMatches.get(payload.dedupe_key) || urlMatches.get(payload.source_url);
+        const cached = exactMatches.get(payload.dedupe_key) || (!payload.metadata?.incident_segment && urlMatches.get(payload.source_url));
         if (cached && !promotionUpdate(cached, payload)) {
           result.duplicate_count += 1;
           continue;
@@ -334,6 +370,8 @@ async function promoteConflictFeedItemsToEvents(items = [], options = {}) {
 }
 
 export {
+  findExistingEvent,
+  promotionUpdate,
   hasOperationalEventSignal,
   isIntelWireOnlyNewsText,
   isPromotableOperationalItem,

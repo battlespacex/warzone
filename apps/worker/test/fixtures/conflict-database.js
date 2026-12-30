@@ -12,7 +12,7 @@ export function conflictDatabase(initial = {}) {
       select() { return q; },
       abortSignal() { return q; },
       eq(key, value) {
-        filters.push((row) => key.includes("->") ? row.metadata?.event_quality?.event_fingerprint === value : row[key] === value);
+        filters.push(row => key.split(/->>?/).reduce((object, part) => object?.[part], row) === value);
         return q;
       },
       in(key, values) { filters.push((row) => values.includes(row[key])); return q; },

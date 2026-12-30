@@ -14,6 +14,7 @@ import {getReportRegionCountries, getReportScopes} from '../../shared/regional-i
 import {parseConflictRss} from '../src/conflict-rss-fetcher.js';
 import {createEventDetailHandler, createMapEventsHandler} from '../../api/src/routes.events.js';
 import {getRssSources} from '../src/conflict-sources.js';
+import { INCIDENT_GEOGRAPHY_POLICY } from '../../shared/event-location-policy.js';
 
 test('incident country is distinct from publisher country and fetch rectangle',()=>{
   const africa=new Set(['EG','ZA']),southAsia=new Set(['IN','PK']);
@@ -51,7 +52,7 @@ test('actual regional country catalogue rejects Middle Eastern membership in Afr
 });
 
 test('existing regional reports remain informational with normalized geography and no invented point',()=>{
-  const report=toPublicIntelWireItem({id:'fixture',title:'Regional report',country:null,region:null,published_at:'2026-12-05T12:00:00Z',raw:{_event_location:{country:'Iran',region:'Middle East',precision:'REGIONAL',level:'administrative',method:'text_administrative',confidence:60,policy_version:'incident-v2'}}});
+  const report=toPublicIntelWireItem({id:'fixture',title:'Regional report',country:null,region:null,published_at:'2026-12-05T12:00:00Z',raw:{_event_location:{country:'Iran',region:'Middle East',precision:'REGIONAL',level:'administrative',method:'text_administrative',confidence:60,policy_version:INCIDENT_GEOGRAPHY_POLICY}}});
   assert.equal(report.country,'Iran');assert.equal(report.region,'Middle East');assert.equal(report.location_precision,'REGIONAL');assert.equal(report.location_confidence,null);
   assert.equal(report.lat,undefined);assert.equal(report.lon,undefined);
 });

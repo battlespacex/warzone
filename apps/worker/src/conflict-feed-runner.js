@@ -5,7 +5,7 @@ import { getRssSources } from "./conflict-sources.js";
 import { fetchAllLiveHtmlConflictItems } from "./conflict-live-fetcher.js";
 import { fetchAllTelegramConflictItems } from "./conflict-telegram-fetcher.js";
 import { fetchReliefWebConflictItems } from "./conflict-reliefweb-fetcher.js";
-import { canonicalizeConflictReportUrl, hasOperationalEventSignal, resolveEventLocation, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
+import { canonicalizeConflictReportUrl, hasOperationalEventSignal, normalizeConflictFeedItemForStorage } from "./intelligence-normalizer.js";
 import { aggregateEventQuality } from "./event-quality.js";
 import { resolveSourceProfile } from "../../shared/source-quality-policy.js";
 import { earliestConflictDate, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
@@ -19,99 +19,9 @@ const backlogCaches = new WeakMap();
 const publisherArticleIds = new Set(getRssSources({ includeDisabled: true }).flatMap(source =>
   source.context_article_source_id ? [source.id, source.context_article_source_id] : []));
 
-const DEDUPE_STOP_WORDS = new Set([
-  "the", "and", "for", "with", "from", "that", "this", "after", "into", "over",
-  "under", "amid", "amidst", "near", "new", "says", "say", "report", "reports",
-  "reported", "update", "updates", "news", "live", "latest", "analysis", "defense",
-  "defence", "military", "official", "global", "occurred"
-]);
-
-const resolvedLocationCache = new WeakMap();
-
-function safeText(value = "") {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function tokenize(value = "") {
-  return safeText(value)
-    .split(" ")
-    .map((token) => ({
-      blast: "explosion",
-      blasts: "explosion",
-      exploded: "explosion",
-      explosions: "explosion",
-      attacked: "attack",
-      attacks: "attack",
-      strikes: "strike",
-      struck: "strike",
-    })[token.trim()] || token.trim())
-    .filter((token) => token && token.length >= 3 && !DEDUPE_STOP_WORDS.has(token));
-}
-
-function makeTokenSet(value = "") {
-  return new Set(tokenize(value));
-}
-
-function jaccardSimilarity(a, b) {
-  if (!a.size || !b.size) return 0;
-  let intersection = 0;
-  for (const token of a) {
-    if (b.has(token)) intersection += 1;
-  }
-  const union = a.size + b.size - intersection;
-  return union ? intersection / union : 0;
-}
-
 function safeTimestamp(value) {
   const parsed = new Date(value || "").getTime();
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function getLocationBucket(item = {}) {
-  let location = resolvedLocationCache.get(item);
-  if (!location) {
-    location = resolveEventLocation(item, { conflictIntelligence: true });
-    resolvedLocationCache.set(item, location);
-  }
-  const country = safeText(location.country || "");
-  const place = safeText(location.place || location.city || location.region || "");
-  if (place) return `${location.precision || "location"}:${country}:${place}`;
-  if (country) return `country:${country}`;
-  return "";
-}
-
-function getIncidentAction(item = {}) {
-  const text = safeText([item.title, item.summary, item.category].filter(Boolean).join(" "));
-  if (/\b(?:deny|denies|denied|dispute|disputed|false report)\b/.test(text)) return "denial";
-  if (/\b(?:air defense|air defence|intercept|shot down)\b/.test(text)) return "air_defence";
-  if (/\b(?:explosion|blast|detonation)\b/.test(text)) return "explosion";
-  if (/\b(?:airstrike|air strike|strike|struck|attack|attacked|hit)\b/.test(text)) return "strike";
-  if (/\b(?:missile|rocket)\b/.test(text)) return "missile";
-  if (/\b(?:drone|uav|shahed)\b/.test(text)) return "drone";
-  if (/\b(?:artillery|shelling|bombardment)\b/.test(text)) return "artillery";
-  if (/\b(?:cyber|malware|ransomware|network outage)\b/.test(text)) return "cyber";
-  return safeText(item.category || "event") || "event";
-}
-
-function getEntityTokenSet(item = {}) {
-  const text = [
-    item.title,
-    item.summary,
-    item.country,
-    item.region,
-    item.category,
-  ].filter(Boolean).join(" ");
-  return new Set(
-    tokenize(text).filter((token) =>
-      token.length >= 5 ||
-      /^(iran|iraq|israel|lebanon|syria|ukraine|russia|taiwan|china|yemen|gaza|faa|mod|navy|airforce|aircraft|missile|drone|notam|cyber)$/.test(token)
-    )
-  );
 }
 
 function getSourceReliability(item = {}) {
@@ -128,60 +38,9 @@ function comparePrimaryItem(a = {}, b = {}) {
   return safeTimestamp(b.published_at || b.fetched_at) - safeTimestamp(a.published_at || a.fetched_at);
 }
 
-let comparisonFeatures = null;
-function comparisonFeature(item, key, build) {
-  if (!comparisonFeatures) return build();
-  let features = comparisonFeatures.get(item);
-  if (!features) { features = {}; comparisonFeatures.set(item, features); }
-  if (!Object.hasOwn(features, key)) features[key] = build();
-  return features[key];
-}
 function areNearDuplicateItems(a = {}, b = {}) {
-  const canonicalUrlA = comparisonFeature(a, 'url', () => canonicalizeConflictReportUrl(a.url || a.guid || ""));
-  const canonicalUrlB = comparisonFeature(b, 'url', () => canonicalizeConflictReportUrl(b.url || b.guid || ""));
-  if (canonicalUrlA && canonicalUrlA === canonicalUrlB) return true;
-  if (a.raw?._context_only || b.raw?._context_only) return false;
-
-  const titleTokensA = comparisonFeature(a, 'title', () => makeTokenSet(a.title || ""));
-  const titleTokensB = comparisonFeature(b, 'title', () => makeTokenSet(b.title || ""));
-  const titleSimilarity = jaccardSimilarity(titleTokensA, titleTokensB);
-  if (titleSimilarity === 0) return false;
-
-  const summaryTokensA = comparisonFeature(a, 'summary', () => makeTokenSet(a.summary || ""));
-  const summaryTokensB = comparisonFeature(b, 'summary', () => makeTokenSet(b.summary || ""));
-  const summarySimilarity = jaccardSimilarity(summaryTokensA, summaryTokensB);
-  const entitySimilarity = jaccardSimilarity(comparisonFeature(a, 'entities', () => getEntityTokenSet(a)), comparisonFeature(b, 'entities', () => getEntityTokenSet(b)));
-  const locationA = comparisonFeature(a, 'location', () => getLocationBucket(a));
-  const locationB = comparisonFeature(b, 'location', () => getLocationBucket(b));
-  const locationCompatible = locationA === locationB;
-  const actionA = comparisonFeature(a, 'action', () => getIncidentAction(a));
-  const actionB = comparisonFeature(b, 'action', () => getIncidentAction(b));
-  const actionCompatible = actionA === actionB || actionA === "denial" || actionB === "denial";
-  const timeDeltaMs = Math.abs(safeTimestamp(a.published_at || a.fetched_at) - safeTimestamp(b.published_at || b.fetched_at));
-  const within6Hours = timeDeltaMs <= 6 * 60 * 60 * 1000;
-  const within12Hours = timeDeltaMs <= 12 * 60 * 60 * 1000;
-  const within18Hours = timeDeltaMs <= 18 * 60 * 60 * 1000;
-
-  if (!actionCompatible) return false;
-  if (!locationA || !locationB) {
-    // Without a common incident location, only identical substantive reporting supports a merge.
-    return within6Hours && summaryTokensA.size >= 6 && safeText(a.title) === safeText(b.title) &&
-      safeText(a.summary) === safeText(b.summary);
-  }
-  if (titleSimilarity >= 0.96 && within18Hours && locationCompatible &&
-      (!summaryTokensA.size || !summaryTokensB.size || summarySimilarity >= 0.56)) return true;
-  if (titleSimilarity >= 0.84 && summarySimilarity >= 0.56 && within12Hours && locationCompatible) return true;
-  if (titleSimilarity >= 0.72 && entitySimilarity >= 0.68 && summarySimilarity >= 0.56 && within6Hours && locationCompatible
-      && locationA && locationA === locationB && !locationA.startsWith("country:")) return true;
-  if (within6Hours && locationA === locationB && locationA.startsWith("EXACT:") &&
-      actionA === actionB && titleSimilarity >= 0.72) {
-    const facilityTokens = new Set(tokenize(locationA.split(":").at(-1)));
-    facilityTokens.add(actionA);
-    // A named facility can be abbreviated. Match short dispatches containing
-    // only that facility and the same action without dropping other details.
-    return [...summaryTokensA, ...summaryTokensB].every(token => facilityTokens.has(token));
-  }
-  return false;
+  const canonical = canonicalizeConflictReportUrl(a.url || a.guid || '');
+  return Boolean(canonical && canonical === canonicalizeConflictReportUrl(b.url || b.guid || ''));
 }
 
 function mergeDuplicateGroup(items = []) {
@@ -192,11 +51,14 @@ function mergeDuplicateGroup(items = []) {
   if (context) return context;
   const quality = aggregateEventQuality(ordered);
   const primaryUrl = canonicalizeConflictReportUrl(ordered[0].url || ordered[0].guid || "");
+  const editions = primaryUrl ? ordered.filter(item => canonicalizeConflictReportUrl(item.url || item.guid || '') === primaryUrl) : ordered.slice(0, 1);
   const primary = {
     ...ordered[0],
-    published_at: earliestConflictDate(...ordered.filter(item => item === ordered[0] || (primaryUrl &&
-      canonicalizeConflictReportUrl(item.url || item.guid || "") === primaryUrl)).map(item => item.published_at)),
+    published_at: earliestConflictDate(...editions.map(item => item.published_at)),
   };
+  const additionalText = [...new Set(editions.slice(1).flatMap(item => [item.summary, item.raw?.full_content, item.raw?.['content:encoded']]))]
+    .filter(text => typeof text === 'string' && text !== primary.summary && text !== primary.raw?.full_content &&
+      text !== primary.raw?.['content:encoded']).join(' ').slice(0, 8000);
   const supporting = ordered.slice(1).map((item) => ({
     source_id: item.source_id || null,
     source_name: item.source_name || null,
@@ -212,6 +74,7 @@ function mergeDuplicateGroup(items = []) {
     : {};
   primary.raw = {
     ...existingRaw,
+    ...(additionalText && { _latest_article_update: additionalText }),
     ...(supporting.length > 0 && { _earliest_supporting_publication_at: earliestConflictDate(
       ...ordered.flatMap(item => [item.published_at, item.raw?._earliest_supporting_publication_at])
     ) }),
@@ -239,38 +102,15 @@ function mergeDuplicateGroup(items = []) {
   return primary;
 }
 
-function dedupeConflictItems(items = [], {metrics = null} = {}) {
-  const previous = comparisonFeatures; comparisonFeatures = new WeakMap();
-  try {
-    const ordered = [...(Array.isArray(items) ? items : [])].sort(comparePrimaryItem);
-    const groups = [], byUrl = new Map(), byToken = new Map();
-    for (const item of ordered) {
-      const url = comparisonFeature(item, 'url', () => canonicalizeConflictReportUrl(item.url || item.guid || ''));
-      const tokens = comparisonFeature(item, 'title', () => makeTokenSet(item.title || ''));
-      // Index every alias, including URLs first seen on a supporting report.
-      if (url && byUrl.has(url)) {
-        groups[byUrl.get(url)].push(item);
-        continue;
-      }
-      const candidates = new Set();
-      for (const token of tokens) for (const index of byToken.get(token) || []) candidates.add(index);
-      let match = -1;
-      for (const index of [...candidates].sort((a,b)=>a-b)) {
-        if (metrics) metrics.comparisons = (metrics.comparisons || 0) + 1;
-        if (areNearDuplicateItems(groups[index][0], item)) { match = index; break; }
-      }
-      if (match >= 0) {
-        groups[match].push(item);
-        if (url) byUrl.set(url, match);
-      }
-      else {
-        const index = groups.length; groups.push([item]);
-        if (url) byUrl.set(url, index);
-        for (const token of tokens) { if (!byToken.has(token)) byToken.set(token, []); byToken.get(token).push(index); }
-      }
-    }
-    return groups.map(group => mergeDuplicateGroup(group));
-  } finally { comparisonFeatures = previous; }
+function dedupeConflictItems(items = []) {
+  const groups = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    const key = canonicalizeConflictReportUrl(item.url || item.guid || '') || Symbol();
+    const group = groups.get(key) || [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(group => mergeDuplicateGroup(group));
 }
 
 function summarizeSourceHealth(resultGroups = []) {

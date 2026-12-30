@@ -802,7 +802,10 @@ function getItemText(item = {}) {
     item.summary,
     item.description,
     item.content,
-    item.contentSnippet
+    item.contentSnippet,
+    item.raw?.full_content,
+    item.raw?.['content:encoded'],
+    item.raw?.content,
   ].filter(Boolean).join(" "));
 }
 

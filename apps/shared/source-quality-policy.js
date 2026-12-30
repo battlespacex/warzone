@@ -201,6 +201,17 @@ function normalizeCorroborationState(value, fallback = CORROBORATION_STATES.REPO
   return Object.values(CORROBORATION_STATES).includes(state) ? state : fallback;
 }
 
+export function syndicatedHeadlineKey(item = {}) {
+  const published = Date.parse(item.published_at || item.metadata?.timeline?.published_at || item.occurred_at || '');
+  const headline = String(item.title || '').normalize('NFKC').toLowerCase()
+    .replace(/&(?:#(?:8217|39)|rsquo|apos);|[’']/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const body = String(item.summary || item.description || '').normalize('NFKC').toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return Number.isFinite(published) && headline.split(' ').length >= 6 && body !== headline && body.split(' ').length >= 10
+    ? `${published}|${headline}|${body.slice(0, 500)}` : null;
+}
+
 export {
   CORROBORATION_STATES,
   SOURCE_CLASSES,

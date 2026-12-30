@@ -6,7 +6,7 @@ import { toPublicEvent, toPublicMapEvent } from '../../api/src/public-event-norm
 import { toPublicIntelWireItem } from '../../api/src/intel-source-sanitizer.js';
 import { resolveDisplayCoordinates } from '../../../dev/assets/js/warzone-location-resolver.js';
 import { reconcileIntelligenceGeography } from '../src/intelligence-geography-reconciliation.js';
-import { listRegionalAreaReports } from '../../api/src/regional-intelligence-summary.js';
+import { summarizeRegionalIntelligence } from '../../api/src/regional-intelligence-summary.js';
 import { enrichConflictItem } from '../src/conflict-filter.js';
 
 const date = '2026-12-30T09:00:00Z';
@@ -102,14 +102,16 @@ test('single-source maritime and missile reports survive incidental cyber refere
     const eventOnly = normalizeEventRowForStorage(evidence('A convoy was ambushed in Pakistan', '', {
         id: 'event-only', category: 'ground_activity', metadata: { event_quality: { corroboration_state: 'UNVERIFIED' } },
     }));
-    const listing = listRegionalAreaReports(rows, [eventOnly], now);
-    assert.deepEqual(listing[72].latin_america.map(item => item.id), ['maritime-example', 'missile-example']);
-    assert.ok(listing[72].latin_america.every(item => item.location_level === 'country' && item.raw_report_count === 1));
-    assert.equal(listing[72].europe[0].location_level, 'administrative');
-    assert.equal(listing[72].south_asia[0].id, 'event-only');
-    assert.equal(listing[72].south_asia[0].verification_state, 'UNVERIFIED');
-    assert.equal(listing[24].latin_america, undefined);
-    assert.equal(listing[72].north_america, undefined);
+    const summary = summarizeRegionalIntelligence(rows.map(row => ({ ...row, location_level: row.raw._event_location.level })), now);
+    assert.equal(summary[72].latin_america.countryLevel, 2);
+    assert.equal(summary[72].europe.regionLevel, 1);
+    assert.equal(summary[24].latin_america, undefined);
+    assert.equal(summary[72].north_america, undefined);
+    assert.ok(rows.slice(0, 2).map(row => toPublicIntelWireItem(row)).every(item => item.location_level === 'country' && item.raw_report_count === 1));
+    const detail = toPublicEvent(eventOnly);
+    assert.equal(detail.location_level, 'country');
+    assert.equal(detail.map_eligible, false);
+    assert.equal(detail.verification_state, 'UNVERIFIED');
     assert.equal(toPublicIntelWireItem(rows[3]).location_level, 'unresolved');
     assert.ok(rows.slice(0, 4).every(row => row.lat === null && row.lon === null));
     assert.equal(rows[4].is_conflict_relevant, false);

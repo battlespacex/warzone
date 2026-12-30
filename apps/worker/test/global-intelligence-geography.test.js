@@ -74,6 +74,21 @@ test("the resolver preserves exact provider points, resolves alternate names, an
     }
 });
 
+test("affected-side demonyms and official country aliases resolve before the gazetteer across regions", () => {
+    for (const [title, code] of [
+        ['Crews struck a Kyrgyz airfield', 'KG'],
+        ['An aircraft attacked South African military facilities', 'ZA'],
+        ['Missiles struck a Swedish airbase', 'SE'],
+        ['Shelling hit a military facility in the Republic of Cabo Verde', 'CV'],
+        ['An aircraft attacked a New Zealand airfield', 'NZ'],
+    ]) {
+        const { event } = normalizeConflictItemToEventPayload(story(title));
+        assert.equal(event.country_code, code, title);
+        assert.equal(event.metadata.event_location.level, 'country', title);
+        assert.equal(event.lat, null, title);
+    }
+});
+
 test("structured outage and conflict adapters hand records without coordinates to shared storage", async () => {
     const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
     const names = ["normalizeAcledEvent", "normalizeUcdpEvent", "finalizeNetworkEvent"];
@@ -177,7 +192,7 @@ test("similar reports with no reliable location retain separate source records",
     const second = { ...story(title, 22), summary: "Service disruption affected commercial customers during the morning outage." };
     assert.equal(resolveEventLocation(first, { conflictIntelligence: true }).mapEligible, false);
     assert.equal(dedupeConflictItems([first, second]).length, 2);
-    assert.equal(dedupeConflictItems([first, { ...first, url: second.url }]).length, 1);
+    assert.equal(dedupeConflictItems([first, { ...first, url: second.url }]).length, 2);
 });
 
 async function getIntelFeed(reports, events) {

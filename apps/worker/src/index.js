@@ -88,6 +88,7 @@ import { createNavalProviders } from "./tracking/naval/registry.js";
 import { canReadNavalDiagnostics, navalProviderDiagnostics } from "./naval-diagnostics.js";
 import { startOrefPoller, handleIsraelWarRoomMessage } from "./warzone-siren-poller.js";
 import { runConflictFeedSync } from "./conflict-feed-runner.js";
+import { findExistingEvent as findConflictEvent, promotionUpdate } from './conflict-event-promoter.js';
 import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
 import { getStatusFeedHealth, runStatusFeedSync } from "./status-feed-runner.js";
 import { reviewCyberIntelligence } from "./cyber-reclassification.js";
@@ -111,6 +112,7 @@ import { generateScheduledDailyPipelines } from "./reporting-pipeline-service.js
 import { normalizeSourceDefinition } from "../../shared/source-quality-policy.js";
 import {
     classifyConflictReport,
+    getEventNarrativeText,
     cleanDisplayText,
     isValidCoordinate,
     makeEventFingerprint,
@@ -1736,7 +1738,8 @@ async function insertEventIfValid(event, result) {
     if (!event.summary || event.summary.length < 15) return false;
     if (isGarbageEvent(event)) return false;
     if (!isMilitaryRelevantEvent(event)) return false;
-    const exists = await eventExists(event.dedupe_key);
+    const isConflict = isConflictIntelligenceEvent(event);
+    const exists = !isConflict && await eventExists(event.dedupe_key);
     if (exists) {
         if (result) result.duplicate = true;
         return false;
@@ -1755,9 +1758,13 @@ async function insertEventIfValid(event, result) {
     if (typeof deriveEventStatus === "function") {
         event.status = deriveEventStatus(event);
     }
-    const existing = await findSimilarEvent(event);
+    const existing = isConflict ? await findConflictEvent(event, supabase) : await findSimilarEvent(event);
     if (existing) {
-        const update = applyEscalation(existing, event);
+        const update = isConflict ? promotionUpdate(existing, event) : applyEscalation(existing, event);
+        if (!update) {
+            if (result) result.duplicate = true;
+            return false;
+        }
         const { data: saved, error } = await supabase
             .from("events")
             .update(update)
@@ -2101,9 +2108,9 @@ function shouldPromoteToOperationalEvent(event = {}) {
     if (event.metadata?.cyber_relevance?.verdict === 'relevant') return true;
     const reportType = String(event.report_type || "").toLowerCase();
     if (OPERATIONAL_REPORT_TYPES.has(reportType)) return true;
+    if (isNewsLikeEvent(event)) return classifyConflictReport(event, getEventNarrativeText(event)).eventEligible;
     const text = getEventOperationalText(event);
     if (isIntelWireOnlyNewsText(text)) return false;
-    if (isNewsLikeEvent(event)) return classifyConflictReport(event, text).eventEligible;
     return true;
 }
 function deriveAirspaceStatusFromText(text = "") {

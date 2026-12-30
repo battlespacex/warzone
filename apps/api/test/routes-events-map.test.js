@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { INCIDENT_GEOGRAPHY_POLICY } from "../../shared/event-location-policy.js";
 import {
     MAP_EVENTS_LIMIT,
     MAP_EVENTS_SELECT_COLUMNS,
@@ -82,10 +83,9 @@ test("map request uses a 72-hour, paginated region-scoped query and no select st
     assert.deepEqual(recorder.calls.find(([name]) => name === "range"), ["range", 0, 800]);
     assert.deepEqual(recorder.calls.find(([name]) => name === "select"), ["select", MAP_EVENTS_SELECT_COLUMNS]);
     assert.ok(!MAP_EVENTS_SELECT_COLUMNS.includes("*"));
-    assert.ok(recorder.calls.some((call) => call[0] === "gte" && call[1] === "lat" && call[2] === 12));
-    assert.ok(recorder.calls.some((call) => call[0] === "lte" && call[1] === "lat" && call[2] === 42));
-    assert.ok(recorder.calls.some((call) => call[0] === "gte" && call[1] === "lon" && call[2] === 28));
-    assert.ok(recorder.calls.some((call) => call[0] === "lte" && call[1] === "lon" && call[2] === 65));
+    const envelope = recorder.calls.find(([method, value]) => method === 'or' && value.includes('regional_anchor_latitude'))?.[1];
+    assert.match(envelope, /and\(lat\.gte\.12,lat\.lte\.42,lon\.gte\.28,lon\.lte\.65\)/);
+    assert.match(envelope, /and\(lat\.is\.null,lon\.is\.null,metadata->event_location->regional_anchor_latitude\.gte\.12/);
 });
 
 test("map delivery counts only current civilian observations with eligible coordinates", async () => {
@@ -124,7 +124,7 @@ test("map endpoint returns lightweight fields plus available satellite context",
         lon: 55.27,
         metadata: {
             intelligence_pipeline: "conflict",
-            event_location: { country: "United Arab Emirates", city: "Dubai", precision: "LOCAL", method: "text_near_city", policy_version: 'incident-v2' },
+            event_location: { country: "United Arab Emirates", city: "Dubai", precision: "LOCAL", method: "text_near_city", policy_version: INCIDENT_GEOGRAPHY_POLICY },
             source_provenance: [{ raw: true }],
         },
         media: { images: [{ full_url: "https://example.com/image.jpg" }] },
@@ -243,7 +243,8 @@ test("map longitude filters cover both sides of the antimeridian", () => {
     }).query);
     const recorder = createSupabaseResult();
     buildMapEventsQuery(recorder.supabase, options);
-    assert.ok(recorder.calls.some(([method, value]) => method === "or" && value === "lon.gte.110,lon.lte.-120"));
+    assert.ok(recorder.calls.some(([method, value]) => method === 'or' && value.includes('or(lon.gte.110,lon.lte.-120)') &&
+        value.includes('or(metadata->event_location->regional_anchor_longitude.gte.110,metadata->event_location->regional_anchor_longitude.lte.-120)')));
     assert.equal(parseMapEventsRequest(mapRequest({ min_lon: "181" }).query), null);
 });
 

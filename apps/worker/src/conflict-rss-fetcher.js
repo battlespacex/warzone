@@ -1,8 +1,9 @@
 // apps/worker/src/conflict-rss-fetcher.js
 import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
+import { classifyCyberRelevance } from '../../shared/cyber-relevance.js';
 import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 import { recordPublicationWindow } from "../../shared/source-coverage-metrics.js";
-import { canonicalizeConflictReportUrl, resolveEventLocation } from "./intelligence-normalizer.js";
+import { canonicalizeConflictReportUrl, classifyConflictReport, resolveEventLocation } from "./intelligence-normalizer.js";
 import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
 import { createQuotaFetch } from "../../shared/provider-quota.js";
 import { ExpiringCache } from "./runtime-bounds.js";
@@ -375,7 +376,16 @@ async function fetchSingleRssSource(source) {
         };
       }
       const assessed = normalizedItems.map(item => enrichConflictItem(item, { minimumScore }));
-      const items = await enrichConflictItemsWithArticleMetadata(assessed.filter(item => item.is_conflict_relevant));
+      const potential = [...assessed.filter(item => item.is_conflict_relevant), ...assessed.filter(item => !item.is_conflict_relevant &&
+        item.confidence_score >= 0 && /\b(?:military|army|navy|naval|defen[cs]e|air force|border|raid|conflict|suspected attack)\b/i
+          .test(`${item.title} ${item.source_category || ''}`)).slice(0, 12)];
+      const enriched = await enrichConflictItemsWithArticleMetadata(potential);
+      const items = enriched.map(item => {
+        const reassessed = enrichConflictItem(item, { minimumScore });
+        return !reassessed.is_conflict_relevant && item.raw?.full_content && classifyConflictReport(item).eventEligible &&
+            !classifyCyberRelevance(item).cyber && reassessed.confidence_score >= 0
+          ? { ...reassessed, is_conflict_relevant: true } : reassessed;
+      }).filter(item => item.is_conflict_relevant);
       // A number of publishers provide a terse teaser and longer context in the same feed entry.
       // Re-evaluate only plausible security headlines, using the RSS payload already received.
       const accepted = new Set(items.map((item) => item.url));

@@ -43,6 +43,7 @@ import {
 } from "../../../apps/shared/map-event-policy.js";
 import {
     hasTrustedMapCoordinates,
+    getEventDisplayAnchor,
     readEventLocation,
 } from "../../../apps/shared/event-location-policy.js";
 import { civilianObservationLayer, isCurrentCivilianObservation } from "../../../apps/shared/civilian-map-observations.js";
@@ -1192,7 +1193,9 @@ function isNewsLikeMapEvent(event = {}) {
 }
 function hasOperationalMapSignal(event = {}) {
     const reportType = String(event.report_type || "").toLowerCase();
-    if (OPERATIONAL_MAP_REPORT_TYPES.has(reportType)) return true;
+    if (OPERATIONAL_MAP_REPORT_TYPES.has(reportType) ||
+        event.metadata?.incident_disposition === 'reported_incident' ||
+        event.metadata?.normalization?.incident_disposition === 'reported_incident') return true;
     const text = getOperationalMapText(event);
     return OPERATIONAL_MAP_SIGNAL_RE.test(text) || /\b(?:vessels?|ships?|tankers?)\s+(?:(?:was|were)\s+)?boarded\b/i.test(text);
 }
@@ -1219,9 +1222,9 @@ function isOperationalMapEvent(event = {}) {
     const civilianLayer = civilianObservationLayer(event);
     if (!civilianLayer && !isMilitaryRelevant(event)) return false;
     if (!isMapEventHistoricallyRelevant(event)) return false;
-    if (event.map_eligible === false || event.mapEligible === false || event.metadata?.map_eligible === false ||
-        event.metadata?.normalization?.map_eligible === false) return false;
-    if (!hasTrustedMapCoordinates(event)) return false;
+    const areaAnchor = getEventDisplayAnchor(event);
+    if (!areaAnchor && (event.map_eligible === false || event.mapEligible === false || event.metadata?.map_eligible === false ||
+        event.metadata?.normalization?.map_eligible === false || !hasTrustedMapCoordinates(event))) return false;
     if (civilianLayer) return isCurrentCivilianObservation(event);
     if (isLowInformationPublicSignal(event)) return false;
     if (isIntelWireOnlyEvent(event)) return false;
@@ -3250,7 +3253,8 @@ function bindGlobeEventPopup() {
             summaryEl.textContent = buildEventPopupSummary(detail, clusterCount);
         }
         if (locationEl) {
-            const label = detail.locationPrecision === "LOCAL" ? "Approximate location" : "Location";
+            const label = detail.locationPrecision === "REGIONAL" ? "Approximate area" :
+                detail.locationPrecision === "LOCAL" ? "Approximate location" : "Location";
             const text = locationText ? `${label}: ${locationText}` : "";
             locationEl.textContent = text;
             locationEl.hidden = !text;
@@ -3909,7 +3913,7 @@ function normalizeEvent(event = {}) {
         String(normalized.category || "").toLowerCase()
     );
     if (
-        impactFirstCategory &&
+        impactFirstCategory && placement.reason !== 'reported_area_anchor' &&
         (!Number.isFinite(normalized.impact_lat) || !Number.isFinite(normalized.impact_lon))
     ) {
         normalized.impact_lat = normalized.display_lat;

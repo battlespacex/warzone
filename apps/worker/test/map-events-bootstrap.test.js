@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import { intersectsLongitudeBounds } from "../../shared/event-region-membership.js";
-import { hasCurrentIncidentGeography } from "../../shared/event-location-policy.js";
+import { getEventDisplayAnchor, hasCurrentIncidentGeography } from "../../shared/event-location-policy.js";
 
 const readSource = (relativePath) => readFile(new URL(relativePath, import.meta.url), "utf8");
 
@@ -12,7 +12,7 @@ test("realtime map cache keeps unresolved geography out and accepts a genuine ze
     const method = source.match(/^    mergeRealtimeMapEvent\([^]*?^    \},/m)[0];
     const key = "synthetic:-1:1:-1:1:72";
     const cache = new Map([[key, { rows: [] }]]);
-    const context = vm.createContext({ __mapEventsRegionCache: cache, intersectsLongitudeBounds, hasCurrentIncidentGeography,
+    const context = vm.createContext({ __mapEventsRegionCache: cache, intersectsLongitudeBounds, hasCurrentIncidentGeography, getEventDisplayAnchor,
         mergeMapEventRows: (rows, event) => [...rows, event] });
     const api = vm.runInContext(`({${method}})`, context);
     api.mergeRealtimeMapEvent({ id: "missing", lat: null, lon: null });
@@ -125,7 +125,7 @@ test("map bootstrap falls back to the legacy endpoint only when the scoped route
     const api = await readSource("../../../dev/assets/js/supabase.js");
 
     assert.match(api, /if \(res\.status === 404\)[\s\S]*?events:map-legacy[\s\S]*?\/events\?window_hours=/);
-    assert.match(api, /function filterLegacyMapEventsToRegion[\s\S]*?lat >= bounds\.minLat[\s\S]*?lon <= bounds\.maxLon/);
+    assert.match(api, /function filterLegacyMapEventsToRegion[\s\S]*?lat >= bounds\.minLat[\s\S]*?intersectsLongitudeBounds\(lon, lon, bounds\.minLon, bounds\.maxLon\)/);
     assert.match(api, /compatibility_fallback: true/);
     assert.doesNotMatch(api, /res\.status >= 500[\s\S]*?events:map-legacy/);
 });

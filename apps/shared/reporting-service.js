@@ -2,7 +2,7 @@ import { readReportingConfig } from "./reporting-config.js";
 import { resolveSatelliteSourcePreview } from "./satellite-source-preview.js";
 import { applyGeneralEventDeliveryFilters } from "./map-event-policy.js";
 import { CYBER_RELEVANCE_VERSION, cyberIsPublishable, filterCyberEvent, filterCyberReport } from "./cyber-relevance.js";
-import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport, matchesObservationCentre, readEventLocation } from "./event-location-policy.js";
+import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport, matchesObservationCentre, isReviewedIncidentGeography, readEventLocation } from "./event-location-policy.js";
 import {
   SNAPSHOT_SCHEMA_VERSION,
   buildReportingFoundation,
@@ -413,7 +413,7 @@ async function fetchEventsForDay(supabase, dateKey, scope, period = getDayRange(
   ).order("occurred_at", { ascending: false }).order("id", { ascending: true }),
     { maxRows: Date.parse(endIso) - Date.parse(startIso) > 86400000 ? 30000 : 8000 });
   return data.map(filterCyberEvent).filter(Boolean).map(event => isPublicNewsReport(event) &&
-    !event.metadata?.cyber_relevance && readEventLocation(event).policyVersion !== INCIDENT_GEOGRAPHY_POLICY
+    !event.metadata?.cyber_relevance && !isReviewedIncidentGeography(readEventLocation(event).policyVersion)
     ? { ...event, lat: null, lon: null, location_label: null, country_code: null, metadata: { ...event.metadata, event_location: null, normalization: null } }
     : event);
 }
@@ -440,7 +440,7 @@ async function fetchConflictIntelligenceForDay(supabase, dateKey, period = getDa
     .order("id", { ascending: true }), { maxRows: 30000 });
   const unique = new Map();
   [...published, ...fetchedWithoutPublishTime].map(filterCyberReport).filter(Boolean).forEach((row) => {
-    const item = row.raw?._incident_geography_policy === INCIDENT_GEOGRAPHY_POLICY || row.category === 'cyber'
+    const item = isReviewedIncidentGeography(row.raw?._incident_geography_policy) || row.category === 'cyber'
       ? row : { ...row, country: null, region: null, lat: null, lon: null, raw: { ...row.raw, _event_location: null } };
     const key = item.id || item.url || item.guid;
     if (key && !unique.has(String(key))) unique.set(String(key), item);

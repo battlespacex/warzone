@@ -77,12 +77,21 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
         const keepGeography = (item.raw?._event_location?.method === "resolver_unavailable" || offlineMiss) &&
           item.title === old.title && item.summary === old.summary && old.raw?._event_location &&
           (old.country || old.lat != null && old.lon != null);
+        const oldBody = old.raw?.full_content;
+        const incomingBody = item.raw?.full_content;
+        const keepBody = typeof oldBody === 'string' && oldBody.length > String(incomingBody || '').length;
+        const keepSummary = String(old.summary || '').length > String(item.summary || '').length;
+        const update = [keepSummary && old.summary !== item.summary && item.summary, keepBody && oldBody !== incomingBody && incomingBody]
+          .filter(Boolean).join(' ');
         return {
           ...item,
+          ...(keepSummary && { summary: old.summary }),
           ...(keepGeography && { lat: old.lat, lon: old.lon, region: old.region, country: old.country }),
           published_at: historicalRecovery ? null : publication,
           raw: {
             ...old.raw, ...item.raw,
+            ...(keepBody && { full_content: oldBody }),
+            ...(update && { _latest_article_update: update }),
             ...(keepGeography && { _event_location: old.raw._event_location }),
             _original_occurred_at: earliestConflictDate(old.raw?._original_occurred_at, item.raw?._original_occurred_at),
             ...(old.raw?._earliest_supporting_publication_at || item.raw?._earliest_supporting_publication_at

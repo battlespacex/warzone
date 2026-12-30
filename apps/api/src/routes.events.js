@@ -14,10 +14,11 @@ import { attachAvailableSatelliteContextToEvents, attachSatelliteContextToEvents
 import { createSatelliteObservationService, deduplicateObservations } from './satellite-observation-service.js';
 import { hasCurrentIncidentGeography, hasTrustedMapCoordinates, isUnverifiedSirenReport } from '../../shared/event-location-policy.js';
 import { toPublicEvent, toPublicMapEvent } from "./public-event-normalizer.js";
+import { consolidateSyndicatedItems } from "./public-event-quality.js";
 import { civilianObservationLayer, isCurrentCivilianObservation } from "../../shared/civilian-map-observations.js";
 import { authorizeNavalHistory } from "./naval-history-access.js";
 import { NAVAL_CONTACT_AGE_MS } from "../../shared/naval-contact-lifecycle.js";
-import { applyEventLongitudeBounds } from "../../shared/event-region-membership.js";
+import { applyEventMapBounds } from "../../shared/event-region-membership.js";
 import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS, CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
@@ -222,10 +223,8 @@ export function buildMapEventsQuery(supabase, options = {}) {
     let eventsQuery = supabase
         .from("events")
         .select(MAP_EVENTS_SELECT_COLUMNS)
-        .gte("occurred_at", options.cutoffIso)
-        .gte("lat", bounds.minLat)
-        .lte("lat", bounds.maxLat);
-    eventsQuery = applyEventLongitudeBounds(eventsQuery, bounds);
+        .gte("occurred_at", options.cutoffIso);
+    eventsQuery = applyEventMapBounds(eventsQuery, bounds);
     eventsQuery = applyGeneralEventDeliveryFilters(eventsQuery);
     eventsQuery = applyPublicNavalSignalQueryFilter(eventsQuery, options.now);
     eventsQuery = applyConflictRetentionQuery(eventsQuery, options.now);
@@ -258,7 +257,7 @@ export function createMapEventsHandler({
             const hasMore = (data || []).length > options.limit;
             const page = (data || []).slice(0, options.limit);
             const eligibleRows = page.map(filterCyberEvent).filter((event) => event && hasCurrentIncidentGeography(event) &&
-                (!event.metadata?.cyber_relevance || event.lat != null) && retainReportedConflictMapEvent(event, requestStartedAt) &&
+                (event.category !== 'cyber' || event.lat != null) && retainReportedConflictMapEvent(event, requestStartedAt) &&
                 (!civilianObservationLayer(event) || isCurrentCivilianObservation(event, requestStartedAt)) &&
                 !isArchivedNavalSignal(event, requestStartedAt) && !isUnverifiedSirenReport(event));
             const eventsWithSatellite = await attachSatellite(supabase, eligibleRows);
@@ -602,14 +601,14 @@ export function createIntelFeedHandler({ getSupabaseClient = getSupabase, clock 
                 const location = { ...event.metadata?.event_location, country: detail.event_country,
                     region: detail.event_region, latitude: null, longitude: null };
                 items.push(toPublicIntelWireItem({
-                    id: event.id, title: detail.title, summary: detail.summary, source_name: detail.source_name,
+                    id: event.id, title: event.title, summary: detail.summary, source_name: detail.source_name,
                     source_type: "event", url: detail.source_url, published_at: detail.metadata?.timeline?.published_at || detail.occurred_at,
                     category: detail.category, country: detail.event_country, is_conflict_relevant: true,
                     raw: { _event_location: location, event_quality: detail.metadata.event_quality },
                 }));
             }
             items.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
-            return res.json({ items: items.slice(0, limit), partial: !reports || !events });
+            return res.json({ items: consolidateSyndicatedItems(items).slice(0, limit), partial: !reports || !events });
         } catch {
             return res.status(503).json({ error: "Intel feed unavailable" });
         }

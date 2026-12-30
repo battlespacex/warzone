@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRegionalIntelligenceSummary, summarizeRegionalIntelligence } from "../src/regional-intelligence-summary.js";
 import { getReportScopes } from "../../shared/regional-intelligence.js";
+import { INCIDENT_GEOGRAPHY_POLICY } from "../../shared/event-location-policy.js";
 
 const NOW = Date.parse("2026-12-13T18:00:00Z");
 const row = (title, country, hours = 1, options = {}) => ({
@@ -48,7 +49,7 @@ test("shared cache coalesces requests and storage failure is unavailable, not a 
         assert.equal(limit, 1000);
         reads++;
         return failure ? { error: new Error("private storage detail") } : { data: [row("Attack in Pakistan", "Pakistan", 1,
-            { fetched_at: new Date(NOW - 60000).toISOString(), incident_policy: 'incident-v2' })] };
+            { fetched_at: new Date(NOW - 60000).toISOString(), incident_policy: INCIDENT_GEOGRAPHY_POLICY })] };
     };
     const handler = createRegionalIntelligenceSummary({ getSupabase: () => ({ from: (name) => {
         assert.equal(name, "conflict_feed_items");

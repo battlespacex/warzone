@@ -1,6 +1,6 @@
-import { getPublicEventQuality } from "./public-event-quality.js";
+import { getPublicEventQuality, retainSyndicationKey } from "./public-event-quality.js";
 import { classifyCyberRelevance } from "../../shared/cyber-relevance.js";
-import { INCIDENT_GEOGRAPHY_POLICY, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
+import { isReviewedIncidentGeography, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 
 function normalizeToken(value = "") {
@@ -1633,7 +1633,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         (incidentLocation.latitude != null && incidentLocation.longitude != null &&
             !isConsistentReportCountry(incidentLocation.latitude, incidentLocation.longitude, geo.code));
     const countryEvidence = Boolean(geo.namedCountry || (incidentLocation.country && /^text_/i.test(incidentLocation.method || "")));
-    const approvedGeography = incidentLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY ||
+    const approvedGeography = isReviewedIncidentGeography(incidentLocation.policy_version) ||
         item.category === 'cyber' && classifyCyberRelevance(item).verdict === 'relevant';
     const country = !approvedGeography || inconsistent || !countryEvidence || (!geo.authoritative && item.raw?._geography_unverified)
         ? "" : geo.country || "";
@@ -1650,7 +1650,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
     const summary = buildPublicSummary(item);
     const title = buildPublicTitle(item, summary);
     const fullContent = buildPublicFullContent(item, summary);
-    return {
+    return retainSyndicationKey({
         id: item.id,
         title,
         summary,
@@ -1684,7 +1684,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         sourceAttributionLevel: source.sourceAttributionLevel,
         publicUrl: source.publicUrl,
         media,
-    };
+    }, item);
 }
 
 export {

@@ -3,6 +3,7 @@ import {
   SOURCE_TIERS,
   normalizeCorroborationState,
   resolveSourceProfile,
+  syndicatedHeadlineKey,
 } from "../../shared/source-quality-policy.js";
 
 const DENIAL_RE = /\b(?:denies|denied|deny|disputes|disputed|rejects? reports?|false report|no attack occurred|did not occur|not responsible)\b/i;
@@ -31,9 +32,11 @@ export function haveMatchingConflictEvidence(previous, incoming) {
       .filter(Boolean).map(canonicalizeUrl);
   };
   const incomingUrls = new Set(evidenceUrls(incoming));
+  if (previous.metadata?.incident_segment || incoming.metadata?.incident_segment) return false;
+  const narrative = item => String(item.summary || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const previousText = narrative(previous);
   return evidenceUrls(previous).some(url => incomingUrls.has(url)) ||
-    Boolean(previous.title === incoming.title && previous.summary === incoming.summary &&
-      previous.summary && previous.summary !== previous.title);
+    Boolean(previousText.split(' ').length >= 10 && previousText === narrative(incoming) && previous.summary !== previous.title);
 }
 
 function makeReportEvidence(item = {}) {
@@ -56,9 +59,26 @@ function makeReportEvidence(item = {}) {
     official_confirmation: officialConfirmation,
     direct_evidence: directEvidence,
     claim_stance: denial ? "denial" : "report",
+    syndication_key: syndicatedHeadlineKey(item),
     url: url || null,
     published_at: item.published_at || item.occurred_at || item.fetched_at || null,
   };
+}
+
+function groupSyndicatedEvidence(reports) {
+  const families = new Map();
+  for (const { syndication_key: key, source_family: family } of reports) {
+    if (!key || !family) continue;
+    const group = families.get(key) || new Set();
+    group.add(family);
+    families.set(key, group);
+  }
+  return reports.map(report => {
+    const group = families.get(report.syndication_key);
+    if (!group || group.size < 2) return report;
+    const family = ['reuters', 'associated-press', 'afp', 'bloomberg'].find(wire => group.has(wire)) || [...group].sort()[0];
+    return { ...report, source_family: family };
+  });
 }
 
 function provenanceKey(report = {}) {
@@ -66,13 +86,17 @@ function provenanceKey(report = {}) {
 }
 
 function uniqueReports(reports = []) {
-  const seen = new Set();
-  return reports.filter((report) => {
+  const seen = new Map();
+  for (const report of reports) {
     const key = provenanceKey(report);
-    if (!key || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+    if (!key) continue;
+    const previous = seen.get(key);
+    if (!previous) seen.set(key, report);
+    else if (previous.claim_stance !== report.claim_stance || report.also_disputes === true) {
+      seen.set(key, { ...previous, also_disputes: true });
+    }
+  }
+  return [...seen.values()];
 }
 
 function deriveCorroborationState(reports = []) {
@@ -83,8 +107,8 @@ function deriveCorroborationState(reports = []) {
       .map((report) => report.source_family)
       .filter(Boolean)
   );
-  const hasReport = reports.some((report) => report.claim_stance !== "denial");
-  const hasDenial = reports.some((report) => report.claim_stance === "denial");
+  const hasReport = reports.some((report) => report.claim_stance !== "denial" || report.also_disputes);
+  const hasDenial = reports.some((report) => report.claim_stance === "denial" || report.also_disputes);
   const officialConfirmation = reports.some((report) => report.official_confirmation);
   const directEvidence = reports.some((report) => report.direct_evidence);
   if (hasReport && hasDenial) return CORROBORATION_STATES.DISPUTED;
@@ -116,7 +140,7 @@ function calculateEvidenceConfidence(reports = [], state = CORROBORATION_STATES.
 }
 
 function aggregateEventQuality(items = [], options = {}) {
-  const evidence = uniqueReports((Array.isArray(items) ? items : []).map(makeReportEvidence));
+  const evidence = groupSyndicatedEvidence(uniqueReports((Array.isArray(items) ? items : []).map(makeReportEvidence)));
   const state = deriveCorroborationState(evidence);
   const sourceFamilies = [...new Set(evidence.map((report) => report.source_family).filter(Boolean))];
   return {
@@ -147,13 +171,13 @@ function mergeEventQuality(existingValue = {}, incomingValue = {}, options = {})
     ...(Array.isArray(existing.source_provenance) ? existing.source_provenance : []),
     ...(Array.isArray(incoming.source_provenance) ? incoming.source_provenance : []),
   ];
-  const normalizedEvidence = uniqueReports(evidence.map((report) => ({
+  const normalizedEvidence = groupSyndicatedEvidence(uniqueReports(evidence.map((report) => ({
     ...report,
     source_tier: report.source_tier || SOURCE_TIERS.UNRATED,
     source_reliability: Number(report.source_reliability || 55),
     source_family: report.source_family || "unknown",
     claim_stance: report.claim_stance === "denial" ? "denial" : "report",
-  })));
+  }))));
   const state = deriveCorroborationState(normalizedEvidence);
   const families = [...new Set(normalizedEvidence.map((report) => report.source_family).filter(Boolean))];
   return {
