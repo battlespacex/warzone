@@ -6,6 +6,8 @@ import { toPublicEvent, toPublicMapEvent } from '../../api/src/public-event-norm
 import { toPublicIntelWireItem } from '../../api/src/intel-source-sanitizer.js';
 import { resolveDisplayCoordinates } from '../../../dev/assets/js/warzone-location-resolver.js';
 import { reconcileIntelligenceGeography } from '../src/intelligence-geography-reconciliation.js';
+import { listRegionalAreaReports } from '../../api/src/regional-intelligence-summary.js';
+import { enrichConflictItem } from '../src/conflict-filter.js';
 
 const date = '2026-12-30T09:00:00Z';
 const evidence = (title, summary, extra = {}) => ({
@@ -83,4 +85,66 @@ test('existing misplaced rows are repaired in place and dry runs do not write', 
     for (const { patch } of writes) for (const field of ['id', 'source_url', 'url', 'published_at', 'occurred_at', 'fetched_at']) {
         assert.equal(Object.hasOwn(patch, field), false, field);
     }
+});
+
+test('single-source maritime and missile reports survive incidental cyber references at broad precision', () => {
+    const examples = [
+        evidence('A tanker was boarded off the coast of Cuba', 'The incident occurred off the coast of Cuba. Cyberattacks were discussed separately.',
+            { id: 'maritime-example', category: 'maritime', country: 'United States', region: 'Washington DC' }),
+        evidence('Missiles were launched in Cuba as officials investigate a separate cyberattack', 'Missiles were launched in Cuba.',
+            { id: 'missile-example', category: 'missile', country: 'United States', region: 'Washington DC' }),
+        evidence('A convoy was attacked in Kyiv Oblast, Ukraine', '', { id: 'administrative-example', category: 'military' }),
+        evidence('A missile was launched from an undisclosed location', 'Officials in Washington commented.', { id: 'unresolved-example', category: 'missile' }),
+        evidence('CISA flags CVE-2026-1234 in a commercial router', '', { id: 'cyber-example', category: 'cyber' }),
+    ];
+    const now = Date.parse(date) + 25 * 3600_000;
+    const rows = examples.map(item => normalizeConflictFeedItemForStorage(enrichConflictItem(item)));
+    const eventOnly = normalizeEventRowForStorage(evidence('A convoy was ambushed in Pakistan', '', {
+        id: 'event-only', category: 'ground_activity', metadata: { event_quality: { corroboration_state: 'UNVERIFIED' } },
+    }));
+    const listing = listRegionalAreaReports(rows, [eventOnly], now);
+    assert.deepEqual(listing[72].latin_america.map(item => item.id), ['maritime-example', 'missile-example']);
+    assert.ok(listing[72].latin_america.every(item => item.location_level === 'country' && item.raw_report_count === 1));
+    assert.equal(listing[72].europe[0].location_level, 'administrative');
+    assert.equal(listing[72].south_asia[0].id, 'event-only');
+    assert.equal(listing[72].south_asia[0].verification_state, 'UNVERIFIED');
+    assert.equal(listing[24].latin_america, undefined);
+    assert.equal(listing[72].north_america, undefined);
+    assert.equal(toPublicIntelWireItem(rows[3]).location_level, 'unresolved');
+    assert.ok(rows.slice(0, 4).every(row => row.lat === null && row.lon === null));
+    assert.equal(rows[4].is_conflict_relevant, false);
+});
+
+test('recovery reactivates a physical report in place and leaves a civilian cyber advisory suppressed', async () => {
+    const stamp = { version: 1, verdict: 'irrelevant' };
+    const old = evidence('U.S. aircraft strike facilities in Havana, Cuba amid separate reports of a cyberattack', 'The airstrikes were reported in Havana, Cuba.', {
+        id: 'suppressed', category: 'cyber', country: 'United States', region: 'Washington DC',
+        is_conflict_relevant: false, raw: { cyber_relevance: stamp },
+    });
+    const advisory = { ...old, id: 'advisory', title: 'CISA adds CVE-2026-9876 affecting consumer routers' };
+    assert.equal(toPublicIntelWireItem({ ...old, raw: { ...old.raw, _event_location: {
+        country: 'United States', level: 'country', method: 'text_country_context',
+    } } }).location_level, 'unresolved');
+    const writes = new Map();
+    const db = { from(table) {
+        let patch, id;
+        const chain = Object.fromEntries(['select', 'or', 'order', 'limit', 'abortSignal'].map(key => [key, () => chain]));
+        chain.eq = (key, value) => { if (key === 'id') id = value; return chain; };
+        chain.update = value => { patch = value; return chain; };
+        chain.then = resolve => {
+            if (patch) writes.set(id, patch);
+            resolve({ data: table === 'conflict_feed_items' && !patch ? [old, advisory] : [] });
+        };
+        return chain;
+    } };
+    const result = await reconcileIntelligenceGeography(db, { now: Date.parse(date) });
+    assert.deepEqual(result.failed, []);
+    assert.equal(result.recovered, 1);
+    const restored = writes.get('suppressed');
+    assert.equal(restored.is_conflict_relevant, true);
+    assert.equal(restored.category, 'strike');
+    assert.equal(restored.country, 'Cuba');
+    assert.notEqual(restored.region, 'Washington DC');
+    for (const field of ['id', 'url', 'published_at', 'fetched_at']) assert.equal(Object.hasOwn(restored, field), false);
+    assert.notEqual(writes.get('advisory').is_conflict_relevant, true);
 });

@@ -1,4 +1,5 @@
 import { applyConflictRetentionQuery, CONFLICT_RETENTION_HOURS, CONFLICT_RETENTION_MS, isConflictIntelligenceEvent } from "./conflict-retention.js";
+import { CYBER_RELEVANCE_VERSION } from "./cyber-relevance.js";
 
 const MAP_EVENT_HISTORY_WINDOW_HOURS = 7 * 24;
 const MAP_EVENT_FULL_RELEVANCE_WINDOW_HOURS = CONFLICT_RETENTION_HOURS;
@@ -121,7 +122,7 @@ function applyGeneralEventDeliveryFilters(query) {
   return query
     .or(GENERAL_EVENT_REPORT_TYPE_FILTER)
     .or(GENERAL_EVENT_SOURCE_FILTER)
-    .or("metadata->cyber_relevance->>verdict.is.null,metadata->cyber_relevance->>verdict.in.(relevant,outside-domain)");
+    .or(`metadata->cyber_relevance->>version.is.null,metadata->cyber_relevance->>version.neq.${CYBER_RELEVANCE_VERSION},metadata->cyber_relevance->>verdict.in.(relevant,outside-domain)`);
 }
 
 function applyMapEventHistoricalQueryFilter(query, options = {}) {

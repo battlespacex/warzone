@@ -6,6 +6,7 @@ import { collectMapEventPages, mergeMapSnapshot } from "../../../apps/shared/map
 import { CONFLICT_RETENTION_HOURS, applyConflictRetentionQuery } from "../../../apps/shared/conflict-retention.js";
 import { applyEventLongitudeBounds, intersectsLongitudeBounds } from "../../../apps/shared/event-region-membership.js";
 import { INCIDENT_GEOGRAPHY_POLICY, hasCurrentIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { CYBER_RELEVANCE_VERSION, filterCyberEvent } from "../../../apps/shared/cyber-relevance.js";
 import {
     MAP_EVENT_HISTORY_WINDOW_HOURS,
     isReportedConflictMapEvent,
@@ -100,6 +101,7 @@ function getMapEventsCacheKey(region = {}) {
         bounds.maxLon,
         MAP_EVENTS_BOOTSTRAP_WINDOW_HOURS,
         INCIDENT_GEOGRAPHY_POLICY,
+        CYBER_RELEVANCE_VERSION,
     ].join(":");
 }
 
@@ -272,7 +274,7 @@ export const api = {
             const { data, error } = await eventsQuery
                 .order("occurred_at", { ascending: false })
                 .limit(EVENTS_INITIAL_LIMIT);
-            return { data: data || [], error };
+            return { data: (data || []).map(filterCyberEvent).filter(Boolean), error };
         }
         const res = await fetchLatest(
             "events:full",
@@ -296,7 +298,7 @@ export const api = {
                 .order("occurred_at", { ascending: false })
                 .limit(EVENTS_SINCE_LIMIT);
             if (!error && !Array.isArray(data)) throw new Error("Invalid events response");
-            return { data: data || [], error };
+            return { data: (data || []).map(filterCyberEvent).filter(Boolean), error };
         }
         const res = await fetchLatest(
             "events:since",
@@ -542,7 +544,7 @@ export const api = {
                     .range(offset, offset + MAP_EVENTS_BOOTSTRAP_LIMIT - 1);
                 if (error) return { data: [], error };
                 if (!Array.isArray(data)) throw new Error("Invalid map event response");
-                rows.push(...data.filter(hasCurrentIncidentGeography));
+                rows.push(...data.map(filterCyberEvent).filter(row => row && hasCurrentIncidentGeography(row)));
                 if (data.length < MAP_EVENTS_BOOTSTRAP_LIMIT) break;
             }
             assertCurrent();

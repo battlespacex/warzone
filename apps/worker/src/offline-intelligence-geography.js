@@ -7,8 +7,8 @@ const dataFile = new URL("../data/intelligence-geography.json.gz", import.meta.u
 const aliasFile = new URL("../data/intelligence-city-aliases.bin.gz", import.meta.url);
 const RETRY_MS = 15 * 60_000;
 const MAX_NAME_WORDS = 8;
-const INCIDENT_PREFIX = /\b(?:explosions?|blasts?|strikes?|airstrikes?|shelling|attacks?|clash(?:es|ed)?|ambush(?:ed|es)?|shooting|bombardment|detonation|crashes?|outage|disruption|(?:airspace|border) closure|occurred|happened|struck|attacked|exploded|shelled|damaged|hit|reported|fighting)\b/i;
-const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|over|at|on|struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
+const INCIDENT_PREFIX = /\b(?:explosions?|blasts?|strikes?|airstrikes?|shelling|attacks?|clash(?:es|ed)?|ambush(?:ed|es)?|shooting|bombardment|detonation|crashes?|outage|disruption|(?:airspace|border) closure|occurred|happened|struck|attacked|exploded|shelled|damaged|hit|reported|fighting|boarded|intercepted|seized|launched|fired)\b/i;
+const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|over|at|on|off the coast of|struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
 const LEGACY_CUE = /\b(?:in|near|outside|inside|around|within|across|against|over|at|on)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
 const DIRECT_TARGET = /^(?:struck|strikes|targeted|targets|attacked|attacks|bombed|hit|hits)$/i;
 const REPORTING_CONTEXT = /\b(?:headquarters?|headquartered|based|published|dateline|reporting from|reported by|reporters?|bureau|statement|according to|officials? said|announced)\b/i;
@@ -180,7 +180,13 @@ export function resolveOfflineIntelligenceLocation({ sources, countryHint, struc
                 if (DIRECT_TARGET.test(match[1])) return true;
                 if (REPORTING_CONTEXT.test(before)) return false;
                 return INCIDENT_PREFIX.test(before.replace(/\b(?:reported|occurred|happened)\b/gi, ''));
-            }).slice(0, 8).map(match => value.slice(match.index + match[0].length));
+            }).slice(0, 8).map(match => {
+                const tail = value.slice(match.index + match[0].length);
+                if (match[1]?.toLowerCase() !== 'off the coast of') return tail;
+                // A coastal reference can establish country context without placing a ship on land.
+                const coast = candidates(data.countryNames, nameKey(tail.split(/[.;!?]/, 1)[0]))[0];
+                return coast ? lookupLocalCountry(coast).name : '';
+            }).filter(Boolean);
         const subject = strictIncident && value.match(AFFECTED_SUBJECT)?.[1];
         if (subject) places.unshift(subject);
         const matches = [];

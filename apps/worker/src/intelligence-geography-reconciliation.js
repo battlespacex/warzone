@@ -1,10 +1,12 @@
 import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport } from "../../shared/event-location-policy.js";
+import { CYBER_RELEVANCE_VERSION, isRecoverableCyberMisclassification } from "../../shared/cyber-relevance.js";
 import { enrichConflictItem } from "./conflict-filter.js";
 import { upsertConflictFeedItems } from "./conflict-supabase-writer.js";
 import { getIntelligenceGeographyVersion } from "./offline-intelligence-geography.js";
 import { classifyConflictReport, normalizeConflictFeedItemForStorage, normalizeEventRowForStorage, safeDate } from "./intelligence-normalizer.js";
 
 const BATCH = 24;
+const DELIVERY_REVIEW = `${INCIDENT_GEOGRAPHY_POLICY}-delivery-1`;
 const LEGACY_PARSERS = ["rss", "telegram", "x-search", "reddit", "main"];
 const NO_LEGACY_POINT = "raw_payload->stratops_location->normalization->>map_eligible.eq.false,raw_payload->metadata->normalization->>map_eligible.eq.false";
 const retryByDatabase = new WeakMap();
@@ -43,7 +45,7 @@ function toLegacyReport(row) {
 export async function reconcileIntelligenceGeography(db, { now = Date.now(), authorizeLegacy, logger = console, dryRun = false, batchSize = BATCH } = {}) {
     const version = getIntelligenceGeographyVersion();
     if (!version) return { available: false };
-    const results = { available: true, reports: 0, evidence: 0, events: 0, failed: [], deferred: [] };
+    const results = { available: true, policy: DELIVERY_REVIEW, reports: 0, evidence: 0, events: 0, recovered: 0, failed: [], deferred: [] };
     const retries = retryByDatabase.get(db) || new Map();
     retryByDatabase.set(db, retries);
     const run = async (stage, work) => {
@@ -63,16 +65,25 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
 
     await run("reports", async () => {
         const rows = await readRows(db.from("conflict_feed_items").select("*")
-            .eq("is_conflict_relevant", true)
-            .or(unreviewed("raw->>_incident_geography_policy", INCIDENT_GEOGRAPHY_POLICY))
+            .or("is_conflict_relevant.eq.true,raw->cyber_relevance->>previously_suppressed.eq.true,and(raw->cyber_relevance->>version.eq.1,raw->cyber_relevance->>verdict.in.(irrelevant,uncertain))")
+            .or(unreviewed("raw->>_incident_delivery_review", DELIVERY_REVIEW))
             .order("published_at", { ascending: false, nullsFirst: false }).order("id").limit(batchSize));
         let reviewed = 0;
         for (const row of rows) {
-            const item = normalizeConflictFeedItemForStorage(row);
+            const misclassified = isRecoverableCyberMisclassification(row);
+            const classification = misclassified ? classifyConflictReport(row) : null;
+            const recovery = !row.is_conflict_relevant && classification &&
+                (enrichConflictItem(row).is_conflict_relevant || classification.eventEligible);
+            const restored = recovery ? { ...row, is_conflict_relevant: true,
+                category: classification.category } : row;
+            const item = normalizeConflictFeedItemForStorage(restored);
             if (item.raw?._event_location?.method === 'resolver_unavailable') continue;
             if (!dryRun) {
                 let write = db.from('conflict_feed_items').update({ lat: item.lat, lon: item.lon,
-                    country: item.country, region: item.region, raw: { ...row.raw,
+                    country: item.country, region: item.region,
+                    ...(recovery && item.is_conflict_relevant && { is_conflict_relevant: true, category: item.category }),
+                    raw: { ...row.raw, _incident_delivery_review: DELIVERY_REVIEW,
+                        ...(recovery && { cyber_relevance: { version: CYBER_RELEVANCE_VERSION, verdict: 'outside-domain', reason: null } }),
                         _incident_geography_policy: INCIDENT_GEOGRAPHY_POLICY, _geography_version: version,
                         _geography_resolution: item.raw._geography_resolution || null,
                         _geography_provenance: item.raw._geography_provenance || null, _event_location: item.raw._event_location,
@@ -81,6 +92,7 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
                 await assertSaved(write);
             }
             reviewed++;
+            if (recovery && item.is_conflict_relevant) results.recovered++;
         }
         return reviewed;
     });
@@ -113,8 +125,8 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
     await run("events", async () => {
         const rows = await readRows(db.from("events")
             .select("id, title, summary, category, report_type, occurred_at, source_name, source_url, country_code, location_label, metadata, lat, lon, dedupe_key")
-            .or('report_type.in.(news,osint,conflict,reddit,strike),metadata->>intelligence_pipeline.eq.conflict,dedupe_key.like.conflict-feed:*')
-            .or(unreviewed("metadata->normalization->>geography_reconciled_version", INCIDENT_GEOGRAPHY_POLICY))
+            .or('report_type.in.(news,osint,conflict,reddit,strike),source_name.eq.GDELT,metadata->>intelligence_pipeline.eq.conflict,dedupe_key.like.conflict-feed:*')
+            .or(unreviewed("metadata->normalization->>incident_delivery_review", DELIVERY_REVIEW))
             .order("occurred_at", { ascending: false }).order("id").limit(batchSize));
         let reviewed = 0;
         for (const row of rows) {
@@ -123,14 +135,19 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
                 .eq('url', row.source_url).limit(1).abortSignal(AbortSignal.timeout(8000)) : { data: [] };
             if (error) throw error;
             const evidence = data?.[0];
-            const event = normalizeEventRowForStorage({ ...row, ...(evidence || {}) });
+            const source = { ...row, ...(evidence || {}) };
+            const recovered = isRecoverableCyberMisclassification(source);
+            if (recovered && source.category === 'cyber') source.category = classifyConflictReport(source).category;
+            const event = normalizeEventRowForStorage(source);
             if (event?.metadata.normalization.location_method === 'resolver_unavailable') continue;
             const normalization = event?.metadata.normalization || row.metadata?.normalization;
             const patch = {
-                metadata: { ...row.metadata, ...(event && { event_location: event.metadata.event_location }), normalization: {
-                    ...normalization, geography_reconciled_version: INCIDENT_GEOGRAPHY_POLICY, retained_in_feed: true,
+                metadata: { ...row.metadata, ...(event && { event_location: event.metadata.event_location }),
+                    ...(recovered && { cyber_relevance: { version: CYBER_RELEVANCE_VERSION, verdict: 'outside-domain', reason: null } }), normalization: {
+                    ...normalization, geography_reconciled_version: INCIDENT_GEOGRAPHY_POLICY, incident_delivery_review: DELIVERY_REVIEW, retained_in_feed: true,
                 } },
                 ...(event && { lat: event.lat, lon: event.lon, location_label: event.location_label, country_code: event.country_code }),
+                ...(event && recovered && { category: event.category }),
             };
             if (!dryRun) {
                 let write = db.from('events').update(patch).eq('id', row.id).eq('title', row.title);

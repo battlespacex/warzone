@@ -1,4 +1,5 @@
 import { getPublicEventQuality } from "./public-event-quality.js";
+import { classifyCyberRelevance } from "../../shared/cyber-relevance.js";
 import { INCIDENT_GEOGRAPHY_POLICY, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 
@@ -1632,7 +1633,8 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         (incidentLocation.latitude != null && incidentLocation.longitude != null &&
             !isConsistentReportCountry(incidentLocation.latitude, incidentLocation.longitude, geo.code));
     const countryEvidence = Boolean(geo.namedCountry || (incidentLocation.country && /^text_/i.test(incidentLocation.method || "")));
-    const approvedGeography = incidentLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY || item.category === 'cyber';
+    const approvedGeography = incidentLocation.policy_version === INCIDENT_GEOGRAPHY_POLICY ||
+        item.category === 'cyber' && classifyCyberRelevance(item).verdict === 'relevant';
     const country = !approvedGeography || inconsistent || !countryEvidence || (!geo.authoritative && item.raw?._geography_unverified)
         ? "" : geo.country || "";
     const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : "";

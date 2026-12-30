@@ -1,4 +1,4 @@
-import { CYBER_RELEVANCE_VERSION, classifyCyberRelevance, filterCyberEvent, filterCyberReport } from '../../shared/cyber-relevance.js';
+import { CYBER_RELEVANCE_VERSION, classifyCyberRelevance, filterCyberEvent, filterCyberReport, isRecoverableCyberMisclassification } from '../../shared/cyber-relevance.js';
 
 const BATCH = 40;
 const common = 'category.ilike.*cyber*,title.ilike.*cyber*,title.ilike.*ransomware*,title.ilike.*espionage*,title.ilike.*CVE-*,title.ilike.*malware*,title.ilike.*data breach*';
@@ -13,7 +13,7 @@ export async function reviewCyberIntelligence(db, { now = Date.now(), logger = c
     for (const { table, time, field, criteria, relevant } of collections) {
         try {
             const version = `${field}->cyber_relevance->>version`;
-            const { data, error } = await db.from(table).select('*').or(criteria)
+            const { data, error } = await db.from(table).select('*').or(`${criteria},${version}.eq.1`)
                 .or(`${version}.is.null,${version}.neq.${CYBER_RELEVANCE_VERSION}`)
                 .order(time, { ascending: false, nullsFirst: false }).order('id').limit(BATCH)
                 .abortSignal(AbortSignal.timeout(8000));
@@ -21,7 +21,8 @@ export async function reviewCyberIntelligence(db, { now = Date.now(), logger = c
             counts[table] = 0;
             for (const row of data || []) {
                 const { cyber, verdict, reason } = classifyCyberRelevance(row);
-                const stamp = { version: CYBER_RELEVANCE_VERSION, verdict, reason };
+                const stamp = { version: CYBER_RELEVANCE_VERSION, verdict, reason,
+                    ...(isRecoverableCyberMisclassification(row) && { previously_suppressed: true }) };
                 const projected = !cyber || verdict !== 'relevant' ? null :
                     table === 'events' ? filterCyberEvent(row) : filterCyberReport(row);
                 const patch = { [field]: { ...(projected || row)[field], cyber_relevance: stamp } };

@@ -15,6 +15,7 @@ import { getPublicEventQuality } from "./public-event-quality.js";
 import { civilianObservationLayer } from "../../shared/civilian-map-observations.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 import { isSatelliteSourcePreviewUrl } from "../../shared/satellite-source-preview.js";
+import { CYBER_RELEVANCE_VERSION } from "../../shared/cyber-relevance.js";
 
 const UNKNOWN_TEXT_RE =
     /^(unknown|unknown source|unknown location|unknown origin|reported location|untitled|untitled event|n\/a|null|undefined|-)+$/i;
@@ -289,7 +290,9 @@ function toPublicEvent(event = {}) {
     const unverifiedAlert = isUnverifiedSirenReport(event);
     const locationLabel = publicNews ? cleanStructuredPlace(event.location_label) : cleanLocationLabel(event.location_label);
     const eventLocation = readEventLocation(event);
-    const legacyNews = publicNews && !event.metadata?.cyber_relevance && eventLocation.policyVersion !== INCIDENT_GEOGRAPHY_POLICY;
+    const cyberReview = event.metadata?.cyber_relevance;
+    const reviewedCyber = cyberReview?.version === CYBER_RELEVANCE_VERSION && cyberReview.verdict === 'relevant';
+    const legacyNews = publicNews && !reviewedCyber && eventLocation.policyVersion !== INCIDENT_GEOGRAPHY_POLICY;
     const reported = publicNews ? getReportedGeography(event, eventLocation) : null;
     const coordinatesOk =
         !legacyNews &&

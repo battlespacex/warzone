@@ -34,7 +34,7 @@ const OPERATIONAL_EVENT_SIGNAL_RE =
 const LIVE_HAPPENING_SIGNAL_RE =
   /\b(airstrike|air strike|missile strike|drone strike|strikes|struck|attacks|attacked|shelling|bombardment|explosion|explosions|exploded|explodes|blast|blasts|detonation|detonated|launched|launches|fired|fires|intercepted|interception|shot down|shoots down|downed|crash|crashed|hit|hits|impact|killed|wounded|casualties|clash|clashes|fighting|combat|offensive|incursion|raid|raids|air raid|siren|red alert|take shelter|notam|airspace closed|airspace restricted|closure|restriction|blockade|seized|cyberattack|cyber attack|outage|disrupted|disruption|ransomware|malware|power grid attack|infrastructure attack)\b/i;
 
-const REPORTED_ATTACK_RE = /\b(?:ambushed|ambush|opened fire|came under fire|clashed)\b/i;
+const REPORTED_ATTACK_RE = /\b(?:ambushed|ambush|opened fire|came under fire|clashed|(?:vessels?|ships?|tankers?)\s+(?:(?:was|were)\s+)?boarded)\b/i;
 const REPORTED_AIRSTRIKE_RE = /\bair ?strikes?\b/i;
 const INCIDENT_AREA_PREFIX_RE =
   /\b(?:in|near|at|around|outside|over|across)\s+(?:(?:the (?:city|town) of|the outskirts of|[a-z]+(?:\s+[a-z]+)?['\u2019]s)\s+)?$/i;
@@ -1274,7 +1274,7 @@ function resolveEventLocation(item = {}, options = {}) {
       const structuredPlace = cleanStructuredPlace(item.incident_location || (reported.role === 'affected_site' && reported.place));
       const countryHint = lookupLocalCountry(item.incident_country || (reported.role === 'affected_site' && reported.country))?.name;
       const hints = { sources, structuredPlace, countryHint, strictIncident: true };
-      const key = crypto.createHash('sha256').update(JSON.stringify([INCIDENT_GEOGRAPHY_POLICY, hints])).digest('hex');
+      const key = crypto.createHash('sha256').update(JSON.stringify([INCIDENT_GEOGRAPHY_POLICY, 'operational-cues-1', hints])).digest('hex');
       const stored = raw._geography_resolution;
       if (stored?.key === key && stored.version === version && stored.location?.policyVersion === INCIDENT_GEOGRAPHY_POLICY) {
         return stored.location;
@@ -1331,10 +1331,10 @@ function resolveEventLocation(item = {}, options = {}) {
 
 function classifyCategory(text = "") {
   const value = String(text || "").toLowerCase();
-  if (/\b(cyberattack|cyber attack|ransomware|malware|outage|network disruption|internet disruption|power grid attack|infrastructure attack)\b/.test(value)) return "cyber";
+  if (classifyCyberRelevance({ title: text }).cyber) return "cyber";
   if (/\b(notam|airspace closed|airspace restricted|airspace closure|flight ban|no-fly|no fly)\b/.test(value)) return "airspace";
   if (/\b(siren|red alert|take shelter|air raid)\b/.test(value)) return "alert";
-  if (/\b(missile strikes?|drone strikes?|air ?strikes?|shelling|artillery|bombardment|explosions?|exploded|explodes|blasts?|strikes?|struck|attack|attacks|attacked|hit|hits|impact)\b/.test(value)) return "strike";
+  if (/\b(missile strikes?|drone strikes?|air ?strikes?|shelling|artillery|bombardment|explosions?|exploded|explodes|blasts?|strikes?|struck|attack|attacks|attacked|hit|hits|impact|(?:missiles?|rockets?)\s+(?:(?:was|were)\s+)?(?:fired|launched))\b/.test(value)) return "strike";
   if (/\b(red sea|gulf of aden|naval|warship|ship|vessel|tanker|submarine|frigate|destroyer|carrier|maritime|port|blockade|seized)\b/.test(value)) return "naval_activity";
   if (/\b(aircraft|fighter|helicopter|bomber|drone|uav|sortie|scramble|intercepted|interception|shot down|downed|crashed)\b/.test(value)) return "air_activity";
   if (/\b(troop|troops|convoy|ground offensive|clash|clashes|fighting|raid|incursion|combat)\b/.test(value)) return "ground_activity";
@@ -1523,7 +1523,7 @@ function normalizeConflictFeedItemForStorage(item = {}, reportLocation = resolve
     lon: reportLocation.mapEligible ? safeNumber(reportLocation.lon) : null,
     region: reportLocation.region || null,
     country: reportLocation.country || null,
-    category: cyber.cyber ? 'cyber' : cleanDisplayText(item.category, 80) || "general",
+    category: cyber.cyber ? 'cyber' : item.category === 'cyber' ? classifyConflictReport(item).category : cleanDisplayText(item.category, 80) || "general",
     confidence_score: !hasExistingQuality && Number.isFinite(Number(item.confidence_score))
       ? Number(item.confidence_score)
       : Number.isFinite(Number(quality.confidence)) ? Number(quality.confidence) : 0,

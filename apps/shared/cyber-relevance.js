@@ -1,7 +1,7 @@
 import { lookupLocalCountry } from './country-reference.js';
 import { hasFiniteCoordinates, isPointWithinReportCountry } from './event-location-policy.js';
 
-export const CYBER_RELEVANCE_VERSION = 1;
+export const CYBER_RELEVANCE_VERSION = 2;
 
 const CYBER_ACTIVITY = /\b(?:cyber[ -]?(?:attack|espionage|incident|operation|warfare|intrusion)s?|ransomware|malware|data breach|denial of service|ddos|digital sabotage|computer intrusions?|hack(?:ed|ers?)|CVE-\d{4}-\d+)\b/i;
 const VULNERABILITY = /\b(?:CVE-\d{4}-\d+|vulnerabilit(?:y|ies)|security (?:patch|update|advisory)|known exploited)\b/i;
@@ -15,10 +15,13 @@ const TARGET_BEFORE = /\b(?:target(?:ed|ing|s)?|against|attack(?:ed|s)? on|hit|h
 const TARGET_AFTER = /^(?:\s+\S+){0,4}\s+(?:suffered|was hit|were hit|was targeted|were targeted|was compromised|were compromised|was disrupted|were disrupted|reported (?:an? |being )?(?:attack|intrusion|breach|outage)|confirmed (?:an? )?(?:attack|intrusion|breach))\b/i;
 const HYPOTHETICAL = /\b(?:could|might|may (?:be|have|allow|enable|affect|target|disrupt)|hypothetical|potentially|theoretical|simulation|exercise|fictional|unconfirmed|unverified|alleged|denied|no evidence)\b/i;
 const AVAILABILITY = new Set(['network_activity', 'internet_outage', 'network_blocking']);
+const PHYSICAL_CATEGORY = /^(?:strike|airstrike|missile|missiles|rocket|drone|uav|maritime|naval|naval_activity|military|conflict|ground_activity|air_activity|air_defence|air_defense)$/i;
+const PHYSICAL_INCIDENT = /\b(?:air[- ]?strikes?|(?:missile|drone|aircraft) strikes?|(?:armed|military|missile|drone|artillery|naval) attacks?|shelling|bombardment|armed clashes?|naval blockade|(?:vessels?|ships?|tankers?)\s+(?:(?:were|was)\s+)?(?:seized|intercepted|boarded|attacked|struck)|(?:missiles?|rockets?|drones?|aircraft)\s+(?:(?:were|was)\s+)?(?:fired|launched|hit|struck|intercepted))\b/i;
 
 function evidenceClauses(item) {
     return [item.title, item.summary || item.description].filter(value => typeof value === 'string')
-        .flatMap(value => value.slice(0, 1800).replace(/<[^>]*>/g, ' ').split(/[.!?;](?:\s|$)/))
+        .flatMap(value => value.slice(0, 1800).replace(/<[^>]*>/g, ' ')
+            .replace(/\b(?:[A-Za-z]\.){2,}/g, abbreviation => abbreviation.replaceAll('.', '')).split(/[.!?;](?:\s|$)/))
         .map(value => value.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
@@ -27,8 +30,16 @@ export function classifyCyberRelevance(item = {}) {
     const kind = signal.kind || item.report_type;
     const category = String(item.category || item.source_category || '').toLowerCase();
     const clauses = evidenceClauses(item);
-    const cyber = /(?:^|[_ -])cyber(?:$|[_ -])/.test(category) || signal.domain === 'cyber' ||
-        kind === 'cyber' || kind === 'vulnerability' || CYBER_ACTIVITY.test(clauses[0] || '');
+    const lead = clauses[0] || '';
+    const physical = lead.search(PHYSICAL_INCIDENT);
+    const digital = lead.search(CYBER_ACTIVITY);
+    // An incidental cyber reference cannot turn a kinetic or maritime report into a cyber advisory.
+    const explicitlyCyber = signal.domain === 'cyber' || kind === 'cyber' || kind === 'vulnerability';
+    if (PHYSICAL_CATEGORY.test(category) && !explicitlyCyber && !VULNERABILITY.test(lead) ||
+        physical >= 0 && (digital < 0 || physical < digital)) {
+        return { cyber: false, verdict: 'outside-domain', reason: null };
+    }
+    const cyber = /(?:^|[_ -])cyber(?:$|[_ -])/.test(category) || explicitlyCyber || digital >= 0;
     if (!cyber || AVAILABILITY.has(kind) && !clauses.some(clause => INTRUSION.test(clause))) {
         return { cyber: false, verdict: 'outside-domain', reason: null };
     }
@@ -50,6 +61,13 @@ export function classifyCyberRelevance(item = {}) {
         }
     }
     return { cyber: true, verdict: advisory ? 'irrelevant' : 'uncertain', reason: 'strategic-evidence-missing' };
+}
+
+export function isRecoverableCyberMisclassification(item) {
+    const stamp = item.metadata?.cyber_relevance || item.raw?.cyber_relevance;
+    return (stamp?.previously_suppressed === true ||
+        Number(stamp?.version) === 1 && ['uncertain', 'irrelevant'].includes(stamp.verdict)) &&
+        !classifyCyberRelevance(item).cyber;
 }
 
 export function cyberIsPublishable(item) {

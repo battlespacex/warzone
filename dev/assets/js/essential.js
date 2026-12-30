@@ -1193,7 +1193,8 @@ function isNewsLikeMapEvent(event = {}) {
 function hasOperationalMapSignal(event = {}) {
     const reportType = String(event.report_type || "").toLowerCase();
     if (OPERATIONAL_MAP_REPORT_TYPES.has(reportType)) return true;
-    return OPERATIONAL_MAP_SIGNAL_RE.test(getOperationalMapText(event));
+    const text = getOperationalMapText(event);
+    return OPERATIONAL_MAP_SIGNAL_RE.test(text) || /\b(?:vessels?|ships?|tankers?)\s+(?:(?:was|were)\s+)?boarded\b/i.test(text);
 }
 function isIntelWireOnlyEvent(event = {}) {
     const tags = getEventTags(event);
@@ -1263,7 +1264,7 @@ function isMilitaryRelevant(event) {
 
     // Trusted military categories always pass
     if ([
-        "strike", "military", "air_activity", "naval_activity", "ground_activity", "cyber", "airspace",
+        "strike", "missile", "drone", "maritime", "military", "air_activity", "naval_activity", "ground_activity", "cyber", "airspace",
         "recon", "recon_intel", "thermal", "alert", "signal", "seismic", "network"
     ].includes(category)) return true;
 

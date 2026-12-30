@@ -82,6 +82,32 @@ function renderEmpty(message) {
     containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
     containerEl.firstElementChild.textContent = message;
 }
+function renderAreaReports(reports = []) {
+    for (const report of reports) {
+        const card = document.createElement("div");
+        card.className = "wz-theater-card";
+        const meta = document.createElement("div");
+        meta.className = "wz-theater-meta";
+        const title = document.createElement(report.publicUrl ? "a" : "span");
+        title.className = "wz-theater-title";
+        title.textContent = report.title;
+        if (report.publicUrl) {
+            title.href = report.publicUrl;
+            title.target = "_blank";
+            title.rel = "noopener noreferrer";
+        }
+        const context = document.createElement("span");
+        context.className = "wz-theater-risk is-low";
+        const place = report.location_level === "administrative"
+            ? [report.region, report.country].filter(Boolean).join(", ") + " (approximate region)"
+            : `${report.country} (country level)`;
+        const verification = String(report.verification_state || "reported").replaceAll("_", " ").toLowerCase();
+        context.textContent = `${place} · ${report.raw_report_count === 1 ? "single source · " : ""}${verification}`;
+        meta.append(title, context);
+        card.append(meta);
+        containerEl.append(card);
+    }
+}
 function render(stats, availabilityMessage, region, historicalCount, hours) {
     const scope = region?.id === "global" ? "Global summary" : region?.label;
     const historicalStatus = historicalCount
@@ -90,6 +116,11 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     const age = Date.now() - Date.parse(reportSummary?.asOf || "");
     const usableSummary = reportSummary && (!reportSummaryFailed || (age >= 0 && age < 15 * 60_000));
     const totals = usableSummary ? reportSummary.periods[hours === 24 ? 24 : 72]?.[region?.id || "global"] : null;
+    const now = Date.now();
+    const areaReports = ((usableSummary && reportSummary.areaReports?.[hours === 24 ? 24 : 72]?.[region?.id || "global"]) || []).filter(report => {
+        const timestamp = Date.parse(report.published_at);
+        return timestamp > now - Math.min(hours, 72) * 3600_000 && timestamp <= now;
+    });
     const latestPublished = Date.parse(totals?.latestPublishedAt || "");
     const totalsStatus = totals
         ? (reportSummaryFailed ? "Stale report summary: " : "") + (reportSummary.limited ? "Latest report sample: " : "")
@@ -101,14 +132,16 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
             + (totals?.unresolved ? " · " + totals.unresolved + " with unresolved incident location" : "")
             + (Number.isFinite(latestPublished) ? " · Latest publication " + new Date(latestPublished).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "")
         : reportSummaryFailed ? "Regional report totals unavailable."
-            : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
-    const reportStatus = [getReportCollectionMessage(), totalsStatus].filter(Boolean).join(" · ");
+            : usableSummary && !areaReports.length ? "No regional reports in this sample. Coverage is unverified." : "";
+    const reportStatus = [getReportCollectionMessage(), totalsStatus,
+        usableSummary && reportSummary.areaReportsPartial ? "Area reports are partial" : ""].filter(Boolean).join(" · ");
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
         .sort((a, b) => b.score - a.score || b.reports - a.reports);
     if (!sorted.length) {
         renderEmpty([scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · "));
+        renderAreaReports(areaReports);
         return;
     }
     containerEl.innerHTML = sorted.map(t => {
@@ -131,6 +164,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
         status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }
+    renderAreaReports(areaReports);
 }
 function getRiskLevel(score) {
     if (score > 40) return { label: "Active Conflict", class: "is-high" };
