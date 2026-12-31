@@ -1007,7 +1007,7 @@ svg:not(.icon-library) {
 
 .intro-copy p {
   color: var(--muted);
-  margin: 0;   
+  margin: 0;
   align-self: self-end;
 }
 
@@ -3713,7 +3713,6 @@ body.stratops-public {
   }
 
   .intro-copy p {
-    align-self: self-start;
     max-width: 66ch;
   }
 
@@ -5378,8 +5377,14 @@ body.stratops-public dialog.newsletter-dialog[open] {
   }
 
   .large-copy {
-  text-align: left;
-}
+    text-align: left;
+  }
+
+  
+  .intro-copy p {
+    align-self: self-start;
+    max-width: 66ch;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
