@@ -1007,7 +1007,8 @@ svg:not(.icon-library) {
 
 .intro-copy p {
   color: var(--muted);
-  margin: 0;
+  margin: 0;   
+  align-self: self-end;
 }
 
 .intro-facts {
@@ -3712,7 +3713,7 @@ body.stratops-public {
   }
 
   .intro-copy p {
-
+    align-self: self-start;
     max-width: 66ch;
   }
 
