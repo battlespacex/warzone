@@ -384,22 +384,18 @@ function positionGnssPanel(panel, sx, sy) {
         width: panel.offsetWidth || 448,
         height: panel.offsetHeight || 260,
     };
-    const width = size.width || 448;
-    const height = size.height || 260;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
+    const viewportPad = 8;
+    const width = Math.min(size.width || 448, Math.max(0, viewportWidth - 2 * viewportPad));
+    const height = Math.min(size.height || 260, Math.max(0, viewportHeight - 2 * viewportPad));
 
     let left = sx + 16;
     let top = sy - 18;
 
-    if (left + width > viewportWidth - 8) left = sx - width - 16;
-    if (top + height > viewportHeight - 8) top = viewportHeight - height - 8;
-    if (top < 8) top = 8;
-    if (left < 8) left = 8;
-
-    panel.style.left = "0";
-    panel.style.top = "0";
-    panel.style.right = "auto";
+    if (left + width > viewportWidth - viewportPad) left = sx - width - 16;
+    left = Math.max(viewportPad, Math.min(left, viewportWidth - width - viewportPad));
+    top = Math.max(viewportPad, Math.min(top, viewportHeight - height - viewportPad));
     panel.style.transform = `translate3d(${left}px, ${top}px, 0)`;
 }
 

@@ -8,7 +8,7 @@ const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-military-ba
 function harness(){
  let projected={x:600,y:300},visible=true,reads=0,cleanups=0;
  const panel={isConnected:true,style:{},offsetWidth:300,offsetHeight:220,
-  getBoundingClientRect(){reads++;return {width:Math.min(this.offsetWidth,parseFloat(this.style.maxWidth)||Infinity),height:Math.min(this.offsetHeight,parseFloat(this.style.maxHeight)||Infinity)};},remove(){this.isConnected=false;}};
+  getBoundingClientRect(){reads++;return {width:Math.min(this.offsetWidth,window.innerWidth-16),height:Math.min(this.offsetHeight,window.innerHeight-16)};},remove(){this.isConnected=false;}};
  const changed=new Cesium.Event(),render=new Cesium.Event(),listeners=new Map();
  const viewer={camera:{viewMatrix:Cesium.Matrix4.clone(Cesium.Matrix4.IDENTITY),positionWC:Cesium.Cartesian3.fromDegrees(0,0,1e6),changed},
   scene:{canvas:{getBoundingClientRect:()=>({left:20,top:30})},postRender:render,requestRender(){}}};

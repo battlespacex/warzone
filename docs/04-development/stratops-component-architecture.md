@@ -90,3 +90,21 @@ Map markers, leader lines, focus-guide geometry, Cesium and canvas primitives, d
 
 The isolated production build and HTTP smoke check passed. The compiled operational document had no duplicate IDs, and the copied partials matched their source files. The selected suite passed 169 of 191 checks with the same 22 failures as the original branch revision. Windows denied the browser renderer access, so screenshot comparisons and live visual and lifecycle checks remain open.
 
+## Phase 2 positioning and stacking
+
+| Shell or surface | Responsibility |
+| --- | --- |
+| `#warzone-app` and `.warzone-view` | The application bounds and persistent operational view. The globe and its map overlays stay under their existing owners. Marker and observation priorities remain local to the map. |
+| `#warzone-ui-shell` | Owns HUD visibility and its entry fade. The widget positioning area and widget stacking context now share the existing `.secondary-content.warzone-ui-layer` element. Navigation uses the root navigation band above widgets. |
+| `.wz-map-details` | Holds the event details, alerts and sirens in `map-details.html`. Its empty area is pointer-transparent. The event popup participates in the app stack using its existing popup priority. Regional and map-anchored previews keep their local overlay priorities. |
+| `#warzone-gate-layer` | Owns the modal dialogs directly. The entry gate retains its pre-entry priority. Active operational dialogs use the modal band, with the established overrides for Region Selection and Operational Reports. The reports controller blocks the app siblings and the other gate children through the existing inert-state logic. |
+| Body-mounted viewers and detail panels | Use their own existing feature priorities and lifecycles. Full satellite imagery, Intel Wire and map-relative detail panels stay at their current mount points. |
+
+The root stylesheet defines HUD margins, header and dock clearance, and viewport limits for map details. Military Base and GNSS panels share a minimum inset and bounded width. CSS caps the visible dimensions, while their positioning functions choose a side and clamp the measured box. The event detail retains its own inset and height treatment. NOTAM placement still measures the canvas and nearby controls. Dragging, fullscreen, screen-space offsets, camera projection, viewport measurements, animation state, and tuner-controlled root properties remain runtime responsibilities.
+
+The startup tuner stylesheet lives in `warzone-startup-tuner.css` and is imported by the existing development-only intro entry. Its HTML partial and mount checks still control when the tuner is available.
+
+Phase 2 source changes are in `dev/pages/index.html`, the `map-details.html`, `popups.html`, `widgets.html` and `pre-entry-showcase.html` partials, and the `root.css`, `required.css`, `warzone-components.css`, `mediaqueries.css` and `warzone-startup-tuner.css` stylesheets. The JavaScript changes are in `getOperationalReportBackgroundTargets` in `essential.js`, `positionBasePanel` in `warzone-military-bases.js`, `positionGnssPanel` in `warzone-gnss.js`, and the development tuner mount and cleanup in `warzone-intro.js`. The template and military-base popup tests exercise the new hierarchy and positioning.
+
+The selected regression suite passed 169 of 192 checks. The failure list contains the 22 Phase 1 baseline failures and the status-feed fallback check that also failed intermittently during Phase 1. The targeted hierarchy and popup suite passed all five checks. Windows denied the browser renderer access, so interactive stacking, globe hit testing and visual parity still require browser verification.
+

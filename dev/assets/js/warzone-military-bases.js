@@ -380,24 +380,19 @@ function findPickedMilitaryBase(viewer, screenPosition) {
 function positionBasePanel(panel, sx, sy) {
     if (!panel || !Number.isFinite(sx) || !Number.isFinite(sy)) return;
 
-    panel.style.minWidth = '0';
-    panel.style.maxWidth = `${Math.max(0, window.innerWidth - 16)}px`;
-    panel.style.maxHeight = `${Math.max(0, window.innerHeight - 16)}px`;
-    panel.style.overflowY = 'auto';
-
+    const viewportPad = 8;
     const rect = panel.getBoundingClientRect();
-    const W = rect.width || 448;
-    const H = rect.height || 240;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const width = Math.min(rect.width || 448, Math.max(0, vw - 2 * viewportPad));
+    const height = Math.min(rect.height || 240, Math.max(0, vh - 2 * viewportPad));
 
     let left = sx + 16;
     let top = sy - 16;
 
-    if (left + W > vw - 8) left = sx - W - 16;
-    if (top + H > vh - 8) top = vh - H - 8;
-    if (top < 8) top = 8;
-    if (left < 8) left = 8;
+    if (left + width > vw - viewportPad) left = sx - width - 16;
+    left = Math.max(viewportPad, Math.min(left, vw - width - viewportPad));
+    top = Math.max(viewportPad, Math.min(top, vh - height - viewportPad));
 
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;

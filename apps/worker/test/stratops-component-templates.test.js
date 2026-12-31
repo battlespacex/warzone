@@ -2,15 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import vm from "node:vm";
+import { createRequire } from "node:module";
 import { createComponentDocument, installComponentBindings, readComponentTemplates } from "./component-template-fixture.js";
 
 const scripts = new URL("../../../dev/assets/js/", import.meta.url);
 const source = readFileSync(new URL("essential.js", scripts), "utf8");
+const { parseDocument, DomUtils } = createRequire(import.meta.url)("htmlparser2");
 
 test("the operational page includes each migrated template and retains a unique set of template IDs", () => {
     const page = readFileSync(new URL("../../../dev/pages/index.html", import.meta.url), "utf8");
     const registered = new Set();
-    for (const name of ["widgets", "popups", "replay-widgets", "notice-templates", "component-templates"]) {
+    for (const name of ["widgets", "popups", "map-details", "replay-widgets", "notice-templates", "component-templates"]) {
         assert.ok(page.includes(`partials("${name}")`));
         const markup = readFileSync(new URL(`../../../dev/partials/${name}.html`, import.meta.url), "utf8");
         for (const match of markup.matchAll(/<template\s+id="([^"]+)"/g)) {
@@ -29,6 +31,28 @@ test("the operational page includes each migrated template and retains a unique 
             assert.ok(editable.has(`tpl-wz-notice-${match[1]}`), `${name} requires notice template ${match[1]}`);
         }
     }
+});
+
+test("map details and the report gate have independent roots and the widget area uses one wrapper", () => {
+    const readPartial = name => readFileSync(new URL(`../../../dev/partials/${name}.html`, import.meta.url), "utf8");
+    const gate = readPartial("popups");
+    const details = readPartial("map-details");
+    const widgets = readPartial("widgets");
+    const page = readFileSync(new URL("../../../dev/pages/index.html", import.meta.url), "utf8");
+    assert.match(page, /partials\("popups"\)[^]*?partials\("map-details"\)[^]*?partials\("globe"\)/);
+    assert.match(gate, /id="warzone-gate-layer"[^>]*>\s*<div id="wz-intro-modal"/);
+    assert.match(gate, /id="wz-operational-reports-modal"/);
+    const document = parseDocument(gate + details);
+    const parentId = id => DomUtils.getElementById(id, document.children)?.parent.attribs?.id;
+    for (const id of ["wz-intro-modal", "wz-region-modal", "wz-operational-reports-modal", "wz-pricing-modal"]) {
+        assert.equal(parentId(id), "warzone-gate-layer", id);
+    }
+    assert.notEqual(parentId("wz-event-popup"), "warzone-gate-layer");
+    assert.doesNotMatch(gate, /class="(?:primary-content|secondary-content)"|id="wz-event-popup"/);
+    assert.match(details, /id="wz-event-popup"/);
+    assert.match(details, /id="wz-siren-stack"/);
+    assert.match(widgets, /^<div class="secondary-content warzone-ui-layer">/);
+    assert.match(source, /#warzone-gate-layer > :not\(#wz-operational-reports-modal\)/);
 });
 
 test("event popup templates bind content, retain gallery and replay controls, and clear stale details", () => {

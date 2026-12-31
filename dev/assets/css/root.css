@@ -132,6 +132,12 @@
     --sec-width: calc(100% - 4rem);
     --min-width: calc(100% - 4rem);
     --max-width: 100%;
+    --wz-hud-inline-margin: 2.5rem;
+    --wz-hud-header-clearance: 12rem;
+    --wz-hud-dock-clearance: 8rem;
+    --wz-popup-viewport-inset: 8px;
+    --wz-event-viewport-inset: 16px;
+    --wz-popup-available-height: calc(100dvh - 2 * var(--wz-popup-viewport-inset));
 }
 
 /* #endregion =========== */
@@ -2683,21 +2689,10 @@
     --layer-cluster-summary-z: calc(var(--layer-satellite-observation-z) + 1); /* Activity summary popup above X/focus buttons */
     --layer-satellite-observation-ring-z: auto; /* Internal ring stacking; preserve automatic order */
 
-    /* 07. NAVIGATION & MAP HUD | CSS 200-499 */
+    /* 07. MAP HUD & NOTIFICATIONS | CSS 200-499 */
     --z-map-altitude-readout: 200; /* Map altitude readout */
     --z-map-orientation-control: 210; /* Map orientation control */
     --z-map-orientation-control-raised: 220; /* Map orientation control raised */
-    --z-navigation-header: 300; /* Navigation header */
-    --z-navigation-ticker: 310; /* Navigation ticker */
-    --z-navigation-dock: 320; /* Navigation dock */
-    --z-navigation-brand: 330; /* Navigation brand */
-    --z-navigation-region-bar: 340; /* Navigation region bar */
-    --z-navigation-actions: 350; /* Header action buttons */
-    --z-navigation-audio: 360; /* Navigation audio */
-    --z-navigation-mobile-region: 370; /* Navigation mobile region */
-    --z-navigation-mobile-dock-backdrop: 380; /* Navigation mobile dock backdrop */
-    --z-navigation-mobile-dock-menu: 390; /* Navigation mobile dock menu */
-    --z-menu-mobile-settings: 400; /* Menu mobile settings */
     --z-notification-alert: 420; /* Notification alert */
     --z-siren-stack: 430; /* Siren stack */
 
@@ -2716,7 +2711,6 @@
     --z-panel-notices: 520; /* Notice list widget, not individual NOTAM detail popup */
     --z-widget-floating-mobile: 530; /* Widget floating mobile */
     --z-widget-map-layers: 550; /* Widget map layers */
-    --z-region-control-over-map-layers: calc(var(--layer-map-ui-overlay) + 1); /* Operational region control above the pane's parent */
     --z-widget-dev-panel: 560; /* Widget dev panel */
     --z-widget-formation-launcher: 570; /* Widget formation launcher */
     --z-widget-formation-tuner: 580; /* Widget formation tuner */
@@ -2726,7 +2720,21 @@
     --z-dev-tuner-readout: 650; /* Developer measurement readout */
     --z-dev-tuner-overlay: 660; /* Developer measurement overlay */
 
-    /* 09. MAP POPUPS & HOVER PREVIEWS | CSS 800-999 */
+    /* 09. APP NAVIGATION | above widget containers, below details */
+    --z-navigation-header: 700;
+    --z-navigation-ticker: 710;
+    --z-navigation-dock: 720;
+    --z-navigation-brand: 730;
+    --z-navigation-region-bar: 740;
+    --z-navigation-actions: 750;
+    --z-navigation-audio: 760;
+    --z-navigation-mobile-region: 770;
+    --z-navigation-mobile-dock-backdrop: 780;
+    --z-navigation-mobile-dock-menu: 790;
+    --z-menu-mobile-settings: 795;
+    --z-region-control-over-map-layers: var(--z-navigation-header);
+
+    /* MAP POPUPS & HOVER PREVIEWS | CSS 800-999 */
     --z-notice-preview-leader: 800; /* Notice preview leader */
     --z-popup-map-attribution: 810; /* Popup map attribution */
     --z-popup-cyber: 820; /* Cyber event popup */

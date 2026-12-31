@@ -1287,7 +1287,7 @@
     z-index: var(--event-popup-stack-z, var(--z-popup-event));
     width: 32rem;
     max-width: calc(100vw - 4rem);
-    max-height: 55vh;
+    max-height: min(55vh, calc(100dvh - 2 * var(--wz-event-viewport-inset)));
 }
 
 /* .wz-event-popup:before {
@@ -2659,16 +2659,13 @@
 /* #endregion =========== */
 /* #region =========== UI LAYERS =========== */
 .warzone-ui-layer {
-    position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
     z-index: var(--layer-map-ui-overlay);
     pointer-events: none;
 }
 
-.warzone-ui-layer .warzone-panel--floating,
-.warzone-ui-layer .warzone-alert,
-.warzone-ui-layer .wz-dock,
-.warzone-ui-layer .wz-modal {
+.warzone-ui-layer .warzone-panel--floating {
     pointer-events: auto;
 }
 
@@ -2768,19 +2765,17 @@
     top: 0;
 }
 
-.primary-content {
-    position: absolute;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    box-sizing: border-box;
+.wz-map-details {
+    top: 0;
+    left: 0;
+    pointer-events: none;
 }
 
 .secondary-content {
     position: absolute;
-    width: calc(100% - 5rem);
-    height: calc(100% - 20rem);
-    margin: 12rem 2.5rem 8rem;
+    width: calc(100% - 2 * var(--wz-hud-inline-margin));
+    height: calc(100% - var(--wz-hud-header-clearance) - var(--wz-hud-dock-clearance));
+    margin: var(--wz-hud-header-clearance) var(--wz-hud-inline-margin) var(--wz-hud-dock-clearance);
     box-sizing: border-box;
 }
 
@@ -7709,21 +7704,32 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
 
 #warzone-milbase-panel.wz-military-base,
 #warzone-gnss-panel.wz-gnss-detail {
-    max-width: calc(100vw - 1rem);
+    min-width: 0;
+    max-width: calc(100vw - 2 * var(--wz-popup-viewport-inset));
     opacity: 0;
     pointer-events: none;
 }
 
 #warzone-milbase-panel.wz-military-base {
+    max-height: var(--wz-popup-available-height);
+    overflow: auto;
+    right: auto;
     z-index: var(--z-popup-military-base-raised);
     transform: translateY(.35rem);
     transition: opacity 160ms ease, transform 160ms ease;
 }
 
 #warzone-gnss-panel.wz-gnss-detail {
+    max-height: min(40vh, var(--wz-popup-available-height));
+    inset: 0 auto auto 0;
     z-index: var(--z-popup-gnss-raised);
     transform: translate3d(0, 0, 0);
     transition: opacity 160ms ease;
+}
+
+:is(.wz-military-base, .wz-gnss-detail) > .wz-widget-milbase {
+    min-height: 0;
+    max-height: inherit;
 }
 
 #warzone-milbase-panel {

@@ -12519,8 +12519,7 @@ function downloadSelectedOperationalReport() {
 function getOperationalReportBackgroundTargets() {
     return [
         ...document.querySelectorAll("#warzone-app > :not(#warzone-gate-layer)"),
-        document.querySelector("#warzone-gate-layer > .secondary-content"),
-        ...document.querySelectorAll("#warzone-gate-layer > .primary-content > :not(#wz-operational-reports-modal)"),
+        ...document.querySelectorAll("#warzone-gate-layer > :not(#wz-operational-reports-modal)"),
     ].filter(Boolean);
 }
 

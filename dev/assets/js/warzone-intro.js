@@ -1,5 +1,6 @@
 import "../css/root.css";
 import "../css/warzone-map.css";
+import "../css/warzone-startup-tuner.css";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 import { initWarzoneIntroGlobe } from "./warzone-globe.js";
@@ -21,24 +22,15 @@ const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 let viewer = null;
 let cleanedUp = false;
 let tunerPanel = null;
-let tunerStyle = null;
 let initialCameraView = null;
 
 async function mountOriginalTuner() {
-    const [panelResponse, stylesResponse] = await Promise.all([
-        fetch("/partials/entry-scene-tuner.html", { cache: "no-store" }),
-        fetch("/partials/pre-entry-showcase.html", { cache: "no-store" }),
-    ]);
-    if (!panelResponse.ok || !stylesResponse.ok) throw new Error("Original startup tuner partials are unavailable");
-    const [panelHtml, stylesHtml] = await Promise.all([panelResponse.text(), stylesResponse.text()]);
+    const panelResponse = await fetch("/partials/entry-scene-tuner.html", { cache: "no-store" });
+    if (!panelResponse.ok) throw new Error("Startup tuner partial is unavailable");
+    const panelHtml = await panelResponse.text();
     const panel = new DOMParser().parseFromString(panelHtml, "text/html").querySelector("#wz-intro-startup-scene-tuner");
-    const originalStyles = new DOMParser().parseFromString(stylesHtml, "text/html").querySelector("style");
-    if (!panel || !originalStyles) throw new Error("Original startup tuner markup or styles are missing");
+    if (!panel) throw new Error("Startup tuner markup is missing");
     if (cleanedUp) return;
-    const style = document.createElement("style");
-    style.textContent = originalStyles.textContent;
-    document.head.appendChild(style);
-    tunerStyle = style;
     tunerPanel = document.importNode(panel, true);
     document.body.appendChild(tunerPanel);
 }
@@ -109,9 +101,7 @@ function cleanup() {
     destroyIntroStartupSceneTuner();
 
     tunerPanel?.remove();
-    tunerStyle?.remove();
     tunerPanel = null;
-    tunerStyle = null;
 
     setWarzoneStartupDemoAssetsEnabled(false);
     setWarzoneStartupMilSatsDemoEnabled(false);

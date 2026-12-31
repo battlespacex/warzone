@@ -1,75 +1,4 @@
 ﻿<div id="warzone-gate-layer" class="warzone-gate-layer">
-    <!-- RESTORE POINT: If issues with modal updates, revert to previous version by removing semantic elements and WCAG attrs -->
-    <div class="secondary-content">
-        <div id="wz-siren-stack" class="wz-siren-stack" aria-live="assertive" aria-atomic="false"></div>
-        <template id="tpl-siren-banner">
-            <div class="wz-siren-banner" role="alert">
-                <div class="wz-siren__content">
-                    <span class="wz-siren-alert static-icon" aria-hidden="true">
-                        <span class="stratops-ico-assets-alert-1" aria-hidden="true"></span>
-                    </span>
-                    <span class="wz-siren-body">
-                        <span class="wz-siren-category"></span>
-                        <strong class="wz-siren-title"></strong>
-                        <span class="wz-siren-meta"></span>
-                    </span>
-                    <button type="button" class="wz-siren-close static-icon" aria-label="Dismiss alert">
-                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                    </button>
-                </div>
-            </div>
-        </template>
-        <div id="warzone-alert" class="warzone-alert" role="status" aria-live="assertive" aria-atomic="true" hidden
-            aria-hidden="true" data-alert-key="" data-alert-version="" data-sticky="" data-dismissed="">
-            <div class="warzone-alert__content">
-                <span class="warzone-alert__icon static-icon" aria-hidden="true">
-                    <span class="stratops-ico-assets-alert-1"></span>
-                </span>
-                <span class="warzone-alert__text">
-                    <strong id="warzone-alert-title">Air raid sirens active</strong>
-                    <span id="warzone-alert-meta"></span>
-                </span>
-                <button type="button" class="warzone-alert__close static-icon" id="warzone-alert-dismiss"
-                    aria-label="Dismiss alert banner" title="Dismiss alert banner">
-                    <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                </button>
-            </div>
-        </div>
-        <div id="wz-event-popup" class="wz-event-popup wz-popup" hidden aria-live="polite" role="dialog" aria-modal="false"
-            aria-labelledby="wz-event-popup-title" aria-describedby="wz-event-popup-summary">
-            <div class="wz-event-popup__head wz-popup__header">
-                <div class="wz-event-popup-tags">
-                    <span id="wz-event-popup-cat" class="wz-event-popup__cat"></span>
-                    <span id="wz-event-popup-sev" class="wz-event-popup__sev"></span>
-                </div>
-                <button type="button" id="wz-event-popup-close" class="static-icon" data-widget-close
-                    aria-label="Close event details">
-                    <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                </button>
-            </div>
-            <div class="wz-event-popup__body wz-popup__content">
-                <h3 id="wz-event-popup-title" class="wz-event-popup__title"></h3>
-                <p id="wz-event-popup-summary" class="wz-event-popup__summary"></p>
-                <div class="wz-event-popup__meta">
-                    <span id="wz-event-popup-location"></span>
-                    <span id="wz-event-popup-time"></span>
-                    <span id="wz-event-popup-weapon"></span>
-                    <span id="wz-event-popup-confidence"></span>
-                </div>
-                <div id="wz-event-popup-actions" class="wz-event-popup__actions" hidden>
-                    <a id="wz-event-popup-source" class="wz-event-popup__source sr-only" href="#" target="_blank"
-                        rel="noopener noreferrer" hidden>View source</a>
-                    <button type="button" id="wz-event-popup-satellite-toggle" class="wz-event-popup__action" hidden>
-                        Satellite
-                    </button>
-                </div>
-                <div id="wz-event-popup-media" class="wz-event-popup-media" hidden></div>
-                <div id="wz-event-popup-satellite" class="wz-event-popup-satellite" hidden></div>
-                <div id="wz-event-popup-related" class="wz-event-popup-related" hidden></div>
-            </div>
-        </div>
-    </div>
-    <div class="primary-content">
         <div id="wz-intro-modal" class="wz-modal wz-intro" aria-modal="true" role="dialog" aria-label="StratOps entry"
             hidden>
             <div class="wz-modal-box wz-max-modal">
@@ -1109,7 +1038,6 @@
                 </div>
             </div>
         </div>
-    </div>
     <div id="wz-operational-reports-modal" class="wz-modal wz-viewer wz-operational-reports" aria-modal="true" role="dialog"
         aria-labelledby="wz-operational-reports-title" aria-describedby="wz-operational-reports-summary" hidden>
         <div class="wz-modal-box wz-max-modal">

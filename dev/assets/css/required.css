@@ -1327,11 +1327,16 @@ body.show-loader .site-loader {
     pointer-events: none;
 }
 
+body.is-app-active:not(.is-operational-report-open) #warzone-gate-layer:has(> .wz-modal.is-visible:not([hidden])) {
+    z-index: var(--z-modal-default);
+}
+
 body.is-app-active:not(.is-operational-report-open) #warzone-gate-layer:has(#wz-region-modal.is-visible:not([hidden])) {
     z-index: var(--z-gate-operational-region);
 }
 
-#warzone-gate-layer .wz-modal {
+#warzone-gate-layer > .wz-modal:not(.is-visible),
+#warzone-gate-layer > .wz-modal:not(.is-visible) * {
     pointer-events: none;
 }
 
