@@ -3,9 +3,10 @@
     "id": "confirm",
     "subject": "Confirm your StratOps subscription",
     "heading": "CONFIRM YOUR SUBSCRIPTION",
-    "body": "You requested StratOps intelligence briefings and platform updates. Confirm your email address within 48 hours.",
+    "body": "Confirm the StratOps newsletter subscription request for this email address within 48 hours.",
     "cta": "Confirm subscription",
     "url": "{{confirm_url}}",
+    "addressOptional": true,
     "hero": 0,
     "category": "SUBSCRIPTION"
   },
@@ -16,6 +17,7 @@
     "body": "Set your password to finish creating your StratOps account. This link expires after 30 minutes and can be used once.\n\nIf you did not request this, you can ignore this message.",
     "cta": "Verify account",
     "url": "{{account_verify_url}}",
+    "addressOptional": true,
     "hero": 0,
     "logoWidth": 180,
     "category": "ACCOUNT SECURITY"
@@ -27,6 +29,7 @@
     "body": "Use this link to reset your StratOps password. This link expires after 30 minutes and can be used once.\n\nIf you did not request this, you can ignore this message.",
     "cta": "Reset password",
     "url": "{{account_reset_url}}",
+    "addressOptional": true,
     "hero": 0,
     "logoWidth": 180,
     "category": "ACCOUNT SECURITY"

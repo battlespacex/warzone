@@ -400,6 +400,15 @@ test("uncertain SMTP handoff is recorded with no second send and disabled campai
     assert.equal((await (await unready.request({ action: "templates" })).json()).campaigns, false);
     assert.equal((await unready.request({ action: "reserve", id, confirm: true })).status, 503);
     assert.deepEqual(unready.mail, []);
+
+    const placeholder = await fixture(t, undefined, { settings: { enabled: true, originKey, campaignsEnabled: true,
+        testRecipient: "test@example.test", mail: { mailReady: true, secret: Buffer.alloc(32),
+            senderIdentity: "Fixture sender", mailingAddress: "[Your mailing address]" } } });
+    assert.equal((await placeholder.request({ action: "reserve", id, confirm: true })).status, 503);
+    assert.equal((await placeholder.request({ action: "test_send", content, confirm: true })).status, 503);
+    assert.equal((await placeholder.request({ action: "send_confirmation", kind: "subscribers", id, confirm: true })).status, 503);
+    assert.deepEqual(placeholder.calls, ["authorize", "authorize", "authorize"]);
+    assert.deepEqual(placeholder.mail, []);
 });
 
 test("campaign SMTP builds multipart email with intact text, HTML and Unicode subject", async () => {

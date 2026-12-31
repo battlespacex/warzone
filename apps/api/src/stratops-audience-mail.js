@@ -18,6 +18,10 @@ export function validSenderDetail(value, maxLength) {
     return !/\b(?:placeholder|replace (?:me|with)|todo|your (?:business |physical |mailing )?address|address line [12]|address (?:on file|pending|to be supplied)|123 (?:main|example|sample|test)|example address|00000)\b|^(?:n\/?a|none|tbd|test|unknown)$/i.test(words);
 }
 
+export function hasMailingDetails({ senderIdentity, mailingAddress } = {}) {
+    return validSenderDetail(senderIdentity, 160) && validSenderDetail(mailingAddress, 400);
+}
+
 export const audienceTemplates = catalog.map(({ id, subject, heading, body, cta, url, hero, category, campaign }) => ({
     id, subject, heading, body, cta, url: url.startsWith("https://") ? url : `${site}/about/`, hero, category,
     campaign: campaign === true,
@@ -50,19 +54,26 @@ export function isCampaignTemplate(content) {
     return templates.get(content.template)?.campaign === true;
 }
 
+export function requiresMailingAddress(content) {
+    return templates.get(content.template)?.addressOptional !== true;
+}
+
 function fillTemplate(markup, tokens) {
     return markup.replace(/\{\{#([a-z_]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g,
         (_match, key, section) => tokens[key] ? section : "")
         .replace(/\{\{([a-z_]+)\}\}/g, (_match, key) => tokens[key] ?? "");
 }
 
-export function renderAudienceMail(content, { senderIdentity = "", mailingAddress = "", unsubscribeUrl = "", preview = false, recipientUrl = "" } = {}) {
+export function renderAudienceMail(content, { senderIdentity = "", mailingAddress = "", unsubscribeUrl = "", preview = false, recipientUrl = "", requireMailingAddress = false } = {}) {
     const template = templates.get(content.template);
     const needsRecipientLink = template.url.startsWith("{{");
     if (needsRecipientLink && !preview && !recipientUrl) throw new Error("Missing recipient link");
     const ctaUrl = needsRecipientLink ? recipientUrl : content.url;
     const copy = [content.intro, content.body].filter(Boolean).join("\n\n");
-    const details = [validSenderDetail(senderIdentity, 160) ? senderIdentity : "", validSenderDetail(mailingAddress, 400) ? mailingAddress : ""].filter(Boolean);
+    const includeMailingDetails = requireMailingAddress || requiresMailingAddress(content);
+    const validMailingDetails = hasMailingDetails({ senderIdentity, mailingAddress });
+    if (includeMailingDetails && !preview && !validMailingDetails) throw new Error("Missing required sender mailing details");
+    const details = includeMailingDetails && validMailingDetails ? [senderIdentity, mailingAddress] : [];
     const tokens = {
         subject: escapeHtml(content.subject), heading: escapeHtml(content.heading),
         body: escapeHtml(copy).replace(/\n/g, "<br>"), cta_href: ctaUrl ? ` href="${escapeHtml(ctaUrl)}"` : "", cta_label: escapeHtml(content.cta),
@@ -74,7 +85,9 @@ export function renderAudienceMail(content, { senderIdentity = "", mailingAddres
     };
     const html = fillTemplate(layout, { ...tokens, message: fillTemplate(template.message, tokens), footer: fillTemplate(template.footer, tokens) });
     const body = [content.heading, copy, ...(ctaUrl ? [`${content.cta}: ${ctaUrl}`] : []),
-        ...(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : []), "StratOps", ...details, contact].join("\r\n\r\n");
+        ...(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : []), `© ${tokens.year} StratOps`,
+        `Website: ${site}/\r\nContact: ${contact}\r\nPrivacy: ${site}/about/#audience-privacy`,
+        ...details, "Please do not reply to this automated email."].join("\r\n\r\n");
     return { subject: content.subject, html, body };
 }
 

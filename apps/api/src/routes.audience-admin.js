@@ -11,7 +11,7 @@ import { createAudienceSourceAdmin } from "./audience-source-admin.js";
 import { createAudienceSourceRegistry } from "./audience-source-registry.js";
 import { isLocalAdminRequest, localAdminOrigin } from "./local-audience-admin.js";
 import { sourceDuplicateIndex } from "../../shared/managed-source-registry.js";
-import { audienceTemplates, isCampaignTemplate, readAudienceMessage, renderAudienceMail } from "./stratops-audience-mail.js";
+import { audienceTemplates, hasMailingDetails, isCampaignTemplate, readAudienceMessage, renderAudienceMail, requiresMailingAddress } from "./stratops-audience-mail.js";
 
 const { portalOrigin } = createRequire(import.meta.url)("../../shared/stratops-domains.json");
 const pages = new Map([["/", "index.html"], ["/admin.js", "admin.js"], ["/admin.css", "admin.css"]]);
@@ -46,7 +46,7 @@ export function audienceAdminRouter({
     getDb = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
         { auth: { autoRefreshToken: false, persistSession: false } }),
     send = (message) => sendStratOpsMail(settings.mail, message),
-    sendSubscriptionConfirmation = (recipient) => sendConfirmation(settings.mail, recipient),
+    sendSubscriptionConfirmation = (recipient) => sendConfirmation(settings.mail, recipient, undefined, { requireMailingAddress: true }),
     clock = Date.now,
     sourceSummary = createAudienceSourceSummary({ clock }),
     sourceAdmin = createAudienceSourceAdmin(),
@@ -55,7 +55,7 @@ export function audienceAdminRouter({
     const router = express.Router({ caseSensitive: true, strict: true });
     const local = settings.localDev === true;
     const campaignsReady = settings.campaignsEnabled === true && Boolean(settings.mail?.mailReady &&
-        settings.mail.secret && settings.mail.senderIdentity && settings.mail.mailingAddress);
+        settings.mail.secret && hasMailingDetails(settings.mail));
     const testDeliveryReady = Boolean(settings.mail?.mailReady && validAddress(settings.testRecipient));
     let db;
     let window = -1;
@@ -157,7 +157,7 @@ export function audienceAdminRouter({
         }
         const tokens = new Map();
         if (["subscribe", "send_confirmation"].includes(operation)) {
-            if (!settings.mail?.mailReady || !settings.mail.secret) {
+            if (!settings.mail?.mailReady || !settings.mail.secret || !hasMailingDetails(settings.mail)) {
                 if (!(await authorized(session))) return res.sendStatus(403);
                 return res.status(503).json({ error: "delivery_disabled" });
             }
@@ -273,7 +273,7 @@ export function audienceAdminRouter({
             if (mutations.has(action) && confirm !== true) return res.sendStatus(400);
             if (["review", "approve", "reserve", "test_send"].includes(action)) {
                 if (!(await authorized(session))) return res.sendStatus(403);
-                if (action === "test_send" ? !testDeliveryReady
+                if (action === "test_send" ? !testDeliveryReady || (requiresMailingAddress(data.content) && !hasMailingDetails(settings.mail))
                     : action !== "review" && !campaignsReady) {
                     return res.status(503).json({ error: "delivery_disabled" });
                 }

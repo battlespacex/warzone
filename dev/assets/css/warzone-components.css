@@ -3071,7 +3071,8 @@ body.is-map-layers-open .wz-map-layers-pane {
     overflow: hidden;
     color: var(--color-text-dim);
     font-size: var(--text-xs);
-    line-height: 1.4;
+    line-height: 1.2;
+    letter-spacing: 0;
 }
 
 .wz-layer-badge {
@@ -7469,7 +7470,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
 
 .wz-plan-details {
     background: rgba(5, 14, 24, .62);
-    border: .1rem solid rgba(255, 255, 255, .1);
+    border: .2rem solid rgba(255, 255, 255, .1);
     clip-path: var(--clippath-shape-1);
 }
 
@@ -7594,7 +7595,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     gap: 1rem;
     padding: 1.2rem 1.2rem 1rem;
     background: rgba(5, 14, 24, .62);
-    border: .1rem solid rgba(255, 255, 255, .08);
+    border: .2rem solid rgba(255, 255, 255, .08);
     clip-path: var(--clippath-shape-2);
 }
 

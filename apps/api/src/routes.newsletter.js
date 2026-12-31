@@ -32,7 +32,6 @@ export function newsletterSettings(env = process.env) {
             env.STRATOPS_NEWSLETTER_SENDER_VERIFIED === "true" &&
             sesEndpoint.test(smtp) && smtp === smtp.trim() &&
             from === stratopsSender && validSenderDetail(senderIdentity, 160) &&
-            validSenderDetail(mailingAddress, 400) &&
             username && !username.includes(":") && password);
     return {
         secret: databaseConfigured ? secret : null,
@@ -50,11 +49,11 @@ export function newsletterUnsubscribeUrl(id, secret) {
     return `${publicOrigin}/about/#newsletter-unsubscribe=${id}.${unsubscribeSignature(id, secret)}`;
 }
 
-export function sendConfirmation(settings, { email, id, confirmation }, startMailer) {
+export function sendConfirmation(settings, { email, id, confirmation }, startMailer, { requireMailingAddress = false } = {}) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
     const unsubscribeUrl = newsletterUnsubscribeUrl(id, settings.secret);
     return sendStratOpsMail(settings, {
-        email, ...renderTransactionalMail("confirm", settings, { recipientUrl: confirmUrl, unsubscribeUrl }),
+        email, ...renderTransactionalMail("confirm", { ...settings, requireMailingAddress }, { recipientUrl: confirmUrl, unsubscribeUrl }),
     }, startMailer);
 }
 

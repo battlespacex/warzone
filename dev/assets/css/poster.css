@@ -448,7 +448,7 @@ body.poster-generator-page {
     display: block;
     width: 2.2rem;
     height: 1.6rem;
-    border: .1rem solid currentColor;
+    border: .2rem solid currentColor;
 }
 
 .poster-generator-page .text-box-align-icon::after {
