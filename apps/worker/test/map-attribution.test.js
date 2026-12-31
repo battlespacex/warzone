@@ -63,3 +63,32 @@ test('a capture snapshots the current frame credit list and paints its text and 
     assert.equal(drawn[0], scene.canvas);
     assert.equal(drawn[1].url, logo.src);
 });
+
+test("capture bakes overlapping focus icon masks once at the framebuffer scale", async () => {
+    const source = readFileSync(new URL("assets/js/warzone-capture-shot.js", sourceRoot), "utf8");
+    const draws = [];
+    const assigns = [];
+    const images = [];
+    const style = { width: "20px", height: "16px", maskImage: 'url("https://stratops.space/focus.png")', backgroundColor: "rgb(12, 240, 255)" };
+    const originals = Array.from({ length: 2 }, () => ({ getClientRects: () => [{}] }));
+    const copies = Array.from({ length: 2 }, () => ({ style: { setProperty: (...args) => assigns.push(args) } }));
+    const canvas = {
+        toDataURL: () => "data:image/png;base64,aGVsbG8=",
+        getContext: () => ({ drawImage: (...args) => draws.push(args), fillRect() {} }),
+    };
+    const bake = runInNewContext(`${source.replace(/\bexport /g, '')}\nbakeObservationIcons`, {
+        window: { getComputedStyle: () => style },
+        document: { createElement: () => canvas },
+        Image: class {
+            naturalWidth = 32;
+            naturalHeight = 32;
+            set src(value) { images.push(value); this.onload(); }
+        },
+    });
+    await bake({ querySelectorAll: () => originals }, { querySelectorAll: () => copies }, 1.5);
+    assert.deepEqual([canvas.width, canvas.height], [30, 24]);
+    assert.equal(images.length, 1);
+    assert.deepEqual(draws[0].slice(1), [3, 0, 24, 24]);
+    assert.equal(assigns.filter(([property, value]) => property === "background" && value.includes("data:image/png")).length, 2);
+    assert.equal(assigns.some(([property]) => property === "opacity" || property === "transform"), false);
+});

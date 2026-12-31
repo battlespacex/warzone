@@ -23,69 +23,84 @@
     <button type="button" data-view="sources" aria-pressed="false">Sources</button>
   </nav>
   <main>
-    <p id="status" role="status" aria-live="polite"></p>
+    <p id="status" class="notification" role="status" aria-live="polite"></p>
     <section id="overview" class="metrics" aria-label="Audience and email budget"></section>
     <section id="sources" hidden aria-label="Source diagnostics">
       <p id="source-totals"></p>
       <p id="source-snapshot"></p>
       <div class="controls" id="source-management" hidden>
+        <div class="controls toolbar-group" role="group" aria-label="Source management">
         <button type="button" id="source-add">Add Source</button>
-        <button type="button" id="source-export">Export Sources</button>
         <button type="button" id="source-import">Import Sources</button>
+        <button type="button" id="source-export">Export Sources</button>
         <input type="file" id="source-file" accept=".xlsx,.csv" hidden>
+        </div>
+        <div class="controls toolbar-group" role="group" aria-label="Registry files and history">
         <button type="button" id="source-template">Download Template</button>
-        <button type="button" id="source-test-selected">Test Selected Sources</button>
-        <button type="button" id="source-enable-selected">Enable Selected Sources</button>
-        <button type="button" id="source-disable-selected">Disable Selected Sources</button>
-        <button type="button" id="source-refresh">Refresh</button>
         <button type="button" id="source-download-snapshot">Download Local Snapshot</button>
         <button type="button" id="source-history">Import History</button>
+        <button type="button" id="source-refresh">Refresh</button>
+        </div>
+        <div class="controls toolbar-group" role="group" aria-label="Selected sources">
+        <button type="button" id="source-test-selected" disabled>Test Selected</button>
+        <button type="button" id="source-enable-selected" disabled>Enable Selected</button>
+        <button type="button" id="source-disable-selected" disabled>Disable Selected</button>
+        </div>
       </div>
-      <form id="source-editor" hidden>
-        <h2 id="source-editor-title">Add Source</h2>
-        <div class="controls">
+      <dialog id="source-editor-dialog" aria-labelledby="source-editor-title">
+        <header><h2 id="source-editor-title">Add Source</h2><button type="button" data-close-dialog>Close</button></header>
+        <form id="source-editor">
+        <div class="dialog-body form-grid">
           <label>Publisher <input name="publisher" maxlength="100" required></label>
           <label>Source name <input name="name" maxlength="100"></label>
           <label>Source family <input name="family" maxlength="100"></label>
-          <label>Source URL <input name="endpoint" type="url" maxlength="2048" required></label>
+          <label class="full-field">Source URL <input name="endpoint" type="url" maxlength="2048" required></label>
           <label>Source type <input name="type" list="source-adapters" value="rss" maxlength="100" required></label>
           <datalist id="source-adapters"><option value="rss"><option value="atom"><option value="telegram"><option value="html"><option value="website"><option value="api"><option value="candidate"></datalist>
           <label>Category <input name="category" maxlength="100"></label>
           <label>Region <input name="region" maxlength="100"></label>
           <label>Country code <input name="country" maxlength="2"></label>
           <label>Language <input name="language" maxlength="100"></label>
-          <label>Permission documentation <input name="reuseDocumentation" type="url" maxlength="2048"></label>
-          <label>Attribution requirements <input name="attributionRequirements" maxlength="300"></label>
-          <label>Article path pattern <input name="articlePath" maxlength="250" placeholder="/news/:year/:month/:slug"></label>
-          <label>Notes <input name="notes" maxlength="1000"></label>
+          <label class="full-field">Permission documentation <input name="reuseDocumentation" type="url" maxlength="2048"></label>
+          <label class="full-field">Attribution requirements <input name="attributionRequirements" maxlength="300"></label>
+          <label class="full-field">Article path pattern <input name="articlePath" maxlength="250" placeholder="/news/:year/:month/:slug"></label>
+          <label class="full-field">Notes <input name="notes" maxlength="1000"></label>
           <label><input name="enabled" type="checkbox"> Enable if eligible</label>
         </div>
-        <button type="submit">Preview Changes</button>
+        <p class="dialog-feedback" role="status"></p>
+        <footer><button type="submit" class="primary">Preview Changes</button>
         <button type="button" id="source-editor-cancel">Cancel</button>
+        </footer>
       </form>
-      <section id="source-import-preview" hidden aria-label="Source change preview">
-        <h2>Source Change Preview</h2>
+      </dialog>
+      <dialog id="source-import-preview" class="dialog-wide" aria-labelledby="source-import-title">
+        <header><h2 id="source-import-title">Source Change Preview</h2><button type="button" data-close-dialog>Close</button></header>
+        <div class="dialog-body">
         <p id="source-import-counts" aria-live="polite"></p>
         <div class="controls">
           <label><input type="checkbox" id="source-import-all"> Select All Valid Changes</label>
           <button type="button" id="source-remove-duplicates">Hide Exact Duplicates</button>
         <button type="button" id="source-test-import">Test Selected Changes</button>
           <button type="button" id="source-error-report">Download Duplicate and Error Report</button>
-          <button type="button" id="source-import-apply">Apply Selected Changes</button>
-          <button type="button" id="source-import-cancel">Cancel</button>
         </div>
         <div class="table-wrap"><table>
           <thead><tr><th scope="col">Select</th><th scope="col">Row</th><th scope="col">Status</th><th scope="col">Previous and Proposed Values</th><th scope="col">Actions</th></tr></thead>
           <tbody id="source-import-rows"></tbody>
         </table></div>
-      </section>
-      <section id="source-history-view" hidden aria-label="Source import history">
-        <h2>Source Configuration History</h2>
+        </div>
+        <p class="dialog-feedback" role="status"></p>
+        <footer><button type="button" class="primary" id="source-import-apply">Apply Selected Changes</button>
+          <button type="button" id="source-import-cancel">Cancel</button></footer>
+      </dialog>
+      <dialog id="source-history-view" class="dialog-wide" aria-labelledby="source-history-title">
+        <header><h2 id="source-history-title">Source Configuration History</h2><button type="button" data-close-dialog>Close</button></header>
+        <div class="dialog-body">
         <div class="table-wrap"><table>
           <thead><tr><th>When</th><th>Administrator ID</th><th>Operation</th><th>Added</th><th>Modified</th><th>Result</th><th>Revision</th><th>Previous Revision</th><th>Actions</th></tr></thead>
           <tbody id="source-history-rows"></tbody>
         </table></div>
-      </section>
+        </div><p class="dialog-feedback" role="status"></p>
+      </dialog>
       <div class="controls">
         <label>Search sources <input id="source-query" type="search" maxlength="100"></label>
         <label>Region <select id="source-region"></select></label>
@@ -157,7 +172,9 @@
       <div class="table-wrap"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
       <div class="controls paging"><button id="previous" type="button">Previous</button><button id="next" type="button">Next</button></div>
     </section>
-    <section id="composer" class="composer" hidden>
+    <dialog id="composer" class="dialog-wide" aria-labelledby="composer-title">
+      <header><h2 id="composer-title">Campaign Composer</h2><button type="button" data-close-dialog>Close</button></header>
+      <div class="dialog-body composer">
       <form id="message">
         <label>Template <select name="template"></select></label>
         <label>Subject <input name="subject" maxlength="150" required></label>
@@ -179,7 +196,27 @@
         <div class="controls" aria-label="Email preview size"><button type="button" data-size="desktop" aria-pressed="true">Desktop</button><button type="button" data-size="mobile" aria-pressed="false">Mobile</button></div>
         <iframe id="preview" sandbox title="Email preview"></iframe>
       </div>
-    </section>
+      </div><p class="dialog-feedback" role="status"></p>
+    </dialog>
+    <dialog id="source-detail-dialog" aria-labelledby="source-detail-title">
+      <header><h2 id="source-detail-title">Source Details</h2><button type="button" data-close-dialog>Close</button></header>
+      <div class="dialog-body"><dl id="source-detail-fields"></dl><div id="source-test-articles"></div></div>
+    </dialog>
+    <dialog id="permission-dialog" aria-labelledby="permission-title">
+      <header><h2 id="permission-title">Review Permission</h2><button type="button" data-close-dialog>Close</button></header>
+      <form method="dialog">
+        <div class="dialog-body form-grid">
+          <label class="full-field">Permission <select id="permission-value"><option value="approved">Approved</option><option value="unconfirmed">Unconfirmed</option><option value="restricted">Restricted</option></select></label>
+          <label class="full-field check-field"><input id="permission-attestation" type="checkbox"> I confirmed that the documented terms permit contextual headline and link collection with the configured publisher credit and require no additional report-level credit.</label>
+        </div>
+        <footer><button value="save" class="primary">Save Permission</button><button type="button" data-close-dialog>Cancel</button></footer>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <header><h2 id="confirm-title">Confirm Action</h2><button type="button" data-close-dialog>Close</button></header>
+      <div class="dialog-body"><p id="confirm-message"></p></div>
+      <form method="dialog"><footer><button value="cancel" autofocus>Cancel</button><button value="confirm" class="primary">Confirm</button></footer></form>
+    </dialog>
   </main>
 </body>
 </html>

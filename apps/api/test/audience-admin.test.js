@@ -15,6 +15,38 @@ const token = "b".repeat(43);
 const cookie = `__Host-stratops-member=${token}`;
 const session = createHash("sha256").update(token).digest("hex");
 const id = "10000000-0000-0000-0000-000000000001";
+
+test("administration forms use native dialogs and dirty close requires confirmation", async () => {
+    const html = readFileSync(new URL("../src/audience-admin/index.html", import.meta.url), "utf8");
+    for (const id of ["source-editor-dialog", "source-import-preview", "source-history-view", "composer",
+        "source-detail-dialog", "permission-dialog", "confirm-dialog"]) {
+        assert.match(html, new RegExp(`<dialog id="${id}"[^>]*aria-labelledby=`));
+    }
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const nodes = new Map();
+    class Dialog extends EventTarget {
+        open = false;
+        querySelector() { return null; }
+        showModal() { this.open = true; }
+        close(value = "") { this.returnValue = value; this.open = false; this.dispatchEvent(new Event("close")); }
+    }
+    for (const id of ["source-editor-dialog", "confirm-dialog", "confirm-message"]) nodes.set(id, Object.assign(new Dialog(), { id }));
+    const { openDialog, closeAdminDialog, dirtyDialogs } = runInNewContext(
+        source.slice(0, source.indexOf("const labels =")) + "\n({ openDialog, closeAdminDialog, dirtyDialogs })",
+        { document: { getElementById: id => nodes.get(id), querySelectorAll: () => [] } },
+    );
+    const editor = openDialog("source-editor-dialog");
+    dirtyDialogs.add("source-editor-dialog");
+    const cancelled = closeAdminDialog(editor);
+    nodes.get("confirm-dialog").close("cancel");
+    await cancelled;
+    assert.equal(editor.open, true);
+    const confirmed = closeAdminDialog(editor);
+    nodes.get("confirm-dialog").close("confirm");
+    await confirmed;
+    assert.equal(editor.open, false);
+    assert.equal(dirtyDialogs.size, 0);
+});
 const content = { template: "briefing", subject: "Briefing", heading: "Research",
     intro: "Overview", body: "<script>alert(1)</script>", cta: "Read", url: "https://stratops.space/about/", hero: 1 };
 

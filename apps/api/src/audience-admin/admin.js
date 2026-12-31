@@ -1,6 +1,55 @@
 const $ = (id) => document.getElementById(id);
 const message = $("message");
-const status = $("status");
+const dirtyDialogs = new Set();
+const openDialogs = [];
+const status = {
+    set textContent(value) { notify(value); },
+    get textContent() { return feedback().textContent; },
+};
+function feedback() {
+    return openDialogs.filter(dialog => dialog.open).reverse()
+        .map(dialog => dialog.querySelector(".dialog-feedback")).find(Boolean) || $("status");
+}
+function notify(value, kind = "info") {
+    const target = feedback();
+    target.dataset.kind = kind;
+    target.textContent = value;
+}
+function openDialog(id) {
+    const dialog = $(id);
+    if (!dialog.open) {
+        dialog.returnValue = "";
+        const feedback = dialog.querySelector(".dialog-feedback");
+        if (feedback) feedback.textContent = "";
+        dialog.showModal();
+        openDialogs.push(dialog);
+        dialog.addEventListener("close", () => {
+            const index = openDialogs.indexOf(dialog);
+            if (index !== -1) openDialogs.splice(index, 1);
+        }, { once: true });
+    }
+    return dialog;
+}
+function confirmAction(message) {
+    $("confirm-message").textContent = message;
+    const dialog = openDialog("confirm-dialog");
+    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true }));
+}
+async function closeAdminDialog(dialog) {
+    if (dirtyDialogs.has(dialog.id) && !(await confirmAction("Discard unsaved changes?"))) return;
+    if (dialog.id === "composer" && dirtyDialogs.has(dialog.id)) selectTemplate();
+    dirtyDialogs.delete(dialog.id);
+    dialog.close();
+}
+for (const dialog of document.querySelectorAll("dialog")) {
+    dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        void closeAdminDialog(dialog);
+    });
+    dialog.addEventListener("click", event => {
+        if (event.target.closest("[data-close-dialog]")) void closeAdminDialog(dialog);
+    });
+}
 const labels = {
     quota: "The current email allowance has been used.", busy: "A send is in progress. Check Campaigns before continuing.",
     delivery_disabled: "Delivery is disabled. Check the approved sender and delivery settings.",
@@ -62,7 +111,15 @@ function add(parent, tag, text) {
 }
 function cell(row, text) { return add(row, "td", text ?? "—"); }
 function timestamp(value) { return value ? new Date(value).toLocaleString() : "—"; }
-function run(task) { status.textContent = ""; return Promise.resolve().then(task).catch(error => { status.textContent = error.message; }); }
+function run(task) {
+    return Promise.resolve().then(task).catch(error => {
+        if (error.matches) showSourceDetails("Duplicate Source Warning", [
+            ["Submitted source", [error.submitted?.publisher, error.submitted?.url].filter(Boolean).join(" · ")],
+            ...error.matches.map(match => [match.id, duplicateDescription(match)]),
+        ]);
+        else notify(error.message, "error");
+    });
+}
 
 function renderOverview(data) {
     $("overview").replaceChildren();
@@ -164,7 +221,7 @@ function subscriptionActions(parent, item, current) {
 function directoryAction(parent, item, action) {
     const [label, consequence] = directoryActions[action];
     actionButton(parent, label, async () => {
-        if (!window.confirm(`${label} ${item.email}? ${consequence}`)) return;
+        if (!await confirmAction(`${label} ${item.email}? ${consequence}`)) return;
         const receipt = await request(action, { id: item.id, kind: view, confirm: true });
         await loadView();
         const result = receipt.results[0]?.result;
@@ -274,7 +331,7 @@ function renderDirectory(rows) {
 }
 
 async function deliverBatch(id) {
-    if (deliveryRunning || !window.confirm("Deliver up to ten messages to the approved audience now?")) return;
+    if (deliveryRunning || !await confirmAction("Deliver up to ten messages to the approved audience now?")) return;
     deliveryRunning = true;
     let attempted = 0;
     let unconfirmed = false;
@@ -413,7 +470,11 @@ function renderIndividualSources(body, rows) {
             select.setAttribute("aria-label", `Select ${record.publisher}`);
             const key = `${record.job}/${record.id}`;
             select.checked = selectedSources.has(key);
-            select.addEventListener("change", () => select.checked ? selectedSources.add(key) : selectedSources.delete(key));
+            select.addEventListener("change", () => {
+                if (select.checked) selectedSources.add(key);
+                else selectedSources.delete(key);
+                updateSourceSelectionButtons();
+            });
         }
         const failure = record.lastFailureAt ? [timestamp(record.lastFailureAt), record.lastFailure?.replaceAll("_", " "),
             record.lastFailureStage ? `Stage: ${record.lastFailureStage}` : null,
@@ -447,25 +508,20 @@ function renderIndividualSources(body, rows) {
             retained.map(value => value ?? "—").join(" / "), counts.join(" · ")]) cell(row, value);
         const actions = cell(row, "");
         if (Number.isSafeInteger(sourceSummary?.revision)) {
-            const details = add(actions, "details");
-            add(details, "summary", "Source details");
-            for (const [label, value] of [["ID", record.id], ["Name", record.name], ["Family", record.family],
+            actionButton(actions, "Source Details", () => showSourceDetails(record.publisher, [
+                ["ID", record.id], ["Name", record.name], ["Family", record.family],
                 ["Origin", record.origin], ["Status", record.registryStatus], ["Region", record.region],
                 ["Language", record.language], ["Interval", record.interval], ["Attribution", record.attributionRequirements],
-                ["Notes", record.notes]]) {
-                if (value) add(details, "div", `${label} · ${value}`);
-            }
+                ["Notes", record.notes],
+            ]));
             actionButton(actions, "Edit Source", () => openSourceEditor(record));
             if (record.runtimeMode === "managed") {
                 if (["rss", "atom"].includes(record.type) && record.endpoint) {
                     actionButton(actions, "Test Source", () => testSelectedSources([record]));
                 }
                 actionButton(actions, "Review Permission", async () => {
-                    const permission = window.prompt("Enter approved, unconfirmed or restricted.", record.permission);
-                    if (!["approved", "unconfirmed", "restricted"].includes(permission)) return;
-                    const attributionConfirmed = permission === "approved" &&
-                        window.confirm("Confirm the documented terms permit contextual headline and link collection with the configured publisher credit, and that no additional report-level credit is required.");
-                    if (permission === "approved" && !attributionConfirmed) return;
+                    const { permission, attributionConfirmed } = await reviewPermission(record.permission) || {};
+                    if (!permission) return;
                     await sourceRegistryRequest("permission", { keys: [`${record.job}/${record.id}`], permission, attributionConfirmed, confirm: true });
                     await loadView();
                 });
@@ -485,16 +541,16 @@ function renderIndividualSources(body, rows) {
             await loadView();
             const rejections = Object.entries(result.rejections || {})
                 .map(([reason, count]) => `${count} ${reason.replaceAll("_", " ")}`).join(", ");
-            status.textContent = result.ok
+            const summary = result.ok
                 ? `${result.entries} entries · ${result.recent72h} published in 72h · latest ${timestamp(result.latestPublication)}${result.eligible == null ? "" : ` · ${result.eligible} eligible context reports`}${result.cached ? " · cached test" : ""}.`
                 : `Source test could not verify the response${result.httpStatus ? ` (HTTP ${result.httpStatus})` : ""}.`;
-            if (rejections) status.textContent += ` Excluded ${rejections}.`;
+            showSourceDetails("Source Test Results", [[record.publisher, summary], ["Excluded", rejections]]);
         });
         if (record.sourceControl?.manageable && (record.enabled || !record.sourceControl.requiresProbe || record.sourceControl.probeReady)) {
             actionButton(actions, record.enabled ? "Disable" : "Enable", async () => {
                 const operation = record.enabled ? "disable" : "enable";
                 if (Number.isSafeInteger(sourceSummary?.revision)) return setSelectedSources(operation, [record]);
-                if (!window.confirm(`${record.enabled ? "Disable" : "Enable"} ${record.publisher} for scheduled collection?`)) return;
+                if (!await confirmAction(`${record.enabled ? "Disable" : "Enable"} ${record.publisher} for scheduled collection?`)) return;
                 await request("source_control", { id: record.id, operation, confirm: true });
                 status.textContent = "Saved. The change takes effect on the next scheduled conflict collection.";
             });
@@ -533,7 +589,7 @@ async function sourceRegistryRequest(operation, data = {}) {
     const result = response.headers.get("Content-Type")?.includes("application/json") ? await response.json() : null;
     if (response.ok) return result;
     if (result?.exact) {
-        throw new Error(`Duplicate feed. ${result.exact.map(duplicateDescription).join(" · ")}`);
+        throw Object.assign(new Error("Duplicate feed"), { matches: result.exact, submitted: result.submitted });
     }
     const errors = {
         source_invalid_workbook: "The workbook is invalid, exceeds a limit, or contains formulas or external links.",
@@ -567,8 +623,43 @@ function openSourceEditor(record = {}, correction = null) {
             (field.name === "enabled" && !record.sourceControl?.manageable));
     }
     $("source-editor-title").textContent = correction ? `Correct Row ${correction}` : record.id ? "Edit Source" : "Add Source";
-    form.hidden = false;
+    dirtyDialogs.delete("source-editor-dialog");
+    openDialog("source-editor-dialog");
     form.elements.publisher.focus();
+}
+
+function showSourceDetails(title, fields, articles = []) {
+    $("source-detail-title").textContent = title;
+    const list = $("source-detail-fields");
+    list.replaceChildren();
+    for (const [label, value] of fields) if (value != null && value !== "") {
+        add(list, "dt", label);
+        add(list, "dd", value);
+    }
+    const previews = $("source-test-articles");
+    previews.replaceChildren();
+    for (const article of articles) {
+        if (!/^https:\/\//i.test(article.url)) continue;
+        const link = add(add(previews, "p"), "a", article.title);
+        link.href = article.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+    }
+    openDialog("source-detail-dialog");
+}
+function reviewPermission(current) {
+    const value = $("permission-value");
+    const attestation = $("permission-attestation");
+    value.value = ["approved", "unconfirmed", "restricted"].includes(current) ? current : "unconfirmed";
+    attestation.checked = false;
+    attestation.required = value.value === "approved";
+    const dialog = openDialog("permission-dialog");
+    return new Promise(resolve => dialog.addEventListener("close", () =>
+        resolve(dialog.returnValue === "save" ? { permission: value.value, attributionConfirmed: attestation.checked } : null), { once: true }));
+}
+function updateSourceSelectionButtons() {
+    const empty = !sourceSummary || visibleSourceSelection().length === 0;
+    for (const operation of ["test", "enable", "disable"]) $("source-" + operation + "-selected").disabled = empty;
 }
 
 function duplicateDescription(match) {
@@ -579,11 +670,10 @@ function duplicateDescription(match) {
 function showExistingSource(match) {
     const record = sourceSummary.sources.find(item => item.job === match.pipeline && item.id === match.id);
     if (!record) return;
-    $("source-query").value = record.id;
-    for (const id of ["source-region", "source-status", "source-type", "source-permission"]) $(id).value = "";
-    expandedSourceRegions.add(record.region || "Unspecified");
-    renderSourceRows();
-    $("source-query").focus();
+    showSourceDetails(record.publisher, [
+        ["Source ID", record.id], ["URL", record.endpoint], ["Pipeline", record.job],
+        ["Region", record.region], ["Category", record.category], ["Status", record.enabled ? "Enabled" : "Disabled"],
+    ]);
 }
 
 function probeDescription(result) {
@@ -659,7 +749,9 @@ function renderSourcePreview(preview, keepSelection = false) {
             });
         }
     }
-    $("source-import-preview").hidden = false;
+    if (available.length) dirtyDialogs.add("source-import-preview");
+    else dirtyDialogs.delete("source-import-preview");
+    openDialog("source-import-preview");
 }
 
 const visibleSourceSelection = () => sourceSummary.sources.filter(row => selectedSources.has(`${row.job}/${row.id}`));
@@ -667,6 +759,7 @@ const visibleSourceSelection = () => sourceSummary.sources.filter(row => selecte
 async function testSelectedSources(records) {
     if (!records.length || records.length > 25) throw new Error("Select 1 to 25 sources.");
     const results = [];
+    const articles = [];
     for (const [index, row] of records.entries()) {
         status.textContent = `Testing ${row.publisher} (${index + 1} of ${records.length}).`;
         const test = () => row.runtimeMode === "managed" ? sourceRegistryRequest("test", { keys: [`${row.job}/${row.id}`] }) :
@@ -680,23 +773,26 @@ async function testSelectedSources(records) {
                 await new Promise(resolve => setTimeout(resolve, 60_000));
                 result = await test();
             }
-            results.push(`${row.publisher} · ${probeDescription(result.validation || result)}`);
-        } catch (error) { results.push(`${row.publisher} · ${error.message}`); }
+            const validation = result.validation || result;
+            results.push([row.publisher, probeDescription(validation)]);
+            articles.push(...(validation.previews || []));
+        } catch (error) { results.push([row.publisher, error.message]); }
     }
     await loadView();
-    status.textContent = results.join(" | ");
+    showSourceDetails("Source Test Results", results, articles);
 }
 
 async function setSelectedSources(operation, records) {
     if (!records.length || records.length > 25) throw new Error("Select 1 to 25 sources.");
-    if (!window.confirm(`${operation === "enable" ? "Enable" : "Disable"} ${records.length} selected source(s)?`)) return;
+    if (!await confirmAction(`${operation === "enable" ? "Enable" : "Disable"} ${records.length} selected source(s)?`)) return;
     await sourceRegistryRequest(operation, { keys: records.map(row => `${row.job}/${row.id}`), confirm: true });
     await loadView();
-    status.textContent = "Source configuration saved.";
+    notify("Source configuration saved.", "success");
 }
 
 function renderSourceSummary(data) {
     sourceSummary = data;
+    updateSourceSelectionButtons();
     $("source-management").hidden = !Number.isSafeInteger(data.revision);
     $("source-review-count").parentElement.hidden = Number.isSafeInteger(data.revision);
     const { totals, quota, conflictCycle, productivity72h } = data;
@@ -747,7 +843,6 @@ async function loadView() {
     const selected = view;
     const version = ++viewVersion;
     $("overview").hidden = selected !== "overview";
-    $("composer").hidden = selected !== "composer";
     $("sources").hidden = selected !== "sources";
     $("directory").hidden = !headings[selected];
     $("search").hidden = !isPeopleView(selected);
@@ -764,17 +859,9 @@ async function loadView() {
         if (version === viewVersion) renderSourceSummary(data);
         return;
     }
-    if (selected === "composer" || selected === "campaign") {
+    if (selected === "campaign") {
         templates ??= await request("templates");
         if (version !== viewVersion) return;
-    }
-    if (selected === "composer") {
-        if (!message.elements.template.options.length) {
-            for (const template of templates.templates) add(message.elements.template, "option", template.subject).value = template.id;
-            $("test-send").disabled = !templates.testDelivery;
-            selectTemplate();
-        }
-        return;
     }
     const data = await request(selected, { offset, search: $("query").value, filter: $("filter").value,
         role: $("role-filter").value, verification: $("verification-filter").value,
@@ -786,6 +873,16 @@ async function loadView() {
 }
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => run(async () => {
+    if (button.dataset.view === "composer") {
+        templates ??= await request("templates");
+        if (!message.elements.template.options.length) {
+            for (const template of templates.templates) add(message.elements.template, "option", template.subject).value = template.id;
+            $("test-send").disabled = !templates.testDelivery;
+            selectTemplate();
+        }
+        openDialog("composer");
+        return;
+    }
     view = button.dataset.view;
     offset = 0;
     $("query").value = "";
@@ -817,7 +914,7 @@ $("apply-bulk").addEventListener("click", () => run(async () => {
     const ids = [...selection];
     const operation = $("bulk-operation").value;
     const [label, consequence] = directoryActions[operation];
-    if (!window.confirm(`${label} for ${ids.length} selected records? ${consequence}`)) return;
+    if (!await confirmAction(`${label} for ${ids.length} selected records? ${consequence}`)) return;
     button.disabled = true;
     try {
         const receipt = await request("bulk", { kind, ids, operation, confirm: true });
@@ -838,7 +935,11 @@ $("apply-bulk").addEventListener("click", () => run(async () => {
     } finally { button.disabled = false; }
 }));
 message.addEventListener("submit", event => event.preventDefault());
-message.addEventListener("input", () => { invalidateReview(); queuePreview(); });
+message.addEventListener("input", () => {
+    dirtyDialogs.add("composer");
+    invalidateReview();
+    queuePreview();
+});
 message.elements.template.addEventListener("change", selectTemplate);
 document.querySelectorAll("[data-size]").forEach(button => button.addEventListener("click", () => {
     $("preview").classList.toggle("mobile", button.dataset.size === "mobile");
@@ -847,7 +948,9 @@ document.querySelectorAll("[data-size]").forEach(button => button.addEventListen
 $("source-query").addEventListener("input", renderSourceRows);
 for (const id of ["source-region", "source-type", "source-status", "source-permission", "source-sort", "source-coverage-sort"]) $(id).addEventListener("change", renderSourceRows);
 $("source-add").addEventListener("click", () => openSourceEditor());
-$("source-editor-cancel").addEventListener("click", () => { $("source-editor").hidden = true; });
+$("source-editor").addEventListener("input", () => dirtyDialogs.add("source-editor-dialog"));
+$("source-editor-cancel").addEventListener("click", () => void closeAdminDialog($("source-editor-dialog")));
+$("permission-value").addEventListener("change", event => { $("permission-attestation").required = event.target.value === "approved"; });
 $("source-editor").addEventListener("submit", event => {
     event.preventDefault();
     run(async () => {
@@ -858,7 +961,8 @@ $("source-editor").addEventListener("submit", event => {
         const correction = sourceEditing.correction;
         const data = correction ? await sourceRegistryRequest("correct_row", { preview: sourceImport.id, row: correction, values }) :
             await sourceRegistryRequest("preview", { rows: [values] });
-        $("source-editor").hidden = true;
+        dirtyDialogs.delete("source-editor-dialog");
+        $("source-editor-dialog").close();
         renderSourcePreview(data);
     });
 });
@@ -888,14 +992,16 @@ $("source-remove-duplicates").addEventListener("click", event => {
     event.target.textContent = hideSourceDuplicates ? "Show Exact Duplicates" : "Hide Exact Duplicates";
     renderSourcePreview(sourceImport, true);
 });
-$("source-import-cancel").addEventListener("click", () => { $("source-import-preview").hidden = true; sourceImport = null; });
+$("source-import-cancel").addEventListener("click", () => void closeAdminDialog($("source-import-preview")));
+$("source-import-preview").addEventListener("close", () => { if (!$("source-import-preview").open) sourceImport = null; });
 $("source-import-apply").addEventListener("click", () => run(async () => {
-    if (!window.confirm(`Apply ${selectedImportRows.size} selected source changes?`)) return;
+    if (!await confirmAction(`Apply ${selectedImportRows.size} selected source changes?`)) return;
     const result = await sourceRegistryRequest("apply", { preview: sourceImport.id, rows: [...selectedImportRows], confirm: true });
-    $("source-import-preview").hidden = true;
+    dirtyDialogs.delete("source-import-preview");
+    $("source-import-preview").close();
     sourceImport = null;
     await loadView();
-    status.textContent = `Saved source configuration revision ${result.revision}.`;
+    notify(`Saved source configuration revision ${result.revision}.`, "success");
 }));
 $("source-test-import").addEventListener("click", () => run(async () => {
     const previewId = sourceImport.id;
@@ -944,13 +1050,13 @@ $("source-history").addEventListener("click", () => run(async () => {
         for (const value of [timestamp(entry.created_at), entry.actor_id, entry.operation, entry.added, entry.modified,
             entry.result, entry.revision, entry.previous_revision]) cell(row, value);
         actionButton(cell(row, ""), "Restore Previous Configuration", async () => {
-            if (!window.confirm(`Restore the configuration before revision ${entry.revision}?`)) return;
+            if (!await confirmAction(`Restore the configuration before revision ${entry.revision}?`)) return;
             await sourceRegistryRequest("restore", { expectedRevision: sourceSummary.revision, revision: entry.revision, confirm: true });
-            $("source-history-view").hidden = true;
+            $("source-history-view").close();
             await loadView();
         });
     }
-    $("source-history-view").hidden = false;
+    openDialog("source-history-view");
 }));
 $("export-html").addEventListener("click", () => {
     if (!previewHtml) return;
@@ -962,7 +1068,7 @@ $("export-html").addEventListener("click", () => {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 $("test-send").addEventListener("click", () => run(async () => {
-    if (!message.reportValidity() || !window.confirm("Send this test to the configured test mailbox?")) return;
+    if (!message.reportValidity() || !await confirmAction("Send this test to the configured test mailbox?")) return;
     const result = await request("test_send", { confirm: true, content: fields() });
     status.textContent = result.outcome === "accepted" ? "SES accepted the test email." : "Test delivery could not be confirmed.";
 }));
@@ -977,10 +1083,11 @@ $("review").addEventListener("click", () => run(async () => {
     if (!templates.campaigns) status.textContent = "Campaign delivery is disabled.";
 }));
 $("approve").addEventListener("click", () => run(async () => {
-    if (!review || !window.confirm(`Approve this campaign for ${review.recipientCount} subscribers? Delivery is started separately from Campaigns.`)) return;
+    if (!review || !await confirmAction(`Approve this campaign for ${review.recipientCount} subscribers? Delivery is started separately from Campaigns.`)) return;
     await request("approve", { id: review.id, count: review.recipientCount, reviewVersion: review.reviewVersion, confirm: true });
     invalidateReview();
-    status.textContent = "Campaign approved. Open Campaigns to start delivery.";
+    dirtyDialogs.delete("composer");
+    notify("Campaign approved. Open Campaigns to start delivery.", "success");
 }));
 $("sign-out").addEventListener("click", () => run(async () => {
     const response = await fetch("/api/stratops/accounts/logout", {

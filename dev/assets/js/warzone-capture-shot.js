@@ -78,7 +78,13 @@ async function captureShot(viewer, buttons = [], options = {}) {
 }
 
 async function composeCaptureBlob(viewer) {
-    const output = await copyNextSceneFrame(viewer);
+    let visibleEsri;
+    const output = await copyNextSceneFrame(viewer, () => {
+        const logo = document.querySelector('#warzone-map-credits img[alt="Esri"]');
+        if (logo?.getClientRects().length && isVisibleCaptureLayer(logo) && isVisibleCaptureLayer(logo.parentElement)) {
+            visibleEsri = { src: logo.currentSrc || logo.src, label: "Esri" };
+        }
+    });
     assertCaptureReadable(output, "map imagery");
     const width = output.width;
     const height = output.height;
@@ -87,7 +93,7 @@ async function composeCaptureBlob(viewer) {
     await waitForOverlayFrame();
     await drawOperationalOverlayLayers(ctx, output, viewer.scene.canvas);
     await drawBranding(ctx, width, height);
-    await paintMapCaptureCredits(ctx, output);
+    await paintMapCaptureCredits(ctx, output, { compact: true, visibleEsri });
     assertCaptureReadable(output, "branding");
     return new Promise((resolve, reject) => {
         try {
@@ -131,7 +137,7 @@ async function drawOperationalOverlayLayers(ctx, output, sourceCanvas) {
         const rect = layer.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
         try {
-            const image = await rasterizeDomLayer(layer, rect);
+            const image = await rasterizeDomLayer(layer, rect, Math.max(scaleX, scaleY));
             if (!image) continue;
             ctx.drawImage(
                 image,
@@ -154,9 +160,10 @@ function isVisibleCaptureLayer(layer) {
     return style.display !== "none" && style.visibility !== "hidden" && Number(style.opacity || 1) > 0;
 }
 
-function rasterizeDomLayer(layer, rect) {
+async function rasterizeDomLayer(layer, rect, scale) {
     const clone = layer.cloneNode(true);
     inlineComputedTree(layer, clone);
+    await bakeObservationIcons(layer, clone, scale);
     clone.removeAttribute("id");
     clone.setAttribute("aria-hidden", "true");
     clone.style.position = "absolute";
@@ -173,7 +180,7 @@ function rasterizeDomLayer(layer, rect) {
     wrapper.style.overflow = "visible";
     wrapper.appendChild(clone);
     const serialized = new XMLSerializer().serializeToString(wrapper);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(rect.width)}" height="${Math.ceil(rect.height)}" viewBox="0 0 ${rect.width} ${rect.height}"><foreignObject width="100%" height="100%">${serialized}</foreignObject></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(rect.width * scale)}" height="${Math.ceil(rect.height * scale)}" viewBox="0 0 ${rect.width} ${rect.height}"><foreignObject width="100%" height="100%">${serialized}</foreignObject></svg>`;
     // A serialized SVG data URL avoids foreignObject/blob canvas-taint differences
     // between browsers. External resources remain subject to normal SVG/CORS restrictions.
     const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -187,6 +194,44 @@ function rasterizeDomLayer(layer, rect) {
         };
         image.src = url;
     });
+}
+
+async function bakeObservationIcons(layer, clone, scale) {
+    const selector = ".wzhs-satellite-observation__icon";
+    const originals = [...layer.querySelectorAll(selector)];
+    const copies = [...clone.querySelectorAll(selector)];
+    const rendered = new Map();
+    await Promise.all(originals.map(async (icon, index) => {
+        if (!icon.getClientRects().length) return;
+        const style = window.getComputedStyle(icon);
+        const mask = [style.maskImage, style.webkitMaskImage].find(value => value?.startsWith("url("));
+        const maskUrl = /^url\(["']?(.*?)["']?\)$/.exec(mask || "")?.[1];
+        if (!maskUrl) return;
+        const width = Math.ceil(parseFloat(style.width) * scale);
+        const height = Math.ceil(parseFloat(style.height) * scale);
+        if (!(width > 0 && height > 0)) return;
+        const key = JSON.stringify([maskUrl, style.backgroundColor, width, height]);
+        if (!rendered.has(key)) rendered.set(key, (async () => {
+            const image = await loadImage(maskUrl);
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            const fit = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+            const w = image.naturalWidth * fit;
+            const h = image.naturalHeight * fit;
+            ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+            ctx.globalCompositeOperation = "source-in";
+            ctx.fillStyle = style.backgroundColor;
+            ctx.fillRect(0, 0, width, height);
+            return canvas.toDataURL("image/png");
+        })());
+        const copy = copies[index];
+        const image = await rendered.get(key);
+        copy.style.setProperty("mask-image", "none", "important");
+        copy.style.setProperty("-webkit-mask-image", "none", "important");
+        copy.style.setProperty("background", `center / contain no-repeat url("${image}")`, "important");
+    }));
 }
 
 function inlineComputedTree(source, clone) {
@@ -253,26 +298,36 @@ export function copyNextSceneFrame(viewer, onFrame) {
 export function readMapCaptureCredits(container) {
     if (!container) return [];
     const elements = container.querySelectorAll(".cesium-widget-credits .cesium-credit-wrapper, .cesium-credit-lightbox li, #wz-selfhosted-terrain-credit");
-    const unique = new Map();
+    const entries = [];
+    const seenText = new Set();
+    const seenImages = new Set();
     for (const element of elements) {
         const text = element.textContent.replace(/\s+/g, " ").trim();
-        const logos = [...element.querySelectorAll("img")].filter(image => image.src).map(image => ({
-            src: image.currentSrc || image.src,
-            label: image.title || image.alt || image.closest("a")?.hostname || "",
-        }));
-        if (text || logos.length) unique.set(JSON.stringify({ text, logos }), { text, logos });
+        const logos = [...element.querySelectorAll("img")].flatMap(image => {
+            const src = image.currentSrc || image.src;
+            if (!src || seenImages.has(src)) return [];
+            seenImages.add(src);
+            return [{ src, label: image.title || image.alt || image.closest("a")?.hostname || "" }];
+        });
+        const uniqueText = seenText.has(text) ? "" : text;
+        if (text) seenText.add(text);
+        if (uniqueText || logos.length) entries.push({ text: uniqueText, logos });
     }
-    return [...unique.values()];
+    return entries;
 }
 
-export async function paintMapCaptureCredits(ctx, frame, { top, right = false } = {}) {
-    const credits = capturedMapCredits.get(frame) || [];
+export async function paintMapCaptureCredits(ctx, frame, { top, right = false, compact = false, visibleEsri } = {}) {
+    const credits = [...(capturedMapCredits.get(frame) || [])];
+    if (visibleEsri?.src && !credits.some(({ logos }) => logos.some(logo =>
+        logo.src === visibleEsri.src || /\besri\b/i.test(logo.label)))) {
+        credits.push({ text: "", logos: [visibleEsri] });
+    }
     if (!credits.length) return;
     const { width, height } = ctx.canvas;
     const scale = Math.max(1, Math.min(2, width / 1200));
-    const padding = 8 * scale;
+    const padding = (compact ? 6 : 8) * scale;
     const gap = 5 * scale;
-    const rowHeight = 22 * scale;
+    const rowHeight = (compact ? 20 : 22) * scale;
     const maxWidth = Math.floor(width * (top == null ? 0.7 : 0.48)) - padding * 2;
     const rows = [];
     const entries = await Promise.all(credits.map(async ({ text, logos }) => ({
@@ -310,10 +365,15 @@ export async function paintMapCaptureCredits(ctx, frame, { top, right = false } 
         const x = right ? width - boxWidth - padding : padding;
         const y = top ?? height - boxHeight - padding;
         if (y < 0 || y + boxHeight > height) throw new Error("Capture is too small to display the map attribution.");
-        ctx.fillStyle = "#111820";
-        ctx.fillRect(x, y, boxWidth, boxHeight);
+        ctx.fillStyle = compact ? "rgba(17, 24, 32, .88)" : "#111820";
+        if (!compact) ctx.fillRect(x, y, boxWidth, boxHeight);
         ctx.fillStyle = "#fff";
-        rows.forEach(({ parts }, index) => {
+        rows.forEach(({ parts, width: rowWidth }, index) => {
+            if (compact) {
+                ctx.fillStyle = "rgba(17, 24, 32, .88)";
+                ctx.fillRect(x, y + index * rowHeight, rowWidth + padding * 2, rowHeight + padding / rows.length);
+                ctx.fillStyle = "#fff";
+            }
             let left = x + padding;
             const center = y + padding / 2 + rowHeight * (index + 0.5);
             for (const part of parts) {
