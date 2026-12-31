@@ -28,15 +28,19 @@ export function newsletterSettings(env = process.env) {
     const username = env.STRATOPS_NEWSLETTER_SMTP_USER;
     const password = env.STRATOPS_NEWSLETTER_SMTP_PASSWORD;
     const databaseConfigured = Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
-    const mailReady = Boolean(env.STRATOPS_NEWSLETTER_SES_ENABLED === "true" &&
-            env.STRATOPS_NEWSLETTER_SENDER_VERIFIED === "true" &&
-            sesEndpoint.test(smtp) && smtp === smtp.trim() &&
-            from === stratopsSender && validSenderDetail(senderIdentity, 160) &&
-            username && !username.includes(":") && password);
+    const mailBlock = [
+        [env.STRATOPS_NEWSLETTER_SES_ENABLED === "true", "newsletter_ses_disabled"],
+        [env.STRATOPS_NEWSLETTER_SENDER_VERIFIED === "true", "newsletter_sender_unverified"],
+        [sesEndpoint.test(smtp) && smtp === smtp.trim(), "newsletter_smtp_endpoint_invalid"],
+        [from === stratopsSender, "newsletter_from_invalid"],
+        [validSenderDetail(senderIdentity, 160), "newsletter_sender_identity_invalid"],
+        [username && !username.includes(":") && password, "newsletter_smtp_credentials_invalid"],
+    ].find(([ready]) => !ready)?.[1];
+    const mailReady = !mailBlock;
     return {
         secret: databaseConfigured ? secret : null,
         enabled: Boolean(databaseConfigured && secret && env.STRATOPS_NEWSLETTER_ENABLED === "true" && mailReady),
-        mailReady,
+        mailReady, mailBlock,
         smtp, senderIdentity, mailingAddress, username, password,
     };
 }

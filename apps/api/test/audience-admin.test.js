@@ -7,6 +7,7 @@ import { runInNewContext } from "node:vm";
 import express from "express";
 import { mountAudienceAdmin } from "../src/routes.audience-admin.js";
 import { createAudienceSourceAdmin } from "../src/audience-source-admin.js";
+import { newsletterUnsubscribeUrl, sendConfirmation } from "../src/routes.newsletter.js";
 import { sendStratOpsMail } from "../src/stratops-mail.js";
 
 const origin = "https://app.stratops.space";
@@ -406,9 +407,88 @@ test("uncertain SMTP handoff is recorded with no second send and disabled campai
             senderIdentity: "Fixture sender", mailingAddress: "[Your mailing address]" } } });
     assert.equal((await placeholder.request({ action: "reserve", id, confirm: true })).status, 503);
     assert.equal((await placeholder.request({ action: "test_send", content, confirm: true })).status, 503);
-    assert.equal((await placeholder.request({ action: "send_confirmation", kind: "subscribers", id, confirm: true })).status, 503);
+    const blocked = await placeholder.request({ action: "send_confirmation", kind: "subscribers", id, confirm: true });
+    assert.equal(blocked.status, 503);
+    assert.deepEqual(await blocked.json(), { error: "newsletter_mailing_details_required" });
     assert.deepEqual(placeholder.calls, ["authorize", "authorize", "authorize"]);
     assert.deepEqual(placeholder.mail, []);
+});
+
+test("eligible confirmation resends use the automatic email, with or without a configured address", async (t) => {
+    const email = "reader@example.test";
+    for (const mailingAddress of ["", "Fixture mailing address"]) {
+        const mail = { mailReady: true, secret: Buffer.alloc(32), senderIdentity: "Fixture sender", mailingAddress };
+        const settings = { enabled: true, originKey, addressFreeConfirmationResends: true, mail };
+        let digest;
+        let eligible = true;
+        const outcomes = [];
+        const messages = [];
+        const capture = async (recipient, policy) => {
+            await sendConfirmation(mail, recipient, () => {
+                const child = new EventEmitter();
+                child.stdin = new EventEmitter();
+                child.stdin.end = (wire) => {
+                    const boundary = wire.match(/multipart\/alternative; boundary="([^"]+)"/)[1];
+                    messages.push(wire.split(`--${boundary}`).slice(1, 3)
+                        .map(part => Buffer.from(part.split("\r\n\r\n")[1].trim(), "base64").toString()));
+                    child.emit("close", 0);
+                };
+                return child;
+            }, policy);
+        };
+        const { request } = await fixture(t, (action, data) => {
+            if (action === "authorize") return { authorized: true };
+            if (action === "confirmation_result") {
+                outcomes.push(data.outcome);
+                return { ok: true };
+            }
+            if (action === "confirmation_recipient") {
+                assert.deepEqual(data, { id: "42", subscriber: id, digest });
+                return eligible ? { id, email } : null;
+            }
+            digest = data.digest;
+            return { ok: true, results: [{ id, result: "confirmation_reserved" }],
+                confirmations: [{ target: id, recipient: { id }, auditId: "42" }] };
+        }, { settings, sendSubscriptionConfirmation: async (recipient, policy) => {
+            assert.equal(createHash("sha256").update(recipient.confirmation).digest("hex"), digest);
+            await capture(recipient, policy);
+            await capture(recipient);
+        } });
+        const resend = { action: "send_confirmation", kind: "subscribers", id, confirm: true };
+        assert.equal((await (await request(resend)).json()).results[0].result, "confirmation_sent");
+        assert.equal(messages.length, 2);
+        assert.deepEqual(messages[0], messages[1]);
+        for (const part of messages[0]) {
+            assert.doesNotMatch(part, /Fixture mailing address/);
+            assert.match(part, /newsletter-confirm=[A-Za-z0-9_-]{43}/);
+            assert.ok(part.includes(newsletterUnsubscribeUrl(id, mail.secret)));
+        }
+        assert.match(messages[0][1], /stratops-full-logo\.png/);
+        eligible = false;
+        assert.equal((await (await request(resend)).json()).results[0].result, "confirmation_cancelled");
+        assert.equal(messages.length, 2);
+        assert.deepEqual(outcomes, ["sent", "cancelled"]);
+        if (!mailingAddress) {
+            const subscribe = await request({ ...resend, action: "subscribe" });
+            assert.equal(subscribe.status, 503);
+            assert.deepEqual(await subscribe.json(), { error: "newsletter_mailing_details_required" });
+        }
+    }
+});
+
+test("blocked confirmation resends report the failed prerequisite to authorized administrators", async (t) => {
+    for (const [mail, error] of [
+        [{ mailReady: false, mailBlock: "newsletter_sender_unverified" }, "newsletter_sender_unverified"],
+        [{ mailReady: true }, "newsletter_signing_unavailable"],
+    ]) {
+        const { request, calls } = await fixture(t, undefined, {
+            settings: { enabled: true, originKey, addressFreeConfirmationResends: true, mail },
+        });
+        const response = await request({ action: "send_confirmation", kind: "subscribers", id, confirm: true });
+        assert.equal(response.status, 503);
+        assert.deepEqual(await response.json(), { error });
+        assert.deepEqual(calls, ["authorize"]);
+    }
 });
 
 test("campaign SMTP builds multipart email with intact text, HTML and Unicode subject", async () => {

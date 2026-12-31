@@ -31,6 +31,7 @@ function adminSettings(env) {
         enabled: env.STRATOPS_AUDIENCE_ADMIN_ENABLED === "true" && env.STRATOPS_ACCOUNTS_ENABLED === "true",
         campaignsEnabled: env.STRATOPS_AUDIENCE_CAMPAIGNS_ENABLED === "true" &&
             env.STRATOPS_AUDIENCE_COMPLIANCE_VERIFIED === "true" && mail.mailReady && Boolean(mail.secret),
+        addressFreeConfirmationResends: env.STRATOPS_AUDIENCE_ADDRESS_FREE_CONFIRMATION_RESENDS === "true",
         testRecipient: env.STRATOPS_AUDIENCE_TEST_RECIPIENT?.trim(),
         originKey: env.STRATOPS_ACCOUNTS_ORIGIN_KEY,
         mail,
@@ -46,7 +47,7 @@ export function audienceAdminRouter({
     getDb = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
         { auth: { autoRefreshToken: false, persistSession: false } }),
     send = (message) => sendStratOpsMail(settings.mail, message),
-    sendSubscriptionConfirmation = (recipient) => sendConfirmation(settings.mail, recipient, undefined, { requireMailingAddress: true }),
+    sendSubscriptionConfirmation = (recipient, policy) => sendConfirmation(settings.mail, recipient, undefined, policy),
     clock = Date.now,
     sourceSummary = createAudienceSourceSummary({ clock }),
     sourceAdmin = createAudienceSourceAdmin(),
@@ -156,10 +157,14 @@ export function audienceAdminRouter({
             return res.sendStatus(400);
         }
         const tokens = new Map();
+        const requireMailingAddress = operation !== "send_confirmation" || settings.addressFreeConfirmationResends !== true;
         if (["subscribe", "send_confirmation"].includes(operation)) {
-            if (!settings.mail?.mailReady || !settings.mail.secret || !hasMailingDetails(settings.mail)) {
+            const block = !settings.mail?.mailReady ? settings.mail?.mailBlock || "newsletter_smtp_unavailable"
+                : !settings.mail.secret ? "newsletter_signing_unavailable"
+                    : requireMailingAddress && !hasMailingDetails(settings.mail) ? "newsletter_mailing_details_required" : null;
+            if (block) {
                 if (!(await authorized(session))) return res.sendStatus(403);
-                return res.status(503).json({ error: "delivery_disabled" });
+                return res.status(503).json({ error: block });
             }
             for (const id of new Set(ids.map(id => id.toLowerCase()))) tokens.set(id, randomBytes(32).toString("base64url"));
         }
@@ -169,11 +174,11 @@ export function audienceAdminRouter({
         if (!tokens.size) return applyDirectoryUpdate(session, action, data, tokens, res);
         if (confirmationSending >= 2) return res.status(429).json({ error: "busy" });
         confirmationSending++;
-        try { return await applyDirectoryUpdate(session, action, data, tokens, res); }
+        try { return await applyDirectoryUpdate(session, action, data, tokens, res, { requireMailingAddress }); }
         finally { confirmationSending--; }
     }
 
-    async function applyDirectoryUpdate(session, action, data, tokens, res) {
+    async function applyDirectoryUpdate(session, action, data, tokens, res, policy) {
         const result = await rpc(session, action, data, true);
         if (result == null) return res.sendStatus(403);
         if (result.error) return res.status(409).json({ error: result.error });
@@ -184,11 +189,12 @@ export function audienceAdminRouter({
             let outcome = "unconfirmed";
             const confirmation = tokens.get(target);
             try {
+                // The directory RPC rechecks the recorded signup consent, pending status, and current token before SMTP.
                 const current = confirmation && await rpc(session, "confirmation_recipient", {
                     id: auditId, subscriber: recipient.id, digest: sha256(confirmation),
                 }, true);
                 if (validAddress(current?.email)) {
-                    await sendSubscriptionConfirmation({ ...current, confirmation });
+                    await sendSubscriptionConfirmation({ ...current, confirmation }, policy);
                     outcome = "sent";
                 } else outcome = "cancelled";
             } catch { /* A handoff without a receipt is never automatically retried. */ }
