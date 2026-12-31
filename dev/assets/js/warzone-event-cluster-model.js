@@ -166,6 +166,13 @@ function isPointClusterEligible(event = {}) {
 }
 
 function classifyEventDomain(event = {}) {
+    const incident = getIncidentClassification(event);
+    if (incident) {
+        if (["missile", "cruise", "ballistic", "supersonic", "subsonic", "hypersonic", "rocket"].includes(incident.method)) return HOTSPOT_DOMAINS.MISSILE;
+        if (incident.method === "artillery") return HOTSPOT_DOMAINS.ARTILLERY;
+        if (["airstrike", "kamikaze", "drone"].includes(incident.method)) return HOTSPOT_DOMAINS.AIR;
+        return HOTSPOT_DOMAINS.STRIKE;
+    }
     const category = normalizeText(event.category || event.domain || "").replace(/ /g, "_");
     const subcategory = normalizeText(event.subcategory || event.subtype || "").replace(/ /g, "_");
     const weapon = normalizeText(event.weapon_type || "").replace(/ /g, "_");
@@ -548,3 +555,4 @@ export {
     weightedSphericalCentroid,
 };
 import { getEventDisplayAnchor, shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { getIncidentClassification } from "../../../apps/shared/incident-classification.js";

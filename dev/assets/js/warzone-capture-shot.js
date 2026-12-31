@@ -325,10 +325,11 @@ export async function paintMapCaptureCredits(ctx, frame, { top, right = false, c
     if (!credits.length) return;
     const { width, height } = ctx.canvas;
     const scale = Math.max(1, Math.min(2, width / 1200));
-    const padding = (compact ? 6 : 8) * scale;
-    const gap = 5 * scale;
-    const rowHeight = (compact ? 20 : 22) * scale;
-    const maxWidth = Math.floor(width * (top == null ? 0.7 : 0.48)) - padding * 2;
+    const padding = compact ? 0 : 8 * scale;
+    const gap = (compact ? 3 : 5) * scale;
+    const rowHeight = (compact ? 12 : 22) * scale;
+    const logoHeightLimit = (compact ? 10 : 18) * scale;
+    const maxWidth = Math.floor(width * (compact ? 0.2 : top == null ? 0.7 : 0.48)) - padding * 2;
     const rows = [];
     const entries = await Promise.all(credits.map(async ({ text, logos }) => ({
         text,
@@ -342,14 +343,16 @@ export async function paintMapCaptureCredits(ctx, frame, { top, right = false, c
     })));
     ctx.save();
     try {
-        ctx.font = `${13 * scale}px system-ui, sans-serif`;
+        ctx.font = `${(compact ? 10 : 13) * scale}px system-ui, sans-serif`;
         ctx.textBaseline = "middle";
         let row = [], rowWidth = 0;
         for (const { text, logos } of entries) {
             const parts = [...logos, ...text.split(" ").filter(Boolean).map(word => ({ text: word }))];
             if (row.length) parts.unshift({ text: "·" });
             for (const part of parts) {
-                const width = part.image ? Math.min(maxWidth, 18 * scale * part.image.naturalWidth / part.image.naturalHeight) : Math.min(maxWidth, ctx.measureText(part.text).width);
+                const width = part.image
+                    ? Math.min(maxWidth, logoHeightLimit * part.image.naturalWidth / part.image.naturalHeight)
+                    : Math.min(maxWidth, ctx.measureText(part.text).width);
                 if (row.length && rowWidth + width > maxWidth) {
                     rows.push({ parts: row, width: rowWidth - gap });
                     row = [];
@@ -362,25 +365,32 @@ export async function paintMapCaptureCredits(ctx, frame, { top, right = false, c
         if (row.length) rows.push({ parts: row, width: rowWidth - gap });
         const boxWidth = Math.max(...rows.map(row => row.width)) + padding * 2;
         const boxHeight = rows.length * rowHeight + padding;
-        const x = right ? width - boxWidth - padding : padding;
-        const y = top ?? height - boxHeight - padding;
+        const edgeScale = Math.min(1, width / 800);
+        const insetX = compact ? 26 * edgeScale : padding;
+        const insetBottom = compact ? 24 * edgeScale : padding;
+        const x = right ? width - boxWidth - insetX : insetX;
+        const y = top ?? height - boxHeight - insetBottom;
         if (y < 0 || y + boxHeight > height) throw new Error("Capture is too small to display the map attribution.");
-        ctx.fillStyle = compact ? "rgba(17, 24, 32, .88)" : "#111820";
-        if (!compact) ctx.fillRect(x, y, boxWidth, boxHeight);
-        ctx.fillStyle = "#fff";
-        rows.forEach(({ parts, width: rowWidth }, index) => {
-            if (compact) {
-                ctx.fillStyle = "rgba(17, 24, 32, .88)";
-                ctx.fillRect(x, y + index * rowHeight, rowWidth + padding * 2, rowHeight + padding / rows.length);
-                ctx.fillStyle = "#fff";
-            }
+        if (compact) {
+            ctx.strokeStyle = "rgba(0, 0, 0, .85)";
+            ctx.lineWidth = 2 * scale;
+            ctx.lineJoin = "round";
+        } else {
+            ctx.fillStyle = "#111820";
+            ctx.fillRect(x, y, boxWidth, boxHeight);
+        }
+        ctx.fillStyle = compact ? "#e7ebef" : "#fff";
+        rows.forEach(({ parts }, index) => {
             let left = x + padding;
             const center = y + padding / 2 + rowHeight * (index + 0.5);
             for (const part of parts) {
                 if (part.image) {
                     const logoHeight = part.width * part.image.naturalHeight / part.image.naturalWidth;
                     ctx.drawImage(part.image, left, center - logoHeight / 2, part.width, logoHeight);
-                } else ctx.fillText(part.text, left, center, part.width);
+                } else {
+                    if (compact) ctx.strokeText(part.text, left, center, part.width);
+                    ctx.fillText(part.text, left, center, part.width);
+                }
                 left += part.width + gap;
             }
         });

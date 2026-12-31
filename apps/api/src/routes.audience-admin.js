@@ -239,7 +239,7 @@ export function audienceAdminRouter({
                     campaigns: campaignsReady, testDelivery: testDeliveryReady });
                 const content = readAudienceMessage(req.body.content);
                 if (!content) return res.sendStatus(400);
-                return res.json({ html: renderAudienceMail(content, { preview: true }).html });
+                return res.json({ html: renderAudienceMail(content, { ...settings.mail, preview: true }).html });
             }
 
             let data = {};

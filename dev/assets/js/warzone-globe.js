@@ -3108,6 +3108,9 @@ function createReportClusterLabel(event = {}) {
 }
 function getEventMarkerText(event = {}) {
     const intelligence = classifyStrikeIntelligence(event);
+    if (event.incident_classification || event.metadata?.incident_classification) {
+        return intelligence.incidentType.replace(/^Reported /, '');
+    }
     if (/interception|debris incident/.test(intelligence.incidentType)) return intelligence.incidentType.replace(/^Reported /, '');
     if (intelligence.incidentType.startsWith('Unconfirmed')) return 'Unconfirmed incident';
     const title = String(event.title || event.display_title || "").toLowerCase();

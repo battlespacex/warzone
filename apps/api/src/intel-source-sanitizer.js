@@ -1,7 +1,8 @@
 import { getPublicEventQuality, retainSyndicationKey } from "./public-event-quality.js";
 import { classifyCyberRelevance } from "../../shared/cyber-relevance.js";
-import { isReviewedIncidentGeography, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography } from "../../shared/event-location-policy.js";
+import { isReviewedIncidentGeography, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography, hasTrustedMapCoordinates } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
+import { getIncidentClassification, incidentClassificationLabel } from "../../shared/incident-classification.js";
 
 function normalizeToken(value = "") {
     return String(value || "")
@@ -1627,6 +1628,7 @@ function buildPublicFullContent(item = {}, summary = "") {
 }
 
 function toPublicIntelWireItem(item = {}, options = {}) {
+    const incident = getIncidentClassification(item);
     const incidentLocation = item.raw?._event_location || {};
     const geo = getReportedGeography(item);
     const inconsistent = geo.conflicting || geo.publisherPoint || geo.malformed || geo.unsafeMethod ||
@@ -1643,6 +1645,10 @@ function toPublicIntelWireItem(item = {}, options = {}) {
     const hasLocationConfidence = Boolean(country && incidentLocation.precision === "LOCAL" &&
         /^text_(?:near_)?(?:city|capital|locality|town)$/i.test(incidentLocation.method || "") &&
         incidentLocation.latitude != null && incidentLocation.longitude != null && !item.raw?._context_only);
+    const hasPlayableLocation = incident && country && !item.raw?._context_only && hasTrustedMapCoordinates({
+        ...item, report_type: 'news', lat: incidentLocation.latitude, lon: incidentLocation.longitude,
+        location_precision: incidentLocation.precision, location_method: incidentLocation.method,
+    });
     const source = sanitizeIntelSource(item);
     const eventQuality = getPublicEventQuality(item);
     const timestamp = item.published_at || null;
@@ -1659,7 +1665,8 @@ function toPublicIntelWireItem(item = {}, options = {}) {
             content: fullContent,
             description: fullContent,
         } : {}),
-        category: item.category || item.source_category || "intel",
+        category: incident?.category || item.category || item.source_category || "intel",
+        ...(incident && { incident_classification: incident, display_category_label: incidentClassificationLabel(incident) }),
         severity: extractSeverity(item),
         location: [level === "city" ? cleanStructuredPlace(incidentLocation.city) :
             level === "administrative" ? region : null, country].filter(Boolean).join(", "),
@@ -1670,6 +1677,9 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         country: stripNonEnglishText(country, "") || null,
         location_precision: level === "city" ? "LOCAL" : level === "exact" ? "EXACT" : country ? "REGIONAL" : null,
         location_level: level,
+        location_method: country ? incidentLocation.method || null : null,
+        ...(hasPlayableLocation && { lat: incidentLocation.latitude, lon: incidentLocation.longitude,
+            event_city: cleanStructuredPlace(incidentLocation.city) }),
         location_policy_version: incidentLocation.policy_version || null,
         location_bounds: country ? getReportedAreaBounds({
             level, event_country: country, bounds: incidentLocation.bounds,

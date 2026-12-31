@@ -33,7 +33,7 @@ test('replay evidence retains unknown origins and disputed attribution independe
     const result = classifyEventReplay({ ...event, verification_state: 'DISPUTED' });
     assert.equal(result.kind, 'cruise'); assert.equal(result.available, true); assert.equal(result.verification, 'DISPUTED');
     assert.equal(result.originRegion, null); assert.equal(result.responsibleParty, null);
-    assert.match(result.classification, /no observed trajectory/);
+    assert.match(result.classification, /no verified impact point or flight path/);
 });
 test('ordinary explosions, artillery, future/undated or unsourced reports do not become aerial replay events', () => {
     for (const patch of [{ weapon_type: 'explosion' }, { weapon_type: 'artillery' }, { occurred_at: null }, { occurred_at: '2100-01-01' }, { source_url: null }, { is_simulation: true }]) assert.equal(classifyEventReplay({ ...event, ...patch }).eligible, false, JSON.stringify(patch));
@@ -138,15 +138,32 @@ test('production impact-ring factory is reused and all its entities are owned an
     assert.ok([...h.entities].every(e => !e.billboard));
     h.replay.clear(); assert.equal(h.entities.size, 0);
 });
-test('Kuwait report text supplies a drone replay and an explicitly illustrative Iran anchor', () => {
+test('stationary impact playback shows the chosen model and pulse without building a route', () => {
+    const h = harness();
+    const point = { lon: 40, lat: 25 };
+    h.replay.load('cruise', point, { effect: 'illustrative-impact', managed: true,
+        illustrationModel: 'Missile-Tomahawk.glb', origin: { lon: 10, lat: 20 } });
+    const model = [...h.entities].find(entity => entity.model);
+    assert.match(model.model.uri, /Missile-Tomahawk\.glb$/);
+    for (const progress of [0, 0.5, 1]) {
+        h.replay.seek(progress);
+        assert.equal(model.position.lat, point.lat);
+        assert.equal(model.position.lon, point.lon);
+        assert.ok([...h.entities].every(entity => !entity.polyline));
+    }
+    assert.ok([...h.entities].some(entity => entity.ellipse?.material));
+    h.replay.dispose();
+    assert.equal(h.entities.size, 0);
+});
+test('Kuwait interception text retains its context without offering a strike animation', () => {
     const report = { ...event, weapon_type: 'unknown', category: 'strike', title: '2 Italians killed after Iranian suicide drones intercepted in Kuwait', summary: 'KPC headquarters hit by an Iranian unmanned aerial vehicle attack in Kuwait City.' };
     const info = classifyEventReplay(report);
-    assert.equal(info.eligible, true); assert.equal(info.kind, 'drone'); assert.equal(info.illustrativeCountry.country, 'IR');
-    assert.equal(info.originRegion, null); assert.equal(info.responsibleParty, null); assert.equal(info.reportedOrigin, null); assert.match(info.classification, /no observed trajectory/);
+    assert.equal(info.eligible, true); assert.equal(info.animationKind, null); assert.equal(info.illustrativeCountry.country, 'IR');
+    assert.equal(info.originRegion, null); assert.equal(info.responsibleParty, null); assert.equal(info.reportedOrigin, null); assert.match(info.classification, /no verified impact point or flight path/);
     const unknown = classifyEventReplay({ ...report, title: 'Drone intercepted in Kuwait', summary: 'A drone hit a building in Kuwait.' });
     assert.equal(unknown.illustrativeCountry, null);
     const missile = classifyEventReplay({ ...report, title: 'Iranian missile hit in Kuwait', summary: '' });
-    assert.equal(missile.kind, 'missile'); assert.equal(missile.illustrativeCountry.country, 'IR');
+    assert.equal(missile.animationKind, 'missile'); assert.equal(missile.illustrativeCountry.country, 'IR');
 });
 test('a labelled country-centre arc starts at its illustrative anchor and ends on the selected event with an attached trail', () => {
     const h = harness(), origin = { lon: 54.931495, lat: 32.166225 }, impact = { lon: 47.98, lat: 29.37 };
@@ -177,6 +194,8 @@ test('public actions use the existing viewer and only frame playback inside the 
         append(...items) { this.children.push(...items); }
         setAttribute(key, value) { this[key] = value; }
         addEventListener(key, callback) { this.events[key] = callback; }
+        cloneNode() { return new Element(); }
+        querySelector(key) { return (this.selectors ||= {})[key] ||= new Element(); }
         remove() { }
     }
     const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js', import.meta.url), 'utf8');
@@ -189,9 +208,10 @@ test('public actions use the existing viewer and only frame playback inside the 
     const viewer = { trackedEntity: { id: 'live-aircraft' }, __warzone: { setEventPresentationFocus: (id, options) => { focused.push(id); focusModes.push(options?.reportedArea === true); } } };
     const body = new Element();
     const context = vm.createContext({
-        FICTIONAL_DEMO, classifyEventReplay, getLocationLevel, reportedAreaRadius: () => 18000, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
+        FICTIONAL_DEMO, classifyEventReplay, getLocationLevel, getReportedAreaBounds: () => null, reportedAreaRadius: () => 18000, readEventLocation: event => event.metadata?.event_location || {}, isUnsafeLocationMethod: () => false, REGIONS: [],
         isRegionTransitionInFlight: () => false, getActiveRegion: () => region, onRegionChange: () => () => { }, controls: new WeakMap(), playGeneration: 0, activeEventId: '', historical: null, playbackNotice: null, replayReportCard: null, unsubscribeAreaRegion: null, unsubscribeAreaPosition: null,
-        document: { body, createElement: () => new Element(), createTextNode: text => ({ textContent: text }), dispatchEvent() { } }, CustomEvent: class { }, finishHistoricalReplay() { context.activeEventId = ''; }, window: { __warzoneViewer: viewer },
+        document: { body, createElement: () => new Element(), createTextNode: text => ({ textContent: text }),
+            getElementById: () => ({ content: { firstElementChild: new Element() } }), dispatchEvent() { } }, CustomEvent: class { }, finishHistoricalReplay() { context.activeEventId = ''; }, window: { __warzoneViewer: viewer },
         getAssetFocusController: () => ({ getState: () => ({ assetId: '' }) }), mountReplayInformation() { },
         REPLAY_MODELS: { drone: 'Drone-Kamikazi.glb' }, replayRegionCenter: () => null, currentReplayStage: () => null, isWithinReplayRegion: (point, region) => point.lat >= region.bounds.minLat && point.lat <= region.bounds.maxLat, readReplayStyle: () => ({ areaRadius: 18000 }),
         createReplayReportContext: () => new Element(),
@@ -207,35 +227,38 @@ test('public actions use the existing viewer and only frame playback inside the 
     const report = { ...event, id: 'kuwait-selected', weapon_type: 'unknown', category: 'strike', title: 'Reported drone strike', lat: 29.37, lon: 47.98 };
     const explosion = { ...report, id: 'unknown-explosion', title: 'Three people injured in a car explosion', summary: 'The cause of the blast is unknown.' };
     const areaOnly = context.mountEventReplayAction(new Element(), explosion);
-    assert.equal(areaOnly.children[0].textContent, 'Reported Area');
-    assert.equal(areaOnly.children.length, 2);
+    assert.equal(areaOnly, null);
     assert.equal(context.mountEventReplayAction(new Element(), explosion, { compact: true }), undefined);
     assert.equal(loads.length, 0);
     const row = context.mountEventReplayAction(new Element(), report);
-    row.children[0].events.click();
+    assert.equal(row, null);
     assert.equal(loads.length, 0);
-    row.children[1].events.click();
+    region = { id: 'authorized', bounds: { minLat: 12, maxLat: 42, minLon: 28, maxLon: 65 } };
+    const action = context.mountEventReplayAction(new Element(), report);
+    assert.equal(action.children[0].children[0].className, 'stratops-ico-next-1');
+    action.children[0].events.click();
     assert.equal(loads.length, 0, 'asset focus protects the operational camera');
     viewer.trackedEntity = null;
-    row.children[1].events.click();
+    const authorizedRegion = region;
+    region = { id: 'external', bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } };
+    action.children[1].events.click();
     assert.equal(loads.length, 0, 'out-of-region area never mounts or moves the operational camera');
-    region = { id: 'authorized', bounds: { minLat: 12, maxLat: 42, minLon: 28, maxLon: 65 } };
-    row.children[1].events.click();
+    region = authorizedRegion;
+    action.children[1].events.click();
     assert.deepEqual({ ...loads[0][1] }, { lon: 47.98, lat: 29.37 });
     assert.equal(loads[0][2].effect, 'reported-area');
     assert.deepEqual(focused, [report.id]);
     assert.deepEqual(order, ['frame', 'play']);
     panels[0].onClose();
-    row.children[0].events.click();
+    action.children[0].events.click();
     assert.deepEqual(focused, [report.id, report.id]);
     assert.deepEqual(focusModes, [true, false]);
     assert.equal(loads[1][0], 'drone');
-    assert.equal(loads[1][1], null);
-    assert.deepEqual({ ...loads[1][2] }, { preview: true, managed: true, presentationAnchor: { lon: 47.98, lat: 29.37 } });
+    assert.deepEqual({ ...loads[1][1] }, { lon: 47.98, lat: 29.37 });
+    assert.deepEqual({ ...loads[1][2] }, { effect: 'illustrative-impact', managed: true, illustrationModel: 'Drone-MQ9.glb' });
     assert.deepEqual(order.slice(-2), ['frame', 'play']);
     const [notice, card] = body.children.slice(-2);
-    assert.equal(notice.children.length, 1);
-    assert.equal(notice.children[0].children[1].children.length, 1);
+    assert.match(notice.querySelector('.wz-widget-title').textContent, /illustrative drone strike.*no verified impact point or flight path/i);
     assert.equal(card.hidden, true);
     replayState({ completionVisible: true });
     const beforeHide = untracked;
@@ -251,9 +274,8 @@ test('public actions use the existing viewer and only frame playback inside the 
     assert.deepEqual({ ...loads[2][1] }, { lat: 31, lon: 44 });
     panels[1].onClose();
     const missing = context.mountEventReplayAction(new Element(), { ...report, id: 'missing', lat: null, lon: null });
-    missing.children[1].events.click();
     assert.equal(loads.length, 3);
-    assert.equal(missing.children.at(-1).textContent, 'Reported location unavailable.');
+    assert.equal(missing, null);
 });
 test('report text cannot override a specific structured weapon or infer launch country from a destination/manufacturer', () => {
     assert.equal(classifyEventReplay({ ...event, title: 'Iranian suicide drones intercepted in Kuwait' }).kind, 'cruise');

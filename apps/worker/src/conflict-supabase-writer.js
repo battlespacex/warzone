@@ -67,9 +67,13 @@ async function upsertConflictFeedItems(items = [], { db = supabase, now = Date.n
       const previous = await db.from("conflict_feed_items").select("*").in("url", batch.map((item) => item.url));
       if (previous.error) throw previous.error; // Fail closed rather than renewing an unknown original age.
       const existing = new Map((previous.data || []).map((item) => [item.url, item]));
-      const preserved = batch.map((item) => {
-        const old = existing.get(item.url);
-        if (!old) return item;
+      const preserved = batch.map((incoming) => {
+        const old = existing.get(incoming.url);
+        if (!old) return incoming;
+        const reviewedExcerpt = old.title === incoming.title && old.raw?._reviewed_incident_source_excerpt;
+        const item = reviewedExcerpt ? prepareConflictItemForDb({ ...incoming,
+          raw: { ...incoming.raw, _reviewed_incident_source_excerpt: reviewedExcerpt },
+        }) : incoming;
         const publication = earliestConflictDate(old.published_at, item.published_at);
         // Recovering a date must not silently expose historical undated rows to deletion.
         const historicalRecovery = !old.published_at && publication && Date.parse(publication) <= now - CONFLICT_RETENTION_MS;

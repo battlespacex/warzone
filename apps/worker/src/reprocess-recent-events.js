@@ -1,6 +1,7 @@
 import { loadWorkerEnv } from "./env.js";
 import { supabase } from "./supabase.js";
-import { reconcileIntelligenceGeography } from "./intelligence-geography-reconciliation.js";
+import { reconcileIntelligenceGeography, repairIncidentBySource } from "./intelligence-geography-reconciliation.js";
+import { readFile } from "node:fs/promises";
 import { promoteConflictFeedItemsToEvents, isPromotableOperationalItem } from './conflict-event-promoter.js';
 import { CONFLICT_RETENTION_MS } from '../../shared/conflict-retention.js';
 import {
@@ -261,6 +262,16 @@ async function resetSatelliteErrorsForEvents(eventIds = []) {
 }
 
 async function main() {
+  if (hasFlag("repair-incident")) {
+    const evidencePath = readArg("evidence");
+    const evidence = evidencePath ? (await readFile(evidencePath, "utf8")).trim() : null;
+    if (evidencePath && (!evidence || evidence.length > 16000)) throw new Error("Supply a reviewed incident passage up to 16,000 characters");
+    const result = await repairIncidentBySource(supabase, {
+      sourceUrl: readArg("source-url"), eventId: readArg("event-id"), sourceEvidence: evidence, apply: hasFlag("apply"),
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
   const apply = hasFlag("apply");
   if (hasFlag('recover-incidents')) {
     const limit = clampInt(readArg('limit', 100), 100, 1, 200);

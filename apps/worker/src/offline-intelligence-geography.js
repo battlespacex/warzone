@@ -13,6 +13,8 @@ const LOCATION_CUE = /\b(in|near|outside|inside|around|within|across|against|ove
 const LEGACY_CUE = /\b(?:in|near|outside|inside|around|within|across|against|over|at|on)\s+(?:(?:the (?:city|town|province|region|district|outskirts) of|the outskirts of)\s+)?/gi;
 const DIRECT_TARGET = /^(?:struck|strikes?|targeted|targets|attacked|attacks?|bombed|hit|hits|destroyed|damaged|shelled)$/i;
 const REPORTING_CONTEXT = /\b(?:headquarters?|headquartered|based|published|dateline|reporting from|reported by|reporters?|bureau|statement|according to|officials? said|announced)\b/i;
+const CONTEXTUAL_LOCATION = /\b(?:press conference|news conference|press briefing|media briefing|speaking|briefed reporters|held talks|political reaction|public response|retaliat\w* against|future targets?|potential targets?|(?:potential |possible )?threats? to|weapons program)\b/i;
+const AIR_DELIVERY = /\b(?:dropped\s+(?:[\w-]+\s+){0,5}(?:bombs?|munitions)|bombs?\s+(?:(?:were|was)\s+)?(?:dropped|landed|hit)|bombed|bombing of)\b/i;
 const NON_OCCURRENCE = /\b(?:could|might|threaten(?:s|ed)? to|plans? to|prepar(?:es|ing) to|discuss(?:es|ed|ing)|speculat\w*|simulat\w*|fictional)\b/i;
 const AFFECTED_SUBJECT = /^([\p{Lu}][^.!?;]{1,70}?)\s+(?:(?:was|were|is)\s+)?(?:hit by|struck by|attacked by|under attack|suffered (?:an? )?(?:attack|strike|outage))\b/u;
 const STOP_WORDS = new Set(["a", "an", "the", "undisclosed", "unknown", "unidentified", "unconfirmed", "anonymized",
@@ -205,9 +207,10 @@ function incidentClaims(sources, data) {
             const lead = value.replace(/\bbefore and after\b/i, 'when');
             const head = /^\s*(?:bodies|victims|casualties)\s+(?:were\s+)?(?:recovered|found|identified)\s+after\b/i.test(lead)
                 ? lead.split(/\s+(?:as|according to)\s+/i)[0] : lead.split(/\s+(?:as|while|after|following|before|according to)\s+/i)[0];
-            const action = INCIDENT_PREFIX.test(head) || MARITIME_POSITION.test(head) || /\b(?:bombs?|munitions?)\b.{0,23}\b(?:dropped|landed|hit)\b/i.test(head);
+            const action = INCIDENT_PREFIX.test(head) || MARITIME_POSITION.test(head) || AIR_DELIVERY.test(head);
             if (!action || NON_OCCURRENCE.test(head.split(/\b(?:to|over|amid)\b/i)[0])) continue;
             for (const match of head.matchAll(AFFECTED_ASSET)) {
+                if (CONTEXTUAL_LOCATION.test(head.slice(0, match.index))) continue;
                 const adjective = readCountryPrefix(match[1].replace(/^(?:a|an|the)\s+/i, ''), data, true);
                 if (adjective) hints.add(adjective.code);
             }
@@ -220,17 +223,21 @@ function incidentClaims(sources, data) {
             }
             for (const match of head.matchAll(LOCATION_CUE)) {
                 const before = head.slice(0, match.index);
+                if (CONTEXTUAL_LOCATION.test(before)) continue;
                 const direct = DIRECT_TARGET.test(match[1]);
                 const tail = head.slice(match.index + match[0].length);
                 const trailingIncident = /^in$/i.test(match[1]) && Boolean(readCountryPrefix(tail, data)) &&
                     /\b(?:air\s*)?(?:strikes?|attacks?|shelling|bombardment)\b/i.test(tail);
-                if (!direct && !trailingIncident && (!INCIDENT_PREFIX.test(before) && !MARITIME_POSITION.test(before) ||
+                if (!direct && !trailingIncident && (!INCIDENT_PREFIX.test(before) && !MARITIME_POSITION.test(before) && !AIR_DELIVERY.test(before) ||
                     REPORTING_CONTEXT.test(before) && !/\b(?:strikes?|attacks?|struck|hit|boarded|spotted|launched)\b/i.test(before))) continue;
                 if (/\b(?:headquartered|based|reporting from|published|exercise|fled|took off|launching from|launched from)\b/i.test(before) ||
                     /\b(?:hopes?|reaction|vows?|slams?|condemns?|against potential|concerns?|prompted (?:talks|debate|cancellations)|drew (?:criticism|protests))\b/i.test(before)) continue;
                 const coast = /^off the coast of$/i.test(match[1]) || MARITIME_POSITION.test(before) && /^(?:around|near)$/i.test(match[1]);
                 candidates.push({ value: tail, direct: direct || /^(?:on|against|across)$/i.test(match[1]), coarse: coast });
             }
+            const bombingTarget = head.match(/\bbombing of\s+(.+?)\s+(?:drone|missile|weapons|naval|military)\b/i)?.[1];
+            const bombingCountry = bombingTarget && readCountryPrefix(bombingTarget, data);
+            if (bombingCountry && bombingCountry.length === bombingCountry.words.length) hints.add(bombingCountry.code);
             if (hints.size || candidates.length) groups.push({ hints, candidates, priority: source === 'title' ? 3 : index < 2 ? 2 : 1 });
         }
     }

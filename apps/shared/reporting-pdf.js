@@ -175,7 +175,7 @@ function buildReportLines(report = {}) {
     wrapText([
       `Time: ${event.occurred_at || ""}`,
       `Location: ${cleanReportText(event.location_label, "Unknown")}`,
-      `Category: ${cleanReportText(event.category, "unknown")}`,
+      `Category: ${cleanReportText(event.category_label || event.category, "unknown")}`,
       `Severity: ${cleanReportText(event.severity, "unknown")}`,
       `Confidence: ${event.confidence ?? 0}%`,
       `Sources: ${event.source_count ?? 1}`,

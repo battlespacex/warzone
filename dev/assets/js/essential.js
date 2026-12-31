@@ -1498,6 +1498,7 @@ function normalizeIntelWireItem(item = {}) {
         content: fullContent,
         full_content: fullContent,
         category: item.category || "intel",
+        incident_classification: item.incident_classification,
         severity: isUnknownEventDisplayValue(item.severity) ? "medium" : (item.severity || "medium"),
         source_name: sourceName,
         source_type_label: item.sourceTypeLabel || item.source_type_label || null,
@@ -1509,7 +1510,11 @@ function normalizeIntelWireItem(item = {}) {
         region: item.region || "",
         event_country: item.country || null,
         event_region: item.region || null,
+        event_city: item.event_city || null,
+        lat: item.lat ?? null,
+        lon: item.lon ?? null,
         location_precision: item.location_precision || null,
+        location_method: item.location_method || null,
         location_level: item.location_level || null,
         location_policy_version: item.location_policy_version || null,
         location_bounds: item.location_bounds || null,
@@ -1860,7 +1865,11 @@ function makeViewportKey(bounds, regionId = "global") {
 }
 function makeEventSignature(events = []) {
     return events
-        .map((event) => `${event.id || ""}:${event.occurred_at || ""}`)
+        .map((event) => {
+            const identity = `${event.id || ""}:${event.occurred_at || ""}`;
+            const incident = event.incident_classification;
+            return incident ? `${identity}:${incident.method}:${event.lat ?? ""}:${event.lon ?? ""}:${event.location_level || ""}` : identity;
+        })
         .join("|");
 }
 function makeWidgetRenderSignature(events = [], includeEscalationEvidence = false) {
@@ -2975,6 +2984,7 @@ function mergeEnrichedEventPopupDetail(detail = {}, event = {}) {
         sourceName: event.display_source_name || event.source_name || detail.sourceName || "",
         sourceUrl: event.source_url || detail.sourceUrl || "",
         category: event.category || detail.category || "",
+        incident_classification: event.incident_classification || event.metadata?.incident_classification || detail.incident_classification,
         severity: event.severity || detail.severity || "",
         locationLabel: event.display_location_label || event.location_label || detail.locationLabel || "",
         occurredAt: event.occurred_at || detail.occurredAt || "",
@@ -5641,6 +5651,8 @@ function getIntelWireCardRenderSignature(event = {}) {
         event.updated_at || "",
         event.occurred_at || "",
         event.category || "",
+        event.incident_classification?.method || "",
+        event.incident_classification ? [event.lat, event.lon, event.location_level] : null,
         event.severity || "",
         getIntelWireVerificationState(event),
         event.source_name || "",

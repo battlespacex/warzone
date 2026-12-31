@@ -608,7 +608,8 @@ export function createIntelFeedHandler({ getSupabaseClient = getSupabase, clock 
                     id: event.id, title: event.title, summary: detail.summary, source_name: detail.source_name,
                     source_type: "event", url: detail.source_url, published_at: detail.metadata?.timeline?.published_at || detail.occurred_at,
                     category: detail.category, country: detail.event_country, is_conflict_relevant: true,
-                    raw: { _event_location: location, event_quality: detail.metadata.event_quality },
+                    raw: { _event_location: location, _incident_classification: detail.incident_classification,
+                        event_quality: detail.metadata.event_quality },
                 }));
             }
             items.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));

@@ -3,6 +3,7 @@ import { resolveSatelliteSourcePreview } from "./satellite-source-preview.js";
 import { applyGeneralEventDeliveryFilters } from "./map-event-policy.js";
 import { CYBER_RELEVANCE_VERSION, cyberIsPublishable, filterCyberEvent, filterCyberReport } from "./cyber-relevance.js";
 import { INCIDENT_GEOGRAPHY_POLICY, isPublicNewsReport, matchesObservationCentre, isReviewedIncidentGeography, readEventLocation } from "./event-location-policy.js";
+import { getIncidentClassification, incidentClassificationLabel, incidentWeaponType } from "./incident-classification.js";
 import {
   SNAPSHOT_SCHEMA_VERSION,
   buildReportingFoundation,
@@ -248,17 +249,21 @@ function getMajorEvents(events = []) {
       return Date.parse(getEventTime(right) || 0) - Date.parse(getEventTime(left) || 0);
     })
     .slice(0, 15)
-    .map((event) => ({
-      id: event.id,
-      title: cleanText(event.title, "Activity report"),
-      occurred_at: getEventTime(event),
-      location_label: cleanText(event.location_label, "Unknown location"),
-      category: cleanText(event.category, "unknown"),
-      severity: cleanText(event.severity, "unknown"),
-      confidence: Number(event.confidence || 0),
-      source_count: Number(event.source_count || 1),
-      summary: cleanText(event.summary, ""),
-    }));
+    .map((event) => {
+      const incident = getIncidentClassification(event);
+      return {
+        id: event.id,
+        title: cleanText(event.title, "Activity report"),
+        occurred_at: getEventTime(event),
+        location_label: cleanText(event.location_label, "Unknown location"),
+        category: incident?.category || cleanText(event.category, "unknown"),
+        ...(incident && { incident_classification: incident, category_label: incidentClassificationLabel(incident) }),
+        severity: cleanText(event.severity, "unknown"),
+        confidence: Number(event.confidence || 0),
+        source_count: Number(event.source_count || 1),
+        summary: cleanText(event.summary, ""),
+      };
+    });
 }
 
 function getSeverityRank(value = "") {
@@ -311,6 +316,12 @@ function getDomainSummaries(events = [], counts = {}) {
   const summaries = {};
   DOMAIN_CATEGORY_MAP.forEach((categories, domain) => {
     const matched = events.filter((event) => {
+      const incident = getIncidentClassification(event);
+      if (incident) {
+        if (incident.method === 'airstrike' || incident.method === 'drone' || incident.method === 'kamikaze') return domain === 'air';
+        if (incident.method === 'rocket' || incidentWeaponType(incident)?.endsWith('missile')) return domain === 'missiles';
+        return incident.method === 'artillery' && domain === 'ground';
+      }
       const haystack = [
         event.category,
         event.subcategory,

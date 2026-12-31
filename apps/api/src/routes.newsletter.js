@@ -4,6 +4,7 @@ import cors from "cors";
 import { createClient } from "@supabase/supabase-js";
 import { createRequire } from "node:module";
 import { sendStratOpsMail, stratopsSender } from "./stratops-mail.js";
+import { renderTransactionalMail, validSenderDetail } from "./stratops-audience-mail.js";
 
 const require = createRequire(import.meta.url);
 const { publicOrigin, portalOrigin } = require("../../shared/stratops-domains.json");
@@ -16,10 +17,6 @@ const unsubscribePattern = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 const unavailable = { error: "StratOps newsletter is unavailable." };
 const paths = new Set(["/availability", "/subscribe", "/confirm", "/unsubscribe"]);
 const sesEndpoint = /^smtp:\/\/email-smtp\.[a-z0-9-]+\.amazonaws\.com:587$/i;
-
-function validSenderDetail(value, maxLength) {
-    return Boolean(value && value.length <= maxLength && !/[@\p{Cc}]/u.test(value));
-}
 
 export function newsletterSettings(env = process.env) {
     const secret = /^[0-9a-f]{64}$/i.test(env.STRATOPS_NEWSLETTER_TOKEN_KEY || "")
@@ -56,15 +53,8 @@ export function newsletterUnsubscribeUrl(id, secret) {
 export function sendConfirmation(settings, { email, id, confirmation }, startMailer) {
     const confirmUrl = `${publicOrigin}/about/#newsletter-confirm=${confirmation}`;
     const unsubscribeUrl = newsletterUnsubscribeUrl(id, settings.secret);
-    const body = [
-        "You requested StratOps platform updates and selected public briefings.",
-        "Confirm your subscription within 48 hours:", confirmUrl, "",
-        "Cancel this request or unsubscribe:", unsubscribeUrl, "",
-        "StratOps", settings.senderIdentity, settings.mailingAddress,
-        `Contact StratOps: ${publicOrigin}/contact/`, "",
-    ].join("\r\n");
     return sendStratOpsMail(settings, {
-        email, subject: "Confirm your StratOps newsletter subscription", body,
+        email, ...renderTransactionalMail("confirm", settings, { recipientUrl: confirmUrl, unsubscribeUrl }),
     }, startMailer);
 }
 

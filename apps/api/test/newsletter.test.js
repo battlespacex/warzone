@@ -4,7 +4,10 @@ import { createHash, createHmac } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
 import express from "express";
-import { newsletterRouter, newsletterSettings, sendConfirmation } from "../src/routes.newsletter.js";
+import { newsletterRouter, newsletterSettings, newsletterUnsubscribeUrl, sendConfirmation } from "../src/routes.newsletter.js";
+import { sendAccountLink } from "../src/routes.accounts.js";
+import { audienceTemplates, renderAudienceMail, renderTransactionalMail } from "../src/stratops-audience-mail.js";
+import { sendStratOpsMail } from "../src/stratops-mail.js";
 
 const marketing = "https://stratops.space";
 const portal = "https://app.stratops.space";
@@ -43,6 +46,8 @@ test("signup requires explicit SES authorization, a verified StratOps sender, an
     for (const overrides of [
         { STRATOPS_NEWSLETTER_ENABLED: "false" },
         { STRATOPS_NEWSLETTER_MAILING_ADDRESS: "" },
+        { STRATOPS_NEWSLETTER_MAILING_ADDRESS: "123 Main Street, 00000" },
+        { STRATOPS_NEWSLETTER_MAILING_ADDRESS: "[Your mailing address]" },
         { STRATOPS_NEWSLETTER_SENDER_IDENTITY: "Other sender <private@example.com>" },
         { STRATOPS_NEWSLETTER_FROM: "other@stratops.space" },
         { STRATOPS_NEWSLETTER_SMTP_URL: "smtps://email-smtp.us-east-1.amazonaws.com:465" },
@@ -77,14 +82,102 @@ test("the confirmation uses mandatory verified STARTTLS and only the StratOps pu
         process.stdin.on("finish", () => process.emit("close", 0));
         return process;
     });
-    const [headers, payload] = message.split("\r\n\r\n");
-    const body = Buffer.from(payload, "base64").toString("utf8");
+    const { headers, body, html } = decodeAlternative(message);
     assert.match(headers, /^From: StratOps <noreply@stratops\.space>\r?$/m);
     assert.doesNotMatch(headers, /^Reply-To:/im);
-    assert.match(body, /Fixture legal identity\r\nFixture mailing address\r\nContact StratOps: https:\/\/stratops\.space\/contact\//);
-    assert.match(body, /#newsletter-confirm=fixture-confirmation/);
-    assert.match(body, /#newsletter-unsubscribe=/);
+    assert.match(body, /Fixture legal identity\r\n\r\nFixture mailing address\r\n\r\nhttps:\/\/stratops\.space\/contact\//);
+    const cancel = newsletterUnsubscribeUrl("6cfb7b5d-a17d-41ec-8702-3ab3d0f853e7", settings.secret);
+    for (const content of [body, html]) {
+        assert.ok(content.includes(`${marketing}/about/#newsletter-confirm=fixture-confirmation`));
+        assert.ok(content.includes(cancel));
+    }
+    assert.match(html, /Unsubscribe or cancel request/);
+    assertBranded(html);
     assert.doesNotMatch(message + body, /fixture-smtp|@battlespacex\./);
+});
+
+function decodeAlternative(message) {
+    const boundary = message.match(/multipart\/alternative; boundary="([^"]+)"/)[1];
+    const [headers, plain, rich, close] = message.split(`--${boundary}`);
+    assert.match(plain, /Content-Type: text\/plain; charset=UTF-8/);
+    assert.match(rich, /Content-Type: text\/html; charset=UTF-8/);
+    assert.equal(close.trim(), "--");
+    const decode = part => Buffer.from(part.split("\r\n\r\n")[1].trim(), "base64").toString("utf8");
+    return { headers, body: decode(plain), html: decode(rich) };
+}
+
+function assertBranded(html) {
+    assert.match(html, /<table role="presentation"/);
+    assert.match(html, /\[if mso\]/);
+    assert.match(html, /bgcolor="#101a22"/);
+    assert.match(html, /bgcolor="#78d5df"/);
+    assert.match(html, /stratops-full-logo\.png" alt="StratOps"/);
+    assert.doesNotMatch(html, /\{\{\w+\}\}/);
+}
+
+async function capture(send) {
+    let message;
+    await send(() => {
+        const child = new EventEmitter();
+        child.stdin = new Writable({ write(chunk, _encoding, done) { message = chunk.toString(); done(); } });
+        child.stdin.on("finish", () => child.emit("close", 0));
+        return child;
+    });
+    return decodeAlternative(message);
+}
+
+test("verification and reset MIME use the same branded layout as their Composer previews", async () => {
+    const settings = { senderIdentity: "Fixture sender", mailingAddress: "[Mailing address]" };
+    for (const purpose of ["verify", "reset"]) {
+        const token = purpose === "verify" ? "v".repeat(43) : "r".repeat(43);
+        const url = `${marketing}/#stratops-account-${purpose}=${token}`;
+        const email = `${purpose}@example.test`;
+        const { headers, body, html } = await capture(mailer => sendAccountLink(settings, { email, purpose, token }, mailer));
+        assert.ok(headers.includes(`To: <${email}>`));
+        assertBranded(html);
+        assert.ok(html.includes(`href="${url}"`) && body.includes(url));
+        assert.match(body, /30 minutes and can be used once/);
+        assert.doesNotMatch(html + body, /\[Mailing address\]|newsletter-unsubscribe/);
+        const template = audienceTemplates.find(({ id }) => id === `account-${purpose}`);
+        const preview = renderAudienceMail({ ...template, template: template.id }, { ...settings, preview: true });
+        assert.equal(html.replace(` href="${url}"`, ""), preview.html.replace("<p>Preview only. Recipient links are added at delivery.</p>", ""));
+        assert.doesNotMatch(preview.body + preview.html, /#stratops-account-|href="https:\/\/stratops\.space\/about\/"/);
+    }
+});
+
+test("campaign MIME keeps each template's branded content and recipient-specific unsubscribe URL", async () => {
+    for (const template of audienceTemplates.filter(({ campaign }) => campaign)) {
+        const unsubscribeUrl = newsletterUnsubscribeUrl("6cfb7b5d-a17d-41ec-8702-3ab3d0f853e7", Buffer.alloc(32));
+        const payload = renderAudienceMail({ ...template, template: template.id }, { unsubscribeUrl });
+        const { body, html } = await capture(mailer => sendStratOpsMail({}, { ...payload, email: "reader@example.test" }, mailer));
+        assertBranded(html);
+        assert.equal(html, payload.html);
+        assert.equal(body, payload.body);
+        assert.ok(html.includes(`href="${unsubscribeUrl}"`) && body.includes(unsubscribeUrl));
+        assert.ok(html.includes(`href="${template.url}"`) && body.includes(template.url));
+    }
+});
+
+test("subscription receipt templates share the named layouts and keep their distinct footers", async () => {
+    const unsubscribeUrl = newsletterUnsubscribeUrl("6cfb7b5d-a17d-41ec-8702-3ab3d0f853e7", Buffer.alloc(32));
+    for (const id of ["subscribed", "unsubscribe"]) {
+        const links = id === "subscribed" ? { unsubscribeUrl } : {};
+        const { body, html } = await capture(mailer => sendStratOpsMail({}, {
+            email: "reader@example.test", ...renderTransactionalMail(id, {}, links),
+        }, mailer));
+        assertBranded(html);
+        assert.match(html, /width="220"/);
+        const definition = audienceTemplates.find(template => template.id === id);
+        const preview = renderAudienceMail({ ...definition, template: id }, { preview: true }).html;
+        if (id === "subscribed") {
+            assert.match(html, /You requested StratOps email updates/);
+            assert.ok(html.includes(unsubscribeUrl) && body.includes(unsubscribeUrl));
+            assert.ok(!preview.includes(unsubscribeUrl));
+        } else {
+            assert.match(html, /Your subscription is cancelled\./);
+            assert.equal(preview.replace("<p>Preview only. Recipient links are added at delivery.</p>", ""), html);
+        }
+    }
 });
 
 test("disabled signup is explicit and avoids database access", async (t) => {

@@ -2654,8 +2654,8 @@
     --layer-event-label-z: 40;
     --layer-hotspot-card-z: 45; /* Hotspot card */
     --layer-cluster-connector-z: 50; /* Cluster connector */
-    --layer-cluster-summary-z: 60; /* Passive cluster summary card within the hotspot container */
-    --layer-satellite-observation-z: 120; /* X/focus button above all overlapping hotspot graphics */
+    --layer-satellite-observation-z: 120; /* X/focus button above circles, labels and connectors */
+    --layer-cluster-summary-z: calc(var(--layer-satellite-observation-z) + 1); /* Activity summary popup above X/focus buttons */
     --layer-satellite-observation-ring-z: auto; /* Internal ring stacking; preserve automatic order */
 
     /* 07. NAVIGATION & MAP HUD | CSS 200-499 */
@@ -2691,6 +2691,7 @@
     --z-panel-notices: 520; /* Notice list widget, not individual NOTAM detail popup */
     --z-widget-floating-mobile: 530; /* Widget floating mobile */
     --z-widget-map-layers: 550; /* Widget map layers */
+    --z-region-control-over-map-layers: calc(var(--layer-map-ui-overlay) + 1); /* Operational region control above the pane's parent */
     --z-widget-dev-panel: 560; /* Widget dev panel */
     --z-widget-formation-launcher: 570; /* Widget formation launcher */
     --z-widget-formation-tuner: 580; /* Widget formation tuner */
@@ -2730,6 +2731,7 @@
     --z-modal-intel-wire-detail: 1220; /* Modal intel wire detail */
     --z-modal-notice-capture: 1220; /* Modal notice capture */
     --z-modal-region: 1230; /* Region picker */
+    --z-gate-operational-region: var(--z-modal-region); /* Gate priority while the operational region picker is visible */
     --z-modal-entry: 1240; /* Sign-in, Capabilities and Rules of Engagement tabs */
     --z-modal-entry-account: 1250; /* Modal entry account */
     --z-modal-authentication: 1250; /* Authentication dialog */

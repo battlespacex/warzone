@@ -17,6 +17,7 @@ import { civilianObservationLayer } from "../../shared/civilian-map-observations
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
 import { isSatelliteSourcePreviewUrl } from "../../shared/satellite-source-preview.js";
 import { CYBER_RELEVANCE_VERSION } from "../../shared/cyber-relevance.js";
+import { getIncidentClassification, incidentClassificationLabel, incidentWeaponType } from "../../shared/incident-classification.js";
 
 const UNKNOWN_TEXT_RE =
     /^(unknown|unknown source|unknown location|unknown origin|reported location|untitled|untitled event|n\/a|null|undefined|-)+$/i;
@@ -322,7 +323,8 @@ function toPublicEvent(event = {}) {
         : cleanPublicEventSummary(rawSummary, title);
     const impactLabel = publicNews || unverifiedAlert ? null : cleanLocationLabel(event.impact_label);
     const originLabel = publicNews || unverifiedAlert ? null : cleanLocationLabel(event.origin_label);
-    const category = cleanPublicText(event.category, 80) || "military";
+    const incident = getIncidentClassification(event);
+    const category = incident?.category || cleanPublicText(event.category, 80) || "military";
     const severity = cleanPublicText(event.severity, 40) || "medium";
     const media = normalizePublicMedia(event.media);
     const feedPrimaryImage = normalizePublicImageEntry(event.primary_image);
@@ -356,6 +358,8 @@ function toPublicEvent(event = {}) {
         title,
         summary,
         category,
+        ...(incident && { incident_classification: incident, weapon_type: incidentWeaponType(incident),
+            subcategory: incidentWeaponType(incident) || category }),
         severity: severity.toLowerCase(),
         source_name: sourceName,
         ...(unverifiedTelegram && { source_url: null }),
@@ -391,7 +395,7 @@ function toPublicEvent(event = {}) {
         display_summary: summary,
         display_source_name: sourceName,
         display_location_label: publicLocationLabel || impactLabel || originLabel,
-        display_category_label: getCategoryLabel(category),
+        display_category_label: incidentClassificationLabel(incident) || getCategoryLabel(category),
         media,
         primary_image: primaryImage,
         additional_images: additionalImages,
@@ -475,6 +479,7 @@ function toPublicMapEvent(event = {}) {
         occurred_at: publicEvent.occurred_at || null,
         category: publicEvent.category,
         subcategory: publicEvent.subcategory || null,
+        incident_classification: publicEvent.incident_classification || null,
         report_type: publicEvent.report_type || (isPublicNewsReport(event) ? 'news' : null),
         title: publicEvent.title,
         summary: publicEvent.summary,

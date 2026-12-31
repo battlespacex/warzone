@@ -388,8 +388,9 @@ export function getEventLayerId(event) {
     if (!event) return "strikes";
     if (civilianObservationLayer(event)) return "environmental";
 
-    const cat = String(event.category || "").toLowerCase();
-    const weapon = String(event.weapon_type || "").toLowerCase();
+    const incident = getIncidentClassification(event);
+    const cat = incident?.category || String(event.category || "").toLowerCase();
+    const weapon = String(incident ? incidentWeaponType(incident) || "" : event.weapon_type || "").toLowerCase();
     const subcat = String(event.subcategory || "").toLowerCase();
     const src = String(event.source_name || "").toLowerCase();
     const metadata = getEventMetadata(event);
@@ -1214,3 +1215,4 @@ export function initLayerPanel() {
 }
 
 export { LAYER_DEFS };
+import { getIncidentClassification, incidentWeaponType } from "../../../apps/shared/incident-classification.js";

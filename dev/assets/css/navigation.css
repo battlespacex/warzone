@@ -16,6 +16,25 @@
     pointer-events: auto;
 }
 
+/* Release the command bar's stacking context so only the region control rises above Map Layers. */
+body.is-app-active.is-map-layers-open .warzone-commandbar {
+    position: absolute;
+    z-index: auto;
+}
+
+body.is-app-active.is-map-layers-open .warzone-commandbar > :is(.warzone-actions, .warzone-mobile-settings-panel) {
+    z-index: var(--z-navigation-header);
+}
+
+body.is-app-active.is-map-layers-open .warzone-commandbar > :is(.warzone-region-bar, .wz-mobile-region-trigger) {
+    z-index: var(--z-region-control-over-map-layers);
+    pointer-events: none;
+}
+
+body.is-app-active.is-map-layers-open .warzone-commandbar > :is(.warzone-region-bar, .wz-mobile-region-trigger):not(.is-region-prompt-visible) .wz-region-select-btn {
+    pointer-events: auto;
+}
+
 .warzone-brand {
     position: fixed;
     top: 0;

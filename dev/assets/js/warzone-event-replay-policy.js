@@ -1,5 +1,6 @@
 import { cleanStructuredPlace, getReportedAreaBounds, getReportedGeography, hasFiniteCoordinates, hasTrustedMapCoordinates, readEventLocation } from "../../../apps/shared/event-location-policy.js";
 import { isProcurementHeadline } from "../../../apps/shared/map-event-policy.js";
+import { classifyReportedStrike, getIncidentClassification, incidentClassificationLabel } from "../../../apps/shared/incident-classification.js";
 
 export function readReplayLocationEvidence(event) {
     const location = readEventLocation(event);
@@ -11,6 +12,7 @@ export function readReplayLocationEvidence(event) {
             ? location.event_region || geography.country
             : event.location_label || event.locationLabel;
     return {
+        incident_classification: getIncidentClassification(event),
         locationPrecision: location.precision,
         locationMethod: location.method,
         eventCountry: location.event_country || geography.country,
@@ -31,12 +33,11 @@ function reportText(event) {
 export function classifyStrikeIntelligence(event={}){
     const metadata=event.metadata||{},text=reportText(event),weapon=String(event.weapon_type||event.weaponType||metadata.weapon_type||'').replace(/[_-]/g,' ');
     const combined=weapon+' '+text;
-    const incidentType=/\bdebris\b|\bwreckage\b|\bfragments?\b/i.test(combined)?'Reported debris incident'
+    const classification = getIncidentClassification(event) || classifyReportedStrike(event);
+    const incidentType=classification ? `Reported ${incidentClassificationLabel(classification).toLowerCase()}`
+        : /\bdebris\b|\bwreckage\b|\bfragments?\b/i.test(combined)?'Reported debris incident'
         :/\bintercept\w*\b|\bshot down\b/i.test(combined)?(/drone|uav|unmanned/i.test(combined)?'Reported drone interception':/missile|rocket/i.test(combined)?'Reported missile interception':'Reported interception')
         :/\bunconfirmed\b|\balleged\b|\bunverified\b/i.test(combined)?'Unconfirmed strike report'
-        :/\bcruise\b|\btomahawk\b/i.test(combined)?'Reported cruise missile strike'
-        :/\bdrone\b|\buav\b|\bunmanned\b/i.test(combined)?'Reported drone strike'
-        :/\bmissile\b|\brocket\b/i.test(combined)?'Reported missile strike'
         :/\bexplosion\b|\bblast\b/i.test(combined)?'Reported explosion — cause unidentified':'Reported activity';
     const references=event.source_references||event.sources|| ((event.source_url||event.sourceUrl)?[{url:event.source_url||event.sourceUrl}]:[]);
     const launchMatch=text.match(/\b(?:launched|fired|originated)\s+from\s+([^,.;]+?)(?=\s+(?:towards?|into|at|to|on|and|was|were)\b|[,.;]|$)/i);
@@ -70,18 +71,6 @@ function illustrativeCountry(event,text) {
     return countries.size===1?{country:[...countries][0],basis:'reported weapon association; launch location unknown'}:null;
 }
 
-function reportedStrikeLead(event) {
-    const title = event.display_title || event.displayTitle || event.title || '';
-    const summary = event.display_summary || event.displaySummary || event.summary || '';
-    const speculative = /\b(?:will|would|could|might|plans?|propos\w*|expected to|threaten\w*|capable of|simulat\w*|exercises?|drills?|trials?|test[- ](?:launch|firing)|unconfirmed|alleged|denied)\b/i;
-    const nonIncident = /\b(?:contracts?|procurement|sales?|purchases?|acquisitions?|prototypes?|unveil\w*|demonstrat\w*|develops?|developing|upgrades?|upgrading)\b/i;
-    if (isProcurementHeadline(title) || speculative.test(title) || nonIncident.test(title)) return '';
-    return [title, summary].map(value => value.replace(/<[^>]*>/g, ' ').split(/[.!?;](?:\s|$)/, 1)[0])
-        .find(lead => !speculative.test(lead) && !nonIncident.test(lead) &&
-            /\b(?:drones?|uavs?|missiles?|rockets?|tomahawks?|loitering munitions?)\b/i.test(lead) &&
-            /\b(?:hit|hits|struck|attacked|bombed|fired|launched|targeted|detonated|(?:strikes?|attacks?)\s+(?:on|against|in|near|reported|confirmed)|(?:reported|confirmed)\b[^.!?;]{0,45}\b(?:strikes?|attacks?))\b/i.test(lead)) || '';
-}
-
 // Categories may be supported by the report text when structured weapon data is absent.
 export function classifyEventReplay(event = {}, now = Date.now(), { allowIncidentArea = false } = {}) {
     const weapon = String(event.weapon_type || event.weaponType || event.metadata?.weapon_type || "").toLowerCase().replace(/[_-]/g, " ");
@@ -100,27 +89,23 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
     const date = event.occurred_at || event.occurredAt || event.published_at || null;
     const timestamp = Date.parse(date || "");
     const references = event.source_references || event.sources;
-    const sources = Array.isArray(references) && references.length ? references : (event.source_url || event.sourceUrl ? [{url:event.source_url || event.sourceUrl, name:event.source_name || event.sourceName || null}] : []);
-    const eligible = !!kind && Number.isFinite(timestamp) && timestamp <= now && sources.length > 0 && !event.is_simulation && !event.isSimulation;
+    const sourceUrl = event.source_url || event.sourceUrl || event.publicUrl;
+    const sources = Array.isArray(references) && references.length ? references : (sourceUrl ? [{url:sourceUrl, name:event.source_name || event.sourceName || event.sourceLabel || null}] : []);
+    const incident = getIncidentClassification(event) || classifyReportedStrike(event);
+    const eligible = !!(kind || incident) && Number.isFinite(timestamp) && timestamp <= now && sources.length > 0 && !event.is_simulation && !event.isSimulation;
     const location = Object.hasOwn(event, 'reportedPosition') ? event : readReplayLocationEvidence(event);
     const located = eligible && hasFiniteCoordinates(location.reportedPosition?.lat, location.reportedPosition?.lon);
     const country=eligible?illustrativeCountry(event,text):null;
     const origin=eligible?originPoint:null;
     const intelligence=classifyStrikeIntelligence(event);
-    const strikeLead = reportedStrikeLead(event);
-    const evidenceKind = kindOf(strikeLead);
-    const disputed = /^(?:disputed|unverified)$/i.test(event.verification_state || event.corroboration_status || '');
-    if (!strikeLead && /^Reported .* strike$/.test(intelligence.incidentType)) {
-        intelligence.incidentType = 'Reported activity';
-        intelligence.visualizationEffect = 'reported-location';
-        intelligence.visualizationType = 'incident-only';
-    }
-    const animationKind = !eligible || !strikeLead || disputed ? null
-        : intelligence.incidentType === 'Reported drone strike' && [kind, evidenceKind].every(value => value === 'drone' || value === 'neutral') ? 'drone'
-        : intelligence.incidentType === 'Reported cruise missile strike' && kind === 'cruise' &&
-            (evidenceKind === 'cruise' || typedKind === 'cruise' && evidenceKind === 'missile') ? 'cruise'
-        : intelligence.incidentType === 'Reported missile strike' && kind === 'missile' && evidenceKind === 'missile' ? 'missile'
-        : null;
+    const disposition = event.incident_disposition || event.metadata?.normalization?.incident_disposition || event.metadata?.incident_disposition;
+    const disputed = event.disputed === true || /^disputed$/i.test(event.verification_state || event.verificationState || event.corroboration_status || '');
+    const contextual = event.raw?._context_only === true || (disposition && disposition !== 'reported_incident') ||
+        ['strategic', 'general', 'context'].includes(String(event.category || '').toLowerCase()) || isProcurementHeadline(event.title);
+    const method = incident?.method;
+    const animationKind = !eligible || disputed || contextual ? null :
+        ['drone', 'kamikaze', 'cruise', 'airstrike'].includes(method) ? method :
+            ['missile', 'ballistic', 'supersonic', 'subsonic', 'hypersonic', 'rocket'].includes(method) ? 'missile' : null;
     return {
         id: String(event.id || ""), eligible, available: located, kind, animationKind,
         category: event.category || null, weapon: weapon || null, date,
@@ -132,6 +117,6 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
         sources, verification: event.verification_state || event.verificationState || "Unverified",
         illustrativeCountry:country,
         reportedOrigin:origin,arcCategory:strikeArcCategory(event),intelligence,
-        classification: located ? intelligence.visualizationType==='reported-endpoint-relationship' ? "Illustrative reported endpoint relationship — actual trajectory unknown" : "Reported event location only — no observed trajectory or confirmed ground impact inferred" : "Summary only — insufficient documented location",
+        classification: located ? "Illustrative effect at the reported location — no verified impact point or flight path" : "Summary only — insufficient documented location",
     };
 }

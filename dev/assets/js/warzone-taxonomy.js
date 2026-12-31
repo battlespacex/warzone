@@ -136,6 +136,7 @@ function collectCategoryCandidates(input = {}, options = {}) {
 }
 
 function resolveCategoryKey(input = {}, options = {}) {
+    if (getIncidentClassification(input)) return "strike";
     const candidates = collectCategoryCandidates(input, options);
     for (const candidate of candidates) {
         const normalized = normalizeCategoryToken(candidate);
@@ -159,7 +160,7 @@ export function getPlatformCategoryLabel(input = {}, options = {}) {
     const key = resolveCategoryKey(input, options);
     const labels = getCategoryLabelsForSurface(options.surface);
     const fallback = options.fallback || "Unknown";
-    const label = labels[key] || DEFAULT_CATEGORY_LABELS[key] || fallback;
+    const label = incidentClassificationLabel(getIncidentClassification(input)) || labels[key] || DEFAULT_CATEGORY_LABELS[key] || fallback;
     return options.uppercase ? String(label).toUpperCase() : label;
 }
 
@@ -183,3 +184,4 @@ export function getPlatformSeverityLabel(value = "", fallback = "Unknown") {
     if (severity === "unknown") return fallback;
     return severity.replace(/\b\w/g, (char) => char.toUpperCase());
 }
+import { getIncidentClassification, incidentClassificationLabel } from "../../../apps/shared/incident-classification.js";

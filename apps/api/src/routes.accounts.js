@@ -5,6 +5,7 @@ import cors from "cors";
 import { createClient } from "@supabase/supabase-js";
 import { newsletterSettings } from "./routes.newsletter.js";
 import { sendStratOpsMail } from "./stratops-mail.js";
+import { renderTransactionalMail } from "./stratops-audience-mail.js";
 import { isLocalAdminRequest, localAdminOrigin } from "./local-audience-admin.js";
 
 const require = createRequire(import.meta.url);
@@ -86,19 +87,14 @@ export function mountAccounts(app, options) {
     });
 }
 
-function sendAccountLink(settings, { email, purpose, token }) {
+export function sendAccountLink(settings, { email, purpose, token }, startMailer) {
     const verify = purpose === "verify";
     return sendStratOpsMail(settings, {
         email,
-        subject: verify ? "Verify your StratOps account" : "Reset your StratOps password",
-        body: [
-            verify ? "Set your password to finish creating your StratOps account." : "Use this link to reset your StratOps password.",
-            `${publicOrigin}/#stratops-account-${verify ? "verify" : "reset"}=${token}`,
-            "This link expires after 30 minutes and can be used once.",
-            "If you did not request this, you can ignore this message.",
-            "", "StratOps", `${publicOrigin}/contact/`,
-        ].join("\r\n"),
-    });
+        ...renderTransactionalMail(verify ? "account-verify" : "account-reset", settings, {
+            recipientUrl: `${publicOrigin}/#stratops-account-${verify ? "verify" : "reset"}=${token}`,
+        }),
+    }, startMailer);
 }
 
 export function accountsRouter({

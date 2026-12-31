@@ -6,6 +6,66 @@ import { upsertConflictFeedItems } from "./conflict-supabase-writer.js";
 import { getIntelligenceGeographyVersion } from "./offline-intelligence-geography.js";
 import { classifyConflictReport, normalizeConflictFeedItemForStorage, normalizeEventRowForStorage, safeDate } from "./intelligence-normalizer.js";
 
+export async function repairIncidentBySource(db, { sourceUrl, eventId, sourceEvidence, apply = false }) {
+    const source = new URL(sourceUrl);
+    if (source.protocol !== "https:" || source.username || source.password ||
+        !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(eventId || "")) {
+        throw new Error("Specify one HTTPS source URL and its event UUID");
+    }
+    const [events, reports] = await Promise.all([
+        readRows(db.from("events").select("*").eq("id", eventId).eq("source_url", source.href).limit(1)),
+        readRows(db.from("conflict_feed_items").select("*").eq("url", source.href).limit(2)),
+    ]);
+    const event = events[0], report = reports[0];
+    if (!event || !isPublicNewsReport(event) || reports.length > 1 ||
+        event.manual_override || event.manual_corrected || event.metadata?.manual_override || event.metadata?.manualOverride ||
+        event.metadata?.trusted_manual_override || event.metadata?.trustedManualOverride) {
+        throw new Error("The source must identify one eligible public event without manual overrides or duplicate feed rows");
+    }
+    const input = { ...event, ...(report && { raw: report.raw, summary: report.summary || event.summary }),
+        ...(sourceEvidence && { original_source_content: sourceEvidence }) };
+    const normalized = normalizeEventRowForStorage(input);
+    const location = normalized?.metadata?.event_location;
+    if (!location?.country || !normalized.metadata.incident_classification ||
+        normalized.metadata.normalization.incident_disposition !== "reported_incident") {
+        throw new Error("The available evidence did not establish a reported strike with affected-country geography");
+    }
+    const normalizedReport = report && normalizeConflictFeedItemForStorage({ ...report,
+        ...(sourceEvidence && { original_source_content: sourceEvidence }) });
+    if (report && normalizedReport?.raw?._incident_classification?.method !== normalized.metadata.incident_classification.method) {
+        throw new Error("The event and its retained article do not resolve to the same attack method");
+    }
+    // Keep stored media, source associations, identity, history and corroboration intact.
+    const patch = { lat: normalized.lat, lon: normalized.lon, location_label: normalized.location_label,
+        country_code: normalized.country_code, category: normalized.category, subcategory: normalized.subcategory,
+        weapon_type: normalized.weapon_type, metadata: {
+            ...event.metadata, event_location: location, incident_classification: normalized.metadata.incident_classification,
+            ...(sourceEvidence && { reviewed_incident_source_excerpt: sourceEvidence }),
+            normalization: { ...event.metadata?.normalization, ...normalized.metadata.normalization },
+        } };
+    const result = { apply, eventId, reportId: report?.id || null, sourceUrl: source.href,
+        before: { category: event.category, weapon: event.weapon_type, location: event.location_label },
+        after: { category: patch.category, method: patch.weapon_type, location: patch.location_label, level: location.level } };
+    if (!apply) return result;
+    if (report) {
+        const keys = ["_event_location", "_incident_geography_policy", "_geography_version", "_geography_resolution", "_incident_classification"];
+        const raw = { ...report.raw, ...Object.fromEntries(keys.map(key => [key, normalizedReport.raw[key] ?? null])) };
+        // Preserve the bounded reviewed passage so a later feed upsert can use the same affected-site evidence.
+        if (sourceEvidence) raw._reviewed_incident_source_excerpt = sourceEvidence;
+        let write = db.from("conflict_feed_items").update({ category: normalizedReport.category, country: normalizedReport.country,
+            region: normalizedReport.region, lat: normalizedReport.lat, lon: normalizedReport.lon, raw })
+            .eq("id", report.id).eq("url", source.href);
+        if (report.fetched_at) write = write.eq("fetched_at", report.fetched_at);
+        if ((await readRows(write.select("id"))).length !== 1) throw new Error("The retained source changed during repair; preview again");
+    }
+    let write = db.from("events").update(patch).eq("id", eventId).eq("source_url", source.href).eq("title", event.title);
+    for (const key of ["lat", "lon", "category", "weapon_type", "location_label"]) {
+        write = event[key] == null ? write.is(key, null) : write.eq(key, event[key]);
+    }
+    if ((await readRows(write.select("id"))).length !== 1) throw new Error("The event changed during repair; preview again");
+    return result;
+}
+
 const BATCH = 24;
 const DELIVERY_REVIEW = `${INCIDENT_GEOGRAPHY_POLICY}-delivery-1`;
 const LEGACY_PARSERS = ["rss", "telegram", "x-search", "reddit", "main"];
@@ -86,6 +146,7 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
                     country: item.country, region: item.region, category: item.category,
                     ...(recovery && item.is_conflict_relevant && { is_conflict_relevant: true }),
                     raw: { ...row.raw, _incident_delivery_review: DELIVERY_REVIEW,
+                        _incident_classification: item.raw._incident_classification || null,
                         ...(recovery && misclassified && { cyber_relevance: { version: CYBER_RELEVANCE_VERSION, verdict: 'outside-domain', reason: null } }),
                         _incident_geography_policy: INCIDENT_GEOGRAPHY_POLICY, _geography_version: version,
                         _geography_resolution: item.raw._geography_resolution || null,
@@ -147,12 +208,13 @@ export async function reconcileIntelligenceGeography(db, { now = Date.now(), aut
             if (event?.metadata.normalization.location_method === 'resolver_unavailable') continue;
             const normalization = event?.metadata.normalization || row.metadata?.normalization;
             const patch = {
-                metadata: { ...row.metadata, ...(event && { event_location: event.metadata.event_location, event_quality: event.metadata.event_quality }),
+                metadata: { ...row.metadata, ...(event && { event_location: event.metadata.event_location, event_quality: event.metadata.event_quality,
+                    incident_classification: event.metadata.incident_classification || null }),
                     ...(recovered && { cyber_relevance: { version: CYBER_RELEVANCE_VERSION, verdict: 'outside-domain', reason: null } }), normalization: {
                     ...normalization, geography_reconciled_version: INCIDENT_GEOGRAPHY_POLICY, incident_delivery_review: DELIVERY_REVIEW, retained_in_feed: true,
                 } },
                 ...(event && { lat: event.lat, lon: event.lon, location_label: event.location_label, country_code: event.country_code }),
-                ...(event && { category: event.category }),
+                ...(event && { category: event.category, subcategory: event.subcategory, weapon_type: event.weapon_type }),
             };
             if (!dryRun) {
                 let write = db.from('events').update(patch).eq('id', row.id).eq('title', row.title);

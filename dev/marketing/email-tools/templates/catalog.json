@@ -7,8 +7,29 @@
     "cta": "Confirm subscription",
     "url": "{{confirm_url}}",
     "hero": 0,
-    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
     "category": "SUBSCRIPTION"
+  },
+  {
+    "id": "account-verify",
+    "subject": "Verify your StratOps account",
+    "heading": "VERIFY YOUR ACCOUNT",
+    "body": "Set your password to finish creating your StratOps account. This link expires after 30 minutes and can be used once.\n\nIf you did not request this, you can ignore this message.",
+    "cta": "Verify account",
+    "url": "{{account_verify_url}}",
+    "hero": 0,
+    "logoWidth": 180,
+    "category": "ACCOUNT SECURITY"
+  },
+  {
+    "id": "account-reset",
+    "subject": "Reset your StratOps password",
+    "heading": "RESET YOUR PASSWORD",
+    "body": "Use this link to reset your StratOps password. This link expires after 30 minutes and can be used once.\n\nIf you did not request this, you can ignore this message.",
+    "cta": "Reset password",
+    "url": "{{account_reset_url}}",
+    "hero": 0,
+    "logoWidth": 180,
+    "category": "ACCOUNT SECURITY"
   },
   {
     "id": "subscribed",
@@ -18,7 +39,6 @@
     "cta": "Explore StratOps",
     "url": "https://stratops.space/intelligence/",
     "hero": 0,
-    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
     "category": "SUBSCRIPTION"
   },
   {
@@ -29,7 +49,6 @@
     "cta": "Visit StratOps",
     "url": "https://stratops.space/",
     "hero": 0,
-    "footer": "<p style=\"margin:0;\">Your subscription is cancelled.</p>",
     "category": "SUBSCRIPTION"
   },
   {
@@ -40,7 +59,7 @@
     "cta": "Read briefing",
     "url": "https://stratops.space/intelligence/",
     "hero": 3,
-    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "campaign": true,
     "category": "INTELLIGENCE & UPDATES"
   },
   {
@@ -51,7 +70,7 @@
     "cta": "Explore StratOps",
     "url": "https://stratops.space/",
     "hero": 2,
-    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "campaign": true,
     "category": "INTELLIGENCE & UPDATES"
   },
   {
@@ -62,7 +81,7 @@
     "cta": "Read more",
     "url": "https://stratops.space/intelligence/",
     "hero": 1,
-    "footer": "<p style=\"margin:0;\">You requested StratOps email updates. <a style=\"color:#a3e5eb;\" href=\"{{unsubscribe_url}}\">Unsubscribe or cancel request</a>.</p>",
+    "campaign": true,
     "category": "INTELLIGENCE & UPDATES"
   }
 ]

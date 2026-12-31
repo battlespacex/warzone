@@ -199,7 +199,8 @@ test("authorized dashboard, scoped member/subscriber queries and sanitized previ
             { rows: [{ id }], notifications: { members: 1, subscribers: 0 } });
     }
     const templates = await (await request({ action: "templates" })).json();
-    assert.equal(templates.templates.length, 6);
+    assert.deepEqual(templates.templates.map(({ id }) => id).sort(),
+        ["account-reset", "account-verify", "briefing", "confirm", "editorial", "subscribed", "unsubscribe", "update"]);
     assert.equal(templates.templates.filter((entry) => entry.campaign).length, 3);
     const preview = await (await request({ action: "preview", content })).json();
     assert.match(preview.html, /&lt;script&gt;/);
