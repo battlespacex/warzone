@@ -85,6 +85,7 @@ export function createWorkerHealth({ version, clock = Date.now, logger = console
                         .filter(field => Number.isSafeInteger(entry[field])).map(field => [field, entry[field]])),
                     windows: entry.windows,
                     rejections: entry.rejections,
+                    latestPublication: entry.latestPublication,
                     lastNonEmptyAt: entry.outcome === "fetched" && entry.fetched > 0
                         ? entry.lastSuccessAt || completedAt : previous?.lastNonEmptyAt || null,
                 });

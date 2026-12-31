@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { readRenderPriority } from "./warzone-render-priority.js";
 import { gnssBoundary, unwrapGnssPolygon, gnssContains } from "../../../apps/shared/gnss-geometry.js";
 
 // One owned imagery layer; no GNSS geometry workers, entities, or private Cesium APIs.
@@ -44,7 +45,10 @@ export function createGnssRasterLayer(viewer, { onError = () => {}, fetchImpl = 
                     }
                     return image;
                 };
-                layer = viewer.imageryLayers.addImageryProvider(provider);
+                const priority = Math.round(readRenderPriority("--layer-gnss-raster-priority"));
+                const top = viewer.imageryLayers.length;
+                const index = priority < 0 ? Math.max(0, top + priority) : undefined;
+                layer = viewer.imageryLayers.addImageryProvider(provider, index);
                 removeError = provider.errorEvent.addEventListener(error => {
                     // Cesium imagery failures stay local to this layer. Never restart the scene loop.
                     if (disposed || failed) return;

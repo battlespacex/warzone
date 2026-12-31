@@ -8,6 +8,7 @@ export const SOURCE_REJECTION_LABELS = Object.freeze({
     tactical: "Tactical information excluded",
     article_url: "Unverified publisher article URL",
     missing_attribution: "Required byline missing",
+    forwarded: "Forwarded Telegram copy",
     invalid_observation: "Observation did not meet provider or geography requirements",
 });
 

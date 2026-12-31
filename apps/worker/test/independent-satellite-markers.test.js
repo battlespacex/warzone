@@ -4,8 +4,9 @@ import { Cartesian2, Cartographic, EntityCollection, JulianDate, Math as CesiumM
 
 globalThis.window ||= {};
 globalThis.__STRATOPS_DEV_TOOLS__ = false;
-const { bindEventMarkerPicking, setIndependentSatelliteObservations, setSatelliteImageryLayerVisible } =
+const { bindEventMarkerPicking, setIndependentSatelliteObservations, setIndependentSatelliteOverlay, setSatelliteImageryLayerVisible } =
     await import("../../../dev/assets/js/warzone-globe.js");
+const { applyHotspotNodeAnchorPosition } = await import("../../../dev/assets/js/warzone-hotspots.js");
 
 class Element extends EventTarget {
     children = [];
@@ -91,6 +92,58 @@ test("independent observations use the original Cesium focus icon, hover and vie
         assert.equal(entities.values[0], marker);
         handler.destroy();
     } finally {
+        setIndependentSatelliteObservations(viewer);
+        Object.assign(globalThis, original);
+    }
+});
+
+test("independent markers stay in the hotspot overlay across zoom and only fall back when it unmounts", () => {
+    const original = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle };
+    Object.assign(globalThis, {
+        document: { documentElement: {} },
+        getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    });
+    const viewer = { entities: new EntityCollection(), scene: { requestRender() {} } };
+    const context = {
+        id: "overlap-preview", provider: "Copernicus", status: "available",
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        imageUrl: "https://catalogue.dataspace.copernicus.eu/odata/v1/Assets(2fb65e32-21ba-423b-ab39-959fe37e4c81)/$value",
+    };
+    const css = new Map();
+    const satelliteEl = { style: { setProperty: (key, value) => css.set(key, value) } };
+    const node = { satelliteEl };
+    let events;
+    try {
+        setSatelliteImageryLayerVisible(viewer, true);
+        setIndependentSatelliteObservations(viewer, [{ lat: 31.95, lon: 35.93, context }]);
+        const [billboard] = viewer.entities.values;
+        assert.equal(billboard.show, true);
+        setIndependentSatelliteOverlay(viewer, (observations, visible) => {
+            events = observations;
+            node.satelliteAvailable = observations.length > 0;
+            node.satelliteLayerVisible = visible;
+            node.independentObservation = observations[0]?.independentObservation;
+        });
+        assert.equal(billboard.show, false);
+        assert.equal(events[0].satellite_context, context);
+        assert.equal(node.independentObservation, true);
+        for (const [x, y] of [[100, 150], [220, 310], [390, 410]]) {
+            applyHotspotNodeAnchorPosition(node, { x, y }, { width: 800, height: 600 });
+            assert.equal(satelliteEl.hidden, false);
+            assert.equal(css.get("--wzhs-anchor-x"), `${x}px`);
+            assert.equal(css.get("--wzhs-anchor-y"), `${y}px`);
+            assert.equal(billboard.show, false);
+        }
+        setSatelliteImageryLayerVisible(viewer, false);
+        applyHotspotNodeAnchorPosition(node, { x: 100, y: 150 }, { width: 800, height: 600 });
+        assert.equal(satelliteEl.hidden, true);
+        assert.equal(billboard.show, false);
+        setSatelliteImageryLayerVisible(viewer, true);
+        setIndependentSatelliteOverlay(viewer, null);
+        assert.equal(events.length, 0);
+        assert.equal(billboard.show, true);
+    } finally {
+        setIndependentSatelliteOverlay(viewer, null);
         setIndependentSatelliteObservations(viewer);
         Object.assign(globalThis, original);
     }

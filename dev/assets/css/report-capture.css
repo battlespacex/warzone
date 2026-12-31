@@ -27,7 +27,7 @@ body.wz-report-capture-mode canvas {
     position: fixed;
     left: 18px;
     bottom: 16px;
-    z-index: 5;
+    z-index: var(--z-viewer-report-capture);
     padding: 6px 9px;
     border: 1px solid rgb(66 211 255 / 45%);
     background: rgb(1 8 13 / 78%);

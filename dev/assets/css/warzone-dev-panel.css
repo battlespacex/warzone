@@ -14,7 +14,7 @@
     position: fixed;
     right: 1.5rem;
     bottom: 1.5rem;
-    z-index: 9999;
+    z-index: var(--z-widget-dev-panel);
     width: min(42rem, calc(100vw - 2rem));
 }
 
@@ -24,7 +24,7 @@
 }
 
 .wz-dev-panel[data-startup-visible="1"] {
-    z-index: 10050;
+    z-index: var(--z-widget-dev-panel-startup);
 }
 
 /* The shell retains its existing launcher; all controls remain mounted. */
@@ -348,7 +348,7 @@ body.is-ui-modal-open.wz-dev-startup-visible .wz-dev-panel[data-startup-visible=
 }
 .wz-dev-visual-overlay {
     position: fixed;
-    z-index: 9998;
+    z-index: var(--z-overlay-dev-inspection);
     left: 1.5rem;
     bottom: 1.5rem;
     width: min(64rem, calc(100vw - 46rem));

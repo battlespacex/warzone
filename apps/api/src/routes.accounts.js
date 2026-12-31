@@ -5,11 +5,13 @@ import cors from "cors";
 import { createClient } from "@supabase/supabase-js";
 import { newsletterSettings } from "./routes.newsletter.js";
 import { sendStratOpsMail } from "./stratops-mail.js";
+import { isLocalAdminRequest, localAdminOrigin } from "./local-audience-admin.js";
 
 const require = createRequire(import.meta.url);
 const { publicOrigin, portalOrigin } = require("../../shared/stratops-domains.json");
 const origins = [publicOrigin, portalOrigin];
 const cookieName = "__Host-stratops-member";
+const localCookieName = "stratops-local-admin-member";
 const navalHistorySessions = new WeakMap();
 export const navalHistoryMemberToken = req => navalHistorySessions.get(req);
 const originHeader = "x-stratops-account-origin";
@@ -35,10 +37,11 @@ function accountSettings(env) {
     };
 }
 
-export function sessionToken(req) {
+export function sessionToken(req, local = false) {
+    const name = local ? localCookieName : cookieName;
     const cookies = (req.get("Cookie") || "").split(/;\s*/);
-    const matching = cookies.filter((cookie) => cookie.startsWith(cookieName + "="));
-    const token = matching.length === 1 ? matching[0].slice(cookieName.length + 1) : "";
+    const matching = cookies.filter((cookie) => cookie.startsWith(name + "="));
+    const token = matching.length === 1 ? matching[0].slice(name.length + 1) : "";
     return validToken(token) ? token : null;
 }
 
@@ -106,6 +109,10 @@ export function accountsRouter({
     clock = Date.now,
 } = {}) {
     const router = express.Router();
+    const local = settings.localDev === true;
+    const allowedOrigins = local ? [localAdminOrigin] : origins;
+    const sessionName = local ? localCookieName : cookieName;
+    const sessionOptions = local ? { ...cookieOptions, secure: false } : cookieOptions;
     let db;
     let inFlight = 0;
     let mailInFlight = 0;
@@ -121,17 +128,18 @@ export function accountsRouter({
 
     router.use((req, res, next) => {
         res.set("Cache-Control", "no-store");
-        if (!settings.enabled || settings.originKey.length !== 64 || !keyPattern.test(settings.originKey))
+        if (!settings.enabled || (!local && (settings.originKey.length !== 64 || !keyPattern.test(settings.originKey))))
             return res.sendStatus(503);
-        if (!hasAccountsOriginKey(req, settings.originKey)) return res.sendStatus(403);
-        if (!origins.includes(req.get("Origin"))) return res.sendStatus(403);
+        if (local ? !isLocalAdminRequest(req) : !hasAccountsOriginKey(req, settings.originKey)) return res.sendStatus(403);
+        if (!allowedOrigins.includes(req.get("Origin"))) return res.sendStatus(403);
         if (req.method !== "POST" && req.method !== "OPTIONS")
             return res.set("Allow", "POST, OPTIONS").sendStatus(405);
         next();
     });
-    router.use(cors({ origin: origins, credentials: true, methods: ["POST"], allowedHeaders: ["Content-Type"], maxAge: 0 }));
+    router.use(cors({ origin: allowedOrigins, credentials: true, methods: ["POST"], allowedHeaders: ["Content-Type"], maxAge: 0 }));
     router.use((req, res, next) => {
         if (!paths.has(req.path)) return res.sendStatus(404);
+        if (local && !["/login", "/session", "/logout"].includes(req.path)) return res.sendStatus(404);
         const minute = Math.floor(clock() / 60_000);
         if (minute !== currentMinute) {
             currentMinute = minute;
@@ -198,7 +206,7 @@ export function accountsRouter({
                     p_digest: hash(token), p_password: password, p_session: hash(session),
                 });
                 if (!member || typeof member.name !== "string") return res.sendStatus(400);
-                res.cookie(cookieName, session, { ...cookieOptions, maxAge: lifetime });
+                res.cookie(sessionName, session, { ...sessionOptions, maxAge: lifetime });
                 return res.json({ name: member.name, expiresAt: member.expiresAt });
             }
             const redeemed = await rpc("stratops_member_redeem", {
@@ -218,20 +226,20 @@ export function accountsRouter({
         const token = randomBytes(32).toString("base64url");
         const member = await rpc("stratops_member_login", { p_email: email, p_password: password, p_session: hash(token) });
         if (!member || typeof member.name !== "string") return res.sendStatus(401);
-        res.cookie(cookieName, token, { ...cookieOptions, maxAge: lifetime });
+        res.cookie(sessionName, token, { ...sessionOptions, maxAge: lifetime });
         return res.json({ name: member.name, expiresAt: new Date(clock() + lifetime).toISOString() });
     });
     action("post", "/session", async (req, res) => {
-        const token = sessionToken(req);
+        const token = sessionToken(req, local);
         const member = token && await rpc("stratops_member_session", { p_session: hash(token), p_logout: false });
         return res.json({ member: member && typeof member.name === "string" ? {
             name: member.name, expiresAt: member.expiresAt,
         } : null });
     });
     action("post", "/logout", async (req, res) => {
-        const token = sessionToken(req);
+        const token = sessionToken(req, local);
         if (token) await rpc("stratops_member_session", { p_session: hash(token), p_logout: true });
-        res.clearCookie(cookieName, cookieOptions);
+        res.clearCookie(sessionName, sessionOptions);
         return res.sendStatus(204);
     });
     router.use((error, _req, res, _next) => res.sendStatus(error.status === 413 ? 413 : 400));

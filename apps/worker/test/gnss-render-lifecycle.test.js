@@ -6,6 +6,7 @@ import * as Cesium from "cesium";
 import ContextLimits from "../../../node_modules/@cesium/engine/Source/Renderer/ContextLimits.js";
 import { setDataSourceActive } from "../../../dev/assets/js/warzone-data-source-lifecycle.js";
 import { createOperationalGnssReveal } from "../../../dev/assets/js/warzone-gnss-reveal.js";
+import { addGroundPrimitiveByPriority, groundPriority } from "../../../dev/assets/js/warzone-render-priority.js";
 const source = fs.readFileSync(new URL("../../../dev/assets/js/warzone-gnss.js", import.meta.url), "utf8");
 
 test("GNSS widget displays dataset dates and differentiates no samples from measured zero", () => {
@@ -65,7 +66,7 @@ test("GNSS compatibility geometry keeps 200-cell batches and destroys them even 
     camera:{moveStart:event(),moveEnd:event()},scene:{postRender:event(),renderError:event(),requestRender(){},
     groundPrimitives:{add(p){primitives.push(p);return p;},remove(p){const i=primitives.indexOf(p);if(i<0)return false;
       primitives.splice(i,1);p.destroy();return true;}},pick:()=>null}};
-  const context=vm.createContext({Cesium,setDataSourceActive,console,document,window:{},
+  const context=vm.createContext({Cesium,setDataSourceActive,addGroundPrimitiveByPriority,groundPriority,console,document,window:{},
     requestAnimationFrame:(fn)=>frames.push(fn),createOperationalGnssReveal:(v,options)=>{
       cameraChecks.push(options.cameraSettled);
       return createOperationalGnssReveal(v,{...options,document,now:()=>0,
@@ -157,7 +158,7 @@ test("GNSS provider hexagons use cancellable batched ground primitives and prese
   const viewer={dataSources:new Cesium.DataSourceCollection(),isDestroyed:()=>false,
     scene:{groundPrimitives,requestRender(){}},container:{style:{}}};
   const legend=new Map(["low","medium","high","severe"].map(key=>[`wz-gnss-count-${key}`,{textContent:""}]));
-  const context=vm.createContext({Cesium,setDataSourceActive,createOperationalGnssReveal,requestAnimationFrame:(fn)=>frames.push(fn),
+  const context=vm.createContext({Cesium,setDataSourceActive,createOperationalGnssReveal,addGroundPrimitiveByPriority,groundPriority,requestAnimationFrame:(fn)=>frames.push(fn),
     window:{},document:{getElementById:(id)=>legend.get(id)||null,querySelector:()=>null}});
   vm.runInContext(source.replace(/^import .*;\r?\n/gm,'').replace(/export /g,''),context);
   vm.runInContext('bindPicking=()=>{};closeActiveGnssPanel=()=>{};clearHighlight=()=>{};hideTooltip=()=>{};setLegendVisible=()=>{};',context);

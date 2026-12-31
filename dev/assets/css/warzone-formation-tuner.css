@@ -2,7 +2,7 @@
     position: fixed;
     top: 122px;
     right: 18px;
-    z-index: 10039;
+    z-index: var(--z-widget-formation-launcher);
     min-height: 32px;
     padding: 6px 11px;
     border: 1px solid rgba(31, 226, 232, 0.65);
@@ -19,7 +19,7 @@
     position: fixed;
     top: 82px;
     right: 18px;
-    z-index: 10040;
+    z-index: var(--z-widget-formation-tuner);
     width: min(390px, calc(100vw - 36px));
     max-height: calc(100vh - 110px);
     overflow: auto;

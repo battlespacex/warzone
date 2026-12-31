@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-priority.js";
 import { createOperationalGnssReveal } from "./warzone-gnss-reveal.js";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
 import { createGnssRasterLayer } from "./warzone-gnss-raster.js";
@@ -525,7 +526,7 @@ function showGnssPanel(viewer, entity, screenPosition = null) {
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "false");
     panel.setAttribute("tabindex", "-1");
-    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:900; opacity:0; transform:translate3d(0, 0, 0); pointer-events:none; transition:opacity 160ms ease;";
+    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:var(--z-popup-gnss-raised); opacity:0; transform:translate3d(0, 0, 0); pointer-events:none; transition:opacity 160ms ease;";
     panel.innerHTML = renderPopupContent(entity.__gnssCell);
     document.body.appendChild(panel);
     panel.__wzPanelSize = {
@@ -808,6 +809,8 @@ function clearGroundPrimitives(viewer) {
 function renderGroundBatches(viewer, cells, tokens, options) {
     clearGroundPrimitives(viewer);
     const collection = viewer.scene.groundPrimitives;
+    const fillPriority = groundPriority("--layer-gnss-fill-ground");
+    const outlinePriority = groundPriority("--layer-gnss-outline-ground");
     const generation = __gnssState.batchGeneration;
     let cursor = 0;
     const reveal = createOperationalGnssReveal(viewer, {
@@ -866,7 +869,7 @@ function renderGroundBatches(viewer, cells, tokens, options) {
             }));
         }
         if (instances.length) {
-            const primitive = collection.add(new Cesium.GroundPrimitive({
+            const primitive = addGroundPrimitiveByPriority(collection, new Cesium.GroundPrimitive({
                 geometryInstances: instances,
                 appearance: new Cesium.PerInstanceColorAppearance({
                     flat: true,
@@ -877,13 +880,13 @@ function renderGroundBatches(viewer, cells, tokens, options) {
                 asynchronous: true,
                 allowPicking: true,
                 releaseGeometryInstances: true,
-            }));
+            }), fillPriority);
 
             __gnssState.groundPrimitives.push(primitive);
 
             let border = null;
             if (outlines.length > 0) {
-                border = collection.add(new Cesium.GroundPolylinePrimitive({
+                border = addGroundPrimitiveByPriority(collection, new Cesium.GroundPolylinePrimitive({
                     geometryInstances: outlines,
                     appearance: new Cesium.PolylineColorAppearance({
                         translucent: true
@@ -892,7 +895,7 @@ function renderGroundBatches(viewer, cells, tokens, options) {
                     asynchronous: true,
                     allowPicking: false,
                     releaseGeometryInstances: true,
-                }));
+                }), outlinePriority);
 
                 __gnssState.groundPrimitives.push(border);
             }

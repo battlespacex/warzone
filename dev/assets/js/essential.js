@@ -2176,6 +2176,7 @@ function destroyHotspotLayer() {
     clearTimeout(__hotspotDeferredSyncTimer);
     __hotspotDeferredSyncTimer = 0;
     try {
+        window.__warzoneViewer?.__warzone?.setIndependentSatelliteOverlay?.(null);
         __hotspotLayer?.destroy?.();
     } catch (error) {
         console.warn("Hotspot layer cleanup failed:", error);
@@ -2524,6 +2525,7 @@ export function openSatelliteImageryViewer(detail = {}) {
         return false;
     }
     const viewer = ensureSatelliteImageryViewer();
+    viewer.dataset.stackKind = detail.entityId?.endsWith("-satellite-imagery") ? "focus" : "";
     const body = viewer.querySelector("[data-satellite-imagery-body]");
     const titleEl = viewer.querySelector("#wz-satellite-imagery-title");
     const title = sanitizeEventPopupText(detail.displayTitle || detail.title || "Satellite observation", "Satellite observation");
@@ -3235,6 +3237,7 @@ function bindGlobeEventPopup() {
         const sourceUrl = String(detail.sourceUrl || "").trim();
         const confidenceValue = detail.confidence == null ? NaN : Number(detail.confidence);
         activePopupDetail = { ...detail, clusterCount };
+        popup.dataset.stackKind = clusterCount > 1 ? "cluster" : detail.category === "cyber" ? "cyber" : "";
         popup.dataset.devInspectionPreview = detail?.devInspectionPreview === true ? "1" : "0";
         popupMediaIndex = 0;
         popupSatelliteOpen = false;
@@ -9522,6 +9525,7 @@ function ensureHotspotLayer(viewer, hotspotRoot) {
         throttleMove: 90,
         onRenderError: () => updateHotspotActivityStatus("Activity clusters could not be rendered."),
     });
+    viewer.__warzone?.setIndependentSatelliteOverlay?.(__hotspotLayer.setIndependentSatelliteObservations);
     window.__hotspotLayer = __hotspotLayer;
     return __hotspotLayer;
 }

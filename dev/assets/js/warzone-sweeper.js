@@ -1,5 +1,6 @@
 ﻿// File Path: /assets/js/warzone-sweeper.js
 import * as Cesium from "cesium";
+import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-priority.js";
 import {
     registerAnimationTask,
     requestSharedSceneRender,
@@ -454,7 +455,7 @@ function createRadarSweepPrimitive(viewer, {
         classificationType: Cesium.ClassificationType.TERRAIN,
         asynchronous: true,
     });
-    viewer.scene.groundPrimitives.add(primitive);
+    addGroundPrimitiveByPriority(viewer.scene.groundPrimitives, primitive, groundPriority("--layer-radar-sweep-ground"));
     return { primitive, material };
 }
 function clearTicker() {

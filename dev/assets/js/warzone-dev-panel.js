@@ -4037,7 +4037,7 @@ function ensureAircraftTunerUI() {
         "border:1px solid rgba(255,255,255,.14)",
         "box-shadow:0 10px 30px rgba(0,0,0,.35)",
         "color:#fff",
-        "z-index:999999",
+        "z-index:var(--z-dev-tuner-overlay)",
         "font:12px/1.4 Arial,sans-serif",
         "border-radius:0",
         "display:none"
@@ -4485,7 +4485,7 @@ function ensureNavalTunerUI() {
         "border:1px solid rgba(255,255,255,.14)",
         "box-shadow:0 10px 30px rgba(0,0,0,.35)",
         "color:#fff",
-        "z-index:999998",
+        "z-index:var(--z-dev-tuner-readout)",
         "font:12px/1.4 Arial,sans-serif",
         "border-radius:0",
         "display:none"

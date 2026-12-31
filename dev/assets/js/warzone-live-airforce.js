@@ -1,6 +1,7 @@
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 // File Path: /assets/js/warzone-live-airforce.js
 import * as Cesium from "cesium";
+import { readRenderPriority } from "./warzone-render-priority.js";
 import { curveObservedAircraftTrail } from "./warzone-aircraft-trail-geometry.js";
 import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
 import { getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
@@ -3580,7 +3581,7 @@ function buildTrackLabel(track = {}, trackKey = "", labelStyle = getLiveLabelSty
         eyeOffset: new Cesium.Cartesian3(
             isFocused ? labelStyle.focusOffsetX : 0,
             isFocused ? labelStyle.focusOffsetY : 0,
-            isFocused ? labelStyle.focusOffsetZ : 0
+            (isFocused ? labelStyle.focusOffsetZ : 0) - readRenderPriority("--layer-aircraft-label-eye-adjustment")
         ),
         fillColor: Cesium.Color.fromCssColorString(labelStyle.fill).withAlpha(0.98),
         showBackground: true,
@@ -4622,7 +4623,7 @@ function ensureLiveTrackOverlayRoot(viewer) {
     root.style.height = "0";
     root.style.display = "none";
     root.style.pointerEvents = "none";
-    root.style.zIndex = "28";
+    root.style.zIndex = "var(--layer-aircraft-focus-overlay)";
     root.style.transform = "translate(-50%, -50%)";
 
     const arms = [

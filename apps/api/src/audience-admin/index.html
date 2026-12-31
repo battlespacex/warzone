@@ -14,9 +14,9 @@
     <button id="sign-out" type="button">Sign out</button>
   </header>
   <nav aria-label="Audience administration">
-    <button type="button" data-view="overview" aria-pressed="true">Overview</button>
-    <button type="button" data-view="members" aria-pressed="false">Members</button>
-    <button type="button" data-view="subscribers" aria-pressed="false">Subscribers</button>
+    <button type="button" data-view="overview" aria-pressed="true">Overview <span id="overview-count" class="audience-badge" hidden></span></button>
+    <button type="button" data-view="members" aria-pressed="false">Members <span id="members-count" class="audience-badge" hidden></span></button>
+    <button type="button" data-view="subscribers" aria-pressed="false">Subscribers <span id="subscribers-count" class="audience-badge" hidden></span></button>
     <button type="button" data-view="composer" aria-pressed="false">Composer</button>
     <button type="button" data-view="campaign" aria-pressed="false">Campaigns</button>
     <button type="button" data-view="audit" aria-pressed="false">Audit</button>
@@ -28,11 +28,71 @@
     <section id="sources" hidden aria-label="Source diagnostics">
       <p id="source-totals"></p>
       <p id="source-snapshot"></p>
+      <div class="controls" id="source-management" hidden>
+        <button type="button" id="source-add">Add Source</button>
+        <button type="button" id="source-export">Export Sources</button>
+        <button type="button" id="source-import">Import Sources</button>
+        <input type="file" id="source-file" accept=".xlsx,.csv" hidden>
+        <button type="button" id="source-template">Download Template</button>
+        <button type="button" id="source-test-selected">Test Selected Sources</button>
+        <button type="button" id="source-enable-selected">Enable Selected Sources</button>
+        <button type="button" id="source-disable-selected">Disable Selected Sources</button>
+        <button type="button" id="source-refresh">Refresh</button>
+        <button type="button" id="source-download-snapshot">Download Local Snapshot</button>
+        <button type="button" id="source-history">Import History</button>
+      </div>
+      <form id="source-editor" hidden>
+        <h2 id="source-editor-title">Add Source</h2>
+        <div class="controls">
+          <label>Publisher <input name="publisher" maxlength="100" required></label>
+          <label>Source name <input name="name" maxlength="100"></label>
+          <label>Source family <input name="family" maxlength="100"></label>
+          <label>Source URL <input name="endpoint" type="url" maxlength="2048" required></label>
+          <label>Source type <input name="type" list="source-adapters" value="rss" maxlength="100" required></label>
+          <datalist id="source-adapters"><option value="rss"><option value="atom"><option value="telegram"><option value="html"><option value="website"><option value="api"><option value="candidate"></datalist>
+          <label>Category <input name="category" maxlength="100"></label>
+          <label>Region <input name="region" maxlength="100"></label>
+          <label>Country code <input name="country" maxlength="2"></label>
+          <label>Language <input name="language" maxlength="100"></label>
+          <label>Permission documentation <input name="reuseDocumentation" type="url" maxlength="2048"></label>
+          <label>Attribution requirements <input name="attributionRequirements" maxlength="300"></label>
+          <label>Article path pattern <input name="articlePath" maxlength="250" placeholder="/news/:year/:month/:slug"></label>
+          <label>Notes <input name="notes" maxlength="1000"></label>
+          <label><input name="enabled" type="checkbox"> Enable if eligible</label>
+        </div>
+        <button type="submit">Preview Changes</button>
+        <button type="button" id="source-editor-cancel">Cancel</button>
+      </form>
+      <section id="source-import-preview" hidden aria-label="Source change preview">
+        <h2>Source Change Preview</h2>
+        <p id="source-import-counts" aria-live="polite"></p>
+        <div class="controls">
+          <label><input type="checkbox" id="source-import-all"> Select All Valid Changes</label>
+          <button type="button" id="source-remove-duplicates">Hide Exact Duplicates</button>
+        <button type="button" id="source-test-import">Test Selected Changes</button>
+          <button type="button" id="source-error-report">Download Duplicate and Error Report</button>
+          <button type="button" id="source-import-apply">Apply Selected Changes</button>
+          <button type="button" id="source-import-cancel">Cancel</button>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th scope="col">Select</th><th scope="col">Row</th><th scope="col">Status</th><th scope="col">Previous and Proposed Values</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="source-import-rows"></tbody>
+        </table></div>
+      </section>
+      <section id="source-history-view" hidden aria-label="Source import history">
+        <h2>Source Configuration History</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>When</th><th>Administrator ID</th><th>Operation</th><th>Added</th><th>Modified</th><th>Result</th><th>Revision</th><th>Previous Revision</th><th>Actions</th></tr></thead>
+          <tbody id="source-history-rows"></tbody>
+        </table></div>
+      </section>
       <div class="controls">
         <label>Search sources <input id="source-query" type="search" maxlength="100"></label>
         <label>Region <select id="source-region"></select></label>
+        <label>Source type <select id="source-type"></select></label>
         <label>Status <select id="source-status"></select></label>
-        <label>Sort by <select id="source-sort">
+        <label>Permission <select id="source-permission"><option value="">All permissions</option></select></label>
+        <label>Sort sources <select id="source-sort">
           <option value="publisher">Publisher</option>
           <option value="region">Region</option>
           <option value="availability">Status</option>
@@ -42,15 +102,37 @@
           <option value="reports48h">Most 48h reports</option>
           <option value="reports72h">Most 72h reports</option>
         </select></label>
+        <label>Sort regions <select id="source-coverage-sort">
+          <option value="region">Region</option><option value="configured">Configured</option>
+          <option value="enabled">Enabled</option><option value="healthy">Healthy</option>
+          <option value="unhealthy">Unhealthy</option><option value="fetched">Fetched</option>
+          <option value="retained">Retained</option><option value="rejected">Rejected</option>
+          <option value="reports24h">Retained in 24h</option><option value="reports72h">Retained in 72h</option>
+          <option value="lastSuccessAt">Last successful collection</option>
+        </select></label>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Publisher</th><th>Region</th><th>Category</th><th>Type / cycle</th><th>Availability / freshness</th>
-          <th>Last success</th><th>Last failure / reason</th><th>Reports 24h</th><th>Reports 48h</th><th>Reports 72h</th><th>Latest collection</th></tr></thead>
-        <tbody id="source-rows"></tbody>
+        <thead><tr><th>Region</th><th>Configured</th><th>Enabled</th><th>Healthy</th><th>Unhealthy</th><th>Fetched</th>
+          <th>Retained</th><th>Rejected</th><th>Retained in 24h</th><th>Retained in 72h</th><th>Last successful collection</th></tr></thead>
+        <tbody id="source-coverage"></tbody>
       </table></div>
-      <p>Report columns count retained Intel Wire records by publication time. The latest collection shows publication windows from the feed itself and why records were rejected. Shared regional feeds may store reports under one publisher identity. Map eligibility is measured at collection.</p>
-      <h2>Regional source coverage</h2>
-      <ul id="source-coverage"></ul>
+      <template id="source-details-template">
+        <div class="table-wrap"><table>
+          <thead><tr><th>Select</th><th>Publisher</th><th>Type</th><th>Endpoint</th><th>Country</th><th>Enabled</th><th>Permission</th><th>Validation</th><th>Availability / freshness</th>
+            <th>Last success</th><th>Latest publication</th><th>Last failure / reason</th><th>Reports 24h / 72h</th>
+            <th>Latest collection</th><th>Actions</th></tr></thead>
+          <tbody data-source-details></tbody>
+        </table></div>
+      </template>
+      <p>Regional counts show the registry and measured sources. Fetched, retained and rejected summarize each source's latest measured collection. The 24h and 72h columns count stored reports by publication time. Shared publisher totals are excluded from regional sums where they overlap.</p>
+      <details>
+        <summary id="source-review-count">Disabled source candidates</summary>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Publisher domain</th><th>Submitted coverage</th><th>Submitted endpoint</th>
+            <th>Reuse decision</th><th>Review evidence</th></tr></thead>
+          <tbody id="source-review"></tbody>
+        </table></div>
+      </details>
       <h2>Collection and quota</h2>
       <p id="source-deduplication"></p>
       <p id="source-quota"></p>
@@ -59,8 +141,19 @@
       <form id="search" class="controls" hidden>
         <label>Search <input id="query" type="search" maxlength="100"></label>
         <label>Status <select id="filter"></select></label>
+        <label data-member-filter>Role <select id="role-filter"><option value="all">All</option><option value="admin">Administrator</option><option value="standard">Standard User</option></select></label>
+        <label data-member-filter>Email verification <select id="verification-filter"><option value="all">All</option><option value="verified">Verified</option><option value="unverified">Unverified</option></select></label>
+        <label data-member-filter>Newsletter <select id="subscription-filter"><option value="all">All</option><option value="active">Subscribed</option><option value="unsubscribed">Unsubscribed</option><option value="none">Not subscribed</option><option value="pending">Pending confirmation</option><option value="suppressed">Suppressed</option></select></label>
+        <label><input id="unread-filter" type="checkbox"> Unread only</label>
         <button>Search</button>
       </form>
+      <button id="review-directory" type="button" hidden>Mark visible registrations as read</button>
+      <div id="bulk" class="controls" hidden>
+        <span id="selection-count" aria-live="polite"></span>
+        <label>Bulk action <select id="bulk-operation"></select></label>
+        <button id="apply-bulk" type="button">Apply</button>
+        <button id="clear-selection" type="button">Clear selection</button>
+      </div>
       <div class="table-wrap"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div>
       <div class="controls paging"><button id="previous" type="button">Previous</button><button id="next" type="button">Next</button></div>
     </section>

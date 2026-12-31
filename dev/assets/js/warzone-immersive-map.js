@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { readRenderPriority } from "./warzone-render-priority.js";
 
 const selectionTask = "immersive-selection";
 let selectionImage;
@@ -49,7 +50,8 @@ export function attachImmersiveSelection(viewer, focusController, getEntity, col
     const color = Cesium.Color.fromCssColorString(colorCss) || Cesium.Color.WHITE;
     const opaqueColor = color.withAlpha(0.75);
     const collection = viewer.scene.primitives.add(new Cesium.BillboardCollection());
-    const cue = collection.add({ image, width: 75, height: 75, show: false, color: opaqueColor });
+    const eyeOffset = new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-tracker-selection-eye-priority"));
+    const cue = collection.add({ image, width: 75, height: 75, show: false, color: opaqueColor, eyeOffset });
     const scratch = new Cesium.Cartesian3();
     const tick = ({ timestamp }) => {
         if (viewer.isDestroyed?.()) return;

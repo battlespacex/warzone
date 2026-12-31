@@ -57,7 +57,7 @@ test("active sweeper uses a tunable translucent shader fill rather than a polygo
   assert.equal(RADAR_SWEEP_MATERIAL_TYPE, "StratOpsRadarSweep");
   assert.match(source, /function createRadarSweepPrimitive/);
   assert.match(source, /new Cesium\.GroundPrimitive/);
-  assert.match(source, /viewer\.scene\.groundPrimitives\.add\(primitive\)/);
+  assert.match(source, /addGroundPrimitiveByPriority\(viewer\.scene\.groundPrimitives, primitive, groundPriority\("--layer-radar-sweep-ground"\)\)/);
   assert.match(source, /sweepMaterial\.uniforms\.heading = Cesium\.Math\.toRadians/);
   assert.match(source, /float sweepAlpha = max\(fadedAlpha \* inSweep, edgeAlpha\) \* radialMask/);
   assert.match(source, /float fillAlpha = fillOpacity \* discMask/);
@@ -89,9 +89,12 @@ test("radar labels remain below hotspot activity and floating widgets", async ()
     .find((rule) => /z-index:/.test(rule)) || "";
   const hotspotLayer = map.match(/\.warzone-hotspot-layer\s*\{([^}]*)\}/)?.[1] || "";
   const widgetLayer = components.match(/\.warzone-ui-layer\s*\{([^}]*)\}/)?.[1] || "";
-  const radarZ = Number(radarLayer.match(/z-index:\s*(\d+)/)?.[1]);
-  const hotspotZ = Number(hotspotLayer.match(/z-index:\s*(\d+)/)?.[1]);
-  const widgetZ = Number(widgetLayer.match(/z-index:\s*(\d+)/)?.[1]);
+  const root = await readFile(new URL("../../../dev/assets/css/root.css", import.meta.url), "utf8");
+  const priorities = new Map([...root.matchAll(/(--layer-[\w-]+):\s*(\d+);/g)].map(([, name, value]) => [name, Number(value)]));
+  const cssPriority = rule => priorities.get(rule.match(/z-index:\s*var\((--layer-[\w-]+)\)/)?.[1]);
+  const radarZ = cssPriority(radarLayer);
+  const hotspotZ = cssPriority(hotspotLayer);
+  const widgetZ = cssPriority(widgetLayer);
   assert.ok(Number.isFinite(radarZ));
   assert.ok(Number.isFinite(hotspotZ));
   assert.ok(hotspotZ > radarZ);

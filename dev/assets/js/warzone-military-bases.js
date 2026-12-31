@@ -1,5 +1,6 @@
 ﻿// File Path: /assets/js/warzone-military-bases.js
 import * as Cesium from "cesium";
+import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { isStratOpsPublicAccessEnabled } from "./stratops-feature-config.js";
 import { MILITARY_BASES } from "./warzone-military-bases-data.js";
 import { normalizeMilitaryBaseDisplayData } from "./warzone-military-base-quality.js";
@@ -184,9 +185,11 @@ function createCtrAirbaseHighlightEntity(dataSource, base) {
             outlineWidth: Math.max(1, cssNumber("--warzone-ctr-airbase-highlight-outline-width", 2)),
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
             classificationType: Cesium.ClassificationType.BOTH,
+            zIndex: groundPriority("--layer-military-base-ground"),
             distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 1500000),
         },
         label: {
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-military-base-label-eye-priority")),
             text: `AIRFIELD / ${String(displayBase.name || "MILITARY AIR BASE").toUpperCase()}`,
             font: "600 12px Rajdhani, sans-serif",
             fillColor: magenta.withAlpha(0.96),
@@ -229,6 +232,7 @@ function createBaseEntity(dataSource, base) {
         id: `milbase:${displayBase.id}`,
         position: pos,
         billboard: {
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-military-base-icon-eye-priority")),
             image: getIcon(displayBase.type, displayBase.icon),
             scale: 1,
             width: iconPixelSize,
@@ -567,7 +571,7 @@ function showBasePanel(base, sx, sy, entity = null) {
     panel.setAttribute("aria-labelledby", "milbase-name");
     panel.setAttribute("aria-describedby", "milbase-desc milbase-info");
     panel.setAttribute("tabindex", "-1");
-    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:900; opacity:0; transform:translateY(0.35rem); pointer-events:none; transition:opacity 160ms ease, transform 160ms ease;";
+    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:var(--z-popup-military-base-raised); opacity:0; transform:translateY(0.35rem); pointer-events:none; transition:opacity 160ms ease, transform 160ms ease;";
 
     panel.innerHTML = `
     <div class="wz-widget-milbase" itemscope itemtype="https://schema.org/Place">

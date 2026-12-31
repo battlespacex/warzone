@@ -10,7 +10,12 @@ import { createQuotaAxios } from "../../shared/provider-quota-axios.js";
 const axios = createQuotaAxios(axiosBase);
 import fs from "fs";
 import { createWorkerHealth } from "./worker-health.js";
-import { getAllConflictSources } from "./conflict-sources.js";
+import { getAllConflictSources, getLiveHtmlSources } from "./conflict-sources.js";
+import { configuredConflictSources, conflictSourceControls, probeConfiguredConflictSource, readConflictSourceControls } from "./conflict-source-controls.js";
+import { canManageExistingFeed, createManagedRegistrySync, managedRssDefinition, mergeManagedConflictSources } from "./managed-conflict-sources.js";
+import { publicSourceUrl } from "../../shared/managed-source-registry.js";
+import { publicSourceFetch } from "./public-source-fetch.js";
+import { probeConflictRssSource } from "./conflict-rss-fetcher.js";
 import { readSharedRss, registerSharedRssUrls } from "./shared-rss-download.js";
 import { getStatusSources } from "./status-sources.js";
 import { getOptionalStatusSources, readRadarToken } from "./official-status-adapters.js";
@@ -164,24 +169,78 @@ async function syncSourceRegistryFromConfig() {
 }
 const PORT = process.env.PORT || 3000;
 let readNavalDiagnostics = () => ({ status: "starting" });
+let conflictSourceOverrides = new Map();
+let conflictControlsReady = false;
+const managedRegistry = createManagedRegistrySync({ db: supabase, snapshotPath: process.env.STRATOPS_SOURCE_REGISTRY_SNAPSHOT });
+const recentSourceProbes = new Map();
+let sourceProbeInFlight = false;
+let lastSourceProbeAt = 0;
+function generalSourceDefinitions() {
+    const feeds = sources.feeds.filter(feed => feed.parser || feed.type);
+    const channels = new Map();
+    for (const feed of feeds) {
+        if (feed.parser !== "telegram") continue;
+        for (const value of Array.isArray(feed.channels) ? feed.channels : []) {
+            const handle = String(value).replace(/^@/, "");
+            if (!/^[a-z][a-z0-9_]{3,31}$/i.test(handle)) continue;
+            const id = "telegram-channel-" + handle.toLowerCase();
+            const existing = channels.get(id);
+            channels.set(id, { id, name: "Telegram / " + handle, type: "telegram", source_family: feed.name,
+                category: feed.category, region_scope: feed.region_scope, url: "https://t.me/" + handle,
+                enabled: existing?.enabled === true || feed.enabled !== false });
+        }
+    }
+    return [...feeds, ...channels.values()];
+}
+function activeConflictSourceDefinitions(registry) {
+    const reserved = [...generalSourceDefinitions(), ...getStatusSources()].map(source => source.url);
+    return mergeManagedConflictSources(configuredConflictSources(conflictSourceOverrides), registry, reserved);
+}
 function sourceDiagnosticsInventory() {
     const definitions = [
-        ["general", sources.feeds.filter(feed => feed.parser || feed.type), true],
-        ["conflict", getAllConflictSources({ includeDisabled: true }), CONFLICT_FEED_ENABLED],
+        ["general", generalSourceDefinitions(), true],
+        ["conflict", activeConflictSourceDefinitions(managedRegistry.current()), CONFLICT_FEED_ENABLED],
         ["status", getStatusSources(), STATUS_FEED_ENABLED],
+        ["copernicus", [{ id: "copernicus", name: "Copernicus Data Space", type: "api", category: "satellite imagery",
+            enabled: COPERNICUS_CONFIG.enabled, url: "https://dataspace.copernicus.eu/",
+            interval: `${COPERNICUS_INTERVAL_MS / 60000} min` }], COPERNICUS_CONFIG.enabled],
     ];
     return definitions.flatMap(([job, feeds, enabled]) => feeds.map(feed => ({
-        job, id: feed.id || feed.name, publisher: feed.source_name || feed.name || feed.id,
+        job, id: feed.id || feed.name, publisher: feed.source_name || feed.name || feed.id, name: feed.name || feed.source_name || feed.id,
         scope: feed.region_scope || feed.collection_scope || feed.region || null,
         type: feed.parser || feed.type, category: feed.category || null,
         publisherKey: diagnosticPublisherKey(feed),
         ...(feed.activation && { activation: feed.activation }),
+        ...(job === "conflict" && feed.sourceControl && {
+            sourceControl: { ...feed.sourceControl, manageable: conflictControlsReady && feed.sourceControl.manageable },
+        }),
+        ...(job === "conflict" && ["rss", "html", "telegram"].includes(feed.type) && { endpoint: diagnosticSourceEndpoint(feed.url) }),
+        publicEndpoint: job === "general" && privateGeneralEndpointNames.has(feed.name) ? null : publicSourceUrl(feed.url),
+        canManageEndpoint: job === "conflict" && canManageExistingFeed(feed),
+        articlePath: job === "conflict" && canManageExistingFeed(feed) ? feed.context_article_policy.paths[0] : null,
+        contextReuseHold: feed.context_reuse_hold === true,
+        contextOnly: feed.context_only === true, mapEligible: typeof feed.map_eligible === "boolean" ? feed.map_eligible : null,
+        official: typeof feed.official_status === "boolean" ? feed.official_status : null,
+        country: feed.country_code || feed.country || null, language: feed.language || null,
+        family: feed.source_family || null, interval: job === "conflict" ? (feed.context_only ? "At most once per hour" :
+            `${CONFLICT_FEED_INTERVAL_MS / 60000} min conflict cycle`) : feed.interval || null,
+        notes: feed.note || null,
+        managedSource: feed.managedSource === true,
+        ...(job === "conflict" && feed.reuseDocumentation && {
+            reuseDocumentation: feed.reuseDocumentation,
+        }),
         ...(feed.enabled === false && feed.disabled_reason ? { disabledReason: feed.disabled_reason } : {}),
         ...(feed.context_article_source_id && { articleSourceId: feed.context_article_source_id }),
         sharedArticleId: Boolean(feed.context_article_source_id && feed.context_article_source_id !== feed.id),
         enabled: Boolean(enabled && (job === "conflict" && feed.id === "reliefweb-reports"
             ? CONFLICT_FEED_INCLUDE_RELIEFWEB : job === "status" ? feed.enabled === true : feed.enabled !== false)),
     })));
+}
+function diagnosticSourceEndpoint(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password ? url.origin + url.pathname : null;
+    } catch { return null; }
 }
 function diagnosticPublisherKey(feed) {
     if (["telegram", "reddit", "x-search"].includes(feed.parser || feed.type)) return null;
@@ -193,12 +252,89 @@ function diagnosticPublisherKey(feed) {
         return null;
     }
 }
-http.createServer((req, res) => {
-    if (req.url === "/diagnostics/health") {
+function isLocalSourceDiagnostics(req, method = "GET") {
         const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
         const localHost = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || "");
-        if (req.method !== "GET" || process.env.STRATOPS_LOCAL_HEALTH_DIAGNOSTICS !== "true" || !local || !localHost ||
-            Object.keys(req.headers).some((name) => name === "forwarded" || name === "via" || name.startsWith("x-forwarded-"))) {
+        return req.method === method && process.env.STRATOPS_LOCAL_HEALTH_DIAGNOSTICS === "true" && local && localHost &&
+            !Object.keys(req.headers).some((name) => name === "forwarded" || name === "via" || name.startsWith("x-forwarded-"));
+}
+async function testConfiguredConflictSource(req, res, id) {
+    const reply = (status, data) => {
+        res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(data));
+    };
+    if (!isLocalSourceDiagnostics(req)) return reply(404, {});
+    const session = req.headers["x-stratops-admin-session"];
+    if (typeof session !== "string" || !/^[a-f0-9]{64}$/.test(session)) return reply(403, {});
+    try {
+        const authorization = await supabase.rpc("stratops_audience_admin", {
+            p_session: session, p_action: "authorize", p_data: {},
+        }).abortSignal(AbortSignal.timeout(3500));
+        if (authorization.error || authorization.data?.authorized !== true) return reply(403, {});
+        const source = getAllConflictSources({ includeDisabled: true }).find(entry => entry.id === id);
+        if (!source || !conflictSourceControls(source).testable) return reply(409, { error: "source_not_testable" });
+        const now = Date.now();
+        const previous = recentSourceProbes.get(id);
+        if (previous && now - previous.checkedAt < 15 * 60_000) return reply(200, { ...previous, cached: true });
+        if (sourceProbeInFlight || now - lastSourceProbeAt < 60_000) return reply(429, { error: "busy" });
+        sourceProbeInFlight = true;
+        lastSourceProbeAt = now;
+        try {
+            const result = { ...await probeConfiguredConflictSource(source, now), checkedAt: now };
+            if (source.requires_context_probe && conflictSourceControls(source).manageable &&
+                result.ok && result.recent72h > 0 && result.eligible > 0) {
+                const receipt = await supabase.rpc("stratops_conflict_source_admin", {
+                    p_session: session, p_id: id, p_operation: "probe", p_requires_probe: true,
+                }).abortSignal(AbortSignal.timeout(3500));
+                if (receipt.error || receipt.data?.ok !== true) return reply(503, { error: "source_control_unavailable" });
+                conflictSourceOverrides.set(`conflict-probe:${id}`, { last_message_id: 1, updated_at: new Date(now).toISOString() });
+                result.probeReady = true;
+            }
+            recentSourceProbes.set(id, result);
+            reply(200, result);
+        } finally { sourceProbeInFlight = false; }
+    } catch { reply(503, { error: "source_control_unavailable" }); }
+}
+async function testManagedSourcePreview(req, res) {
+    const reply = (status, data) => {
+        res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(data));
+    };
+    if (!isLocalSourceDiagnostics(req, "POST") || req.headers["content-type"] !== "application/json") return reply(404, {});
+    const session = req.headers["x-stratops-admin-session"];
+    if (typeof session !== "string" || !/^[a-f0-9]{64}$/.test(session)) return reply(403, {});
+    try {
+        const authorization = await supabase.rpc("stratops_audience_admin", {
+            p_session: session, p_action: "authorize", p_data: {},
+        }).abortSignal(AbortSignal.timeout(3500));
+        if (authorization.error || authorization.data?.authorized !== true) return reply(403, {});
+        const now = Date.now();
+        if (sourceProbeInFlight || now - lastSourceProbeAt < 60_000) return reply(429, { error: "busy" });
+        sourceProbeInFlight = true;
+        lastSourceProbeAt = now;
+        try {
+            const chunks = [];
+            let size = 0;
+            req.setTimeout(5000, () => req.destroy());
+            for await (const chunk of req) {
+                size += chunk.length;
+                if (size > 4096) return reply(413, {});
+                chunks.push(chunk);
+            }
+            const input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+            const source = managedRssDefinition(input);
+            if (!source) return reply(400, { error: "source_not_testable" });
+            const result = await probeConflictRssSource(source, now, { fetchImpl: publicSourceFetch, previews: input.showPreviews === true });
+            reply(200, { ...result, checkedAt: now });
+        } finally { sourceProbeInFlight = false; }
+    } catch { reply(503, { error: "source_control_unavailable" }); }
+}
+http.createServer((req, res) => {
+    const probe = /^\/diagnostics\/source-test\/([a-z0-9][a-z0-9._-]{0,99})$/.exec(req.url || "");
+    if (probe) { void testConfiguredConflictSource(req, res, probe[1]); return; }
+    if (req.url === "/diagnostics/source-preview") { void testManagedSourcePreview(req, res); return; }
+    if (req.url === "/diagnostics/health") {
+        if (!isLocalSourceDiagnostics(req)) {
             res.writeHead(404); res.end(); return;
         }
         res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -209,6 +345,10 @@ http.createServer((req, res) => {
             service: workerHealth.snapshot(),
             sourceInventory: sourceDiagnosticsInventory(),
             sourceRegistry: sourceRegistryCache.metrics,
+            sourceRegistrySync: {
+                revision: managedRegistry.current().revision, status: managedRegistry.current().status,
+                checkedAt: managedRegistry.current().checkedAt,
+            },
         }));
         return;
     }
@@ -226,6 +366,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const sourcesPath = path.join(__dirname, "sources.json");
 const rawSources = fs.readFileSync(sourcesPath, "utf-8");
+const privateGeneralEndpointNames = new Set((JSON.parse(rawSources).feeds || [])
+    .filter(feed => typeof feed.url === "string" && feed.url.includes("${"))
+    .map(feed => feed.name));
 function interpolateEnvPlaceholders(str) {
     return String(str || "").replace(/\$\{([A-Z0-9_]+)\}/g, (_, key) => process.env[key] || (key === "FIRMS_BBOX" ? "24,29,48,38" : ""));
 }
@@ -4556,6 +4699,7 @@ async function runWorker() {
     });
 }
 async function runWorkerCycle() {
+    await managedRegistry.refresh();
     const adsbFeed = sources.feeds.find(f => f.type === "adsb-opensky");
     const aisFeed = sources.feeds.find(f => f.type === "ais-stream");
     const activeFeeds = toArray(sources.feeds).filter((feed) =>
@@ -4688,9 +4832,23 @@ async function runConflictFeedCycle() {
     isConflictFeedRunning = true;
     const startedAt = Date.now();
     try {
+        try {
+            conflictSourceOverrides = await readConflictSourceControls(supabase);
+            conflictControlsReady = true;
+        } catch (error) {
+            if (!conflictControlsReady) throw error;
+            console.warn("[conflict] Source controls unavailable; retaining the last verified controls.");
+        }
+        const registry = await managedRegistry.refresh();
+        const activeSources = activeConflictSourceDefinitions(registry)
+            .filter(source => source.enabled !== false);
+        const sourceIds = new Set(activeSources.map(source => source.id));
         const result = await runConflictFeedSync({
             includeReliefWeb: CONFLICT_FEED_INCLUDE_RELIEFWEB,
-            promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS
+            promoteEvents: CONFLICT_FEED_PROMOTE_EVENTS,
+            rssSources: activeSources.filter(source => source.type === "rss"),
+            liveSources: getLiveHtmlSources().filter(source => sourceIds.has(source.id)),
+            telegramSources: activeSources.filter(source => source.type === "telegram"),
         });
         if (!STATUS_FEED_ENABLED) await reviewCyberIntelligence(supabase);
         const reconciliation = await reconcileIntelligenceGeography(supabase, {
@@ -4713,6 +4871,7 @@ async function runConflictFeedCycle() {
                 fetched: result.fetched_item_count,
                 acceptedAfterDeduplication: result.filtered_item_count,
                 duplicateReports: result.fetch?.duplicate_report_count,
+                rejectionBreakdown: result.fetch?.rejection_breakdown,
                 inserted: result.inserted_count,
                 updated: result.write?.updated_count,
                 repaired: result.repair?.updated_count,
@@ -4761,6 +4920,7 @@ async function runStatusFeedCycle() {
     if (isStatusFeedRunning) return;
     isStatusFeedRunning = true;
     try {
+        await managedRegistry.refresh();
         const result = await runStatusFeedSync();
         await reviewCyberIntelligence(supabase);
         workerHealth.complete("status", {

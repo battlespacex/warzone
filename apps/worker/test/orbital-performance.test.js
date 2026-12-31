@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { performance } from "node:perf_hooks";
 import { parseExpressionAt } from "acorn";
 import * as RealCesium from "cesium";
+import { groundPriority, readRenderPriority } from "../../../dev/assets/js/warzone-render-priority.js";
 import { json2satrec } from "../../../node_modules/satellite.js/dist/io.js";
 import { propagate } from "../../../node_modules/satellite.js/dist/propagation/propagate.js";
 import { gstime } from "../../../node_modules/satellite.js/dist/propagation/gstime.js";
@@ -54,7 +55,7 @@ function harness(code = source) {
   };
   const tasks = new Map(), timers = new Set(), frames = new Map(); let timerId = 0, frameId = 0;
   const angles = { heading: 0, pitch: -150, roll: -15 };
-  const context = vm.createContext({ Cesium, state, json2satrec, propagate: (...args) => { counts.propagations += 1; return propagate(...args); },
+  const context = vm.createContext({ Cesium, state, groundPriority, readRenderPriority, json2satrec, propagate: (...args) => { counts.propagations += 1; return propagate(...args); },
     gstime, eciToGeodetic, resolveSatelliteModelProfile, Date, Math, EARTH_RADIUS_M: 6371008.8,
     getSatelliteModelHeadingDeg: () => { counts.cssReads++; return angles.heading; }, getSatelliteModelPitchDeg: () => { counts.cssReads++; return angles.pitch; },
     getSatelliteModelRollDeg: () => { counts.cssReads++; return angles.roll; }, getSatelliteModelScale: value => value, getCssNumber: (_key, value) => value,

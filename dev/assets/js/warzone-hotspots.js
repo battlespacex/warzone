@@ -599,6 +599,7 @@ function dispatchHotspotSatelliteObservation(event = {}, screenPosition = null) 
     const detail = buildHotspotEventPopupDetail(event);
     if (!detail.satelliteAvailable) return;
     detail.entityId = `${String(event?.id || "hotspot")}-hotspot-satellite-imagery`;
+    if (event.independentObservation) detail.independentObservation = true;
     detail.screenPosition = screenPosition;
     document.dispatchEvent(new CustomEvent("wz:satellite-imagery-selected", { detail }));
 }
@@ -930,9 +931,8 @@ function createHotspotSatelliteObservationEl() {
     });
     return el;
 }
-function syncHotspotSatelliteObservationEl(el, cluster) {
+function syncHotspotSatelliteObservationEl(el, observation) {
     if (!el) return null;
-    const observation = getClusterSatelliteObservation(cluster);
     el.__wzSatelliteObservation = observation;
     if (!observation) return null;
     const title = sanitizeText(observation?.display_title || observation?.title || "Satellite observation");
@@ -940,7 +940,7 @@ function syncHotspotSatelliteObservationEl(el, cluster) {
     el.title = "Copernicus Satellite Observation";
     el.classList.toggle(
         "wzhs-satellite-observation--ring",
-        cssNumber("--warzone-satellite-imagery-ring-enabled", 0) >= 0.5
+        !observation.independentObservation && cssNumber("--warzone-satellite-imagery-ring-enabled", 0) >= 0.5
     );
     el.style.setProperty(
         "--wzhs-satellite-marker-size",
@@ -1371,8 +1371,8 @@ export function applyHotspotNodeAnchorPosition(node, projected, viewport) {
     setAnchorCssPosition(node.el, x + HOTSPOT_LABEL_OFFSET.x + Number(off.x || 0), y + HOTSPOT_LABEL_OFFSET.y + Number(off.y || 0));
     setAnchorCssPosition(
         node.satelliteEl,
-        x + HOTSPOT_RADIUS_OFFSET.x + cssNumber("--warzone-satellite-imagery-offset-x-px", 28),
-        y + HOTSPOT_RADIUS_OFFSET.y + cssNumber("--warzone-satellite-imagery-offset-y-px", -28)
+        x + HOTSPOT_RADIUS_OFFSET.x + (node.independentObservation ? 0 : cssNumber("--warzone-satellite-imagery-offset-x-px", 28)),
+        y + HOTSPOT_RADIUS_OFFSET.y + (node.independentObservation ? 0 : cssNumber("--warzone-satellite-imagery-offset-y-px", -28))
     );
     setAnchorCssPosition(node.uxLabelEl, x + HOTSPOT_RADIUS_OFFSET.x, y + HOTSPOT_RADIUS_OFFSET.y);
     setAnchorCssPosition(node.uxLabelEl?.__wzMapReplay, x + HOTSPOT_RADIUS_OFFSET.x + 30, y + HOTSPOT_RADIUS_OFFSET.y + 28);
@@ -1415,6 +1415,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
     let lastZoomConfigKey = "";
     let lastEventsSignature = "";
     const nodeMap = new Map();
+    const independentSatelliteNodes = new Map();
     let rafPending = false;
     let renderRafId = 0;
     let renderTimerId = 0;
@@ -1506,6 +1507,10 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
         for (const [, node] of nodeMap) {
             node.satelliteLayerVisible = viewer.__warzoneSatelliteImageryLayerVisible !== false;
             const projected = projectHotspotWorldAnchor(viewer.scene, node.worldAnchor);
+            applyHotspotNodeAnchorPosition(node, projected, anchorViewport);
+        }
+        for (const node of independentSatelliteNodes.values()) {
+            const projected = node.satelliteLayerVisible ? projectWorldPosition(viewer.scene, node.position) : null;
             applyHotspotNodeAnchorPosition(node, projected, anchorViewport);
         }
         updateActivityStackLeaderAnchor();
@@ -1663,9 +1668,8 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             const hotspotRenderSize = hotspotDiameter + hotspotRenderPadding * 2;
             const radiusSplitHidden = isHotspotRadiusSplitHidden(viewer, zoomCfg, cluster);
             const stackIndex = Math.max(0, Number(cluster.stackIdx || 0));
-            const radiusZi = Math.round(cssNumber("--warzone-hotspot-radius-z-base", 20)) - stackIndex;
-            const satelliteZi = Math.round(cssNumber("--warzone-satellite-observation-z-base", 30)) - stackIndex;
-            const labelZi = Math.round(cssNumber("--warzone-hotspot-label-z-base", 40)) - stackIndex;
+            const stackStyle = `--wz-stack-index:${stackIndex};`;
+            const radiusStack = Number(cluster.count) > 1 ? "var(--layer-event-cluster-z)" : "var(--warzone-hotspot-radius-z-base)";
             const satelliteObservation = getClusterSatelliteObservation(cluster);
             if (nodeMap.has(cluster.id)) {
                 const node = nodeMap.get(cluster.id);
@@ -1690,7 +1694,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 node.stackOffset = off;
                 node.cluster = cluster;
                 node.radiusRenderPadding = hotspotRenderPadding;
-                node.satelliteAvailable = !!syncHotspotSatelliteObservationEl(node.satelliteEl, cluster);
+                node.satelliteAvailable = !!syncHotspotSatelliteObservationEl(node.satelliteEl, satelliteObservation);
                 node.satelliteLayerVisible = viewer.__warzoneSatelliteImageryLayerVisible !== false;
                 node.uxLabelEligible = localityLabelIds ? localityLabelIds.has(String(cluster.id)) : true;
                 syncNodeWorldAnchor(node, cluster);
@@ -1714,10 +1718,10 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                     node.radiusSize = hotspotDiameter;
                     node.radiusRenderSize = hotspotRenderSize;
                 }
-                node.radiusEl.style.zIndex = radiusZi;
-                if (node.satelliteEl) node.satelliteEl.style.zIndex = satelliteZi;
-                node.uxLabelEl.style.zIndex = labelZi;
-                if (node.el) node.el.style.zIndex = labelZi;
+                node.radiusEl.style.setProperty("--radius-stack-z", radiusStack);
+                for (const element of [node.radiusEl, node.satelliteEl, node.uxLabelEl, node.el]) {
+                    element?.style.setProperty("--wz-stack-index", stackIndex);
+                }
                 if (cardsEnabled && node.el) {
                     node.el.classList.toggle("wzhs--s2", cluster.stackIdx === 1);
                     node.el.classList.toggle("wzhs--s3", cluster.stackIdx === 2);
@@ -1727,22 +1731,22 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             } else {
                 const radiusEl = createHotspotRadiusEl(cluster);
                 syncHotspotRadiusSplitState(radiusEl, radiusSplitHidden);
-                radiusEl.style.cssText = `position:absolute;left:0;top:0;z-index:${radiusZi};width:${hotspotRenderSize}px;height:${hotspotRenderSize}px;`;
+                radiusEl.style.cssText = `position:absolute;left:0;top:0;${stackStyle}--radius-stack-z:${radiusStack};width:${hotspotRenderSize}px;height:${hotspotRenderSize}px;`;
                 rootEl.appendChild(radiusEl);
                 const satelliteEl = satelliteObservation ? createHotspotSatelliteObservationEl() : null;
                 if (satelliteEl) {
-                    syncHotspotSatelliteObservationEl(satelliteEl, cluster);
-                    satelliteEl.style.zIndex = satelliteZi;
+                    syncHotspotSatelliteObservationEl(satelliteEl, satelliteObservation);
+                    satelliteEl.style.setProperty("--wz-stack-index", stackIndex);
                     rootEl.appendChild(satelliteEl);
                 }
                 const uxLabelEl = createClusterUxLabelEl();
                 renderClusterUxLabel(uxLabelEl, cluster, zoomState, clusterNumbers.get(cluster.id) || "");
                 mountClusterReplay(uxLabelEl, cluster, rootEl);
-                uxLabelEl.style.cssText = `left:0;top:0;z-index:${labelZi};`;
+                uxLabelEl.style.cssText = `left:0;top:0;${stackStyle}`;
                 rootEl.appendChild(uxLabelEl);
                 const el = cardsEnabled ? createCardEl(cluster, handleToggle) : null;
                 if (el) {
-                    el.style.cssText = `position:absolute;left:0;top:0;z-index:${labelZi};`;
+                    el.style.cssText = `position:absolute;left:0;top:0;${stackStyle}`;
                     rootEl.appendChild(el);
                 }
                 const node = {
@@ -1884,6 +1888,33 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
     if (typeof window !== "undefined") window.__warzoneHotspotDiagnostics = getDiagnostics;
     return {
         getDiagnostics,
+        setIndependentSatelliteObservations(observations, visible) {
+            const ids = new Set(observations.map(observation => observation.id));
+            for (const [id, node] of independentSatelliteNodes) {
+                if (ids.has(id)) continue;
+                hideSatelliteHoverPreview(node.satelliteEl);
+                node.satelliteEl.remove();
+                independentSatelliteNodes.delete(id);
+            }
+            for (const observation of observations) {
+                let node = independentSatelliteNodes.get(observation.id);
+                if (!node) {
+                    const satelliteEl = createHotspotSatelliteObservationEl();
+                    satelliteEl.hidden = true;
+                    rootEl.appendChild(satelliteEl);
+                    node = { satelliteEl, independentObservation: true };
+                    independentSatelliteNodes.set(observation.id, node);
+                }
+                if (node.lat !== observation.lat || node.lon !== observation.lon) {
+                    node.lat = observation.lat;
+                    node.lon = observation.lon;
+                    node.position = Cesium.Cartesian3.fromDegrees(node.lon, node.lat);
+                }
+                node.satelliteAvailable = !!syncHotspotSatelliteObservationEl(node.satelliteEl, observation);
+                node.satelliteLayerVisible = visible;
+            }
+            if (!updateCurrentAnchorPositions()) scheduleRender(0);
+        },
         setEvents(next = []) {
             const arr = Array.isArray(next) ? next : [];
             const nextSignature = makeHotspotEventSignature(arr);
@@ -1949,6 +1980,11 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
         },
         destroy() {
             destroyed = true;
+            for (const node of independentSatelliteNodes.values()) {
+                hideSatelliteHoverPreview(node.satelliteEl);
+                node.satelliteEl.remove();
+            }
+            independentSatelliteNodes.clear();
             clearTimeout(moveEndTimer);
             if (renderTimerId) clearTimeout(renderTimerId);
             if (renderRafId) cancelAnimationFrame(renderRafId);

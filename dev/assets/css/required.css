@@ -33,7 +33,7 @@ body {
 
 main {
     position: relative;
-    z-index: 1;
+    z-index: var(--layer-app-main);
     height: 100%;
     overflow: hidden;
 }
@@ -692,7 +692,7 @@ button:is(.btn-primary, .btn-secondary).pressed:not(:disabled, [aria-disabled="t
     display: block;
     inset: 0;
     pointer-events: none;
-    z-index: 1;
+    z-index: var(--z-overlay-app-decode);
     color: inherit;
     text-shadow: none;
     user-select: none;
@@ -798,7 +798,7 @@ background-color: var(--color-bg) !important;
 
 .wz-selector {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-inline-selector);
     max-width: 24rem;
     min-width: 15rem;
     display: block
@@ -806,7 +806,7 @@ background-color: var(--color-bg) !important;
 
 .wz-inline-input-btn {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-inline-input-button);
     display: inline-flex;
     align-items: center;
     gap: 1rem;
@@ -1083,7 +1083,7 @@ textarea {
     position: fixed;
     right: 2.5rem;
     bottom: 2.5rem;
-    z-index: 10050;
+    z-index: var(--z-navigation-audio);
     width: 2.2rem;
     height: 2.2rem;
     display: flex;
@@ -1109,7 +1109,7 @@ textarea {
 }
 
 body.wz-pre-entry-active .audio-toggle {
-    z-index: 10050;
+    z-index: var(--z-navigation-audio);
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
@@ -1161,7 +1161,7 @@ body.wz-pre-entry-active .audio-toggle {
 .wz-target-overlay {
     position: absolute;
     inset: 0;
-    z-index: 8;
+    z-index: var(--layer-map-target-overlay);
     pointer-events: none;
 }
 
@@ -1253,7 +1253,7 @@ UNUSED CANDIDATE END */
 .site-loader {
     position: fixed;
     inset: 0;
-    z-index: 9999;
+    z-index: var(--z-loader-site);
     display: grid;
     place-items: center;
     background: var(--color-bg-overlay);
@@ -1307,7 +1307,7 @@ body.show-loader .site-loader {
     position: absolute;
     top: -5rem;
     left: 0.5rem;
-    z-index: 10000;
+    z-index: var(--z-navigation-skip-link);
     color: #fff;
     background: rgba(0, 0, 0, 0.85);
     transition: transform var(--transition-fast);
@@ -1323,7 +1323,7 @@ body.show-loader .site-loader {
 #warzone-gate-layer {
     position: absolute;
     inset: 0;
-    z-index: 150;
+    z-index: var(--z-gate-entry);
     pointer-events: none;
 }
 
@@ -1402,7 +1402,7 @@ body.show-loader .site-loader {
 
 .wz-pre-entry-fullscreen {
     position: fixed;
-    z-index: 200;
+    z-index: var(--z-viewer-pre-entry);
     top: 2rem;
     right: 2rem;
     width: 3rem;

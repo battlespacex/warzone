@@ -71,7 +71,7 @@ export const DASHBOARD_DEFAULT_LAYER_STATE = Object.freeze({
     hotspots: true,
     aoi: false,
     "orbital-assets": false,
-    "satellite-imagery": false,
+    "satellite-imagery": true,
     terrain: true,
     "map-labels": false,
     "region-plate": false,

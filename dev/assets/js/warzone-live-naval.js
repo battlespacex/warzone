@@ -7,6 +7,7 @@
 //  - Click → short-lived X-lines targeting reticle
 //  - Naval Tracker widget list with live positions
 import * as Cesium from "cesium";
+import { readRenderPriority } from "./warzone-render-priority.js";
 import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
 import { getNavalContactStatus } from "../../../apps/shared/naval-contact-lifecycle.js";
 import { resolveNavalIdentity, selectVerifiedNavalModel } from "../../../apps/shared/naval-identity.js";
@@ -1856,7 +1857,7 @@ function buildNavalLabel(vessel = {}, trackKey = "") {
         eyeOffset: new Cesium.Cartesian3(
             isFocused ? labelStyle.focusOffsetX : 0,
             isFocused ? labelStyle.focusOffsetY : 0,
-            isFocused ? labelStyle.focusOffsetZ : 0
+            (isFocused ? labelStyle.focusOffsetZ : 0) - readRenderPriority("--layer-naval-label-eye-adjustment")
         ),
         fillColor: Cesium.Color.fromCssColorString(labelStyle.fill).withAlpha(status === "LIVE" ? 0.98 : 0.68),
         showBackground: true,
@@ -2089,7 +2090,7 @@ function ensureNavalOverlayRoot(viewer) {
     const root = document.createElement("div");
     root.id = "wz-naval-focus-overlay";
     root.setAttribute("aria-hidden", "true");
-    root.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;display:none;pointer-events:none;z-index:28;transform:translate(-50%,-50%)";
+    root.style.cssText = "position:absolute;left:0;top:0;width:0;height:0;display:none;pointer-events:none;z-index:var(--layer-naval-focus-overlay);transform:translate(-50%,-50%)";
 
     const arms = [
         { cls: "is-top-left", x: -132, y: -88, rotate: 48 },

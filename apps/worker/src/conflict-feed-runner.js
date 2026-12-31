@@ -138,6 +138,8 @@ function summarizeSourceHealth(resultGroups = []) {
       }),
     windows: result.windows,
     rejections: result.rejections,
+    latestPublication: result.latestPublication,
+    duplicatesPassedToMerge: result.duplicatesPassedToMerge,
   }));
   const counts = entries.reduce((out, entry) => {
     out[entry.status] = (out[entry.status] || 0) + 1;
@@ -157,9 +159,12 @@ async function collectConflictGroup(id, fetchGroup) {
 async function runConflictFeedFetch(options = {}) {
   const includeReliefWeb = options.includeReliefWeb ?? false;
 
-  const rssResult = await collectConflictGroup("conflict-rss", options.fetchRss || fetchAllRssConflictItems);
-  const liveHtmlResult = await collectConflictGroup("conflict-live", options.fetchLiveHtml || fetchAllLiveHtmlConflictItems);
-  const telegramResult = await collectConflictGroup("conflict-telegram", options.fetchTelegram || fetchAllTelegramConflictItems);
+  const rssResult = await collectConflictGroup("conflict-rss", () =>
+    (options.fetchRss || fetchAllRssConflictItems)({ sources: options.rssSources }));
+  const liveHtmlResult = await collectConflictGroup("conflict-live", () =>
+    (options.fetchLiveHtml || fetchAllLiveHtmlConflictItems)({ sources: options.liveSources }));
+  const telegramResult = await collectConflictGroup("conflict-telegram", () =>
+    (options.fetchTelegram || fetchAllTelegramConflictItems)({ sources: options.telegramSources }));
 
   let reliefWebResult = {
     ok: false,
@@ -186,6 +191,21 @@ async function runConflictFeedFetch(options = {}) {
   const reliefSummary = includeReliefWeb
     ? { results: [{ ...reliefWebResult, source: reliefWebResult.source || { id: "reliefweb", type: "api" } }] } : null;
   const sourceHealth = summarizeSourceHealth([rssResult, liveHtmlResult, telegramResult, reliefSummary]);
+  const rejectionReasons = {};
+  let feedDuplicates = 0;
+  let duplicatesPassedToMerge = 0;
+  for (const entry of sourceHealth.entries) {
+    feedDuplicates += entry.duplicates || 0;
+    duplicatesPassedToMerge += entry.duplicatesPassedToMerge || 0;
+    for (const [reason, amount] of Object.entries(entry.rejections || {})) {
+      rejectionReasons[reason] = (rejectionReasons[reason] || 0) + amount;
+    }
+  }
+  const fetched = (rssResult.fetched_item_count || 0) + (liveHtmlResult.fetched_item_count || 0)
+    + (telegramResult.fetched_item_count || 0) + (reliefWebResult.fetched_count || 0);
+  const duplicateReports = candidates.length - items.length;
+  const crossFeedDuplicates = Math.max(0, duplicateReports - duplicatesPassedToMerge);
+  const identifiedRejections = Object.values(rejectionReasons).reduce((sum, count) => sum + count, 0);
 
   const cooldownSourceCount = sourceHealth.entries.filter((entry) => entry.outcome === "cooldown").length;
   const failedSourceCount = sourceHealth.entries.filter((entry) => entry.outcome === "failed").length;
@@ -236,13 +256,15 @@ async function runConflictFeedFetch(options = {}) {
     cooldown_source_count: cooldownSourceCount,
     collection: unavailableCount >= sourceCount ? "unavailable" : unavailableCount === 0 ? "available" : "degraded",
     empty_source_count: sourceHealth.entries.filter((entry) => entry.outcome === "empty").length,
-    fetched_item_count:
-      (rssResult.fetched_item_count || 0)
-      + (liveHtmlResult.fetched_item_count || 0)
-      + (telegramResult.fetched_item_count || 0)
-      + (reliefWebResult.fetched_count || 0),
+    fetched_item_count: fetched,
     filtered_item_count: items.length,
-    duplicate_report_count: candidates.length - items.length,
+    duplicate_report_count: duplicateReports,
+    rejection_breakdown: {
+      reasons: rejectionReasons, feedDuplicates, crossFeedDuplicates,
+      unclassified: Math.max(0, fetched - items.length - feedDuplicates - crossFeedDuplicates - identifiedRejections),
+      failedSources: failedSourceCount,
+      parseFailedSources: sourceHealth.entries.filter(entry => entry.failure === "parse").length,
+    },
     total_items: items.length,
     source_health: sourceHealth,
     items

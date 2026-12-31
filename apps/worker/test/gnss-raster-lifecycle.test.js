@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as RealCesium from 'cesium';
 import { gnssBoundary, unwrapGnssPolygon, gnssContains } from '../../shared/gnss-geometry.js';
 import { setDataSourceActive } from '../../../dev/assets/js/warzone-data-source-lifecycle.js';
+import { readRenderPriority } from '../../../dev/assets/js/warzone-render-priority.js';
 
 const read=name=>fs.readFileSync(new URL(`../../../dev/assets/js/${name}`,import.meta.url),'utf8');
 const strip=code=>code.replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,'');
@@ -21,12 +22,23 @@ function harness(fetchImpl) {
     const viewer={imageryLayers:collection,isDestroyed:()=>false,container:{style:{}},dataSources:new RealCesium.DataSourceCollection(),
         camera:{getPickRay:()=>({})},scene:{requestRender(){},globe:{pick:()=>RealCesium.Cartesian3.fromDegrees(45,45)}}};
     const errors=[];
-    const context=vm.createContext({Cesium,gnssBoundary,unwrapGnssPolygon,gnssContains,URLSearchParams,AbortController,setTimeout,clearTimeout,fetch:fetchImpl});
+    const context=vm.createContext({Cesium,readRenderPriority,gnssBoundary,unwrapGnssPolygon,gnssContains,URLSearchParams,AbortController,setTimeout,clearTimeout,fetch:fetchImpl});
     vm.runInContext(strip(read('warzone-gnss-raster.js')),context);
     return {context,viewer,providers,errors,unrelated,create:()=>context.createGnssRasterLayer(viewer,{fetchImpl,onError:e=>errors.push(e)})};
 }
 const config={raster:{revision:'a'.repeat(32),tileUrl:'http://localhost/api/events/raster/{z}/{x}/{y}.png',lookupUrl:'http://localhost/api/events/lookup',maximumLevel:14},
     filter:'all',show:true,style:{size:28,width:1,fill:Array(5).fill([1,2,3,51]),outline:Array(5).fill([1,2,3,25])}};
+
+test('GNSS raster priority uses Cesium imagery order and keeps the existing layer', () => {
+    const h = harness();
+    h.context.readRenderPriority = name => name === '--layer-gnss-raster-priority' ? -1 : 0;
+    const raster = h.create();
+    raster.set(config);
+    assert.equal(h.viewer.imageryLayers.get(1), h.unrelated);
+    assert.equal(h.viewer.imageryLayers.get(0).imageryProvider, h.providers[0]);
+    raster.dispose();
+    assert.equal(h.viewer.imageryLayers.get(0), h.unrelated);
+});
 
 test('50 GNSS raster ON/OFF cycles own one layer, release it and leave other imagery and error listeners intact',()=>{
     const h=harness();

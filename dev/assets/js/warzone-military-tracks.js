@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-military-tracks.js
 import * as Cesium from "cesium";
+import { groundPriority } from "./warzone-render-priority.js";
 import { isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 
 function cssVar(name, fallback = "") {
@@ -217,6 +218,7 @@ export function initMilitaryTracks(viewer) {
                 width: numberVar("--warzone-military-trail-width-naval", 2.4),
                 material: hexToCs(getTrailColor(subcat, colorHex), numberVar("--warzone-military-trail-alpha-naval", 0.38)),
                 clampToGround: true,
+                zIndex: groundPriority("--layer-naval-track-ground"),
                 followSurface: true,
             },
         });
@@ -232,6 +234,7 @@ export function initMilitaryTracks(viewer) {
                         numberVar("--warzone-military-carrier-orbit-alpha", 0.2)
                     ),
                     clampToGround: true,
+                    zIndex: groundPriority("--layer-naval-orbit-ground"),
                     followSurface: true,
                 },
             });

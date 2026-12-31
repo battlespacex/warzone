@@ -9,6 +9,7 @@ import {
 } from "./warzone-animation-scheduler.js";
 import { resolveDisplayCoordinates } from "./warzone-location-resolver.js";
 import { hasFiniteCoordinates, shareIncidentGeography } from "../../../apps/shared/event-location-policy.js";
+import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { buildCivilianObservationMarkers, CIVILIAN_ACTIVITY_HOURS } from "./warzone-civilian-clusters.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import { classifyStrikeIntelligence, readReplayLocationEvidence } from "./warzone-event-replay-policy.js";
@@ -1729,7 +1730,6 @@ function applyEventLod(viewer) {
                     entity.label.pixelOffset = labelConfig.pixelOffset;
                     entity.label.eyeOffset = labelConfig.eyeOffset;
                     entity.label.disableDepthTestDistance = labelConfig.disableDepthTestDistance;
-                    entity.label.zIndex = labelConfig.zIndex;
                     entity.label.showBackground = labelConfig.showBackground === true;
                     if (labelConfig.backgroundColor) entity.label.backgroundColor = labelConfig.backgroundColor;
                     if (labelConfig.backgroundPadding) entity.label.backgroundPadding = labelConfig.backgroundPadding;
@@ -2146,7 +2146,7 @@ export function setSatelliteImageryLayerVisible(viewer, visible = true) {
         entity.show = show;
         if (entity.billboard) entity.billboard.show = show;
     }
-    for (const { entity } of independentSatelliteLayers.get(viewer)?.markers.values() || []) entity.show = show;
+    syncIndependentSatellitePresentation(viewer);
     if (!show) hideSatelliteHoverPreview(viewer.scene.canvas);
     viewer.scene?.requestRender?.();
     return show;
@@ -2359,8 +2359,6 @@ function syncEventDiscBillboard(entity, viewer, sizePx, color, colorCss, fillAlp
     billboard.scaleByDistance = getEventMarkerScaleByDistance();
     billboard.scale = getEventDiscBreathingScale(getNowMs(), entity.__wzDiscBreathAmplitude, entity.__wzDiscBreathDuration);
     billboard.color = Cesium.Color.WHITE;
-    // Keep the circle at ground depth, behind the existing negative label eye offset.
-    billboard.eyeOffset = Cesium.Cartesian3.ZERO;
     billboard.show = true;
     if (entity.__wzDiscBreathAmplitude > 0) __eventDiscEntities.add(entity);
 }
@@ -3081,9 +3079,8 @@ function createClusterCountLabel(count = 1) {
         horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
         verticalOrigin: Cesium.VerticalOrigin.CENTER,
         pixelOffset: new Cesium.Cartesian2(0, 0),
-        eyeOffset: new Cesium.Cartesian3(0, 0, -5000),
+        eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-cluster-label-eye-priority", 5000)),
         disableDepthTestDistance: Math.max(0, numberVar("--warzone-event-marker-depth-test-distance", 0)),
-        zIndex: 1000,
         showBackground: false,
     };
 }
@@ -3102,9 +3099,8 @@ function createReportClusterLabel(event = {}) {
         horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
         verticalOrigin: Cesium.VerticalOrigin.CENTER,
         pixelOffset: new Cesium.Cartesian2(34, 0),
-        eyeOffset: new Cesium.Cartesian3(0, 0, -5000),
+        eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-cluster-summary-eye-priority", 5000)),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        zIndex: 1100,
         showBackground: true,
         backgroundColor: Cesium.Color.BLACK.withAlpha(0.76),
         backgroundPadding: new Cesium.Cartesian2(8, 6),
@@ -3212,7 +3208,7 @@ function createEventMarkerTextLabel(text = "Event") {
         horizontalOrigin: Cesium.HorizontalOrigin.LEFT,
         verticalOrigin: Cesium.VerticalOrigin.CENTER,
         pixelOffset: new Cesium.Cartesian2(numberVar("--event-marker-label-offset-x", 30), 0),
-        eyeOffset: new Cesium.Cartesian3(0, 0, -5000),
+        eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-event-label-eye-priority", 5000)),
         disableDepthTestDistance: Math.max(0, numberVar("--warzone-event-marker-depth-test-distance", 0)),
     };
 }
@@ -3512,7 +3508,7 @@ function createEventSatelliteBadgeEntity(event, options = {}) {
 
     const eyeOffsetZ = numberVar(
         "--warzone-satellite-imagery-eye-offset-z",
-        -12000
+        -readRenderPriority("--layer-satellite-observation-eye-priority", 50000)
     );
 
     const iconUrl = readCssAssetPath(
@@ -3578,9 +3574,32 @@ function createEventSatelliteBadgeEntity(event, options = {}) {
 
 const independentSatelliteLayers = new WeakMap();
 
-export function setIndependentSatelliteObservations(viewer, observations = []) {
-    const state = independentSatelliteLayers.get(viewer) || { markers: new Map(), expiry: null };
+function getIndependentSatelliteState(viewer) {
+    const state = independentSatelliteLayers.get(viewer) || { markers: new Map(), expiry: null, observations: [], overlay: null };
     independentSatelliteLayers.set(viewer, state);
+    return state;
+}
+
+function syncIndependentSatellitePresentation(viewer) {
+    const state = independentSatelliteLayers.get(viewer);
+    if (!state) return;
+    const visible = viewer.__warzoneSatelliteImageryLayerVisible === true;
+    const useOverlay = Boolean(state.overlay) && !viewer.__warzoneReportedAreaActive;
+    for (const { entity } of state.markers.values()) entity.show = visible && !useOverlay;
+    state.overlay?.(state.observations, visible && useOverlay);
+}
+
+export function setIndependentSatelliteOverlay(viewer, overlay) {
+    const state = getIndependentSatelliteState(viewer);
+    if (state.overlay && state.overlay !== overlay) state.overlay([], false);
+    state.overlay = overlay;
+    if (overlay) hideSatelliteHoverPreview(viewer.scene.canvas);
+    syncIndependentSatellitePresentation(viewer);
+    viewer.scene.requestRender?.();
+}
+
+export function setIndependentSatelliteObservations(viewer, observations = []) {
+    const state = getIndependentSatelliteState(viewer);
     clearTimeout(state.expiry);
     const now = Date.now();
     const eligible = new Map();
@@ -3596,23 +3615,27 @@ export function setIndependentSatelliteObservations(viewer, observations = []) {
         hideSatelliteHoverPreview(viewer.scene.canvas);
     }
     let nextExpiry = Infinity;
-    const show = viewer.__warzoneSatelliteImageryLayerVisible === true;
+    state.observations = [];
     for (const [id, observation] of eligible) {
         const { lat, lon, context } = observation;
+        const marker = {
+            id, lat, lon,
+            title: "Independent Satellite Observation",
+            source_name: context.provider,
+            satellite_context: context,
+            independentObservation: true,
+        };
         if (!state.markers.has(id)) {
-            const badge = createEventSatelliteBadgeEntity({
-                id, lat, lon,
-                title: "Independent Satellite Observation",
-                source_name: context.provider,
-                satellite_context: context,
-            }, { independentObservation: true });
+            const badge = createEventSatelliteBadgeEntity(marker, { independentObservation: true });
             if (!badge) continue;
             badge.properties.independentObservation = true;
-            const entity = viewer.entities.add({ ...badge, show });
+            const entity = viewer.entities.add({ ...badge, show: false });
             state.markers.set(id, { entity, signature: JSON.stringify(observation) });
         }
+        state.observations.push(marker);
         nextExpiry = Math.min(nextExpiry, Date.parse(context.expiresAt));
     }
+    syncIndependentSatellitePresentation(viewer);
     if (Number.isFinite(nextExpiry)) {
         state.expiry = setTimeout(() => {
             if (!viewer.isDestroyed?.()) setIndependentSatelliteObservations(viewer, [...eligible.values()]);
@@ -3653,7 +3676,7 @@ function createEventSatelliteRingEntity(event, options = {}) {
 
     const eyeOffsetZ = numberVar(
         "--warzone-satellite-imagery-eye-offset-z",
-        -12000
+        -readRenderPriority("--layer-satellite-observation-ring-eye-priority", 49800) - 200
     );
 
     const satelliteVisible =
@@ -3725,6 +3748,10 @@ function createEventMarkerFillEntity(event, options = {}) {
         position: createEventPositionProperty(event),
         billboard: {
             image: createEventMarkerImageProperty(event, colorCss),
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority(
+                ["cyber", "siren", "thermal", "explosion"].includes(event.category)
+                    ? `--layer-${event.category}-marker-eye-priority` : "--layer-event-marker-eye-priority"
+            )),
             width: markerSizePx,
             height: markerSizePx * markerSquash,
             color: Cesium.Color.WHITE,
@@ -3784,10 +3811,11 @@ function createEventMarkerPulseEntity(event, options = {}) {
         position: strikePulse ? Cesium.Cartesian3.fromDegrees(event.lon, event.lat) : createEventPositionProperty(event),
         ...(strikePulse ? { ellipse: {
             ...createImpactSurface(Math.max(1, numberVar("--warzone-event-pulse-radius", 22000)) *
-                (1 + settings.radiusScale)),
+                (1 + settings.radiusScale), "--layer-event-pulse-ground"),
             show: false,
         } } : { billboard: {
             image: createEventPulseRingCanvas(colorCss, heat ? 128 : 512, heat),
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-event-pulse-eye-priority")),
             width: pulseSizePx,
             height: pulseSizePx * getEventMarkerPerspectiveSquash(window.__warzoneViewer),
             color: Cesium.Color.WHITE.withAlpha(numberVar("--warzone-event-pulse-alpha-max", 0.96)),
@@ -3878,12 +3906,18 @@ function createEventEntity(event, options = {}) {
             font: cssVar("--warzone-environment-count-font", "600 13px sans-serif"),
             fillColor: colorFromCssVar("--warzone-environment-count-color", "#edf2ef", 1),
             scaleByDistance: getEventMarkerScaleByDistance(),
-            eyeOffset: new Cesium.Cartesian3(0, 0, -1),
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority(
+                event.category === "thermal" ? "--layer-thermal-marker-eye-priority" : "--layer-seismic-marker-eye-priority", 1
+            )),
             disableDepthTestDistance: 0,
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
             show: !suppressMarkers && showEventMarkers,
         } : undefined,
         ellipse: civilian ? {
+            zIndex: groundPriority(event.category === "thermal" ? "--layer-thermal-area-ground"
+                : event.category === "seismic" ? "--layer-seismic-area-ground"
+                    : event.category === "explosion" ? "--layer-explosion-area-ground"
+                        : isCluster ? "--layer-event-cluster-ground" : "--layer-event-circle-ground"),
             semiMajorAxis: civilianRadius,
             semiMinorAxis: civilianRadius,
             material: Cesium.Color.fromCssColorString(cssVar(
@@ -4998,6 +5032,7 @@ async function addCountryNameLabels(viewer) {
         const nearScale = Math.max(0.05, labelScale * nearMultiplier);
         const farScale = Math.max(0.05, labelScale * farMultiplier);
         const labelColor = colorFromCssVar("--warzone-country-label-color", "#eef0f5", 0.92);
+        const eyeOffset = new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-map-country-label-eye-priority"));
         const outlineColor = colorFromCssVar("--warzone-country-label-outline", "#101111", 0.78);
         const outlineWidth = numberVar("--warzone-country-label-outline-width", 2);
         const labelFont = stringVar(
@@ -5013,6 +5048,7 @@ async function addCountryNameLabels(viewer) {
                 position: Cesium.Cartesian3.fromDegrees(center.lon, center.lat, 1000),
                 label: {
                     text: name.toUpperCase(),
+                    eyeOffset,
                     font: labelFont,
                     scale: labelScale,
                     scaleByDistance: new Cesium.NearFarScalar(
@@ -5068,12 +5104,14 @@ function addPlaceNameLabels(viewer) {
         }
         return { font: cityFont, scale: cityScale, color: labelColor, height: 1000 };
     };
+    const eyeOffset = new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-map-place-label-eye-priority"));
     PLACE_LABELS.forEach((place) => {
         const style = getTypeStyle(place.type);
         entities.add({
             position: Cesium.Cartesian3.fromDegrees(place.lon, place.lat, style.height),
             label: {
                 text: String(place.name || "").toUpperCase(),
+                eyeOffset,
                 font: style.font,
                 scale: style.scale,
                 scaleByDistance: new Cesium.NearFarScalar(
@@ -5529,7 +5567,7 @@ function addPolylineForRing(viewer, ring, options) {
             material: baseColor.withAlpha(initialAlpha),
             // Keep country borders at the lowest map layer.
             clampToGround: true,
-            zIndex: 0,
+            zIndex: groundPriority("--layer-country-boundary-ground"),
         },
     });
     if (!Array.isArray(viewer.__borderEntities)) {
@@ -9408,6 +9446,7 @@ export async function initWarzoneGlobe(options = {}) {
             viewer.__warzoneEventPresentationFocus = next;
             viewer.__warzoneReportedAreaActive = areaActive;
             applyEventLod(viewer);
+            syncIndependentSatellitePresentation(viewer);
         },
         setEventMarkersSuppressed(suppressed) {
             const next = !!suppressed;
@@ -9427,6 +9466,9 @@ export async function initWarzoneGlobe(options = {}) {
         },
         setIndependentSatelliteObservations(observations) {
             setIndependentSatelliteObservations(viewer, observations);
+        },
+        setIndependentSatelliteOverlay(overlay) {
+            setIndependentSatelliteOverlay(viewer, overlay);
         },
         isSatelliteImageryLayerVisible() {
             return viewer.__warzoneSatelliteImageryLayerVisible !== false;

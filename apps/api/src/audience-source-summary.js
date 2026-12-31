@@ -1,11 +1,15 @@
+import { readFileSync } from "node:fs";
 import { SOURCE_REJECTION_LABELS } from "../../shared/source-coverage-metrics.js";
 import { COLLECTION_FAILURE_STAGES, safeCollectionFailureMessage } from "../../shared/collection-failure-details.js";
+import { collectionHold, publicSourceUrl, readManagedSourceRegistry, SOURCE_LIMIT, sourceKey, sourceUrlKey } from "../../shared/managed-source-registry.js";
 
 const TTL_MS = 5 * 60_000;
 const HOUR = 3_600_000;
 const REPORT_LIMIT = 1000;
-const INVENTORY_LIMIT = 400;
-const WORKER_BODY_LIMIT = 1_048_576;
+const INVENTORY_LIMIT = SOURCE_LIMIT;
+const WORKER_BODY_LIMIT = 4 * 1024 * 1024;
+const reviewedCandidates = JSON.parse(readFileSync(new URL("./conflict-source-review-2026-12-31.json", import.meta.url), "utf8"))
+    .map(candidate => ({ ...candidate, enabled: false }));
 const failures = new Set(["quota_hold", "rate_limit", "access_denied", "unavailable_configuration", "endpoint_unavailable", "storage",
     "not_acceptable", "unprocessable_request", "timeout", "tls", "http", "parse", "network", "unclassified",
     "quota_configuration", "quota_storage", "local_io", "worker_error", "normalization"]);
@@ -14,6 +18,19 @@ const label = (value) => typeof value === "string" && /^[\p{L}\p{N} ._&()/'’-]
     !value.includes("//") ? value : null;
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const date = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+function publicSourceEndpoint(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password ? url.origin + url.pathname : null;
+    } catch { return null; }
+}
+function publicReuseDocumentation(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === "https:" && !url.username && !url.password &&
+            ![...url.searchParams.keys()].some(name => /key|token|secret|auth|pass|sig/i.test(name)) ? url.href : null;
+    } catch { return null; }
+}
 const key = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const regionNames = new Map(Object.entries({
     global: "Global", worldwide: "Global", world: "Global", middleeast: "Middle East",
@@ -31,7 +48,7 @@ function regionName(value) {
     return regionNames.get(key(valid)) || valid.toLowerCase().replace(/[-_]+/g, " ").replace(/\b[a-z]/g, letter => letter.toUpperCase());
 }
 
-async function readWorkerSnapshot(port, fetchImpl) {
+export async function readWorkerSnapshot(port, fetchImpl) {
     if (!/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) return null;
     const response = await fetchImpl(`http://127.0.0.1:${port}/diagnostics/health`, {
         signal: AbortSignal.timeout(3000), redirect: "error",
@@ -67,8 +84,8 @@ function sourceRows(inventory, worker, reports, now) {
         bySource.set(row.source_id, counts);
     }
     return inventory.slice(0, INVENTORY_LIMIT).flatMap((source) => {
-        const publisher = label(source.publisher);
-        const id = label(source.id);
+        const publisher = source.configuration ? String(source.publisher || "").slice(0, 100) : label(source.publisher);
+        const id = source.configuration ? String(source.id || "").slice(0, 100) : label(source.id);
         if (!publisher || !id) return [];
         const operations = worker?.service?.sourceHealth?.[source.job];
         const candidates = Array.isArray(operations) ? operations.filter(operation => operation.provider === id &&
@@ -101,7 +118,17 @@ function sourceRows(inventory, worker, reports, now) {
         return [{ id, publisher, publisherKey: label(source.publisherKey) || key(publisher) || id, job: label(source.job),
             region: regionName(source.scope || latest?.scope),
             category: label(source.category), type: label(source.type),
-            disabledReason: source.enabled === false ? label(source.disabledReason) : null,
+            endpoint: publicSourceEndpoint(source.endpoint),
+            reuseDocumentation: publicReuseDocumentation(source.reuseDocumentation),
+            ...(source.configuration || {}),
+            latestPublication: date(latest?.latestPublication),
+            ...(source.job === "conflict" && source.sourceControl && { sourceControl: {
+                manageable: source.sourceControl.manageable === true,
+                testable: source.sourceControl.testable === true,
+                requiresProbe: source.sourceControl.requiresProbe === true,
+                probeReady: source.sourceControl.probeReady === true,
+            } }),
+            disabledReason: source.enabled === false ? source.configuration?.disabledReason || label(source.disabledReason) : null,
             enabled: source.enabled === true, configured, usageApproved, requestedEnabled, freshness, availability, productivity, observedAt, outcome, lastSuccessAt, lastFailureAt,
             lastFailure: failures.has(latest?.lastFailure) ? latest.lastFailure : null,
             lastFailureStage: COLLECTION_FAILURE_STAGES.has(latest?.lastFailureStage) ? latest.lastFailureStage : null,
@@ -123,6 +150,64 @@ function sourceRows(inventory, worker, reports, now) {
     });
 }
 
+function mergeManagementInventory(inventory, databaseRows, managed) {
+    const entries = new Map();
+    const names = new Set();
+    const urls = new Set();
+    for (const row of inventory) {
+        entries.set(sourceKey(row), row);
+        names.add(key(row.publisher));
+        const url = sourceUrlKey(row.publicEndpoint);
+        if (url) urls.add(url);
+    }
+    for (const row of databaseRows || []) {
+        if (!names.has(key(row.source_name))) {
+            const entry = { job: "general", id: row.source_key || row.source_name, publisher: row.source_name,
+                name: row.source_name, type: row.source_type, enabled: row.enabled === true, origin: "database adapter",
+                category: row.category_default };
+            entries.set(sourceKey(entry), entry);
+        }
+    }
+    for (const row of reviewedCandidates) {
+        if (!urls.has(sourceUrlKey(row.endpoint))) entries.set(`conflict/${row.id}`, {
+            job: "conflict", id: row.id, publisher: row.publisher, name: row.publisher, scope: row.region,
+            publicEndpoint: row.endpoint, type: "candidate", enabled: false, origin: "review",
+            permission: row.permission === "restricted" ? "restricted" : "unconfirmed",
+            reuseDocumentation: row.evidence, notes: row.reason, disabledReason: row.reason,
+        });
+    }
+    for (const patch of managed.rows) {
+        const id = sourceKey(patch);
+        const before = entries.get(id);
+        if (!before && patch.runtimeMode !== "managed") continue;
+        entries.set(id, {
+            ...before, ...patch, enabled: patch.runtimeMode === "managed" ? patch.enabled === true && !collectionHold(patch) :
+                before?.sourceControl?.manageable && typeof patch.enabled === "boolean" ? patch.enabled : before?.enabled,
+            scope: patch.region || before?.scope, publicEndpoint: patch.endpoint ?? before?.publicEndpoint,
+            disabledReason: patch.runtimeMode === "managed" ? collectionHold(patch) || "Disabled by an administrator" : before?.disabledReason,
+            origin: "database",
+        });
+    }
+    return [...entries.values()].map(row => ({ ...row, configuration: {
+        name: row.name || row.publisher, family: row.family || null, country: row.country || null, language: row.language || null,
+        category: row.category || null,
+        endpoint: publicSourceUrl(row.publicEndpoint), origin: row.origin || "static",
+        permission: row.permission || (row.activation?.approved === false ? "unconfirmed" : row.contextReuseHold ?
+            "unconfirmed" : row.enabled ? "existing integration" : "unconfirmed"),
+        reuseDocumentation: publicReuseDocumentation(row.reuseDocumentation), attributionRequirements: row.attributionRequirements || null,
+        validation: row.validation || null, lastTest: row.lastTest || null,
+        validationStatus: row.lastTest?.ok === false ? "Connection failed" : row.validation?.ok ? "Validated" : row.validation ?
+            "Connection failed" : row.sourceControl?.probeReady ? "Validated" : row.enabled ? "Existing integration" : "Awaiting validation",
+        contextOnly: row.runtimeMode === "managed" || row.contextOnly === true,
+        mapEligible: row.runtimeMode === "managed" ? false : row.mapEligible ?? null,
+        official: row.official ?? null, interval: row.runtimeMode === "managed" ? "At most once per hour" : row.interval || null,
+        notes: row.notes || null, disabledReason: row.disabledReason, articlePath: row.articlePath || null,
+        canManageEndpoint: row.canManageEndpoint === true,
+        runtimeMode: row.runtimeMode || (row.origin === "review" ? "managed" : "static"),
+        editable: row.runtimeMode === "managed" || row.origin === "review" ? "Managed" : "Metadata only",
+    } }));
+}
+
 export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_WORKER_PORT || "", fetchImpl = fetch, clock = Date.now } = {}) {
     let cached;
     let pending;
@@ -130,7 +215,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         const now = clock();
         const asOf = new Date(now).toISOString();
         const attempt = (fn) => Promise.resolve().then(fn).catch(() => null);
-        const [worker, reports, usage] = await Promise.all([
+        const [worker, reports, usage, managed] = await Promise.all([
             attempt(() => readWorkerSnapshot(port, fetchImpl)),
             attempt(() => readRows(db.from("conflict_feed_items").select("source_id,published_at")
                 .eq("is_conflict_relevant", true)
@@ -139,15 +224,28 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             attempt(() => readRows(db.from("copernicus_usage_daily")
                 .select("catalog_requests_attempted,process_requests_attempted,estimated_processing_units")
                 .eq("utc_date", asOf.slice(0, 10)).limit(1))),
+            attempt(() => readManagedSourceRegistry(db)),
         ]);
         const workerInventory = Array.isArray(worker?.sourceInventory);
-        const registry = workerInventory ? null : await attempt(() => readRows(db.from("source_registry")
-            .select("source_name,source_type,category_default,enabled").order("source_name").limit(INVENTORY_LIMIT + 1)));
+        const registry = workerInventory && !managed ? null : await attempt(() => readRows(db.from("source_registry")
+            .select("source_key,source_name,source_type,category_default,enabled").order("source_name").limit(INVENTORY_LIMIT + 1)));
         const inventory = workerInventory ? worker.sourceInventory : (registry || []).map(row => ({
             job: "general", id: row.source_name, publisher: row.source_name, category: row.category_default,
             type: row.source_type, enabled: row.enabled === true,
         }));
-        const sources = sourceRows(inventory, worker, reports, now);
+        const combined = managed ? mergeManagementInventory(inventory, workerInventory ? registry : null, managed) : inventory;
+        const sources = sourceRows(combined, worker, reports, now);
+        if (managed) for (const row of sources) {
+            row.registryStatus = row.permission === "restricted" ? "Permission restricted" :
+                row.configured === false ? "Credentials required" :
+                row.availability === "failed" || row.availability === "cooldown" || row.validationStatus === "Connection failed" ? "Connection failed" :
+                row.enabled ? row.productivity === "healthy without retained reports" ? "Healthy without retained reports" : "Active" :
+                row.runtimeMode === "managed" ? collectionHold(row, { fresh: true }) || "Ready to enable" :
+                row.sourceControl?.requiresProbe && !row.sourceControl.probeReady ? "Awaiting validation" : "Disabled";
+            row.fetched = row.cycleCounts.fetched;
+            row.collectionMetrics = Object.entries(row.cycleCounts).filter(([, value]) => value != null)
+                .map(([field, value]) => `${field} ${value}`).join(", ");
+        }
         const coverage = new Map();
         const availability = {};
         const totals = { configured: 0, enabled: 0, disabled: 0, healthy: 0,
@@ -155,12 +253,24 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             pipelines: new Set(sources.map(source => source.job).filter(Boolean)).size };
         for (const source of sources) {
             const region = source.region || "Unspecified";
-            const row = coverage.get(region) || { region, configured: 0, enabled: 0, healthy: 0, reportSources: 0, reports72h: null };
+            const row = coverage.get(region) || {
+                region, configured: 0, enabled: 0, healthy: 0, unhealthy: 0, reportSources: 0,
+                reports24h: null, reports72h: null, fetched: null, retained: null, rejected: null, lastSuccessAt: null,
+            };
             totals.configured++;
             availability[source.availability] = (availability[source.availability] || 0) + 1;
             row.configured++;
             if (source.enabled) { totals.enabled++; row.enabled++; } else totals.disabled++;
             if (source.availability === "healthy") { totals.healthy++; row.healthy++; }
+            if (source.enabled && ["failed", "restricted", "cooldown", "not configured", "stale"].includes(source.availability)) row.unhealthy++;
+            if (source.enabled) {
+                for (const [field, value] of [["fetched", source.cycleCounts.fetched], ["retained", source.cycleCounts.intelWire],
+                    ["rejected", source.cycleCounts.rejected]]) {
+                    if (value != null) row[field] = (row[field] ?? 0) + value;
+                }
+            }
+            if (source.lastSuccessAt && (!row.lastSuccessAt || source.lastSuccessAt > row.lastSuccessAt)) row.lastSuccessAt = source.lastSuccessAt;
+            if (source.reports24h != null) row.reports24h = (row.reports24h ?? 0) + source.reports24h;
             if (source.reports72h != null) {
                 row.reportSources++;
                 row.reports72h = (row.reports72h ?? 0) + source.reports72h;
@@ -172,9 +282,12 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         const retainedSourceIds = new Set((reports || []).map(row => row.source_id).filter(Boolean));
         const complete72h = Boolean(reports && reports.length < REPORT_LIMIT);
         return { asOf, inventory: workerInventory ? "worker" : registry ? "database_registry" : "unavailable",
-            inventoryLimited: inventory.length !== sources.length, healthAvailable: Boolean(worker?.service?.sourceHealth),
+            inventoryLimited: combined.length !== sources.length || Boolean(managed && !registry),
+            healthAvailable: Boolean(worker?.service?.sourceHealth),
             reportsAvailable: Boolean(reports), reportsLimited: reports?.length === REPORT_LIMIT,
             totals: workerInventory || registry ? totals : null, availability, coverage: [...coverage.values()], sources,
+            reviewedCandidates: managed ? [] : reviewedCandidates,
+            ...(managed && { revision: managed.revision, updatedAt: managed.updatedAt, sync: worker?.sourceRegistrySync || null }),
             productivity72h: {
                 complete: complete72h,
                 retainedSourceIds: reports ? retainedSourceIds.size : null,
@@ -185,13 +298,24 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             },
             conflictCycle: cycle ? { at: date(worker.service.jobs.conflict.completedAt),
                 fetched: count(cycle.fetched), acceptedAfterDeduplication: count(cycle.acceptedAfterDeduplication),
-                duplicateReports: count(cycle.duplicateReports) } : null,
+                duplicateReports: count(cycle.duplicateReports),
+                breakdown: cycle.rejectionBreakdown ? {
+                    feedDuplicates: count(cycle.rejectionBreakdown.feedDuplicates),
+                    crossFeedDuplicates: count(cycle.rejectionBreakdown.crossFeedDuplicates),
+                    unclassified: count(cycle.rejectionBreakdown.unclassified),
+                    failedSources: count(cycle.rejectionBreakdown.failedSources),
+                    parseFailedSources: count(cycle.rejectionBreakdown.parseFailedSources),
+                    reasons: Object.entries(SOURCE_REJECTION_LABELS).flatMap(([id, reason]) => {
+                        const value = count(cycle.rejectionBreakdown.reasons?.[id]);
+                        return value ? [{ reason, count: value }] : [];
+                    }),
+                } : null } : null,
             quota: usage?.length ? { provider: "Copernicus", day: asOf.slice(0, 10),
                 catalogRequests: count(usage[0].catalog_requests_attempted), processRequests: count(usage[0].process_requests_attempted),
                 estimatedProcessingUnits: typeof usage[0].estimated_processing_units === "number" &&
                     Number.isFinite(usage[0].estimated_processing_units) ? usage[0].estimated_processing_units : null } : null };
     }
-    return async (db) => {
+    const summarize = async (db) => {
         if (cached && clock() < cached.expires) return cached.value;
         pending ||= load(db).then(value => {
             cached = { value, expires: clock() + TTL_MS };
@@ -199,4 +323,6 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         }).finally(() => { pending = null; });
         return pending;
     };
+    summarize.invalidate = () => { cached = null; };
+    return summarize;
 }

@@ -1,5 +1,8 @@
 import { getTelegramSources } from "./conflict-sources.js";
 import { enrichConflictItem } from "./conflict-filter.js";
+import { parseAbsolutePublicationDate } from "./conflict-article-publication.js";
+import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
+import { recordPublicationWindow } from "../../shared/source-coverage-metrics.js";
 import {
   getSourceHealth,
   recordSourceFailure,
@@ -83,7 +86,8 @@ function extractTelegramPreviewMessages(html = "", source = {}) {
   while ((match = blockPattern.exec(html))) {
     const block = match[0] || "";
     const dataPost = String(match[1] || "").trim();
-    const [channelKey, messageIdRaw] = dataPost.split("/");
+    const [channel, messageIdRaw] = dataPost.split("/");
+    const channelKey = channel.toLowerCase();
     const messageId = Number.parseInt(messageIdRaw || "", 10);
     if (!channelKey || !Number.isFinite(messageId)) continue;
 
@@ -126,6 +130,7 @@ function extractTelegramPreviewMessages(html = "", source = {}) {
         allowPublicUrl: true,
         author,
         channel: channelKey,
+        forwarded: /class=["'][^"']*\btgme_widget_message_forwarded_from(?:\s|["'])/i.test(block),
         message_id: messageId,
         image_url: imageUrl,
         thumbnail_url: imageUrl,
@@ -157,15 +162,32 @@ async function fetchSingleTelegramSource(source = {}) {
     try {
       const html = await fetchHtml(source.url);
       const parsedItems = extractTelegramPreviewMessages(html, source);
-      const items = parsedItems
-        .map((item) => enrichConflictItem(item, { minimumScore }))
-        .filter((item) => item.is_conflict_relevant);
+      const now = Date.now();
+      const windows = { 24: 0, 48: 0, 72: 0 };
+      const rejections = {};
+      const items = [];
+      let latest = -Infinity;
+      for (const item of parsedItems) {
+        const published = Date.parse(parseAbsolutePublicationDate(item.published_at) || "");
+        recordPublicationWindow(windows, published, now);
+        if (published <= now) latest = Math.max(latest, published);
+        const reason = item.raw.forwarded ? "forwarded" : !Number.isFinite(published) ? "missing_publication"
+          : published > now ? "future_publication" : published <= now - CONFLICT_RETENTION_MS ? "expired" : null;
+        const enriched = reason ? null : enrichConflictItem(item, { minimumScore });
+        if (enriched?.is_conflict_relevant) items.push(enriched);
+        else {
+          const rejection = reason || "below_relevance";
+          rejections[rejection] = (rejections[rejection] || 0) + 1;
+        }
+      }
 
       const health = recordSourceSuccess(source, parsedItems.length);
       return {
         source,
         ok: true,
         fetched_count: parsedItems.length,
+        parsed_count: parsedItems.length,
+        windows, rejections, latestPublication: Number.isFinite(latest) ? new Date(latest).toISOString() : null,
         count: items.length,
         items,
         health,
@@ -216,6 +238,7 @@ async function fetchAllTelegramConflictItems(options = {}) {
 }
 
 export {
+  extractTelegramPreviewMessages,
   fetchSingleTelegramSource,
   fetchAllTelegramConflictItems,
 };

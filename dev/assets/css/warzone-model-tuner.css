@@ -2,7 +2,7 @@
     position: fixed;
     top: 88px;
     right: 18px;
-    z-index: 10040;
+    z-index: var(--z-widget-model-tuner);
     width: min(330px, calc(100vw - 28px));
     max-height: calc(100vh - 112px);
     overflow: auto;

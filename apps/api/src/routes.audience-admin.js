@@ -1,19 +1,25 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { createClient } from "@supabase/supabase-js";
 import { hasAccountsOriginKey, sessionToken } from "./routes.accounts.js";
-import { newsletterSettings, newsletterUnsubscribeUrl } from "./routes.newsletter.js";
+import { newsletterSettings, newsletterUnsubscribeUrl, sendConfirmation } from "./routes.newsletter.js";
 import { sendStratOpsMail } from "./stratops-mail.js";
 import { createAudienceSourceSummary } from "./audience-source-summary.js";
+import { createAudienceSourceAdmin } from "./audience-source-admin.js";
+import { createAudienceSourceRegistry } from "./audience-source-registry.js";
+import { isLocalAdminRequest, localAdminOrigin } from "./local-audience-admin.js";
+import { sourceDuplicateIndex } from "../../shared/managed-source-registry.js";
 import { audienceTemplates, isCampaignTemplate, readAudienceMessage, renderAudienceMail } from "./stratops-audience-mail.js";
 
 const { portalOrigin } = createRequire(import.meta.url)("../../shared/stratops-domains.json");
 const pages = new Map([["/", "index.html"], ["/admin.js", "admin.js"], ["/admin.css", "admin.css"]]);
 const readable = new Set(["overview", "members", "subscribers", "campaign", "audit"]);
-const directoryActions = new Set(["disable", "reactivate", "revoke_session", "suppress"]);
-const mutations = new Set([...directoryActions, "approve", "reserve", "test_send"]);
+const directoryActions = new Set(["disable", "reactivate", "revoke_session", "suppress", "promote", "demote", "subscribe", "unsubscribe", "send_confirmation"]);
+const directoryReads = new Set(["overview", "members", "subscribers", "audit"]);
+const bulkActions = new Set(["disable", "reactivate", "revoke_session", "subscribe", "unsubscribe"]);
+const mutations = new Set(["approve", "reserve", "test_send"]);
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const emailPattern = /^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const validAddress = (value) => typeof value === "string" && value.length <= 254 && value.split("@")[0].length <= 64 && emailPattern.test(value);
@@ -40,10 +46,14 @@ export function audienceAdminRouter({
     getDb = () => createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
         { auth: { autoRefreshToken: false, persistSession: false } }),
     send = (message) => sendStratOpsMail(settings.mail, message),
+    sendSubscriptionConfirmation = (recipient) => sendConfirmation(settings.mail, recipient),
     clock = Date.now,
     sourceSummary = createAudienceSourceSummary({ clock }),
+    sourceAdmin = createAudienceSourceAdmin(),
+    sourceRegistry = createAudienceSourceRegistry({ sourceSummary, clock }),
 } = {}) {
     const router = express.Router({ caseSensitive: true, strict: true });
+    const local = settings.localDev === true;
     const campaignsReady = settings.campaignsEnabled === true && Boolean(settings.mail?.mailReady &&
         settings.mail.secret && settings.mail.senderIdentity && settings.mail.mailingAddress);
     const testDeliveryReady = Boolean(settings.mail?.mailReady && validAddress(settings.testRecipient));
@@ -51,9 +61,10 @@ export function audienceAdminRouter({
     let window = -1;
     let requests = 0;
     let sending = 0;
-    const rpc = async (session, action, data = {}) => {
+    let confirmationSending = 0;
+    const rpc = async (session, action, data = {}, directory = false) => {
         db ||= getDb();
-        const result = await db.rpc("stratops_audience_admin", { p_session: session, p_action: action, p_data: data })
+        const result = await db.rpc(directory ? "stratops_audience_directory" : "stratops_audience_admin", { p_session: session, p_action: action, p_data: data })
             .abortSignal(AbortSignal.timeout(5000));
         if (result.error) throw new Error("Audience storage unavailable");
         return result.data;
@@ -65,10 +76,11 @@ export function audienceAdminRouter({
             "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow",
             "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://stratops.space; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
         if (!settings.enabled) return res.sendStatus(404);
-        if (!hasAccountsOriginKey(req, settings.originKey)) return res.sendStatus(403);
-        if (req.method === "POST" && (req.get("Origin") !== portalOrigin || !req.is("application/json"))) return res.sendStatus(403);
-        const token = sessionToken(req);
-        if (!token) return res.sendStatus(401);
+        if (local ? !isLocalAdminRequest(req) : !hasAccountsOriginKey(req, settings.originKey)) return res.sendStatus(403);
+        if (req.method === "POST" && (req.get("Origin") !== (local ? localAdminOrigin : portalOrigin) || !req.is("application/json"))) return res.sendStatus(403);
+        const token = sessionToken(req, local);
+        if (!token) return local && req.method === "GET" && req.path === "/" ?
+            res.redirect(302, "/audience-admin-sign-in") : res.sendStatus(401);
         res.locals.sessionDigest = sha256(token);
         const minute = Math.floor(clock() / 60000);
         if (minute !== window) { window = minute; requests = 0; }
@@ -85,6 +97,27 @@ export function audienceAdminRouter({
             }
             res.sendFile(fileURLToPath(new URL(`./audience-admin/${pages.get(req.path)}`, import.meta.url)), { cacheControl: false });
         } catch { res.sendStatus(503); }
+    });
+
+    router.post("/source-registry", express.json({ limit: "3mb", inflate: false }), async (req, res) => {
+        const session = res.locals.sessionDigest;
+        try {
+            if (!(await authorized(session))) return res.sendStatus(403);
+            const { operation } = req.body || {};
+            if (!["export", "template", "snapshot", "preview", "apply", "test_preview", "history",
+                "restore", "enable", "disable", "permission", "test", "match_existing", "correct_row", "refresh"].includes(operation)) return res.sendStatus(400);
+            const result = await sourceRegistry(db, session, operation, req.body);
+            if (result.workbook) {
+                res.set("Content-Disposition", `attachment; filename="stratops-sources${operation === "template" ? "-template" : ""}.xlsx"`);
+                return res.type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").send(result.workbook);
+            }
+            return result.body ? res.status(result.status).json(result.body) : res.sendStatus(result.status);
+        } catch (error) {
+            if (req.body?.operation === "preview" && error.message !== "Source registry unavailable") {
+                return res.status(400).json({ error: "source_invalid_workbook" });
+            }
+            return res.status(503).json({ error: "source_registry_unavailable" });
+        }
     });
 
     async function deliver(session, action, data) {
@@ -110,13 +143,95 @@ export function audienceAdminRouter({
         return { outcome };
     }
 
+    async function updateDirectory(session, action, body, res) {
+        const kind = body.kind ?? (action === "suppress" ? "subscribers" : "members");
+        if (!["members", "subscribers"].includes(kind)) return res.sendStatus(400);
+        const list = action === "bulk" || action === "review_notifications";
+        const ids = list ? body.ids : [body.id];
+        if (!Array.isArray(ids) || ids.length < 1 || ids.length > 25 ||
+            !ids.every(id => typeof id === "string" && uuid.test(id))) return res.sendStatus(400);
+        const operation = action === "bulk" ? body.operation : action;
+        if ((action !== "review_notifications" && body.confirm !== true) ||
+            (action === "bulk" && (!bulkActions.has(operation) || (kind === "subscribers" && !["subscribe", "unsubscribe"].includes(operation))))) {
+            return res.sendStatus(400);
+        }
+        const tokens = new Map();
+        if (["subscribe", "send_confirmation"].includes(operation)) {
+            if (!settings.mail?.mailReady || !settings.mail.secret) {
+                if (!(await authorized(session))) return res.sendStatus(403);
+                return res.status(503).json({ error: "delivery_disabled" });
+            }
+            for (const id of new Set(ids.map(id => id.toLowerCase()))) tokens.set(id, randomBytes(32).toString("base64url"));
+        }
+        const data = { kind, confirm: body.confirm === true, ...(list ? { ids, operation } : { id: body.id }) };
+        if (tokens.size && list) data.digests = Object.fromEntries([...tokens].map(([id, token]) => [id, sha256(token)]));
+        if (tokens.size && !list) data.digest = sha256(tokens.get(body.id.toLowerCase()));
+        if (!tokens.size) return applyDirectoryUpdate(session, action, data, tokens, res);
+        if (confirmationSending >= 2) return res.status(429).json({ error: "busy" });
+        confirmationSending++;
+        try { return await applyDirectoryUpdate(session, action, data, tokens, res); }
+        finally { confirmationSending--; }
+    }
+
+    async function applyDirectoryUpdate(session, action, data, tokens, res) {
+        const result = await rpc(session, action, data, true);
+        if (result == null) return res.sendStatus(403);
+        if (result.error) return res.status(409).json({ error: result.error });
+        if (result.ok !== true) return res.sendStatus(503);
+        if (action === "review_notifications") return res.json({ ok: true, notifications: result.notifications });
+        if (!Array.isArray(result.results)) return res.sendStatus(503);
+        for (const { target, recipient, auditId } of result.confirmations || []) {
+            let outcome = "unconfirmed";
+            const confirmation = tokens.get(target);
+            try {
+                const current = confirmation && await rpc(session, "confirmation_recipient", {
+                    id: auditId, subscriber: recipient.id, digest: sha256(confirmation),
+                }, true);
+                if (validAddress(current?.email)) {
+                    await sendSubscriptionConfirmation({ ...current, confirmation });
+                    outcome = "sent";
+                } else outcome = "cancelled";
+            } catch { /* A handoff without a receipt is never automatically retried. */ }
+            const recorded = await rpc(session, "confirmation_result", { id: auditId, outcome }, true).catch(() => null);
+            const item = result.results.find(row => row.id === target);
+            if (item) item.result = !recorded?.ok ? "delivery_unconfirmed"
+                : outcome === "sent" ? "confirmation_sent"
+                    : outcome === "cancelled" ? "confirmation_cancelled" : "delivery_unconfirmed";
+        }
+        return res.json({ ok: true, results: result.results });
+    }
+
     router.post("/action", express.json({ limit: "32kb", inflate: false }), async (req, res) => {
         const session = res.locals.sessionDigest;
         const { action, id, confirm } = req.body || {};
         try {
+            if (directoryActions.has(action) || action === "bulk" || action === "review_notifications") {
+                return await updateDirectory(session, action, req.body, res);
+            }
             if (action === "sources") {
                 if (!(await authorized(session))) return res.sendStatus(403);
                 return res.json(await sourceSummary(db));
+            }
+            if (action === "source_control") {
+                if (!(await authorized(session))) return res.sendStatus(403);
+                if (["enable", "disable"].includes(req.body.operation)) {
+                    const inventory = await sourceSummary(db);
+                    const source = inventory.sources?.find(row => row.id === id && row.job === "conflict");
+                    if (source && Number.isSafeInteger(inventory.revision)) {
+                        const result = await sourceRegistry(db, session, req.body.operation, {
+                            keys: [`conflict/${id}`], confirm,
+                        });
+                        return result.body ? res.status(result.status).json(result.body) : res.sendStatus(result.status);
+                    }
+                    if (req.body.operation === "enable" && source && !source.enabled) {
+                        const { exact } = sourceDuplicateIndex(inventory.sources).matches(source, source, { enabling: true });
+                        if (exact.length) return res.status(409).json({ error: "source_duplicate", exact,
+                            submitted: { publisher: source.publisher, url: source.endpoint } });
+                    }
+                }
+                const result = await sourceAdmin(db, session, req.body);
+                if (result.status === 200) sourceSummary.invalidate?.();
+                return result.body ? res.status(result.status).json(result.body) : res.sendStatus(result.status);
             }
             if (action === "templates" || action === "preview") {
                 if (!(await authorized(session))) return res.sendStatus(403);
@@ -133,6 +248,12 @@ export function audienceAdminRouter({
                     search: typeof req.body.search === "string" ? req.body.search.trim().slice(0, 100) : "",
                     filter: typeof req.body.filter === "string" ? req.body.filter.slice(0, 20) : "all",
                     offset: Number.isSafeInteger(req.body.offset) ? Math.min(5000, Math.max(0, req.body.offset)) : 0,
+                    ...(action === "members" && {
+                        role: ["admin", "standard"].includes(req.body.role) ? req.body.role : "all",
+                        verification: ["verified", "unverified"].includes(req.body.verification) ? req.body.verification : "all",
+                        subscription: ["active", "pending", "unsubscribed", "suppressed", "none"].includes(req.body.subscription) ? req.body.subscription : "all",
+                    }),
+                    ...(["members", "subscribers"].includes(action) && { unread: req.body.unread === true }),
                 };
             } else if (action === "review" || action === "test_send") {
                 const content = readAudienceMessage(req.body.content);
@@ -162,9 +283,8 @@ export function audienceAdminRouter({
                 if (sending >= 2) return res.status(429).json({ error: "busy" });
                 sending++;
                 try { result = await deliver(session, action, data); } finally { sending--; }
-            } else result = await rpc(session, action, data);
+            } else result = await rpc(session, action, data, directoryReads.has(action));
             if (result == null) return res.sendStatus(403);
-            if (directoryActions.has(action) && !result.error && result.ok !== true) return res.sendStatus(503);
             return res.status(result.error ? 409 : 200).json(result);
         } catch { return res.sendStatus(503); }
     });

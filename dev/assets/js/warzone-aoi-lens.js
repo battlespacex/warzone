@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-aoi-lens.js
 import * as Cesium from "cesium";
+import { groundPriority } from "./warzone-render-priority.js";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
 import { beginFocusedAircraftAoiFreeze, endFocusedAircraftAoiFreeze, getAllLiveTrackSnapshots, getLiveTrackSelection } from "./warzone-live-airforce.js";
 import { getAllNavalSnapshots } from "./warzone-live-naval.js";
@@ -574,6 +575,7 @@ function addPolygonEntities(polygon, { preview = false, armedVertexIndex = -1 } 
             material: fillColor,
             outline: false,
             classificationType: Cesium.ClassificationType.BOTH,
+            zIndex: groundPriority("--layer-aoi-ground"),
         },
     });
     state.dataSource.entities.add({

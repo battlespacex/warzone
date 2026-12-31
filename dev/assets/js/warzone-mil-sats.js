@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-mil-sats.js
 import * as Cesium from "cesium";
+import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { json2satrec } from "../../../node_modules/satellite.js/dist/io.js";
 import { propagate } from "../../../node_modules/satellite.js/dist/propagation/propagate.js";
 import { gstime } from "../../../node_modules/satellite.js/dist/propagation/gstime.js";
@@ -1364,6 +1365,7 @@ function makePointEntity(record, positionProperty) {
         },
         label: {
             text: formatUpper(record.name || record.noradId),
+            eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-orbital-label-eye-priority")),
             show: !!state.config.showLabels,
             font: `${getCssNumber("--warzone-orbital-label-size", 10)}px var(--text-font)`,
             fillColor: colorFromCss("--warzone-orbital-label-color", "#9fd7ff", 0.86),
@@ -1786,6 +1788,7 @@ function addOrbitContext(record, now, selectedPosition) {
                 position: labelPoint,
                 label: {
                     text: "PREDICTED ORBIT",
+                    eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-orbital-path-label-eye-priority")),
                     font: `${getCssNumber("--warzone-orbital-label-size", 10)}px var(--text-font)`,
                     fillColor: predictedColor.withAlpha(0.82),
                     outlineColor: Cesium.Color.BLACK.withAlpha(0.8),
@@ -1814,6 +1817,7 @@ function addOrbitContext(record, now, selectedPosition) {
                     width: getCssNumber("--warzone-orbital-ground-track-width", 1),
                     material: groundColor,
                     clampToGround: true,
+                    zIndex: groundPriority("--layer-orbital-ground-track-ground"),
                 },
             }));
         }
@@ -1867,6 +1871,7 @@ function addOrbitContext(record, now, selectedPosition) {
                 width: getCssNumber("--warzone-orbital-footprint-outline-width", 2),
                 material: colorFromCss("--warzone-orbital-footprint-outline-color", "#9fd7ff", getCssNumber("--warzone-orbital-footprint-outline-alpha", 0.24)),
                 clampToGround: true,
+                zIndex: groundPriority("--layer-orbital-footprint-ground"),
             },
         }));
         addFocusEntity(state.viewer.entities.add({
@@ -1874,6 +1879,7 @@ function addOrbitContext(record, now, selectedPosition) {
             position: current.groundPosition,
             label: {
                 text: "THEORETICAL LINE-OF-SIGHT FOOTPRINT",
+                eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-orbital-footprint-label-eye-priority")),
                 font: `${getCssNumber("--warzone-orbital-label-size", 10)}px var(--text-font)`,
                 fillColor: colorFromCss("--warzone-orbital-label-color", "#9fd7ff", 0.74),
                 outlineColor: Cesium.Color.BLACK.withAlpha(0.82),
@@ -2034,6 +2040,7 @@ function commitSatelliteSelection(id = "", options = {}) {
 
             label: {
                 text: formatUpper(record.name || record.noradId),
+                eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-orbital-label-eye-priority")),
                 font: `${getCssNumber(
                     "--warzone-orbital-label-size",
                     10

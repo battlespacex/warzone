@@ -2,6 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createAudienceSourceSummary } from "../src/audience-source-summary.js";
 
+test("reviewed candidates are disabled inventory and publisher reuse links are safe", async () => {
+    const read = createAudienceSourceSummary({
+        port: "3100", fetchImpl: async () => Response.json({ sourceInventory: [
+            { id: "journal", publisher: "Journal", job: "conflict", enabled: false,
+                reuseDocumentation: "https://publisher.example/licence?p=0" },
+            { id: "unsafe", publisher: "Unsafe", job: "conflict", enabled: false,
+                reuseDocumentation: "https://publisher.example/licence?token=private" },
+        ] }),
+    });
+    const result = await read(database({ conflict_feed_items: [] }));
+    assert.equal(result.totals.configured, 2);
+    assert.equal(result.sources[0].reuseDocumentation, "https://publisher.example/licence?p=0");
+    assert.equal(result.sources[1].reuseDocumentation, null);
+    assert.equal(result.reviewedCandidates.length, 177);
+    assert.equal(new Set(result.reviewedCandidates.map(row => row.id)).size, 177);
+    assert.equal(new Set(result.reviewedCandidates.map(row => row.endpoint)).size, 177);
+    assert.ok(result.reviewedCandidates.every(row => row.enabled === false && !row.sourceControl));
+});
+
 test("provider activation is distinct from a completed collection or provider access failure", async () => {
     const now = "2026-12-21T12:00:00.000Z";
     const inventory = [
@@ -111,7 +130,7 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     assert.equal(first.sources[1].disabledReason, "Publisher approval required.");
     assert.equal(first.conflictCycle.duplicateReports, 3);
     assert.equal(first.quota.processRequests, 4);
-    assert.doesNotMatch(JSON.stringify(first), /private|sensitive provider error/);
+    assert.doesNotMatch(JSON.stringify(first), /example\.test\/private|sensitive provider error/);
     assert.deepEqual(db.calls.filter(([, method]) => method === "limit").map(([, , limit]) => limit), [1000, 1]);
     now += 301000;
     await summary(db);

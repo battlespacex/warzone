@@ -33,13 +33,13 @@
 .warzone-hotspot-layer {
     position: absolute;
     inset: 0;
-    z-index: 21;
+    z-index: var(--layer-hotspot-overlay);
     pointer-events: none;
     overflow: visible;
 }
 .warzone-widget--gnss {
     position: absolute;
-    z-index: 24;
+    z-index: var(--z-widget-gnss);
     pointer-events: none;
 }
 .warzone-widget--gnss[hidden] {
@@ -59,7 +59,7 @@
 .warzone-widget--aoi {
     right: 2rem;
     top: 10rem;
-    z-index: 27;
+    z-index: var(--z-widget-aoi);
     width: 34rem;
     max-width: min(34rem, calc(100vw - 4rem));
     max-height: calc(100vh - 15rem);
@@ -299,7 +299,7 @@ display: flex;
 
 .wz-gnss-tooltip {
     position: absolute;
-    z-index: 38;
+    z-index: var(--z-tooltip-gnss);
     display: none;
     gap: 0.55rem;
     width: min(27rem, calc(100vw - 4rem));
@@ -358,7 +358,7 @@ display: flex;
 #warzone-cesium-credit-container {
     position: absolute;
     inset: 0;
-    z-index: 23;
+    z-index: var(--layer-map-attribution);
     max-width: min(68ch, calc(100% - 1rem));
     padding: 0;
     color: #fff;
@@ -378,7 +378,7 @@ display: flex;
 
 body.wz-pre-entry-active #warzone-cesium-credit-container {
     position: fixed;
-    z-index: 101;
+    z-index: var(--layer-pre-entry-attribution);
 }
 
 #warzone-cesium-credit-container .cesium-widget-credits {
@@ -410,7 +410,7 @@ body.wz-pre-entry-active #warzone-cesium-credit-container {
     max-height: 60vh;
     overflow-y: auto;
     background: transparent;
-    z-index: 100;
+    z-index: var(--z-popup-map-attribution);
 }
 
 #warzone-cesium-credit-container .cesium-credit-lightbox {
@@ -431,7 +431,7 @@ body.wz-pre-entry-active #warzone-cesium-credit-container {
     bottom: 2rem;
     right: 23rem;
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-custom-map-credits);
     gap: 1.5rem;
     font-size: var(--text-sm);
     transition: opacity 260ms ease;

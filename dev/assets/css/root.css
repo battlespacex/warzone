@@ -297,7 +297,6 @@
     --wz-satellite-hover-credit-padding: 1rem 1.5rem;
     --wz-satellite-hover-gap: 1rem;
     --wz-satellite-hover-fade: 180ms;
-    --wz-satellite-hover-z: 1000;
     --warzone-replay-notice-font: 600 var(--text-base) var(--heading-font), sans-serif;
     --warzone-replay-notice-padding: 1rem 1.5rem;
     --warzone-replay-notice-radius: 0;
@@ -443,12 +442,6 @@
     --warzone-satellite-imagery-icon-alpha: 1;
     --warzone-satellite-imagery-offset-x-px: 28;
     --warzone-satellite-imagery-offset-y-px: -28;
-    --warzone-satellite-imagery-eye-offset-z: -12000;
-    --warzone-hotspot-radius-z-base: 20;
-    --warzone-satellite-observation-z-base: 30;
-    --warzone-hotspot-label-z-base: 40;
-    --warzone-hotspot-stack-line-z: 50;
-    --warzone-hotspot-stack-z: 60;
     --warzone-satellite-imagery-ring-enabled: 0;
     --warzone-satellite-imagery-ring-color: var(--color-teal-glow);
     --warzone-satellite-imagery-ring-alpha: .75;
@@ -2547,4 +2540,253 @@
 /* Temporarily hide report clusters while the exclusive Reported Area detail is open. */
 .wz-reported-area-hidden {
     display: none !important;
+}
+
+
+/* ==========================================================
+   LAYER OVERLAYS & Z-INDEX | StratOps
+   ==========================================================
+   Desired foreground-to-background order:
+     Fullscreen viewers / modal dialogs / blocking states
+     Opened map popups and satellite hover previews
+     Application widgets
+     Navigation and map HUD
+     Map markers, clusters and tracker overlays
+     Terrain fills: GNSS, Reported Area, impacts, radar sweepers
+     Basemap
+
+   IMPORTANT: These are separate rendering systems, not one global scale.
+   - CSS: higher z-index is in front only within the same stacking context.
+     Parent containers still constrain their children. Local controls stay small.
+   - Cesium ground: higher integers order supported ground graphics only.
+   - Cesium eye-space: positive numbers below are metres toward the camera.
+     Do not use CSS z-index values for these or arbitrarily large offsets.
+   - Imagery: independent collection ordering; keep the basemap visible.
+   - World-space models, airborne paths, raised regions and mixed WebGL
+     passes keep their existing depth ordering. No geographic offsets added.
+   - Reload after changing priorities; Cesium may read them at creation time.
+   ========================================================== */
+:root {
+
+    /* 01. GROUND GEOMETRY | Cesium terrain ordering (low to high) */
+    --layer-gnss-fill-ground: 0; /* GNSS terrain cell fill primitive */
+    --layer-gnss-outline-ground: 1; /* GNSS terrain cell outline primitive */
+    --layer-reported-area-ground: 2; /* Reported Area geometry where surface-clamped */
+    --layer-replay-impact-ground: 3; /* Terrain-clamped replay impact surface */
+    --layer-radar-sweep-ground: 4; /* Radar sweeper terrain primitive */
+    --layer-orbital-footprint-ground: 5; /* Orbital satellite footprint */
+    --layer-military-base-ground: 6; /* Military base terrain-clamped range */
+    --layer-airspace-ground: 7; /* Airspace restrictions and NOTAM areas */
+    --layer-naval-warning-ground: 8; /* Maritime warning areas */
+    --layer-exercise-ground: 9; /* Military exercises */
+    --layer-aoi-ground: 10; /* Area of interest terrain fill */
+    --layer-naval-orbit-ground: 11; /* Surface-clamped carrier context circle */
+    --layer-country-boundary-ground: 12; /* Ground-clamped national outlines */
+    --layer-orbital-ground-track-ground: 13; /* Orbital satellite ground-clamped track */
+    --layer-naval-track-ground: 14; /* Surface-clamped military vessel trail */
+    --layer-event-pulse-ground: 20; /* Live strike pulse on terrain */
+    --layer-thermal-area-ground: 21; /* Thermal event terrain area */
+    --layer-seismic-area-ground: 22; /* Seismic event terrain area */
+    --layer-explosion-area-ground: 23; /* Explosion terrain area */
+    --layer-event-circle-ground: 30; /* Terrain-clamped event area */
+    --layer-event-cluster-ground: 31; /* Terrain-clamped cluster area */
+
+    /* 02. IMAGERY STACK | relative to top of imagery collection */
+    --layer-gnss-raster-priority: 0; /* Keep raster above the basemap; negative values can hide it behind opaque imagery */
+
+    /* 03. CESIUM BILLBOARDS & LABELS | eye-space metres, not CSS z-index */
+    --layer-map-country-label-eye-priority: 0; /* Country name eye-space depth */
+    --layer-map-place-label-eye-priority: 0; /* City and place name eye-space depth */
+    --layer-reported-area-label-eye-priority: 0; /* Reported Area label */
+    --layer-event-pulse-eye-priority: 0; /* Live event pulse billboard */
+    --layer-event-marker-eye-priority: 0; /* Individual event marker billboard */
+    --layer-cyber-marker-eye-priority: 0; /* Cyber event marker */
+    --layer-siren-marker-eye-priority: 0; /* Alert or siren marker */
+    --layer-explosion-marker-eye-priority: 0; /* Explosion event marker */
+    --layer-thermal-marker-eye-priority: 1; /* Thermal event count label */
+    --layer-seismic-marker-eye-priority: 1; /* Seismic cluster count */
+    --layer-military-base-icon-eye-priority: 0; /* Military base icon */
+    --layer-military-base-label-eye-priority: 0; /* Military base label */
+    --layer-airspace-eye-priority: 0; /* Airspace restriction marker and label */
+    --layer-naval-warning-eye-priority: 0; /* Maritime warning marker and label */
+    --layer-exercise-eye-priority: 0; /* Military exercise marker and label */
+    --layer-replay-label-eye-priority: 0; /* Illustrative flight label */
+    --layer-event-label-eye-priority: 5000; /* Individual event text billboard */
+    --layer-cluster-label-eye-priority: 5000; /* Cluster count and summary text */
+    --layer-cluster-summary-eye-priority: 5000; /* Cluster summary text used by operational reports */
+    --layer-satellite-observation-ring-eye-priority: 13800; /* Ring slightly behind its X/focus billboard (metres) */
+    --layer-satellite-observation-eye-priority: 14000; /* X/focus billboard; higher moves it toward camera (metres) */
+
+    /* 04. AIR, NAVAL & ORBITAL | preserve world-space depth / existing offsets */
+    --layer-aircraft-label-eye-adjustment: 0; /* Aircraft label eye-space adjustment */
+    --layer-naval-label-eye-adjustment: 0; /* Vessel label eye-space adjustment */
+    --layer-orbital-label-eye-priority: 0; /* Orbital satellite label eye-space depth */
+    --layer-orbital-path-label-eye-priority: 0; /* Predicted orbit label */
+    --layer-orbital-footprint-label-eye-priority: 0; /* Orbital footprint label */
+    --layer-tracker-selection-eye-priority: 0; /* Focus cue around a selected tracker model */
+
+    /* 05. MAP OVERLAY CONTAINERS | CSS stacking */
+    --layer-app-main: 1; /* Main application stacking context; do not use as a child priority */
+    --layer-map-target-overlay: 20; /* Map target overlay */
+    --layer-radar-label-overlay: 60; /* Radar label overlay */
+    --layer-hotspot-overlay: 100; /* Hotspot overlay */
+    --layer-tactical-annotations: 110; /* Tactical annotations */
+    --layer-aircraft-hover-guides: 120; /* Aircraft hover guides */
+    --layer-aircraft-focus-guides: 130; /* Aircraft focus guides */
+    --layer-aircraft-focus-overlay: 130; /* Aircraft focus and hover overlay */
+    --layer-naval-focus-overlay: 130; /* Naval focus and hover overlay */
+    --z-overlay-replay: 140; /* Replay overlay container (not world-space model/path depth) */
+    --z-control-map-replay: 150; /* Control map replay */
+    --layer-map-attribution: 160; /* Map attribution */
+    --layer-map-ui-overlay: 600; /* Shared map UI container; its children cannot escape its stacking context */
+
+    /* 06. INSIDE MAP OVERLAYS | local stacking, not global z-index */
+    --layer-custom-map-credits: 1; /* Custom map credits */
+    --layer-tactical-annotation-leader: 0; /* Tactical annotation leader */
+    --layer-tactical-annotation-card: 1; /* Tactical annotation card */
+    --layer-strike-arc-overlay: 1; /* Strike arc overlay */
+    --layer-strike-arc-play: 2; /* Strike arc play */
+    --layer-event-circle-z: 20; /* Single activity circle in the hotspot overlay */
+    --layer-event-cluster-z: 20; /* Cluster activity circle in the hotspot overlay */
+    --layer-hotspot-open-z: 30; /* Hotspot open */
+    --layer-hotspot-label-z: 40; /* Activity locality label */
+    --layer-cluster-number-z: 40; /* Numbered cluster indicator in the hotspot overlay */
+    --layer-event-label-z: 40;
+    --layer-hotspot-card-z: 45; /* Hotspot card */
+    --layer-cluster-connector-z: 50; /* Cluster connector */
+    --layer-cluster-summary-z: 60; /* Passive cluster summary card within the hotspot container */
+    --layer-satellite-observation-z: 120; /* X/focus button above all overlapping hotspot graphics */
+    --layer-satellite-observation-ring-z: auto; /* Internal ring stacking; preserve automatic order */
+
+    /* 07. NAVIGATION & MAP HUD | CSS 200-499 */
+    --z-map-altitude-readout: 200; /* Map altitude readout */
+    --z-map-orientation-control: 210; /* Map orientation control */
+    --z-map-orientation-control-raised: 220; /* Map orientation control raised */
+    --z-navigation-header: 300; /* Navigation header */
+    --z-navigation-ticker: 310; /* Navigation ticker */
+    --z-navigation-dock: 320; /* Navigation dock */
+    --z-navigation-brand: 330; /* Navigation brand */
+    --z-navigation-region-bar: 340; /* Navigation region bar */
+    --z-navigation-actions: 350; /* Header action buttons */
+    --z-navigation-audio: 360; /* Navigation audio */
+    --z-navigation-mobile-region: 370; /* Navigation mobile region */
+    --z-navigation-mobile-dock-backdrop: 380; /* Navigation mobile dock backdrop */
+    --z-navigation-mobile-dock-menu: 390; /* Navigation mobile dock menu */
+    --z-menu-mobile-settings: 400; /* Menu mobile settings */
+    --z-notification-alert: 420; /* Notification alert */
+    --z-siren-stack: 430; /* Siren stack */
+
+    /* 08. APPLICATION WIDGETS | CSS 500-699 */
+    --z-widget-floating: 500; /* Widget floating */
+    --z-widget-theater-intelligence: 510; /* theater-intelligence widget */
+    --z-widget-airspace: 510; /* airspace widget */
+    --z-widget-intel-wire: 510; /* intel-wire widget */
+    --z-widget-escalation: 510; /* escalation widget */
+    --z-widget-cyber: 510; /* cyber widget */
+    --z-widget-air-tracker: 510; /* air-tracker widget */
+    --z-widget-naval-tracker: 510; /* naval-tracker widget */
+    --z-widget-orbital-intel: 510; /* orbital-intel widget */
+    --z-widget-gnss: 510; /* Widget gnss */
+    --z-widget-aoi: 510; /* Widget aoi */
+    --z-panel-notices: 520; /* Notice list widget, not individual NOTAM detail popup */
+    --z-widget-floating-mobile: 530; /* Widget floating mobile */
+    --z-widget-map-layers: 550; /* Widget map layers */
+    --z-widget-dev-panel: 560; /* Widget dev panel */
+    --z-widget-formation-launcher: 570; /* Widget formation launcher */
+    --z-widget-formation-tuner: 580; /* Widget formation tuner */
+    --z-widget-model-tuner: 580; /* Widget model tuner */
+    --z-tracker-debug-search: 590; /* Tracker debug search */
+    --z-overlay-dev-inspection: 640; /* Overlay dev inspection */
+    --z-dev-tuner-readout: 650; /* Developer measurement readout */
+    --z-dev-tuner-overlay: 660; /* Developer measurement overlay */
+
+    /* 09. MAP POPUPS & HOVER PREVIEWS | CSS 800-999 */
+    --z-notice-preview-leader: 800; /* Notice preview leader */
+    --z-popup-map-attribution: 810; /* Popup map attribution */
+    --z-popup-cyber: 820; /* Cyber event popup */
+    --z-popup-gnss: 820; /* Popup gnss */
+    --z-popup-military-base: 820; /* Popup military base */
+    --z-popup-notam: 820; /* Airspace notice detail popup */
+    --z-popup-event-cluster: 830; /* Opened regional cluster detail popup */
+    --z-popup-event: 840; /* Popup event */
+    --z-popup-reported-area: 850; /* Reported Area detail popup; independent of its low ground circle */
+    --z-popup-replay-context: 850; /* Replay information popup; independent of its low ground impact graphic */
+    --z-popup-radar: 860; /* Popup radar */
+    --z-popup-aircraft: 870; /* Popup aircraft */
+    --z-popup-naval: 870; /* Naval focus panel */
+    --z-popup-orbital: 870; /* Popup orbital */
+    --z-popup-military-base-raised: 880; /* Focused military base panel */
+    --z-popup-gnss-raised: 880; /* In-place GNSS cell panel */
+    --z-popup-orbital-focus: 880; /* Orbital satellite focus card */
+    --z-tooltip-gnss: 900; /* Tooltip gnss */
+    --z-preview-satellite-hover: 950; /* Preview satellite hover */
+
+    /* 10. MODALS, WARNINGS & FULLSCREEN VIEWERS | above normal popups */
+    --z-modal-default: 1200; /* Modal default */
+    --z-modal-about: 1210; /* Modal about */
+    --z-modal-pricing: 1210; /* Pricing dialog */
+    --z-modal-support: 1210; /* Support and donation dialog */
+    --z-modal-support-return: 1210; /* Support return */
+    --z-modal-intel-wire-detail: 1220; /* Modal intel wire detail */
+    --z-modal-notice-capture: 1220; /* Modal notice capture */
+    --z-modal-region: 1230; /* Region picker */
+    --z-modal-entry: 1240; /* Sign-in, Capabilities and Rules of Engagement tabs */
+    --z-modal-entry-account: 1250; /* Modal entry account */
+    --z-modal-authentication: 1250; /* Authentication dialog */
+    --z-modal-layer-warning: 1300; /* Layer and performance warning */
+    --z-modal-mobile-warning: 1300; /* Mobile warning */
+    --z-modal-region-warning: 1300; /* Out-of-region prompt */
+    --z-modal-focus-warning: 1300; /* Focus warning */
+    --z-modal-layer-dependency: 1300; /* Layer dependency prompt */
+    --z-modal-performance-warning: 1300; /* Adaptive quality warning */
+    --z-viewer-satellite-imagery: 1500; /* Full satellite imagery viewer */
+    --z-popup-satellite-focus: 1500; /* Full viewer reached through an X/focus icon */
+    --z-gate-operational-reports: 1600; /* Operational report access gate; preserve access logic */
+    --z-viewer-operational-reports: 2147483000; /* Existing reserved fullscreen report viewer priority; intentionally unchanged */
+    --z-navigation-skip-link: 1700; /* Accessibility focus control; intentional exception to HUD band */
+
+    /* 11. STARTUP & BLOCKING STATES | preserve entry hierarchy */
+    --z-startup-background: 80; /* Startup background */
+    --z-pre-entry-showcase: 100; /* Pre entry showcase */
+    --layer-pre-entry-attribution: 101; /* Pre entry attribution */
+    --z-intro-error: 110; /* Startup scene error message */
+    --z-widget-startup-tuner: 120; /* Pre-entry scene tuner */
+    --z-widget-dev-panel-startup: 130; /* Widget dev panel startup */
+    --z-gate-entry: 150; /* Gate entry */
+    --z-loader-operational: 150; /* Loader operational */
+    --z-viewer-pre-entry: 200; /* Viewer pre entry */
+    --z-loader-site: 1800; /* Loader site */
+
+    /* 12. INTERNAL COMPONENT STACKS | keep small, local values */
+    --z-tooltip-satellite-viewer: 1; /* Tooltip satellite viewer */
+    --z-menu-naval-country: 40; /* Vessel country dropdown */
+    --z-menu-tracker-country: 40; /* Menu tracker country */
+    --z-widget-orbital-details: 2; /* Widget orbital details */
+    --z-widget-loader: 4; /* Widget loader */
+    --z-widget-lock-overlay: 5; /* Widget lock overlay */
+    --z-widget-startup-tuner-header: 2; /* Sticky header inside the pre-entry tuner */
+    --z-inline-selector: 1; /* Inline selector */
+    --z-inline-input-button: 1; /* Inline input button */
+    --z-status-satellite-viewer: 2; /* Status satellite viewer */
+    --z-modal-footer: 1; /* Modal footer */
+    --z-modal-content: 2; /* Modal content */
+    --z-modal-tab-transition: 1; /* Modal tab transition */
+    --z-modal-intel-wire-backdrop: 0; /* Modal intel wire backdrop */
+    --z-modal-intel-wire-content: 2; /* Modal intel wire content */
+    --z-status-operational-report: 2; /* Status operational report */
+    --z-overlay-app-decode: 1; /* Overlay app decode */
+    --z-pdf-toolbar: 3; /* Pdf toolbar */
+    --z-pdf-overlay: 2; /* Pdf overlay */
+    --z-pdf-tooltip: 111; /* Pdf tooltip */
+    --z-pdf-loading: 4; /* Pdf loading */
+    --z-viewer-report-capture: 5; /* Viewer report capture */
+
+    /* 13. COMPATIBILITY ALIASES | preserve existing references; edit the controls above */
+    --warzone-satellite-imagery-eye-offset-z: calc(-1 * var(--layer-satellite-observation-eye-priority));
+    --warzone-hotspot-radius-z-base: var(--layer-event-circle-z);
+    --warzone-satellite-observation-z-base: var(--layer-satellite-observation-z);
+    --warzone-hotspot-label-z-base: var(--layer-hotspot-label-z);
+    --warzone-hotspot-stack-line-z: var(--layer-cluster-connector-z);
+    --warzone-hotspot-stack-z: var(--layer-cluster-summary-z);
+    --wz-satellite-hover-z: var(--z-preview-satellite-hover);
 }

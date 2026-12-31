@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { registerAnimationTask, unregisterAnimationTask } from "./warzone-animation-scheduler.js";
 import { classifyEventReplay } from "./warzone-event-replay-policy.js";
 import { CALIBRATION_PREVIEW_ANCHOR, replayPresentationPoint, replayPresentationAttitude } from "./warzone-replay-geography.js";
@@ -113,7 +114,8 @@ function createReportedAreaLabel(text, style) {
     ctx.fillStyle = color;
     ctx.textBaseline = "middle";
     lines.forEach((line, index) => ctx.fillText(line, inset, inset + (index + 0.5) * lineHeight));
-    return { image: canvas, width, height, pixelOffset: offset };
+    return { image: canvas, width, height, pixelOffset: offset,
+        eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-reported-area-label-eye-priority")) };
 }
 export async function isReplayModelAvailable(kind) {
     if (!REPLAY_MODELS[kind]) return true;
@@ -637,6 +639,7 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             model = viewer.entities.add({
                 id: `${task}:area`, position: anchor,
                 ellipse: {
+                    zIndex: groundPriority("--layer-reported-area-ground"),
                     semiMajorAxis: radius, semiMinorAxis: radius,
                     granularity: style.areaGranularity, material: createReportedAreaMaterial(false, style)
                 },
@@ -649,7 +652,9 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
             id: `${task}:model`, position: anchor, name: preview ? 'FICTIONAL SYNTHETIC PREVIEW' : 'Historical event illustration',
             ...(route && REPLAY_MODELS[kind] ? { model: { uri: `/assets/images/models/air/${REPLAY_MODELS[kind]}` } }
                 : isDemo() ? { ellipsoid: demoObject() } : { point: { pixelSize: 8, color: color() } }),
-            label: { text: preview ? 'FICTIONAL DEMONSTRATION' : schematic ? 'SCHEMATIC DEMONSTRATION — LAUNCH LOCATION UNKNOWN' : origin ? 'ILLUSTRATIVE REPORTED ENDPOINTS — ACTUAL TRAJECTORY UNKNOWN' : 'HISTORICAL ILLUSTRATION — NO OBSERVED TRAJECTORY', pixelOffset: new Cesium.Cartesian2(0, 35) }
+            label: { text: preview ? 'FICTIONAL DEMONSTRATION' : schematic ? 'SCHEMATIC DEMONSTRATION — LAUNCH LOCATION UNKNOWN' : origin ? 'ILLUSTRATIVE REPORTED ENDPOINTS — ACTUAL TRAJECTORY UNKNOWN' : 'HISTORICAL ILLUSTRATION — NO OBSERVED TRAJECTORY',
+                pixelOffset: new Cesium.Cartesian2(0, 35),
+                eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-replay-label-eye-priority")) }
         });
         if (isDemo()) Object.assign(model.label, {
             showBackground: true,

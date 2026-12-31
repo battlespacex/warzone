@@ -1,5 +1,6 @@
 import { cloneNoticeTemplate, noticeField, noticeAction, setNoticeButtonLabel } from './warzone-notice-templates.js';
 import * as Cesium from 'cesium';
+import { groundPriority, readRenderPriority } from './warzone-render-priority.js';
 import { onLayerChange, isLayerEnabled } from './warzone-layers.js';
 import { NOTICE_LAYERS, correlateObservation, matchesNoticeLayers, noticeGeometryParts, noticeGeometryPoints, noticeStatus, nextNoticeBoundary, noticeGeometryClassification } from '../../../apps/shared/geospatial-notices.js';
 import { getAllLiveTrackSnapshots } from './warzone-live-airforce.js';
@@ -171,20 +172,28 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     }
     function removeNoticeEntities(id) { for (const key of entityIds.get(id) || [id]) source?.entities.removeById(key); entityIds.delete(id); }
     function applyNoticeGraphics(n) {
+        const domain = matchesNoticeLayers(n, ['military-exercises']) ? 'exercise'
+            : matchesNoticeLayers(n, ['naval-warnings']) ? 'naval-warning' : 'airspace';
+        const zIndex = groundPriority(`--layer-${domain}-ground`);
+        const eyeOffset = new Cesium.Cartesian3(0, 0, -readRenderPriority(`--layer-${domain}-eye-priority`));
         const ids = []; noticeGeometryParts(n.geometry).forEach((geometry, i) => {
             const id = i === 0 ? n.id : n.id + '::part:' + i, part = { ...n, geometry, metadata: { ...n.metadata, ...(geometry.radiusMeters ? { radiusNm: geometry.radiusMeters / 1852, radiusSource: /^derived/i.test(n.geometrySource || '') ? 'derived' : 'published' } : {}), ...(geometry.corridorWidthMeters ? { corridorWidthMeters: geometry.corridorWidthMeters } : {}) } }, next = graphics(part), position = next.position || anchor(part);
             let entity = source.entities.getById(id); if (!entity) entity = source.entities.add({ id });
             entity.__noticeId = n.id; entity.__noticeColor = noticeColor(n); entity.position = position;
-            for (const key of ['polygon', 'polyline', 'corridor', 'ellipse', 'point', 'billboard']) entity[key] = next[key];
+            for (const key of ['polygon', 'polyline', 'corridor', 'ellipse', 'point', 'billboard']) {
+                if (next[key] && ['polygon', 'polyline', 'corridor', 'ellipse'].includes(key)) next[key].zIndex = zIndex;
+                if (key === 'billboard' && next[key]) next[key].eyeOffset = eyeOffset;
+                entity[key] = next[key];
+            }
             if (i === 0 && style.labelDistance > 0) entity.label = {
                 text: n.sourceId || n.title, font: style.labelSize + 'px sans-serif', fillColor: noticeColor(n), outlineColor: Cesium.Color.BLACK, outlineWidth: 2, style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-                pixelOffset: new Cesium.Cartesian2(10, -10), distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, style.labelDistance)
+                pixelOffset: new Cesium.Cartesian2(10, -10), eyeOffset, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, style.labelDistance)
             };
             ids.push(id);
             if (geometry.type === 'Polygon') geometry.coordinates.slice(1).forEach((ring, hole) => {
                 const holeId = id + '::hole:' + hole;
                 let edge = source.entities.getById(holeId); if (!edge) edge = source.entities.add({ id: holeId });
-                edge.__noticeId = n.id; edge.polyline = { positions: polygonOutline(ring), clampToGround: true, width: style.width, material: noticeColor(n) }; ids.push(holeId);
+                edge.__noticeId = n.id; edge.polyline = { positions: polygonOutline(ring), clampToGround: true, width: style.width, material: noticeColor(n), zIndex }; ids.push(holeId);
             });
         }); entityIds.set(n.id, ids);
     }

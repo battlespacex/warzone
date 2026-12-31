@@ -44,7 +44,7 @@ body.report-pdf-viewer {
 
 .report-pdf-toolbar {
 position: relative;
-    z-index: 3;
+    z-index: var(--z-pdf-toolbar);
     display: flex;
     align-items: center;
     gap: .5rem;
@@ -175,7 +175,7 @@ background: var(--color-white);
 
 .report-pdf-sidebar {
     position: relative;
-    z-index: 2;
+    z-index: var(--z-pdf-overlay);
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -187,7 +187,7 @@ background: var(--color-white);
     overflow: auto;
     padding: 1.5rem;
     scrollbar-color: var(--color-teal) transparent !important;
-    z-index: 111;
+    z-index: var(--z-pdf-tooltip);
     position: relative;
 }
 
@@ -276,7 +276,7 @@ position: relative;
 .report-pdf-error {
     position: absolute;
     inset: 0;
-    z-index: 4;
+    z-index: var(--z-pdf-loading);
     display: grid;
     place-items: center;
     padding: 2rem;

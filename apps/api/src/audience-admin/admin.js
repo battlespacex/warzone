@@ -12,6 +12,10 @@ const labels = {
     campaign_limit: "The campaign draft and history limit has been reached.",
     audience_limit: "The audience exceeds the 5,000-recipient campaign review limit.",
     protected_or_missing: "This account is protected or no longer available.",
+    source_probe_required: "Run a successful source test with recent eligible articles before enabling this feed.",
+    source_not_manageable: "This source is held or is managed outside the conflict news registry.",
+    source_not_testable: "This source does not have a reviewed public test endpoint.",
+    source_control_unavailable: "Source administration is unavailable. Check worker diagnostics.",
 };
 let view = "overview";
 let offset = 0;
@@ -23,6 +27,16 @@ let previewVersion = 0;
 let viewVersion = 0;
 let deliveryRunning = false;
 let sourceSummary;
+let sourceImport;
+let sourceEditing;
+let hideSourceDuplicates = false;
+const selectedSources = new Set();
+const selectedImportRows = new Set();
+const expandedSourceRegions = new Set();
+let visibleRows = [];
+const selection = new Set();
+let selectVisible;
+const isPeopleView = value => value === "members" || value === "subscribers";
 
 async function request(action, data = {}) {
     const response = await fetch("action", {
@@ -35,7 +49,9 @@ async function request(action, data = {}) {
     const reason = labels[result?.error] || (response.status === 401 ? "Session expired. Sign in again through StratOps."
         : response.status === 403 ? "Administrator authorization is required."
             : response.status === 400 ? "Check the form fields and try again." : "The request could not be confirmed. Check the current status before retrying.");
-    throw new Error(reason);
+    const error = new Error(reason);
+    error.retryable = response.status === 429;
+    throw error;
 }
 
 function add(parent, tag, text) {
@@ -69,13 +85,29 @@ function renderOverview(data) {
         const list = add(section, "dl");
         for (const [key, value] of Object.entries(fields)) { add(list, "dt", key); add(list, "dd", value); }
     }
+    for (const [kind, title, recent] of [
+        ["members", "Recent member registrations", data.recentMembers],
+        ["subscribers", "Recent newsletter subscriptions", data.recentSubscribers],
+    ]) {
+        const section = add($("overview"), "article");
+        add(section, "h2", title);
+        const list = add(section, "ul");
+        for (const item of recent || []) {
+            const state = kind === "subscribers" ? subscriptionLabels[item.status] : "";
+            const row = add(list, "li", [item.email, timestamp(item.created_at), state].filter(Boolean).join(" · "));
+            if (item.unread) addNewBadge(row);
+        }
+        if (!recent?.length) add(section, "p", "No registrations in the last seven days.");
+        const unread = (recent || []).filter(item => item.unread).map(item => item.id);
+        if (unread.length) actionButton(section, "Mark these registrations as read", () => reviewRegistrations(kind, unread));
+    }
 }
 
 const headings = {
-    members: ["Name", "Email", "Registered", "Verified", "Status", "Last sign-in", "Session expires", "Actions"],
-    subscribers: ["Email", "Status", "Source", "Subscribed", "Confirmed", "Unsubscribed", "Consent", "Updated", "Actions"],
+    members: ["Select", "Name", "Email", "Registered", "Verified", "Status", "Role", "Newsletter Subscription", "Last sign-in", "Session expires", "Actions"],
+    subscribers: ["Select", "Email", "Status", "Source", "Subscribed", "Confirmed", "Unsubscribed", "Consent", "Updated", "Actions"],
     campaign: ["Subject", "Type", "Created", "Approved", "Status", "Recipients", "Delivery results", "Actions"],
-    audit: ["Time", "Administrator ID", "Action", "Target ID"],
+    audit: ["Time", "Administrator ID", "Action", "Target ID", "Result"],
 };
 function actionButton(parent, label, operation) {
     const button = add(parent, "button", label);
@@ -86,41 +118,126 @@ function actionButton(parent, label, operation) {
     }));
 }
 const directoryActions = {
-    disable: ["Suspend", "This revokes the current session and prevents sign-in.", "Account suspended."],
-    reactivate: ["Reactivate", "The member must sign in again and still needs a verified email.", "Account reactivated."],
-    revoke_session: ["Revoke session", "The member must sign in again.", "Session revoked."],
-    suppress: ["Suppress", "This blocks newsletter delivery and future signups for this address.", "Subscriber suppressed."],
+    disable: ["Suspend Account", "This revokes the current session and prevents sign-in."],
+    reactivate: ["Reinstate Account", "The member must sign in again and still needs a verified email."],
+    revoke_session: ["Revoke Session", "The member must sign in again."],
+    promote: ["Make Administrator", "This grants dashboard access after the member signs in again."],
+    demote: ["Remove Administrator", "This removes dashboard access and revokes the current session."],
+    subscribe: ["Subscribe", "Eligible records with documented consent receive a confirmation request."],
+    unsubscribe: ["Unsubscribe", "This stops newsletter delivery and records the opt-out."],
+    send_confirmation: ["Send Subscription Confirmation", "This sends a new confirmation link for an eligible pending request."],
+    suppress: ["Suppress", "This blocks newsletter delivery and future signups for this address."],
 };
+const subscriptionLabels = { active: "Subscribed", unsubscribed: "Unsubscribed", none: "Not subscribed",
+    pending: "Pending confirmation", suppressed: "Suppressed" };
+const resultLabels = { ok: "Completed", confirmation_sent: "Confirmation accepted for delivery",
+    confirmation_cancelled: "Confirmation cancelled because it was no longer eligible",
+    confirmation_required: "Confirmation required", consent_required: "Use the subscriber’s own signup to record consent",
+    suppressed: "Address is suppressed", unchanged: "Already in the requested state", confirmation_cooldown: "Confirmation recently requested",
+    last_administrator: "The last eligible administrator is protected", member_ineligible: "A verified, active member is required",
+    quota: "Newsletter confirmation quota reached", protected_or_missing: "Account is protected or no longer available",
+    failed: "Operation failed", delivery_unconfirmed: "Confirmation delivery could not be verified" };
+
+function addNewBadge(parent) {
+    add(parent, "span", "NEW").className = "audience-badge";
+}
+function updateNotifications(counts) {
+    if (!counts) return;
+    for (const [kind, count] of Object.entries({ ...counts, overview: counts.members + counts.subscribers })) {
+        const badge = $(`${kind}-count`);
+        badge.textContent = count ? String(count) : "";
+        badge.hidden = !count;
+        if (count) badge.setAttribute("aria-label", `${count} unread registrations`);
+    }
+}
+async function reviewRegistrations(kind, ids) {
+    const receipt = await request("review_notifications", { kind, ids });
+    updateNotifications(receipt.notifications);
+    await loadView();
+}
+function subscriptionActions(parent, item, current) {
+    if (current === "suppressed") return;
+    if (current !== "active") directoryAction(parent, item, "subscribe");
+    if (current === "pending") directoryAction(parent, item, "send_confirmation");
+    if (current === "pending" || current === "active") directoryAction(parent, item, "unsubscribe");
+}
 function directoryAction(parent, item, action) {
-    const [label, consequence, confirmation] = directoryActions[action];
+    const [label, consequence] = directoryActions[action];
     actionButton(parent, label, async () => {
         if (!window.confirm(`${label} ${item.email}? ${consequence}`)) return;
-        await request(action, { id: item.id, confirm: true });
+        const receipt = await request(action, { id: item.id, kind: view, confirm: true });
         await loadView();
-        status.textContent = confirmation;
+        const result = receipt.results[0]?.result;
+        status.textContent = resultLabels[result] || "The operation could not be confirmed.";
     });
 }
+function selectionCheckbox(parent, label) {
+    const box = add(parent, "input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", label);
+    return box;
+}
+function updateSelection() {
+    if (!isPeopleView(view)) return;
+    selectVisible.checked = visibleRows.length > 0 && selection.size === visibleRows.length;
+    selectVisible.indeterminate = selection.size > 0 && selection.size < visibleRows.length;
+    $("bulk").hidden = selection.size === 0;
+    $("selection-count").textContent = `${selection.size} selected`;
+    for (const box of $("rows").querySelectorAll("input[data-record-id]")) box.checked = selection.has(box.dataset.recordId);
+}
 function renderDirectory(rows) {
+    selection.clear();
+    visibleRows = rows;
     $("columns").replaceChildren();
     $("rows").replaceChildren();
     const header = add($("columns"), "tr");
-    for (const label of headings[view]) add(header, "th", label).scope = "col";
+    for (const label of headings[view]) {
+        const th = add(header, "th", label === "Select" ? "" : label);
+        th.scope = "col";
+        if (label !== "Select") continue;
+        selectVisible = selectionCheckbox(th, "Select all visible rows");
+        selectVisible.disabled = !rows.length;
+        selectVisible.addEventListener("change", () => {
+            selection.clear();
+            if (selectVisible.checked) for (const item of visibleRows) selection.add(item.id);
+            updateSelection();
+        });
+    }
     for (const item of rows) {
         const row = add($("rows"), "tr");
+        if (isPeopleView(view)) {
+            const box = selectionCheckbox(cell(row, ""), `Select ${item.email}`);
+            box.dataset.recordId = item.id;
+            box.addEventListener("change", () => {
+                if (box.checked) selection.add(item.id);
+                else selection.delete(item.id);
+                updateSelection();
+            });
+        }
         if (view === "members") {
             const accountStatus = item.suspended_at ? "Suspended" : item.verified_at ? "Active" : "Unverified";
-            for (const text of [item.display_name, item.email, timestamp(item.created_at), timestamp(item.verified_at),
-                item.administrator ? `${accountStatus} (Administrator)` : accountStatus,
+            cell(row, item.display_name);
+            const email = cell(row, item.email);
+            if (item.unread) addNewBadge(email);
+            for (const text of [timestamp(item.created_at), timestamp(item.verified_at), accountStatus,
+                item.administrator ? "Administrator" : "Standard User", subscriptionLabels[item.subscription_status],
                 timestamp(item.last_sign_in_at), timestamp(item.session_expires_at)]) cell(row, text);
             const actions = cell(row, "");
-            if (!item.administrator) {
+            if (!item.protected && (!item.administrator || item.admin_management)) {
                 directoryAction(actions, item, item.suspended_at ? "reactivate" : "disable");
                 if (item.session_expires_at) directoryAction(actions, item, "revoke_session");
+                if (item.admin_management && (item.administrator || (item.verified_at && !item.suspended_at))) {
+                    directoryAction(actions, item, item.administrator ? "demote" : "promote");
+                }
             }
+            subscriptionActions(actions, item, item.subscription_status);
         } else if (view === "subscribers") {
-            for (const text of [item.email, item.status, item.signup_source, timestamp(item.created_at), timestamp(item.confirmed_at),
+            const email = cell(row, item.email);
+            if (item.unread) addNewBadge(email);
+            for (const text of [subscriptionLabels[item.status], item.signup_source, timestamp(item.created_at), timestamp(item.confirmed_at),
                 timestamp(item.unsubscribed_at), `${item.consent_version} · ${timestamp(item.consent_at)}`, timestamp(item.updated_at)]) cell(row, text);
             const actions = cell(row, "");
+            subscriptionActions(actions, item, item.status);
             if (item.status !== "suppressed") directoryAction(actions, item, "suppress");
         } else if (view === "campaign") {
             const outcomes = item.outcomes || {};
@@ -141,7 +258,7 @@ function renderDirectory(rows) {
                 actionButton(actions, "Deliver up to 10", () => deliverBatch(item.id));
             }
         } else {
-            for (const text of [timestamp(item.created_at), item.actor_id, item.action, item.target_id]) cell(row, text);
+            for (const text of [timestamp(item.created_at), item.actor_id, item.action, item.target_id, resultLabels[item.result] || item.result]) cell(row, text);
         }
     }
     if (!rows.length) {
@@ -150,6 +267,10 @@ function renderDirectory(rows) {
     }
     $("previous").disabled = offset === 0;
     $("next").disabled = rows.length < 25;
+    if (isPeopleView(view)) {
+        $("review-directory").hidden = !rows.some(item => item.unread);
+        updateSelection();
+    }
 }
 
 async function deliverBatch(id) {
@@ -213,29 +334,87 @@ function selectTemplate() {
     queuePreview();
 }
 
-function renderSourceRows() {
-    if (!sourceSummary) return;
+function getMatchingSourceRows() {
     const query = $("source-query").value.trim().toLowerCase();
     const region = $("source-region").value;
     const statusFilter = $("source-status").value;
+    const type = $("source-type").value;
+    const permission = $("source-permission")?.value;
     const sort = $("source-sort").value;
     const reportHours = { reports24h: 24, reports48h: 48, reports72h: 72 }[sort];
     const sortValue = row => row.publisherReports?.[reportHours] ?? row[sort];
     const descending = ["lastSuccessAt", "lastFailureAt", "reports24h", "reports48h", "reports72h"].includes(sort);
     const rows = sourceSummary.sources.filter(row =>
-        (!region || (row.region || "Unspecified") === region) &&
-        (!statusFilter || row.availability === statusFilter || row.productivity === statusFilter) &&
-        (!query || [row.id, row.publisher, row.region, row.category, row.type].some(value => value?.toLowerCase().includes(query))));
+        (!region || (row.region || "Unspecified") === region) && (!type || row.type === type) &&
+        (!statusFilter || row.availability === statusFilter || row.productivity === statusFilter || row.registryStatus === statusFilter) &&
+        (!permission || row.permission === permission) &&
+        (!query || [row.id, row.publisher, row.region, row.category, row.type, row.endpoint, row.country].some(value => value?.toLowerCase().includes(query))));
     rows.sort((a, b) => {
         const left = sortValue(a), right = sortValue(b);
         if ((left == null) !== (right == null)) return left == null ? 1 : -1;
         const order = typeof left === "number" ? left - right : String(left ?? "").localeCompare(String(right ?? ""));
         return order * (descending ? -1 : 1) || a.publisher.localeCompare(b.publisher);
     });
-    const body = $("source-rows");
-    body.replaceChildren();
+    return rows;
+}
+
+function renderSourceRows() {
+    if (!sourceSummary) return;
+    renderReviewedSources();
+    const rows = getMatchingSourceRows();
+    const byRegion = new Map();
+    for (const source of rows) {
+        const region = source.region || "Unspecified";
+        if (!byRegion.has(region)) byRegion.set(region, []);
+        byRegion.get(region).push(source);
+    }
+    const regional = $("source-coverage");
+    regional.replaceChildren();
+    const sort = $("source-coverage-sort").value;
+    const coverage = sourceSummary.coverage.filter(row => byRegion.has(row.region));
+    coverage.sort((a, b) => {
+        if (sort === "region") return a.region.localeCompare(b.region);
+        const left = sort === "lastSuccessAt" ? Date.parse(a[sort]) : a[sort];
+        const right = sort === "lastSuccessAt" ? Date.parse(b[sort]) : b[sort];
+        return (Number.isFinite(right) ? right : -1) - (Number.isFinite(left) ? left : -1) || a.region.localeCompare(b.region);
+    });
+    for (const record of coverage) {
+        const row = add(regional, "tr");
+        const button = add(cell(row, ""), "button", record.region);
+        button.type = "button";
+        const expanded = expandedSourceRegions.has(record.region);
+        button.setAttribute("aria-expanded", String(expanded));
+        button.addEventListener("click", () => {
+            if (expanded) expandedSourceRegions.delete(record.region);
+            else expandedSourceRegions.add(record.region);
+            renderSourceRows();
+            [...regional.querySelectorAll("button[aria-expanded]")].find(item => item.textContent === record.region)?.focus();
+        });
+        for (const value of [record.configured, record.enabled, sourceSummary.healthAvailable ? record.healthy : null,
+            sourceSummary.healthAvailable ? record.unhealthy : null, record.fetched, record.retained, record.rejected,
+            record.reports24h, record.reports72h, timestamp(record.lastSuccessAt)]) cell(row, value);
+        if (!expanded) continue;
+        const details = cell(add(regional, "tr"), "");
+        details.colSpan = 11;
+        const template = $("source-details-template").content.cloneNode(true);
+        renderIndividualSources(template.querySelector("[data-source-details]"), byRegion.get(record.region));
+        details.append(template);
+    }
+    if (!coverage.length) cell(add(regional, "tr"), "No matching configured sources.").colSpan = 11;
+}
+
+function renderIndividualSources(body, rows) {
     for (const record of rows) {
         const row = add(body, "tr");
+        const selectCell = cell(row, "");
+        if (Number.isSafeInteger(sourceSummary?.revision)) {
+            const select = add(selectCell, "input");
+            select.type = "checkbox";
+            select.setAttribute("aria-label", `Select ${record.publisher}`);
+            const key = `${record.job}/${record.id}`;
+            select.checked = selectedSources.has(key);
+            select.addEventListener("change", () => select.checked ? selectedSources.add(key) : selectedSources.delete(key));
+        }
         const failure = record.lastFailureAt ? [timestamp(record.lastFailureAt), record.lastFailure?.replaceAll("_", " "),
             record.lastFailureStage ? `Stage: ${record.lastFailureStage}` : null,
             record.lastFailureMessage,
@@ -256,20 +435,270 @@ function renderSourceRows() {
             .map(hours => `${hours}h ${record.publicationWindows[hours]}`);
         if (recent.length) counts.push(`Publication windows ${recent.join(" / ")}`);
         for (const rejection of record.rejectionReasons || []) counts.push(`${rejection.reason} ${rejection.count}`);
-        const retained = [24, 48, 72].map(hours => {
+        const retained = [24, 72].map(hours => {
             if (!record.sharedArticleId) return record[`reports${hours}h`];
             const total = record.publisherReports?.[hours];
             return total == null ? "Shared attribution" : `Publisher total ${total}`;
         });
-        for (const value of [record.publisher, record.region, record.category, [record.type, record.job].filter(Boolean).join(" / "),
+        for (const value of [record.publisher, [record.type, record.job].filter(Boolean).join(" / "), record.endpoint,
+            record.country, record.enabled ? "Enabled" : "Disabled", record.permission, record.validationStatus,
             [record.availability, record.disabledReason || record.freshness, record.productivity].filter(Boolean).join(" · "),
-            timestamp(record.lastSuccessAt), failure, ...retained, counts.join(" · ")]) cell(row, value);
+            timestamp(record.lastSuccessAt), timestamp(record.latestPublication), failure,
+            retained.map(value => value ?? "—").join(" / "), counts.join(" · ")]) cell(row, value);
+        const actions = cell(row, "");
+        if (Number.isSafeInteger(sourceSummary?.revision)) {
+            const details = add(actions, "details");
+            add(details, "summary", "Source details");
+            for (const [label, value] of [["ID", record.id], ["Name", record.name], ["Family", record.family],
+                ["Origin", record.origin], ["Status", record.registryStatus], ["Region", record.region],
+                ["Language", record.language], ["Interval", record.interval], ["Attribution", record.attributionRequirements],
+                ["Notes", record.notes]]) {
+                if (value) add(details, "div", `${label} · ${value}`);
+            }
+            actionButton(actions, "Edit Source", () => openSourceEditor(record));
+            if (record.runtimeMode === "managed") {
+                if (["rss", "atom"].includes(record.type) && record.endpoint) {
+                    actionButton(actions, "Test Source", () => testSelectedSources([record]));
+                }
+                actionButton(actions, "Review Permission", async () => {
+                    const permission = window.prompt("Enter approved, unconfirmed or restricted.", record.permission);
+                    if (!["approved", "unconfirmed", "restricted"].includes(permission)) return;
+                    const attributionConfirmed = permission === "approved" &&
+                        window.confirm("Confirm the documented terms permit contextual headline and link collection with the configured publisher credit, and that no additional report-level credit is required.");
+                    if (permission === "approved" && !attributionConfirmed) return;
+                    await sourceRegistryRequest("permission", { keys: [`${record.job}/${record.id}`], permission, attributionConfirmed, confirm: true });
+                    await loadView();
+                });
+                if (record.enabled || record.registryStatus === "Ready to enable") {
+                    actionButton(actions, record.enabled ? "Disable" : "Enable", () => setSelectedSources(record.enabled ? "disable" : "enable", [record]));
+                }
+            }
+        }
+        if (record.reuseDocumentation) {
+            const link = add(actions, "a", "Publisher reuse terms");
+            link.href = record.reuseDocumentation;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+        }
+        if (record.sourceControl?.testable) actionButton(actions, "Test feed", async () => {
+            const result = await request("source_control", { id: record.id, operation: "test" });
+            await loadView();
+            const rejections = Object.entries(result.rejections || {})
+                .map(([reason, count]) => `${count} ${reason.replaceAll("_", " ")}`).join(", ");
+            status.textContent = result.ok
+                ? `${result.entries} entries · ${result.recent72h} published in 72h · latest ${timestamp(result.latestPublication)}${result.eligible == null ? "" : ` · ${result.eligible} eligible context reports`}${result.cached ? " · cached test" : ""}.`
+                : `Source test could not verify the response${result.httpStatus ? ` (HTTP ${result.httpStatus})` : ""}.`;
+            if (rejections) status.textContent += ` Excluded ${rejections}.`;
+        });
+        if (record.sourceControl?.manageable && (record.enabled || !record.sourceControl.requiresProbe || record.sourceControl.probeReady)) {
+            actionButton(actions, record.enabled ? "Disable" : "Enable", async () => {
+                const operation = record.enabled ? "disable" : "enable";
+                if (Number.isSafeInteger(sourceSummary?.revision)) return setSelectedSources(operation, [record]);
+                if (!window.confirm(`${record.enabled ? "Disable" : "Enable"} ${record.publisher} for scheduled collection?`)) return;
+                await request("source_control", { id: record.id, operation, confirm: true });
+                status.textContent = "Saved. The change takes effect on the next scheduled conflict collection.";
+            });
+        }
     }
-    if (!rows.length) cell(add(body, "tr"), "No matching sources.").colSpan = 11;
+}
+
+function renderReviewedSources() {
+    const candidates = sourceSummary.reviewedCandidates || [];
+    const query = $("source-query").value.trim().toLowerCase();
+    const matches = candidates.filter(({ publisher, region, endpoint, reason }) =>
+        !query || [publisher, region, endpoint, reason].some(value => value.toLowerCase().includes(query)));
+    $("source-review-count").textContent = `Disabled source candidates (${matches.length} of ${candidates.length})`;
+    const body = $("source-review");
+    const rows = document.createDocumentFragment();
+    for (const record of matches) {
+        const row = add(rows, "tr");
+        for (const value of [record.publisher, record.region, record.endpoint,
+            `${record.decision.replaceAll("_", " ")}. ${record.reason}`]) cell(row, value);
+        const evidence = cell(row, "");
+        if (record.evidence) {
+            const link = add(evidence, "a", "Review evidence");
+            link.href = record.evidence;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+        }
+    }
+    if (!matches.length) cell(add(rows, "tr"), "No matching review candidates.").colSpan = 5;
+    body.replaceChildren(rows);
+}
+
+async function sourceRegistryRequest(operation, data = {}) {
+    const response = await fetch("source-registry", { method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation, ...data }) });
+    if (response.ok && ["export", "template"].includes(operation)) return response.blob();
+    const result = response.headers.get("Content-Type")?.includes("application/json") ? await response.json() : null;
+    if (response.ok) return result;
+    if (result?.exact) {
+        throw new Error(`Duplicate feed. ${result.exact.map(duplicateDescription).join(" · ")}`);
+    }
+    const errors = {
+        source_invalid_workbook: "The workbook is invalid, exceeds a limit, or contains formulas or external links.",
+        source_revision_changed: "The registry changed. Refresh and preview the changes again.",
+        source_not_eligible: "A selected source is awaiting permission or technical validation.",
+        source_inventory_unavailable: "Complete source inventory is unavailable. Refresh after the worker synchronizes.",
+    };
+    const error = new Error(errors[result?.error] || `Source operation could not be completed (HTTP ${response.status}).`);
+    error.retryable = response.status === 429;
+    throw error;
+}
+
+function downloadSourceFile(name, content) {
+    const url = URL.createObjectURL(content);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openSourceEditor(record = {}, correction = null) {
+    sourceEditing = { id: record.id, job: record.job, correction };
+    const form = $("source-editor");
+    form.reset();
+    for (const field of form.elements) {
+        if (!field.name) continue;
+        if (field.type === "checkbox") field.checked = record.enabled === true;
+        else if (record[field.name] != null) field.value = record[field.name];
+        field.disabled = record.runtimeMode === "static" && ((!record.canManageEndpoint && ["endpoint", "type", "articlePath"].includes(field.name)) ||
+            (field.name === "enabled" && !record.sourceControl?.manageable));
+    }
+    $("source-editor-title").textContent = correction ? `Correct Row ${correction}` : record.id ? "Edit Source" : "Add Source";
+    form.hidden = false;
+    form.elements.publisher.focus();
+}
+
+function duplicateDescription(match) {
+    return [match.reason, match.publisher, match.url, match.id, match.region, match.category, match.pipeline,
+        match.enabled ? "enabled" : "disabled", match.rowNumber ? `row ${match.rowNumber}` : ""].filter(Boolean).join(" · ");
+}
+
+function showExistingSource(match) {
+    const record = sourceSummary.sources.find(item => item.job === match.pipeline && item.id === match.id);
+    if (!record) return;
+    $("source-query").value = record.id;
+    for (const id of ["source-region", "source-status", "source-type", "source-permission"]) $(id).value = "";
+    expandedSourceRegions.add(record.region || "Unspecified");
+    renderSourceRows();
+    $("source-query").focus();
+}
+
+function probeDescription(result) {
+    return [result.ok ? "Connected" : "Connection failed", result.httpStatus ? `HTTP ${result.httpStatus}` : "",
+        result.adapterCompatible === true ? "Compatible feed" : "", result.entries != null ? `${result.entries} entries` : "",
+        result.recent72h != null ? `${result.recent72h} published in 72h` : "", result.latestPublication ?
+            `Latest ${timestamp(result.latestPublication)}` : "", result.eligible != null ? `${result.eligible} eligible context reports` : "",
+        result.reason].filter(Boolean).join(" · ");
+}
+
+function renderSourcePreview(preview, keepSelection = false) {
+    sourceImport = preview;
+    if (!keepSelection) {
+        selectedImportRows.clear();
+        hideSourceDuplicates = false;
+        for (const row of preview.rows) if (["new", "modified"].includes(row.status)) selectedImportRows.add(row.number);
+    }
+    const summary = preview.summary;
+    $("source-import-counts").textContent = `${summary.total} detected · ${summary.new} new · ${summary.modified} modified · ${summary.unchanged} unchanged · ${summary.duplicate} duplicates · ${summary.invalid} invalid · ${summary.permissionReview} need permission review · ${summary.technicalValidation} need testing · ${summary.eligible} eligible`;
+    const body = $("source-import-rows");
+    body.replaceChildren();
+    const available = preview.rows.filter(row => ["new", "modified"].includes(row.status));
+    $("source-import-all").checked = available.length > 0 && available.every(row => selectedImportRows.has(row.number));
+    $("source-import-apply").disabled = !available.some(row => selectedImportRows.has(row.number));
+    for (const record of preview.rows) {
+        if (hideSourceDuplicates && record.status === "duplicate") continue;
+        const row = add(body, "tr");
+        const selection = cell(row, "");
+        if (available.includes(record)) {
+            const check = add(selection, "input");
+            check.type = "checkbox";
+            check.checked = selectedImportRows.has(record.number);
+            check.setAttribute("aria-label", `Select row ${record.number}`);
+            check.addEventListener("change", () => {
+                if (check.checked) selectedImportRows.add(record.number);
+                else selectedImportRows.delete(record.number);
+                $("source-import-all").checked = available.every(item => selectedImportRows.has(item.number));
+                $("source-import-apply").disabled = !selectedImportRows.size;
+            });
+        }
+        cell(row, record.number);
+        cell(row, record.status);
+        const details = cell(row, "");
+        for (const description of [record.submitted ? [record.submitted.publisher, record.submitted.url].join(" · ") : "",
+            record.next?.publisher, record.reason, record.hold, ...(record.changes || []).map(change =>
+                `${change.field} · ${change.before ?? "—"} → ${change.after ?? "—"}`),
+            ...(record.exact || []).map(duplicateDescription), ...(record.overlaps || []).map(duplicateDescription)]) {
+            if (description) add(details, "div", description);
+        }
+        if (record.testResult) add(details, "p", probeDescription(record.testResult));
+        for (const article of record.articles || []) {
+            if (!/^https:\/\//i.test(article.url)) continue;
+            const link = add(add(details, "div"), "a", article.title);
+            link.href = article.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+        }
+        const actions = cell(row, "");
+        if (record.status === "invalid") {
+            actionButton(actions, "Correct Row", () => openSourceEditor(record.draft, record.number));
+        }
+        if (available.includes(record) && record.next.runtimeMode === "managed" && ["rss", "atom"].includes(record.next.type)) {
+            actionButton(actions, "Test Source", async () => {
+                renderSourcePreview(await sourceRegistryRequest("test_preview", { preview: preview.id, rows: [record.number] }), true);
+            });
+        }
+        for (const match of (record.exact || []).filter(match => !match.rowNumber)) {
+            actionButton(actions, `View Existing Source · ${match.id}`, () => showExistingSource(match));
+            actionButton(actions, `Edit Existing Source · ${match.id}`, async () => {
+                renderSourcePreview(await sourceRegistryRequest("match_existing", {
+                    preview: preview.id, row: record.number, id: match.id, pipeline: match.pipeline,
+                }));
+            });
+        }
+    }
+    $("source-import-preview").hidden = false;
+}
+
+const visibleSourceSelection = () => sourceSummary.sources.filter(row => selectedSources.has(`${row.job}/${row.id}`));
+
+async function testSelectedSources(records) {
+    if (!records.length || records.length > 25) throw new Error("Select 1 to 25 sources.");
+    const results = [];
+    for (const [index, row] of records.entries()) {
+        status.textContent = `Testing ${row.publisher} (${index + 1} of ${records.length}).`;
+        const test = () => row.runtimeMode === "managed" ? sourceRegistryRequest("test", { keys: [`${row.job}/${row.id}`] }) :
+            request("source_control", { operation: "test", id: row.id });
+        try {
+            let result;
+            try { result = await test(); }
+            catch (error) {
+                if (!error.retryable && !error.message.includes("429")) throw error;
+                status.textContent = `Waiting for the worker’s one-minute test limit before testing ${row.publisher}.`;
+                await new Promise(resolve => setTimeout(resolve, 60_000));
+                result = await test();
+            }
+            results.push(`${row.publisher} · ${probeDescription(result.validation || result)}`);
+        } catch (error) { results.push(`${row.publisher} · ${error.message}`); }
+    }
+    await loadView();
+    status.textContent = results.join(" | ");
+}
+
+async function setSelectedSources(operation, records) {
+    if (!records.length || records.length > 25) throw new Error("Select 1 to 25 sources.");
+    if (!window.confirm(`${operation === "enable" ? "Enable" : "Disable"} ${records.length} selected source(s)?`)) return;
+    await sourceRegistryRequest(operation, { keys: records.map(row => `${row.job}/${row.id}`), confirm: true });
+    await loadView();
+    status.textContent = "Source configuration saved.";
 }
 
 function renderSourceSummary(data) {
     sourceSummary = data;
+    $("source-management").hidden = !Number.isSafeInteger(data.revision);
+    $("source-review-count").parentElement.hidden = Number.isSafeInteger(data.revision);
     const { totals, quota, conflictCycle, productivity72h } = data;
     $("source-totals").textContent = totals ? `Publishers ${totals.publishers ?? "—"} · Pipelines ${totals.pipelines ?? "—"} · Configured feeds ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy feeds ${data.healthAvailable ? totals.healthy : "unavailable"}`
         : "Source inventory unavailable.";
@@ -277,6 +706,8 @@ function renderSourceSummary(data) {
         data.inventory === "database_registry" ? "Database registry only" : "",
         data.inventoryLimited ? "Inventory incomplete" : "",
         !data.healthAvailable ? "Worker health unavailable" : "",
+        Number.isSafeInteger(data.revision) ? `Registry revision ${data.revision} · worker ${data.sync?.status === "current" &&
+            data.sync.revision === data.revision ? "synchronized" : "pending or unavailable"} · ${timestamp(data.sync?.checkedAt)}` : "",
         data.healthAvailable && data.availability ? ["failed", "restricted", "cooldown", "approval required", "not configured", "stale", "unobserved", "unconfirmed"]
             .filter(state => data.availability[state]).map(state => `${data.availability[state]} ${state}`).join(" · ") : "",
         !data.reportsAvailable ? "Report totals unavailable" : data.reportsLimited ? "Report query reached its limit" : "",
@@ -284,21 +715,23 @@ function renderSourceSummary(data) {
     $("source-deduplication").textContent = [
         productivity72h?.complete ? `72h retained: ${productivity72h.retainedReports} reports across ${productivity72h.retainedSourceIds} source IDs · ${productivity72h.productiveEnabledFeeds} productive feeds · ${productivity72h.healthyEnabledFeedsWithZeroReports} healthy feeds with zero retained reports (${productivity72h.independentlyMeasuredEnabledFeeds} independently measured enabled feeds)` : "Complete 72h productivity unavailable.",
         conflictCycle ? `Conflict cycle ${timestamp(conflictCycle.at)} · Fetched ${conflictCycle.fetched ?? "unavailable"} · Duplicate reports ${conflictCycle.duplicateReports ?? "unavailable"} · Accepted after deduplication ${conflictCycle.acceptedAfterDeduplication ?? "unavailable"}` : "Conflict cycle totals unavailable.",
+        conflictCycle?.breakdown ? [
+            `Within-feed duplicates ${conflictCycle.breakdown.feedDuplicates ?? "unavailable"}`,
+            `Cross-feed duplicate URLs ${conflictCycle.breakdown.crossFeedDuplicates ?? "unavailable"}`,
+            ...conflictCycle.breakdown.reasons.map(entry => `${entry.reason} ${entry.count}`),
+            `Unclassified differences ${conflictCycle.breakdown.unclassified ?? "unavailable"}`,
+            `Failed sources ${conflictCycle.breakdown.failedSources ?? "unavailable"}`,
+            `Source parse failures ${conflictCycle.breakdown.parseFailedSources ?? "unavailable"}`
+        ].join(" · ") : "",
     ].join(" · ");
     $("source-quota").textContent = quota ?
         `${quota.provider} ${quota.day} UTC · Catalog attempts ${quota.catalogRequests ?? "—"} · Process attempts ${quota.processRequests ?? "—"} · Estimated processing units ${quota.estimatedProcessingUnits ?? "—"}`
         : "Provider quota consumption unavailable.";
-    const regional = $("source-coverage");
-    regional.replaceChildren();
-    for (const row of [...data.coverage].sort((a, b) => a.region.localeCompare(b.region))) {
-        const reports = row.reports72h == null ? "Report totals unavailable" :
-            `${row.reports72h} retained 72h reports across ${row.reportSources} measured feeds with separate attribution`;
-        add(regional, "li", `${row.region} · ${row.configured} configured · ${row.enabled} enabled · ${data.healthAvailable ? row.healthy : "unavailable"} healthy · ${reports}`);
-    }
-    if (!data.coverage.length) add(regional, "li", "Regional source coverage unavailable.");
     for (const [id, title, values] of [
         ["source-region", "All regions", data.coverage.map(row => row.region).sort()],
-        ["source-status", "All statuses", [...new Set(data.sources.flatMap(row => [row.availability, row.productivity]).filter(Boolean))].sort()],
+        ["source-type", "All source types", [...new Set(data.sources.map(row => row.type).filter(Boolean))].sort()],
+        ["source-status", "All statuses", [...new Set(data.sources.flatMap(row => [row.availability, row.productivity, row.registryStatus]).filter(Boolean))].sort()],
+        ["source-permission", "All permissions", [...new Set(data.sources.map(row => row.permission).filter(Boolean))].sort()],
     ]) {
         const input = $(id);
         const previous = input.value;
@@ -317,7 +750,10 @@ async function loadView() {
     $("composer").hidden = selected !== "composer";
     $("sources").hidden = selected !== "sources";
     $("directory").hidden = !headings[selected];
-    $("search").hidden = !["members", "subscribers"].includes(selected);
+    $("search").hidden = !isPeopleView(selected);
+    $("review-directory").hidden = true;
+    $("bulk").hidden = true;
+    document.querySelectorAll("[data-member-filter]").forEach(field => { field.hidden = selected !== "members"; });
     if (headings[selected]) {
         $("columns").replaceChildren();
         $("rows").replaceChildren();
@@ -340,16 +776,24 @@ async function loadView() {
         }
         return;
     }
-    const data = await request(selected, { offset, search: $("query").value, filter: $("filter").value });
+    const data = await request(selected, { offset, search: $("query").value, filter: $("filter").value,
+        role: $("role-filter").value, verification: $("verification-filter").value,
+        subscription: $("subscription-filter").value, unread: $("unread-filter").checked });
     if (version !== viewVersion) return;
     if (selected === "overview") renderOverview(data);
-    else renderDirectory(data);
+    else renderDirectory(isPeopleView(selected) ? data.rows : data);
+    updateNotifications(data.notifications);
 }
 
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => run(async () => {
     view = button.dataset.view;
     offset = 0;
     $("query").value = "";
+    $("role-filter").value = $("verification-filter").value = $("subscription-filter").value = "all";
+    $("unread-filter").checked = false;
+    $("bulk-operation").replaceChildren();
+    const bulk = view === "members" ? ["subscribe", "unsubscribe", "disable", "reactivate", "revoke_session"] : ["subscribe", "unsubscribe"];
+    for (const operation of bulk) add($("bulk-operation"), "option", directoryActions[operation][0]).value = operation;
     $("filter").replaceChildren();
     const filters = view === "members" ? ["active", "disabled", "verified", "pending"] : ["active", "pending", "unsubscribed", "suppressed"];
     for (const option of ["all", ...filters]) {
@@ -363,6 +807,36 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
 $("search").addEventListener("submit", event => { event.preventDefault(); offset = 0; run(loadView); });
 $("previous").addEventListener("click", () => { offset = Math.max(0, offset - 25); run(loadView); });
 $("next").addEventListener("click", () => { offset += 25; run(loadView); });
+$("review-directory").addEventListener("click", () => run(() =>
+    reviewRegistrations(view, visibleRows.filter(item => item.unread).map(item => item.id))));
+$("clear-selection").addEventListener("click", () => { selection.clear(); updateSelection(); });
+$("apply-bulk").addEventListener("click", () => run(async () => {
+    const button = $("apply-bulk");
+    if (button.disabled || !selection.size) return;
+    const kind = view;
+    const ids = [...selection];
+    const operation = $("bulk-operation").value;
+    const [label, consequence] = directoryActions[operation];
+    if (!window.confirm(`${label} for ${ids.length} selected records? ${consequence}`)) return;
+    button.disabled = true;
+    try {
+        const receipt = await request("bulk", { kind, ids, operation, confirm: true });
+        await loadView();
+        let successful = 0, skipped = 0, failed = 0;
+        const reasons = new Map();
+        for (const { result } of receipt.results) {
+            if (result === "ok" || result === "confirmation_sent") successful++;
+            else {
+                if (result === "failed" || result === "delivery_unconfirmed") failed++;
+                else skipped++;
+                reasons.set(result, (reasons.get(result) || 0) + 1);
+            }
+        }
+        status.textContent = `${successful} successful, ${skipped} skipped, ${failed} failed.`;
+        if (reasons.size) status.textContent += " " + [...reasons].map(([reason, count]) =>
+            `${count} · ${resultLabels[reason] || reason}`).join(". ");
+    } finally { button.disabled = false; }
+}));
 message.addEventListener("submit", event => event.preventDefault());
 message.addEventListener("input", () => { invalidateReview(); queuePreview(); });
 message.elements.template.addEventListener("change", selectTemplate);
@@ -371,7 +845,113 @@ document.querySelectorAll("[data-size]").forEach(button => button.addEventListen
     document.querySelectorAll("[data-size]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
 }));
 $("source-query").addEventListener("input", renderSourceRows);
-for (const id of ["source-region", "source-status", "source-sort"]) $(id).addEventListener("change", renderSourceRows);
+for (const id of ["source-region", "source-type", "source-status", "source-permission", "source-sort", "source-coverage-sort"]) $(id).addEventListener("change", renderSourceRows);
+$("source-add").addEventListener("click", () => openSourceEditor());
+$("source-editor-cancel").addEventListener("click", () => { $("source-editor").hidden = true; });
+$("source-editor").addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+        const form = event.target;
+        const values = Object.fromEntries(new FormData(form));
+        if (!form.elements.enabled.disabled) values.enabled = form.elements.enabled.checked;
+        if (sourceEditing.id) Object.assign(values, { id: sourceEditing.id, job: sourceEditing.job });
+        const correction = sourceEditing.correction;
+        const data = correction ? await sourceRegistryRequest("correct_row", { preview: sourceImport.id, row: correction, values }) :
+            await sourceRegistryRequest("preview", { rows: [values] });
+        $("source-editor").hidden = true;
+        renderSourcePreview(data);
+    });
+});
+for (const operation of ["export", "template"]) $("source-" + operation).addEventListener("click", () => run(async () => {
+    downloadSourceFile(operation === "template" ? "stratops-source-template.xlsx" : "stratops-sources.xlsx",
+        await sourceRegistryRequest(operation));
+}));
+$("source-import").addEventListener("click", () => $("source-file").click());
+$("source-file").addEventListener("change", event => run(async () => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    const format = file.name.split(".").at(-1).toLowerCase();
+    if (!["xlsx", "csv"].includes(format) || file.size > 2 * 1024 * 1024) throw new Error("Choose an XLSX or CSV file up to 2 MiB.");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const chunks = [];
+    for (let i = 0; i < bytes.length; i += 16_384) chunks.push(String.fromCharCode(...bytes.subarray(i, i + 16_384)));
+    renderSourcePreview(await sourceRegistryRequest("preview", { format, workbook: btoa(chunks.join("")) }));
+}));
+$("source-import-all").addEventListener("change", event => {
+    selectedImportRows.clear();
+    if (event.target.checked) for (const row of sourceImport.rows) if (["new", "modified"].includes(row.status)) selectedImportRows.add(row.number);
+    renderSourcePreview(sourceImport, true);
+});
+$("source-remove-duplicates").addEventListener("click", event => {
+    hideSourceDuplicates = !hideSourceDuplicates;
+    event.target.textContent = hideSourceDuplicates ? "Show Exact Duplicates" : "Hide Exact Duplicates";
+    renderSourcePreview(sourceImport, true);
+});
+$("source-import-cancel").addEventListener("click", () => { $("source-import-preview").hidden = true; sourceImport = null; });
+$("source-import-apply").addEventListener("click", () => run(async () => {
+    if (!window.confirm(`Apply ${selectedImportRows.size} selected source changes?`)) return;
+    const result = await sourceRegistryRequest("apply", { preview: sourceImport.id, rows: [...selectedImportRows], confirm: true });
+    $("source-import-preview").hidden = true;
+    sourceImport = null;
+    await loadView();
+    status.textContent = `Saved source configuration revision ${result.revision}.`;
+}));
+$("source-test-import").addEventListener("click", () => run(async () => {
+    const previewId = sourceImport.id;
+    const rows = sourceImport.rows.filter(row => selectedImportRows.has(row.number) && row.next?.runtimeMode === "managed" &&
+        ["rss", "atom"].includes(row.next.type));
+    if (!rows.length || rows.length > 25) throw new Error("Select 1 to 25 supported RSS or Atom changes.");
+    for (const row of rows) {
+        if (sourceImport?.id !== previewId) break;
+        status.textContent = `Testing ${row.next.publisher}.`;
+        const test = () => sourceRegistryRequest("test_preview", { preview: previewId, rows: [row.number] });
+        let result = await test();
+        if (result.rows.find(record => record.number === row.number)?.testResult?.busy) {
+            status.textContent = `Waiting for the worker’s one-minute test limit before testing ${row.next.publisher}.`;
+            await new Promise(resolve => setTimeout(resolve, 60_000));
+            if (sourceImport?.id !== previewId) break;
+            result = await test();
+        }
+        if (sourceImport?.id === previewId) renderSourcePreview(result, true);
+    }
+    status.textContent = "Source tests are shown in the import preview.";
+}));
+$("source-error-report").addEventListener("click", () => {
+    const quote = value => {
+        const text = String(value ?? "");
+        return '"' + (/^\s*[=+@-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"';
+    };
+    const rows = [["Row", "Status", "Submitted publisher", "Submitted URL", "Reason", "Existing records"],
+        ...sourceImport.rows.filter(row => ["duplicate", "invalid"].includes(row.status)).map(row =>
+            [row.number, row.status, row.submitted?.publisher, row.submitted?.url, row.reason, row.exact?.map(duplicateDescription).join(" | ")])];
+    downloadSourceFile("stratops-source-import-errors.csv", new Blob([rows.map(row => row.map(quote).join(",")).join("\r\n")], { type: "text/csv" }));
+});
+$("source-test-selected").addEventListener("click", () => run(() => testSelectedSources(visibleSourceSelection())));
+for (const operation of ["enable", "disable"]) $("source-" + operation + "-selected").addEventListener("click", () =>
+    run(() => setSelectedSources(operation, visibleSourceSelection())));
+$("source-refresh").addEventListener("click", () => run(async () => { await sourceRegistryRequest("refresh"); await loadView(); }));
+$("source-download-snapshot").addEventListener("click", () => run(async () => {
+    const snapshot = await sourceRegistryRequest("snapshot");
+    downloadSourceFile("stratops-source-snapshot.json", new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" }));
+}));
+$("source-history").addEventListener("click", () => run(async () => {
+    const history = await sourceRegistryRequest("history");
+    const body = $("source-history-rows");
+    body.replaceChildren();
+    for (const entry of history) {
+        const row = add(body, "tr");
+        for (const value of [timestamp(entry.created_at), entry.actor_id, entry.operation, entry.added, entry.modified,
+            entry.result, entry.revision, entry.previous_revision]) cell(row, value);
+        actionButton(cell(row, ""), "Restore Previous Configuration", async () => {
+            if (!window.confirm(`Restore the configuration before revision ${entry.revision}?`)) return;
+            await sourceRegistryRequest("restore", { expectedRevision: sourceSummary.revision, revision: entry.revision, confirm: true });
+            $("source-history-view").hidden = true;
+            await loadView();
+        });
+    }
+    $("source-history-view").hidden = false;
+}));
 $("export-html").addEventListener("click", () => {
     if (!previewHtml) return;
     const url = URL.createObjectURL(new Blob([previewHtml], { type: "text/html" }));
@@ -407,6 +987,6 @@ $("sign-out").addEventListener("click", () => run(async () => {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: "{}",
     });
     if (!response.ok) throw new Error("Sign-out could not be confirmed.");
-    window.location.replace("https://stratops.space/");
+    window.location.replace(window.location.origin === "http://localhost:8080" ? "/audience-admin-sign-in" : "https://stratops.space/");
 }));
 run(loadView);

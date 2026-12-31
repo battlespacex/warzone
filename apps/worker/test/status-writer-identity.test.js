@@ -112,6 +112,8 @@ test("worker health is opt-in and rejects remote and forwarded requests", () => 
   const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
   const start = source.indexOf('    if (req.url === "/diagnostics/health")');
   const end = source.indexOf('    if (req.url === "/diagnostics/ais")', start);
+    const guardStart = source.indexOf("function isLocalSourceDiagnostics(");
+    const guardEnd = source.indexOf("async function testConfiguredConflictSource(", guardStart);
   const env = {};
   const context = vm.createContext({
     process: { env, uptime: () => 99 },
@@ -120,7 +122,11 @@ test("worker health is opt-in and rejects remote and forwarded requests", () => 
     STATUS_FEED_ENABLED: true,
     getStatusFeedHealth: () => ({ state: "ready", fetched: 2 }),
     workerHealth: { snapshot: () => ({ version: "1.0.0" }) },
+        sourceDiagnosticsInventory: () => [],
+        managedRegistry: { current: () => ({ revision: 0, status: "current", checkedAt: null }) },
+        sourceRegistryCache: { metrics: {} },
   });
+    vm.runInContext(source.slice(guardStart, guardEnd), context);
   const dispatch = vm.runInContext(`(req, res) => { ${source.slice(start, end)} }`, context);
   const request = (remoteAddress, headers = { host: "127.0.0.1:3000" }) => {
     const response = { writeHead(code) { this.code = code; }, end(body) { this.body = body; } };

@@ -29,3 +29,12 @@ iframe { display: block; width: 100%; max-width: 100%; min-height: 44rem; margin
 iframe.mobile { width: 375px; }
 [hidden] { display: none !important; }
 @media (max-width: 800px) { .composer { grid-template-columns: minmax(0, 1fr); } }
+.audience-badge {
+    display: inline-block;
+    margin-inline-start: .35em;
+    padding: 0 .4em;
+    border: 1px solid currentColor;
+    border-radius: .5em;
+    font-size: .75em;
+    vertical-align: middle;
+}

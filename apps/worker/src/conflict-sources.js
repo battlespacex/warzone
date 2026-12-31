@@ -22,6 +22,92 @@ const globalVoicesArticlePolicy = {
 };
 
 const RSS_SOURCES = [
+  // Reviewed public-context candidates (2026-12-31). Disabled until a fresh probe and rights checks pass.
+  {
+    "id": "australia-foreign-minister-context",
+    "name": "Australian Foreign Minister (DFAT)",
+    "type": "rss",
+    "category": "public-information",
+    "region_scope": "oceania",
+    "url": "https://www.foreignminister.gov.au/rss.xml",
+    "reuseDocumentation": "https://www.dfat.gov.au/about-us/about-this-website/copyright",
+    "context_article_policy": {
+      "origin": "https://www.foreignminister.gov.au",
+      "paths": [
+        "/minister/penny-wong/media-release/:slug"
+      ]
+    },
+    "note": "Contextual public statements only. Confirm ministerial feed coverage under CC BY 4.0 and display DFAT credit, original link and licence; exclude third-party material.",
+    "enabled": false,
+    "disabled_reason": "Confirm ministerial-site licence coverage and report-level DFAT credit.",
+    "context_reuse_hold": true,
+    "requires_context_probe": true,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "retry_attempts": 0
+  },
+  {
+    "id": "canada-british-columbia-context",
+    "name": "Government of Canada (British Columbia)",
+    "type": "rss",
+    "category": "public-information",
+    "region_scope": "canada",
+    "url": "https://api.io.canada.ca/io-server/gc/news/en/v2?atomtitle=British+Columbia&format=atom&location=bc59&orderBy=desc&pick=100&publishedDate%3E=2021-10-25&sort=publishedDate",
+    "reuseDocumentation": "https://www.canada.ca/en/transparency/terms.html",
+    "context_article_policy": {
+      "origin": "https://www.canada.ca",
+      "feedOrigin": "https://api.io.canada.ca",
+      "atomUpdatedIsPublication": true,
+      "paths": [
+        "/en/housing-infrastructure-communities/news/:year/:month/:html-slug",
+        "/en/pacific-economic-development/news/:year/:month/:html-slug",
+        "/en/global-affairs/news/:year/:month/:html-slug",
+        "/en/environment-climate-change/news/:year/:month/:html-slug",
+        "/en/natural-resources-canada/news/:year/:month/:html-slug",
+        "/en/public-safety-canada/news/:year/:month/:html-slug",
+        "/en/health-canada/news/:year/:month/:html-slug",
+        "/en/immigration-refugees-citizenship/news/:year/:month/:html-slug",
+        "/en/transport-canada/news/:year/:month/:html-slug",
+        "/en/fisheries-oceans/news/:year/:month/:html-slug"
+      ]
+    },
+    "note": "The official News Centre Atom updated value matches publishedDate in its JSON feed. Government-authored news only. Reproduction requires the original title, available author, reproduction notice and original link.",
+    "enabled": false,
+    "disabled_reason": "Confirm applicable reuse permission and report-level reproduction notice.",
+    "context_reuse_hold": true,
+    "requires_context_probe": true,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "retry_attempts": 0
+  },
+  {
+    "id": "made-in-china-journal-context",
+    "name": "Made in China Journal",
+    "type": "rss",
+    "category": "editorial-context",
+    "region_scope": "east-asia",
+    "url": "https://madeinchinajournal.com/feed/",
+    "reuseDocumentation": "https://press.anu.edu.au/publications/journals/made-china-journal?p=0",
+    "context_article_policy": {
+      "origin": "https://madeinchinajournal.com",
+      "paths": [
+        "/:year/:month/:day/:slug"
+      ],
+      "trailingSlash": true,
+      "requireByline": true
+    },
+    "note": "CC BY-NC-ND 4.0 journal issue material only, unchanged title and link with author and licence credit; no summaries or media reuse. Low-frequency research journal.",
+    "enabled": false,
+    "disabled_reason": "Confirm permitted noncommercial use and report-level author and licence credit.",
+    "context_reuse_hold": true,
+    "requires_context_probe": true,
+    "context_only": true,
+    "context_news": true,
+    "map_eligible": false,
+    "retry_attempts": 0
+  },
 
   // Batches 02-04: inactive public-news and editorial candidates.
   {
@@ -538,7 +624,8 @@ const RSS_SOURCES = [
     category: "humanitarian-conflict",
     region_scope: "global",
     url: "https://news.un.org/feed/subscribe/en/news/topic/humanitarian-aid/feed/rss.xml",
-    enabled: true,
+    enabled: false,
+    disabled_reason: "Signed UN News online reuse licence has not been confirmed.",
     context_only: true,
     context_article_policy: unNewsArticlePolicy,
     retry_attempts: 0,
@@ -555,7 +642,8 @@ const RSS_SOURCES = [
     category: "humanitarian-conflict",
     region_scope: region,
     url: `https://news.un.org/feed/subscribe/en/news/region/${region}/feed/rss.xml`,
-    enabled: true,
+    enabled: false,
+    disabled_reason: "Signed UN News online reuse licence has not been confirmed.",
     context_only: true,
     context_news: true,
     context_article_policy: unNewsArticlePolicy,
@@ -660,6 +748,58 @@ const RSS_SOURCES = [
       origin: "https://www.fao.org",
       paths: ["/newsroom/detail/:slug/en"],
     },
+  },
+  // Publisher-documented candidates. A worker probe must pass before activation.
+  ...[
+    ["mercopress-latin-america", "MercoPress", "latin-america", "https://en.mercopress.com/rss/latin-america",
+      "https://en.mercopress.com/feeds", { origin: "https://en.mercopress.com", paths: ["/:year/:month/:day/:slug"] }],
+    ["allafrica-business", "AllAfrica Business and Economy", "africa", "https://allafrica.com/tools/headlines/rdf/business/headlines.rdf",
+      "https://allafrica.com/misc/tools/rss.html", { origin: "https://allafrica.com", paths: ["/stories/:allafrica-article"], requireByline: true }],
+    ["antara-english", "ANTARA English", "southeast-asia", "https://en.antaranews.com/rss/latest-news.xml",
+      "https://en.antaranews.com/rss/", { origin: "https://en.antaranews.com", paths: ["/news/:id/:slug"] }],
+  ].map(([id, name, region_scope, url, reuseDocumentation, context_article_policy]) => ({
+    id, name, region_scope, url, reuseDocumentation, context_article_policy,
+    type: "rss", category: "editorial-context", enabled: false,
+    disabled_reason: "Publisher-documented feed awaiting a successful XML, freshness and context probe.",
+    requires_context_probe: true, context_only: true, context_news: true, map_eligible: false, retry_attempts: 0,
+  })),
+  // Additional regional editorial feeds from publishers with documented reuse terms.
+  // Keep staged until a fresh worker probe and administrator approval. These
+  // feeds are context-only and must share the original publisher identity.
+  ...[
+    ["pakistan", "Pakistan", "south-asia/pakistan", "pakistan"],
+    ["india", "India", "south-asia/india", "india"],
+    ["japan", "Japan", "east-asia/japan", "japan"],
+    ["hong-kong-china", "Hong Kong & China", "east-asia/hong-kong-china", "east-asia"],
+    ["jamaica", "Jamaica", "caribbean/jamaica", "caribbean"],
+    ["dominican-republic", "Dominican Republic", "caribbean/dominican-republic", "caribbean"],
+    ["mexico", "Mexico", "latin-america/mexico", "latin-america"],
+  ].map(([suffix, label, topic, region_scope]) => ({
+    id: `global-voices-${suffix}`,
+    name: `Global Voices (${label})`,
+    type: "rss", category: "editorial-context", region_scope,
+    url: `https://globalvoices.org/-/world/${topic}/feed/`,
+    reuseDocumentation: "https://globalvoices.org/about/global-voices-attribution-policy/",
+    enabled: false,
+    disabled_reason: "Awaiting live feed validation and confirmation of author, publisher, original article and licence attribution in the dashboard and Intel Wire.",
+    requires_context_probe: true, context_only: true, context_news: true,
+    map_eligible: false, retry_attempts: 0,
+    context_article_policy: globalVoicesArticlePolicy,
+    context_article_source_id: "global-voices",
+    context_article_source_name: "Global Voices",
+  })),
+  {
+    id: "allafrica-west-africa-english",
+    name: "AllAfrica West Africa (English)",
+    type: "rss", category: "editorial-context", region_scope: "africa",
+    url: "https://allafrica.com/tools/headlines/rdf/westafrica/headlines.rdf",
+    reuseDocumentation: "https://allafrica.com/misc/tools/rss.html",
+    context_article_policy: { origin: "https://allafrica.com", paths: ["/stories/:allafrica-article"], requireByline: true },
+    enabled: false,
+    disabled_reason: "Awaiting live RDF parsing and confirmation of original publisher credit and AllAfrica homepage or section link in public display.",
+    requires_context_probe: true, context_only: true, context_news: true,
+    map_eligible: false, retry_attempts: 0,
+    note: "Headline and original-link display only; no full-text or image republication. Same publisher family as AllAfrica Business.",
   },
   // Regional publisher expansion (2026-12-13).
   {

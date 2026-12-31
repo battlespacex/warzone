@@ -655,7 +655,7 @@
 .wz-replay-report-context,
 .wz-reported-area-widget {
     position: fixed;
-    z-index: 100;
+    z-index: var(--z-overlay-replay);
     isolation: isolate;
     overflow: visible;
     filter: var(--widget-shadow);
@@ -885,7 +885,7 @@
     position: absolute;
     left: 0;
     top: 0;
-    z-index: 30;
+    z-index: var(--z-control-map-replay);
     display: flex;
     gap: .4rem;
     transform: translate3d(var(--wzhs-anchor-x, 0px), var(--wzhs-anchor-y, 0px), 0);
@@ -982,7 +982,7 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: geometricPrecision;
     transition: left 180ms ease, top 180ms ease, opacity 160ms ease;
-    z-index: var(--warzone-hotspot-stack-z, 60);
+    z-index: var(--warzone-hotspot-stack-z);
     filter: var(--widget-shadow);
     backdrop-filter: blur(.2rem);
 }
@@ -1108,7 +1108,7 @@
     transform-origin: left;
     pointer-events: none;
     background: linear-gradient(134deg, transparent, var(--color-gray-glow));
-    z-index: var(--warzone-hotspot-stack-line-z, 50);
+    z-index: var(--warzone-hotspot-stack-line-z);
 }
 
 @media (max-width: 720px) {
@@ -1196,7 +1196,7 @@
 }
 
 .wzhs--open {
-    z-index: 30 !important;
+    z-index: var(--layer-hotspot-open-z) !important;
 }
 
 .wzhs--open .wzhs__count {
@@ -1220,7 +1220,7 @@
 /* #region =========== EVENT POPUP =========== */
 .wz-strike-arcs {
     position: absolute;
-    z-index: 1;
+    z-index: var(--layer-strike-arc-overlay);
     pointer-events: none;
     overflow: hidden;
 }
@@ -1248,7 +1248,7 @@
     position: absolute;
     left: 0;
     top: 0;
-    z-index: 2;
+    z-index: var(--layer-strike-arc-play);
     opacity: 0;
     pointer-events: none;
     scale: var(--warzone-strike-button-scale, 1);
@@ -1274,7 +1274,7 @@
     display: flex;
     flex-direction: column;
     position: absolute;
-    z-index: 22;
+    z-index: var(--event-popup-stack-z, var(--z-popup-event));
     width: 32rem;
     max-width: calc(100vw - 4rem);
     height: auto;
@@ -1649,7 +1649,7 @@
 .wz-satellite-imagery-viewer {
     position: fixed;
     inset: 0;
-    z-index: 10030;
+    z-index: var(--z-viewer-satellite-imagery);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1862,7 +1862,7 @@
 
 .wz-observation-tooltip {
     position: fixed;
-    z-index: 1;
+    z-index: var(--z-tooltip-satellite-viewer);
     width: min(38rem, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     overflow: auto;
@@ -1884,7 +1884,7 @@
 .wz-satellite-imagery-viewer__status {
     position: absolute;
     inset: 1.5rem;
-    z-index: 2;
+    z-index: var(--z-status-satellite-viewer);
     display: grid;
     place-items: center;
     padding: 2rem;
@@ -2140,7 +2140,7 @@
 .wz-orbital-hover-card,
 .wz-orbital-focus-card {
     position: fixed;
-    z-index: 66;
+    z-index: var(--z-popup-orbital);
     width: min(34rem, calc(100vw - 2rem));
     background: var(--color-bg-dark);
     color: var(--color-text-heading);
@@ -2512,7 +2512,7 @@
 
 .wz-orbital-widget__details {
     position: relative;
-    z-index: 2;
+    z-index: var(--z-widget-orbital-details);
     margin: .5rem 0 1.5rem;
 }
 
@@ -2639,7 +2639,7 @@
 .warzone-ui-layer {
     position: absolute;
     inset: 0;
-    z-index: 40;
+    z-index: var(--layer-map-ui-overlay);
     pointer-events: none;
 }
 
@@ -2654,7 +2654,7 @@
     position: fixed;
     top: 35%;
     left: 50%;
-    z-index: 10040;
+    z-index: var(--z-notification-alert);
     width: min(46rem, calc(100vw - 3rem));
     opacity: 0;
     pointer-events: none;
@@ -2849,7 +2849,7 @@ body.is-map-layers-open {
     top: 0;
     left: 0;
     bottom: 0;
-    z-index: 10025;
+    z-index: var(--z-widget-map-layers);
     width: var(--map-layers-pane-width);
     opacity: 0;
     pointer-events: none;
@@ -3196,7 +3196,7 @@ body.is-map-layers-open .wz-map-layers-pane {
 .wz-modal {
     position: fixed;
     inset: 0;
-    z-index: 200;
+    z-index: var(--modal-stack-z, var(--z-modal-default));
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3217,7 +3217,7 @@ body.is-map-layers-open .wz-map-layers-pane {
     background: var(--color-bg-header);
     width: 100%;
     box-sizing: border-box;
-    z-index: 1;
+    z-index: var(--z-modal-footer);
     padding: 1.5rem;
 }
 
@@ -3263,7 +3263,7 @@ body.is-map-layers-open .wz-map-layers-pane {
     align-items: center;
     justify-content: center;
     position: relative;
-    z-index: 2;
+    z-index: var(--z-modal-content);
     pointer-events: auto;
     height: auto;
     max-height: 70vh;
@@ -3333,7 +3333,7 @@ body.is-map-layers-open .wz-map-layers-pane {
 }
 
 .wz-about {
-    z-index: 11000;
+    z-index: var(--z-modal-about);
 }
 
 .wz-about .wz-modal-box a {
@@ -3365,7 +3365,7 @@ body.is-map-layers-open .wz-map-layers-pane {
 .wz-startup-background {
     position: fixed;
     inset: 0;
-    z-index: 80;
+    z-index: var(--z-startup-background);
     width: 100%;
     height: 100vh;
     height: 100dvh;
@@ -3401,7 +3401,7 @@ body.is-map-layers-open .wz-map-layers-pane {
 }
 
 body.is-operational-booting .site-loader {
-    z-index: 150;
+    z-index: var(--z-loader-operational);
     background: rgba(3, 7, 13, 0.2);
     backdrop-filter: none;
     transition: opacity var(--stratops-loader-exit-duration, 1000ms) cubic-bezier(0.4, 0, 0.2, 1),
@@ -3509,7 +3509,7 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
 .wz-pre-entry-showcase {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: var(--z-pre-entry-showcase);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -3921,7 +3921,7 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
     right: 0;
     bottom: 0;
     left: 0;
-    z-index: 1;
+    z-index: var(--z-modal-tab-transition);
     visibility: visible;
     pointer-events: none;
     overflow: visible;
@@ -4003,7 +4003,7 @@ body.is-dashboard-widgets-visible .warzone-panel--floating:not(.wz-is-hidden) {
 }
 
 #wz-intro-modal[data-account-managing] {
-    z-index: 11001;
+    z-index: var(--z-modal-entry-account);
 }
 
 body.is-app-active #wz-intro-modal[data-account-managing] .wz-modal-inner,
@@ -4441,7 +4441,7 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
 .wz-tactical-annotation-layer {
     position: absolute;
     inset: 0;
-    z-index: 25;
+    z-index: var(--layer-tactical-annotations);
     overflow: hidden;
     pointer-events: none;
 }
@@ -4464,7 +4464,7 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
     letter-spacing: .04em;
     text-transform: uppercase;
     overflow-wrap: anywhere;
-    z-index: 1;
+    z-index: var(--layer-tactical-annotation-card);
     will-change: transform;
 }
 
@@ -4483,7 +4483,7 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
     background: var(--wz-tactical-accent);
     opacity: .8;
     transform-origin: left center;
-    z-index: 0;
+    z-index: var(--layer-tactical-annotation-leader);
     pointer-events: none;
 }
 
@@ -4690,7 +4690,7 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
     display: flex;
     flex-direction: column;
     position: absolute;
-    z-index: 20;
+    z-index: var(--widget-stack-z, var(--z-widget-floating));
     width: 28rem;
     max-width: calc(100vw - 28rem);
     height: auto;
@@ -4890,7 +4890,7 @@ UNUSED CANDIDATE END */
     position: absolute;
     inset: 0;
     /* Keep map annotations below hotspot cards and the floating widgets. */
-    z-index: 19;
+    z-index: var(--layer-radar-label-overlay);
     pointer-events: none;
     overflow: visible;
 }
@@ -4917,7 +4917,7 @@ UNUSED CANDIDATE END */
     pointer-events: auto;
     filter: var(--widget-shadow);
     position: absolute;
-    z-index: 1001;
+    z-index: var(--z-popup-radar);
     isolation: isolate;
     transform: translate(1.5rem, -2rem)
 }
@@ -5192,7 +5192,7 @@ UNUSED CANDIDATE END */
     top: calc(100% + .5rem);
     left: 0;
     right: 0;
-    z-index: 40;
+    z-index: var(--z-menu-tracker-country);
     display: flex;
     flex-direction: column;
     gap: .5rem;
@@ -5214,7 +5214,7 @@ UNUSED CANDIDATE END */
     position: fixed;
     top: 9rem;
     left: 50%;
-    z-index: 9001;
+    z-index: var(--z-tracker-debug-search);
     width: min(32rem, calc(100vw - 2rem));
     padding: .6rem;
     background: var(--color-bg-row);
@@ -5449,7 +5449,7 @@ UNUSED CANDIDATE END */
 .wz-aircraft-focus-panel,
 .wz-naval-focus-panel {
     position: absolute;
-    z-index: 43;
+    z-index: var(--z-popup-aircraft);
     width: max-content;
     max-width: min(calc(100vw - 2rem), max-content);
     padding: 1rem;
@@ -5919,7 +5919,7 @@ body.wz-report-capture-mode .wz-focus-mouse-hint {
 .wz-widget-loader {
     position: absolute;
     inset: 0;
-    z-index: 4;
+    z-index: var(--z-widget-loader);
     display: none;
     align-items: center;
     justify-content: center;
@@ -6360,7 +6360,7 @@ body.wz-intel-wire-detail-open {
 }
 
 .wz-intel-wire-detail-modal {
-    z-index: 12050;
+    z-index: var(--z-modal-intel-wire-detail);
     background: rgba(5, 9, 16, 0.72);
 }
 
@@ -6371,12 +6371,12 @@ body.wz-intel-wire-detail-open {
 .wz-intel-wire-detail__backdrop {
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: var(--z-modal-intel-wire-backdrop);
     background: rgba(5, 9, 16, 0.48);
 }
 
 .wz-intel-wire-detail__box {
-    z-index: 2;
+    z-index: var(--z-modal-intel-wire-content);
     width: min(92vw, 88rem);
     max-width: 88rem;
     max-height: 86vh;
@@ -6577,7 +6577,7 @@ body.wz-intel-wire-detail-open {
     top: 35%;
     left: 1.5rem;
     right: 1.5rem;
-    z-index: 99999;
+    z-index: var(--z-siren-stack);
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
@@ -6903,7 +6903,7 @@ body.wz-intel-wire-detail-open {
     display: none;
     width: 0;
     height: 0;
-    z-index: 28;
+    z-index: var(--layer-aircraft-focus-guides);
     pointer-events: none;
     opacity: 0;
     transform: translate(-50%, -50%);
@@ -6913,7 +6913,7 @@ body.wz-intel-wire-detail-open {
 
 .wz-aircraft-focus-guides.is-hover {
     animation: none;
-    z-index: 26;
+    z-index: var(--layer-aircraft-hover-guides);
 }
 
 .wz-aircraft-focus-guides.is-visible {
@@ -7126,7 +7126,7 @@ body:not(.is-billing-enabled) [data-billing-open-pricing] {
 
 .wz-lock-overlay {
     inset: 0;
-    z-index: 5;
+    z-index: var(--z-widget-lock-overlay);
     position: relative;
     pointer-events: auto;
     display: flex;
@@ -7752,7 +7752,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     display: flex;
     flex-direction: column;
     position: fixed;
-    z-index: 18;
+    z-index: var(--z-popup-military-base);
     right: 2rem;
     width: 28rem;
     max-width: calc(100vw - 28rem);
@@ -7771,7 +7771,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     display: flex;
     flex-direction: column;
     position: fixed;
-    z-index: 18;
+    z-index: var(--z-popup-gnss);
     width: 28rem;
     max-width: calc(100vw - 1rem);
     height: auto;
@@ -7938,7 +7938,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     position: fixed;
     left: 2.5rem;
     bottom: 2.5rem;
-    z-index: 5;
+    z-index: var(--z-map-altitude-readout);
     color: var(--color-teal-glow);
     font-size: var(--text-base);
     letter-spacing: 0.5rem;
@@ -7960,7 +7960,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     position: fixed;
     right: 2.5rem;
     top: 50%;
-    z-index: 5;
+    z-index: var(--z-map-orientation-control);
     width: 5rem;
     height: 5rem;
     line-height: 5rem;
@@ -7969,7 +7969,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     cursor: pointer;
     border-radius: 50%;
     font-size: 5.5rem;
-    z-index: 200;
+    z-index: var(--z-map-orientation-control-raised);
     transform-origin: center center;
     animation: autoRotateCycle 8s linear infinite;
 }
@@ -8032,7 +8032,7 @@ body.wz-hide-altitude-km .wz-altitude-readout__line--km {
 }
 
 .wz-operational-reports {
-    z-index: 2147483000;
+    z-index: var(--z-viewer-operational-reports);
     padding: 2rem;
     backdrop-filter: blur(0.2rem);
 }
@@ -8042,7 +8042,7 @@ body.is-operational-report-open {
 }
 
 body.is-operational-report-open #warzone-gate-layer {
-    z-index: 20000;
+    z-index: var(--z-gate-operational-reports);
     pointer-events: auto;
 }
 
@@ -8160,7 +8160,7 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-operational-report-viewer__status {
     --wz-operational-report-loader-size: 26rem;
     inset: 0;
-    z-index: 2;
+    z-index: var(--z-status-operational-report);
     margin: 0;
 }
 
@@ -8378,6 +8378,7 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-notice-cards {
     display: grid;
     gap: 1.5rem;
+    margin-top: 1.5rem
 }
 
 .wz-notice-card {
@@ -8500,7 +8501,7 @@ body:not(.is-operational-report-open) .warzone-view {
 
 .wz-notice-capture {
     position: fixed;
-    z-index: 10000;
+    z-index: var(--z-modal-notice-capture);
     background: rgba(0, 0, 0, var(--wz-notice-capture-overlay-opacity));
     overflow: hidden;
     cursor: crosshair;
@@ -8568,7 +8569,7 @@ body:not(.is-operational-report-open) .warzone-view {
     width: 100vw;
     height: 100vh;
     pointer-events: none;
-    z-index: 17;
+    z-index: var(--z-notice-preview-leader);
     overflow: visible;
 }
 
@@ -8758,7 +8759,7 @@ body:not(.is-operational-report-open) .warzone-view {
 
 #warzone-notice-popup {
     position: fixed;
-    z-index: 19;
+    z-index: var(--z-popup-notam);
     user-select: text;
 }
 
@@ -8846,3 +8847,39 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-orbital-hover-card__note {
     /* Disclaimer */
 }
+/* Stack roles for shared map and dialog presentations. */
+.warzone-panel--floating[data-widget-id="counter"] { --widget-stack-z: var(--z-widget-theater-intelligence); }
+.warzone-panel--floating[data-widget-id="airspace"] { --widget-stack-z: var(--z-widget-airspace); }
+.warzone-panel--floating[data-widget-id="feed"] { --widget-stack-z: var(--z-widget-intel-wire); }
+.warzone-panel--floating[data-widget-id="escalation"] { --widget-stack-z: var(--z-widget-escalation); }
+.warzone-panel--floating[data-widget-id="cyber"] { --widget-stack-z: var(--z-widget-cyber); }
+.warzone-panel--floating[data-widget-id="aircraft"] { --widget-stack-z: var(--z-widget-air-tracker); }
+.warzone-panel--floating[data-widget-id="naval"] { --widget-stack-z: var(--z-widget-naval-tracker); }
+.warzone-panel--floating[data-widget-id="orbital"] { --widget-stack-z: var(--z-widget-orbital-intel); }
+.wzhs-radius { z-index: calc(var(--radius-stack-z, var(--warzone-hotspot-radius-z-base)) - var(--wz-stack-index, 0)); }
+.wzhs-satellite-observation { z-index: calc(var(--warzone-satellite-observation-z-base) - var(--wz-stack-index, 0)); }
+.wzhs-satellite-observation::before { z-index: var(--layer-satellite-observation-ring-z); }
+.wzhs-cluster-label { z-index: calc(var(--warzone-hotspot-label-z-base) - var(--wz-stack-index, 0)); }
+.wzhs-cluster-label--number { z-index: calc(var(--layer-cluster-number-z) - var(--wz-stack-index, 0)); }
+.wzhs { z-index: calc(var(--layer-hotspot-card-z) - var(--wz-stack-index, 0)); }
+.wz-replay-report-context { z-index: var(--z-popup-replay-context); }
+.wz-reported-area-widget { z-index: var(--z-popup-reported-area); }
+.wz-event-popup[data-stack-kind="cluster"] { --event-popup-stack-z: var(--z-popup-event-cluster); }
+.wz-event-popup[data-stack-kind="cyber"] { --event-popup-stack-z: var(--z-popup-cyber); }
+.wz-satellite-imagery-viewer[data-stack-kind="focus"] { z-index: var(--z-popup-satellite-focus); }
+.wz-orbital-focus-card { z-index: var(--z-popup-orbital-focus); }
+.wz-naval-focus-panel { z-index: var(--z-popup-naval); }
+.wz-naval-country__menu { z-index: var(--z-menu-naval-country); }
+#warzone-notice-panel { z-index: var(--z-panel-notices); }
+#wz-intro-modal { --modal-stack-z: var(--z-modal-entry); }
+#wz-login-modal { --modal-stack-z: var(--z-modal-authentication); }
+#wz-region-modal { --modal-stack-z: var(--z-modal-region); }
+#wz-mobile-warning-modal { --modal-stack-z: var(--z-modal-mobile-warning); }
+#wz-support-return-modal { --modal-stack-z: var(--z-modal-support-return); }
+#wz-focus-warning-modal { --modal-stack-z: var(--z-modal-focus-warning); }
+#wz-layer-warning-modal { --modal-stack-z: var(--z-modal-layer-warning); }
+#wz-layer-dependency-warning-modal { --modal-stack-z: var(--z-modal-layer-dependency); }
+#wz-region-outside-prompt { --modal-stack-z: var(--z-modal-region-warning); }
+#wz-performance-warning-modal { --modal-stack-z: var(--z-modal-performance-warning); }
+#wz-pricing-modal { --modal-stack-z: var(--z-modal-pricing); }
+#wz-donate-modal { --modal-stack-z: var(--z-modal-support); }

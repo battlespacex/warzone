@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import express from "express";
 import { mountAudienceAdmin } from "../src/routes.audience-admin.js";
+import { createAudienceSourceAdmin } from "../src/audience-source-admin.js";
 import { sendStratOpsMail } from "../src/stratops-mail.js";
 
 const origin = "https://app.stratops.space";
@@ -23,6 +24,7 @@ test("pending campaigns show delivery controls only when the API enables campaig
     const actions = [];
     const context = {
         $: () => ({ replaceChildren() {} }), add: () => ({}), cell: () => ({}), timestamp: () => "",
+        selection: new Set(), isPeopleView: () => false,
         view: "campaign", headings: { campaign: [] }, offset: 0, templates: { campaigns: false },
         actionButton: (_parent, label) => actions.push(label),
     };
@@ -41,19 +43,48 @@ test("directory controls reflect membership status and retain subscriber suppres
     const cells = [];
     const actions = [];
     const context = {
-        $: () => ({ replaceChildren() {} }), add: () => ({}), cell: (_row, value) => cells.push(value), timestamp: () => "",
+        $: () => ({ replaceChildren() {}, querySelectorAll: () => [] }), add: () => ({}), cell: (_row, value) => cells.push(value), timestamp: () => "",
+        selection: new Set(), isPeopleView: () => true, selectionCheckbox: () => ({ dataset: {}, addEventListener() {} }),
+        updateSelection() {}, subscriptionActions() {}, subscriptionLabels: { active: "Subscribed" },
         view: "members", headings: { members: [], subscribers: [] }, offset: 0,
         directoryAction: (_parent, _record, action) => actions.push(action),
     };
     const show = runInNewContext(render + "\nrenderDirectory", context);
     show([{ suspended_at: "today" }, { verified_at: "today", session_expires_at: "tomorrow" },
         { administrator: true, verified_at: "today", suspended_at: "today" }]);
-    assert.ok(cells.includes("Suspended (Administrator)"));
+    assert.ok(cells.includes("Suspended"));
+    assert.ok(cells.includes("Administrator"));
+    assert.ok(cells.includes("Standard User"));
     assert.deepEqual(actions, ["reactivate", "disable", "revoke_session"]);
     actions.length = 0;
     context.view = "subscribers";
     show([{ status: "active" }, { status: "suppressed" }]);
     assert.deepEqual(actions, ["suppress"]);
+});
+
+test("visible selection maintains the bulk count and indeterminate header state", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const section = source.slice(source.indexOf("function updateSelection("), source.indexOf("function renderDirectory("));
+    const items = Object.fromEntries(["rows", "bulk", "selection-count"].map(id => [id, {}]));
+    const boxes = ["one", "two"].map(id => ({ dataset: { recordId: id } }));
+    items.rows.querySelectorAll = () => boxes;
+    const context = {
+        $: id => items[id], view: "members", isPeopleView: () => true,
+        selectVisible: {}, selection: new Set(["two"]), visibleRows: boxes,
+    };
+    const update = runInNewContext(section + "\nupdateSelection", context);
+    update();
+    assert.equal(context.selectVisible.indeterminate, true);
+    assert.equal(items["selection-count"].textContent, "1 selected");
+    assert.deepEqual(boxes.map(box => box.checked), [false, true]);
+    context.selection.add("one");
+    update();
+    assert.equal(context.selectVisible.checked, true);
+    assert.equal(context.selectVisible.indeterminate, false);
+    context.selection.clear();
+    update();
+    assert.equal(items.bulk.hidden, true);
+    assert.deepEqual(boxes.map(box => box.checked), [false, false]);
 });
 
 async function fixture(t, respond = () => ({ authorized: true }), options = {}) {
@@ -66,7 +97,10 @@ async function fixture(t, respond = () => ({ authorized: true }), options = {}) 
         getDb: () => ({ rpc: (name, { p_session, p_action, p_data }) => ({
             abortSignal: async () => {
                 calls.push(p_action);
-                assert.equal(name, "stratops_audience_admin");
+                const directory = ["overview", "members", "subscribers", "audit", "disable", "reactivate",
+                    "revoke_session", "suppress", "promote", "demote", "bulk", "review_notifications",
+                    "subscribe", "unsubscribe", "send_confirmation", "confirmation_result", "confirmation_recipient"].includes(p_action);
+                assert.equal(name, directory ? "stratops_audience_directory" : "stratops_audience_admin");
                 assert.equal(p_session, session);
                 return { data: await respond(p_action, p_data) };
             },
@@ -110,8 +144,9 @@ test("guest, direct origin, cross-origin POST and ordinary member cannot read ad
 test("authorized dashboard, scoped member/subscriber queries and sanitized previews stay uncached", async (t) => {
     const { request } = await fixture(t, (action, data) => {
         if (["members", "subscribers"].includes(action)) {
-            assert.deepEqual(data, { search: "fixture", filter: "active", offset: 25 });
-            return [{ id }];
+            assert.deepEqual(data, { search: "fixture", filter: "active", offset: 25, unread: false,
+                ...(action === "members" && { role: "all", verification: "all", subscription: "all" }) });
+            return { rows: [{ id }], notifications: { members: 1, subscribers: 0 } };
         }
         return { authorized: true };
     });
@@ -128,7 +163,8 @@ test("authorized dashboard, scoped member/subscriber queries and sanitized previ
         assert.match(response.headers.get("cache-control"), /no-store/);
     }
     for (const action of ["members", "subscribers"]) {
-        assert.deepEqual(await (await request({ action, search: " fixture ", filter: "active", offset: 25 })).json(), [{ id }]);
+        assert.deepEqual(await (await request({ action, search: " fixture ", filter: "active", offset: 25 })).json(),
+            { rows: [{ id }], notifications: { members: 1, subscribers: 0 } });
     }
     const templates = await (await request({ action: "templates" })).json();
     assert.equal(templates.templates.length, 6);
@@ -144,23 +180,56 @@ test("authorized dashboard, scoped member/subscriber queries and sanitized previ
 
 test("directory actions require confirmation and a successful database receipt", async (t) => {
     const seen = [];
-    let receipt = { ok: true };
+    let receipt = { ok: true, results: [{ id, result: "ok" }] };
     const { request, mail } = await fixture(t, (action, data) => {
         seen.push({ action, data });
         return receipt;
     });
-    for (const action of ["disable", "reactivate", "revoke_session", "suppress"]) {
+    for (const action of ["disable", "reactivate", "revoke_session", "suppress", "promote", "demote"]) {
         assert.equal((await request({ action, id })).status, 400);
         assert.equal((await request({ action, id: "invalid", confirm: true })).status, 400);
-        assert.deepEqual(await (await request({ action, id, confirm: true, status: "paid" })).json(), { ok: true });
-        assert.deepEqual(seen.at(-1), { action, data: { id } });
+        assert.deepEqual(await (await request({ action, id, confirm: true, status: "paid" })).json(), receipt);
+        assert.deepEqual(seen.at(-1), { action, data: { id, confirm: true, kind: action === "suppress" ? "subscribers" : "members" } });
     }
-    assert.equal(seen.length, 4);
+    assert.equal(seen.length, 6);
     receipt = { error: "protected_or_missing" };
     assert.equal((await request({ action: "disable", id, confirm: true })).status, 409);
     receipt = { ok: false };
     assert.equal((await request({ action: "reactivate", id, confirm: true })).status, 503);
     assert.deepEqual(mail, []);
+});
+
+test("bulk permissions and notification acknowledgements stay bounded, and confirmation tokens stay private", async (t) => {
+    const skipped = "10000000-0000-0000-0000-000000000002";
+    let digest;
+    const attempts = [];
+    const { request, calls } = await fixture(t, (action, data) => {
+        if (action === "review_notifications") {
+            assert.deepEqual(data.ids, [id]);
+            assert.equal(data.kind, "members");
+            return { ok: true, notifications: { members: 0, subscribers: 1 } };
+        }
+        if (action === "confirmation_result") {
+            assert.deepEqual(data, { id: "42", outcome: "sent" });
+            return { ok: true };
+        }
+        if (action === "confirmation_recipient") {
+            assert.deepEqual(data, { id: "42", subscriber: id, digest });
+            return { id, email: "consented@example.test" };
+        }
+        digest = data.digests[id];
+        return { ok: true, results: [{ id, result: "confirmation_reserved" }, { id: skipped, result: "consent_required" }],
+            confirmations: [{ target: id, recipient: { id, email: "consented@example.test" }, auditId: "42" }] };
+    }, { sendSubscriptionConfirmation: async recipient => attempts.push(recipient) });
+    assert.equal((await request({ action: "bulk", operation: "promote", ids: [id], confirm: true })).status, 400);
+    assert.equal((await request({ action: "bulk", operation: "subscribe", ids: [id] })).status, 400);
+    assert.equal((await request({ action: "review_notifications", ids: Array(26).fill(id) })).status, 400);
+    assert.deepEqual(calls, []);
+    assert.equal((await request({ action: "review_notifications", ids: [id], kind: "members" })).status, 200);
+    const result = await (await request({ action: "bulk", operation: "subscribe", ids: [id, skipped], confirm: true })).json();
+    assert.deepEqual(result, { ok: true, results: [{ id, result: "confirmation_sent" }, { id: skipped, result: "consent_required" }] });
+    assert.equal(attempts.length, 1);
+    assert.equal(createHash("sha256").update(attempts[0].confirmation).digest("hex"), digest);
 });
 
 test("dashboard stays closed when disabled or when authorization is not explicitly granted", async (t) => {
@@ -191,22 +260,57 @@ test("source diagnostics are loaded only after explicit administrator authorizat
 
 test("source view filters publishers and regions and sorts available counts first", () => {
     const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
-    const body = source.slice(source.indexOf("function renderSourceRows("), source.indexOf("function renderSourceSummary("));
+    const body = source.slice(source.indexOf("function getMatchingSourceRows("), source.indexOf("function renderSourceRows("));
     const elements = { "source-query": { value: "alpha" }, "source-region": { value: "Africa" },
-        "source-status": { value: "healthy" }, "source-sort": { value: "reports24h" },
-        "source-rows": { rows: [], replaceChildren() { this.rows = []; } } };
-    runInNewContext(body + "\nrenderSourceRows()", {
+        "source-status": { value: "healthy" }, "source-sort": { value: "reports24h" }, "source-type": { value: "rss" } };
+    const rows = runInNewContext(body + "\ngetMatchingSourceRows().map(row => row.publisher).join('|')", {
         sourceSummary: { sources: [
-            { publisher: "Alpha unavailable", region: "Africa", availability: "healthy", reports24h: null, freshness: "unknown" },
-            { publisher: "Alpha higher", region: "Africa", availability: "healthy", reports24h: 10, freshness: "within 24h" },
+            { publisher: "Alpha unavailable", region: "Africa", type: "rss", availability: "healthy", reports24h: null, freshness: "unknown" },
+            { publisher: "Alpha higher", region: "Africa", type: "rss", availability: "healthy", reports24h: 10, freshness: "within 24h" },
+            { publisher: "Alpha HTML", region: "Africa", type: "html", availability: "healthy", reports24h: 20 },
             { publisher: "Alpha other region", region: "Asia", availability: "healthy", reports24h: 50 },
             { publisher: "Beta", region: "Africa", availability: "healthy", reports24h: 50 },
             { publisher: "Alpha failed", region: "Africa", availability: "failed", reports24h: 50 },
         ] },
-        $: id => elements[id], add: parent => { const row = []; parent.rows.push(row); return row; },
-        cell: (row, value) => row.push(value), timestamp: () => "—",
+        $: id => elements[id],
     });
-    assert.deepEqual(elements["source-rows"].rows.map(row => row[0]), ["Alpha higher", "Alpha unavailable"]);
+    assert.equal(rows, "Alpha higher|Alpha unavailable");
+});
+
+test("source controls require a current administrator and use only approved worker registry IDs", async (t) => {
+    const calls = [];
+    const sourceAdmin = createAudienceSourceAdmin({
+        port: "3400",
+        fetchImpl: async (url, options) => {
+            calls.push(url);
+            if (url.endsWith("/health")) return Response.json({ sourceInventory: [
+                { job: "conflict", id: "staged-rss", sourceControl: { manageable: true, testable: true, requiresProbe: true } },
+                { job: "conflict", id: "held-rss" },
+                { job: "conflict", id: "held-reuse", sourceControl: { manageable: false, testable: true, requiresProbe: true } },
+            ] });
+            assert.equal(url, "http://127.0.0.1:3400/diagnostics/source-test/staged-rss");
+            assert.equal(options.headers["X-StratOps-Admin-Session"], session);
+            return Response.json({ ok: true, recent72h: 2, eligible: 1 });
+        },
+    });
+    let authorized = false;
+    const { request } = await fixture(t, action => action === "authorize" && authorized ? { authorized: true } : null, { sourceAdmin });
+    const action = { action: "source_control", id: "staged-rss", operation: "test" };
+    assert.equal((await request(action)).status, 403);
+    assert.deepEqual(calls, []);
+    authorized = true;
+    assert.equal((await request({ ...action, id: "http://localhost" })).status, 400);
+    assert.equal((await request({ ...action, operation: "enable" })).status, 400);
+    assert.equal((await request({ ...action, id: "held-rss" })).status, 409);
+    assert.equal((await request({ ...action, id: "held-reuse", operation: "enable", confirm: true })).status, 409);
+    assert.equal((await request({ ...action, id: "review-c2adf21cd83d4e8a" })).status, 409);
+    assert.equal((await (await request(action)).json()).recent72h, 2);
+    const db = { rpc(name, args) {
+        assert.equal(name, "stratops_conflict_source_admin");
+        assert.deepEqual(args, { p_session: session, p_id: "staged-rss", p_operation: "enable", p_requires_probe: true });
+        return { abortSignal: async () => ({ data: { error: "source_probe_required" } }) };
+    } };
+    assert.equal((await sourceAdmin(db, session, { id: "staged-rss", operation: "enable", confirm: true })).status, 409);
 });
 
 test("configured test mailbox only, idempotent reservation, and suppressed recipient skipped", async (t) => {

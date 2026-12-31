@@ -29,7 +29,10 @@ test("editorial candidates blocked by review are absent from active collection",
         assert.equal(source.map_eligible, false, source.id);
         assert.equal(activeIds.has(source.id), false, source.id);
     }
-    assert.ok(activeIds.has("un-news-humanitarian"));
+    for (const source of inventory.filter(({ id }) => id.startsWith("un-news-"))) {
+        assert.ok(!activeIds.has(source.id));
+        assert.match(source.disabled_reason, /licence/);
+    }
 });
 
 test("exact approved RSS duplicates share only successful downloads", async () => {
@@ -140,7 +143,7 @@ test("general RSS and civilian handlers record successful, downstream-failed and
 });
 
 test("humanitarian context can be established by feed text with an explicit publication date", async () => {
-    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    const source = getRssSources({ includeDisabled: true }).find(({ registry_candidate_id }) => registry_candidate_id === 144);
     const now = new Date().toUTCString();
     const xml = `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>UN News</title>
       <item><title>Communities face a difficult winter</title><description>Food aid is reaching refugee families.</description>
@@ -167,7 +170,7 @@ test("a bad Atom date does not discard other entries or make an update a publica
 });
 
 test("context Atom links use approved alternate article paths and preserve shared publisher attribution", async () => {
-    const source = getRssSources().find(source => source.id === "un-news-asia-pacific");
+    const source = getRssSources({ includeDisabled: true }).find(source => source.id === "un-news-asia-pacific");
     const entry = links => `<entry><title>Food aid reaches refugee families</title>
       <published>2026-12-21T10:00:00Z</published>${links}</entry>`;
     const xml = `<feed xmlns="http://www.w3.org/2005/Atom">
@@ -221,7 +224,7 @@ test("UN Geneva accepts only reviewed article routes and retains dated humanitar
 
 test("a first context pass evaluates the entire feed with separate 24, 48 and 72 hour coverage", async () => {
     const now = Date.parse("2026-12-21T12:00:00Z");
-    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    const source = getRssSources({ includeDisabled: true }).find(({ registry_candidate_id }) => registry_candidate_id === 144);
     const item = (id, age, title = "Food aid reaches refugees") =>
         `<item><title>${title}</title><pubDate>${new Date(now - age * 3_600_000).toUTCString()}</pubDate>
          <link>https://news.un.org/en/story/2026/12/${id}</link></item>`;
@@ -263,7 +266,7 @@ test("invalid calendar dates and opaque RSS GUIDs cannot masquerade as current p
 });
 
 test("reviewed UN humanitarian RSS keeps original attribution and excludes tactical and undated material", async (t) => {
-    const source = getRssSources().find(({ registry_candidate_id }) => registry_candidate_id === 144);
+    const source = getRssSources({ includeDisabled: true }).find(({ registry_candidate_id }) => registry_candidate_id === 144);
     assert.equal(source.name, "UN News");
     const recent = new Date(Date.now() - 60000);
     const entry = (id, title, description, date = recent.toUTCString(), host = "news.un.org") =>
@@ -297,15 +300,16 @@ test("reviewed UN humanitarian RSS keeps original attribution and excludes tacti
     assert.equal(areNearDuplicateItems(item, { ...item, raw: {} }), true);
 
     const fetch = t.mock.method(globalThis, "fetch", async () => new Response(xml));
-    const first = await fetchAllRssConflictItems({ sources: [{ ...source, id: "un-news-hour-window-fixture" }] });
-    const second = await fetchAllRssConflictItems({ sources: [{ ...source, id: "un-news-hour-window-fixture" }] });
+    const fixture = { ...source, id: "un-news-hour-window-fixture", enabled: true };
+    const first = await fetchAllRssConflictItems({ sources: [fixture] });
+    const second = await fetchAllRssConflictItems({ sources: [fixture] });
     assert.equal(first.items.length, 1);
     assert.equal(second.items.length, 0);
     assert.equal(fetch.mock.callCount(), 1);
 });
 
 test("regional context feeds retain dated headlines and never contribute incident corroboration", async () => {
-    const sources = getRssSources();
+    const sources = getRssSources({ includeDisabled: true });
     const publication = new Date(Date.now() - 60_000).toUTCString();
     const entry = (link, title, author = "", description = "") =>
         `<item><title>${title}</title><link>${link}</link><description>${description}</description>

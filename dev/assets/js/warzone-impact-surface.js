@@ -1,7 +1,8 @@
 import * as Cesium from "cesium";
+import { groundPriority } from "./warzone-render-priority.js";
 
 // Geometry stays fixed while the material animates the rim in local surface coordinates.
-export function createImpactSurface(radiusMeters) {
+export function createImpactSurface(radiusMeters, stack = "--layer-replay-impact-ground") {
     const type = "StratOpsImpactSurface";
     const cache = Cesium.Material._materialCache;
     if (!cache.getMaterial(type)) {
@@ -32,6 +33,7 @@ export function createImpactSurface(radiusMeters) {
         semiMajorAxis: extent,
         semiMinorAxis: extent,
         classificationType: Cesium.ClassificationType.TERRAIN,
+        zIndex: groundPriority(stack),
         material: {
             isConstant: false,
             definitionChanged: new Cesium.Event(),
