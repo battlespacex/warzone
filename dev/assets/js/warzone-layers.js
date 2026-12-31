@@ -1,4 +1,5 @@
 // File Path: /assets/js/warzone-layers.js
+import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import {
     getStratOpsLayerFeaturePath,
@@ -749,9 +750,11 @@ function requestDerivedLayerDependencyApproval(targetId = "", missingLayers = []
     }
 
     if (listEl) {
-        listEl.innerHTML = missingLayers
-            .map((layer) => `<li>${escapeLayerHtml(layer.label)}</li>`)
-            .join("");
+        listEl.replaceChildren(...missingLayers.map(layer => {
+            const item = document.createElement("li");
+            item.textContent = layer.label;
+            return item;
+        }));
         listEl.hidden = missingLayers.length === 0;
     }
 
@@ -978,53 +981,35 @@ export function refreshLayerAccessUi(changedIds = null) {
     updateBulkToggleState(container);
 }
 
-function renderLayerBadge(layer) {
-    if (typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) return "";
-    if (!layer.premium || isStratOpsFeatureEnabled("access.public")) return "";
-    return `<span class="wz-layer-badge" aria-hidden="true">Premium</span>`;
+function shouldShowLayerBadge(layer) {
+    if (typeof STRATOPS_ACCOUNTS_PUBLIC !== "undefined" && STRATOPS_ACCOUNTS_PUBLIC) return false;
+    return Boolean(layer.premium && !isStratOpsFeatureEnabled("access.public"));
 }
 
 function getLayerIconClass(layer) {
     return LAYER_ICON_CLASS_BY_ID[layer?.id] || "stratops-ico-circle-1";
 }
 
-function escapeLayerHtml(value = "") {
-    return String(value || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
-}
-
-function renderTextStack(value = "") {
-    const words = String(value || "")
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean);
-    if (!words.length) return "";
-    return `${escapeLayerHtml(words.join("\n"))}`;
-}
-
 function renderLayerRow(layer) {
+    const row = cloneComponentTemplate("tpl-wz-layer-row");
     const blocked = isTrackerBlockedLayer(layer.id);
     const locked = (layer.premium && !canUseLayer(layer.id)) || blocked;
-    return `
-        <div class="wz-layer-item${getEffectiveLayerState(layer.id) ? " is-on" : ""}${layer.premium && !isStratOpsFeatureEnabled("access.public") ? " is-premium" : ""}${locked ? " is-locked" : ""}"
-             data-layer="${layer.id}"
-             aria-disabled="${locked ? "true" : "false"}"
-             data-locked="${locked ? "true" : "false"}"
-             role="button"
-             tabindex="${blocked ? "-1" : "0"}"
-             title="${layer.description || layer.label}">
-            <span class="wz-layer-icon static-icon ${getLayerIconClass(layer)}" style="color:${layer.color}" aria-hidden="true"></span>
-            <span class="wz-layer-copy">
-                <span class="wz-layer-label">${layer.label}${renderLayerBadge(layer)}</span>
-                <span class="wz-layer-desc">${layer.description || ""}</span>
-            </span>
-            <span class="wz-layer-toggle${locked ? " is-locked" : ""}"></span>
-        </div>
-    `;
+    row.classList.toggle("is-on", Boolean(getEffectiveLayerState(layer.id)));
+    row.classList.toggle("is-premium", Boolean(layer.premium && !isStratOpsFeatureEnabled("access.public")));
+    row.classList.toggle("is-locked", Boolean(locked));
+    row.dataset.layer = layer.id;
+    row.dataset.locked = String(Boolean(locked));
+    row.setAttribute("aria-disabled", String(Boolean(locked)));
+    row.tabIndex = blocked ? -1 : 0;
+    row.title = layer.description || layer.label;
+    const icon = row.querySelector(".wz-layer-icon");
+    icon.classList.add(getLayerIconClass(layer));
+    icon.style.color = layer.color;
+    row.querySelector(".wz-layer-label").prepend(document.createTextNode(layer.label));
+    if (!shouldShowLayerBadge(layer)) row.querySelector(".wz-layer-badge").remove();
+    row.querySelector(".wz-layer-desc").textContent = layer.description || "";
+    row.querySelector(".wz-layer-toggle").classList.toggle("is-locked", Boolean(locked));
+    return row;
 }
 
 function getRenderedSections() {
@@ -1150,26 +1135,21 @@ export function initLayerPanel() {
     const container = document.getElementById("wz-layer-panel");
     if (!container) return;
 
-    const sections = getRenderedSections();
-
-    container.innerHTML = `
-        <div class="wz-layers__list">
-            ${sections.map((section) => `
-                <section class="wz-layer-section" aria-labelledby="wz-layer-section-${section.id}">
-                    <div class="wz-layer-section__head">
-                        <h3 id="wz-layer-section-${section.id}" class="wz-layer-section__title text-stack">${renderTextStack(section.title)}</h3>
-                        <span class="wz-layer-section__meta">
-                            <button type="button" class="wz-layer-section-toggle" data-layer-section-toggle="${section.id}" aria-label="Toggle ${escapeLayerHtml(section.title)} category" aria-pressed="false"></button>
-                            <span class="wz-layer-section__count sr-only">${section.layers.length}</span>
-                        </span>
-                    </div>
-                    <div class="wz-layer-section__list">
-                        ${section.layers.map(renderLayerRow).join("")}
-                    </div>
-                </section>
-            `).join("")}
-        </div>
-    `;
+    const list = cloneComponentTemplate("tpl-wz-layer-list");
+    for (const section of getRenderedSections()) {
+        const group = cloneComponentTemplate("tpl-wz-layer-section");
+        const title = group.querySelector("h3");
+        title.id = "wz-layer-section-" + section.id;
+        title.textContent = section.title.trim().split(/\s+/).join("\n");
+        group.setAttribute("aria-labelledby", title.id);
+        const toggle = group.querySelector("[data-layer-section-toggle]");
+        toggle.dataset.layerSectionToggle = section.id;
+        toggle.setAttribute("aria-label", "Toggle " + section.title + " category");
+        group.querySelector(".wz-layer-section__count").textContent = section.layers.length;
+        group.querySelector(".wz-layer-section__list").append(...section.layers.map(renderLayerRow));
+        list.append(group);
+    }
+    container.replaceChildren(list);
 
     syncAllLayerItemStates(container);
     updateBulkToggleState(container);

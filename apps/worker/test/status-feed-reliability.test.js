@@ -8,6 +8,7 @@ import { getEnabledStatusSources } from "../src/status-sources.js";
 import { toPublicStatusSignal } from "../../shared/status-signal-policy.js";
 import fs from "node:fs";
 import vm from "node:vm";
+import { createComponentDocument, installStatusBindings } from "./component-template-fixture.js";
 
 const now = Date.now();
 const faa = getEnabledStatusSources().find(s => s.id === "faa-nas-status");
@@ -68,14 +69,14 @@ test("primary failure, official fallback, bounded cache, malformed response and 
 
 test("status widgets filter actual coverage and label unattributed vulnerability guidance without inventing incidents",()=>{
   const source=fs.readFileSync(new URL("../../../dev/assets/js/essential.js",import.meta.url),'utf8');
-  const start=source.indexOf('function renderStatusFeedRows(');
-  const context=vm.createContext({__statusFeedItemsCache:[toPublicStatusSignal(parseFaaStatus(xml,faa)[0]),toPublicStatusSignal(parseKevStatus(catalog,kev)[0])],
+  const document = createComponentDocument();
+  const context=vm.createContext({document,__statusFeedItemsCache:[toPublicStatusSignal(parseFaaStatus(xml,faa)[0]),toPublicStatusSignal(parseKevStatus(catalog,kev)[0])],
     __statusFeedUnavailable:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Saudi Arabia']),
     normalizeCountryName:x=>x,countryNameFromCode:()=>'',escapeHtml:x=>String(x).replace(/</g,'&lt;'),URL});
-  vm.runInContext(source.match(/function isCurrentStatusReport\([^]*?\n}/)[0]+'\n'+source.slice(start,source.indexOf('\n}',start)+2),context);
-  let html='';const container={insertAdjacentHTML:(_,markup)=>{html+=markup;}};
+  installStatusBindings(context, source);
+  const container = document.createElement("div");
   assert.equal(context.renderStatusFeedRows(container,'airspace'),false);
   assert.equal(context.renderStatusFeedRows(container,'cyber'),true);
-  assert.match(html,/Vulnerability advisory/);assert.match(html,/geographic attribution unavailable/i);
-  assert.doesNotMatch(html,/critical|attack in Saudi Arabia/i);
+  assert.match(container.textContent,/Vulnerability advisory/);assert.match(container.textContent,/geographic attribution unavailable/i);
+  assert.doesNotMatch(container.textContent,/critical|attack in Saudi Arabia/i);
 });

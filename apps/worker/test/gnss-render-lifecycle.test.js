@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createComponentDocument, installComponentBindings } from "./component-template-fixture.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -59,9 +60,9 @@ test("GNSS compatibility geometry keeps 200-cell batches and destroys them even 
   const frames=[], primitives=[], timers=new Map(), events=new Map(), cameraChecks=[];
   const event=()=>({listeners:new Set(),addEventListener(fn){this.listeners.add(fn);},
     removeEventListener(fn){this.listeners.delete(fn);},fire(...args){for(const fn of [...this.listeners])fn(...args);}});
-  const document={hidden:false,getElementById:()=>null,querySelector:()=>null,
+  const document=Object.assign(createComponentDocument(), {hidden:false,querySelector:()=>null,
     addEventListener(name,fn){if(!events.has(name))events.set(name,new Set());events.get(name).add(fn);},
-    removeEventListener(name,fn){events.get(name)?.delete(fn);}};
+    removeEventListener(name,fn){events.get(name)?.delete(fn);}});
   const viewer={dataSources:new Cesium.DataSourceCollection(),isDestroyed:()=>false,container:{style:{}},
     camera:{moveStart:event(),moveEnd:event()},scene:{postRender:event(),renderError:event(),requestRender(){},
     groundPrimitives:{add(p){primitives.push(p);return p;},remove(p){const i=primitives.indexOf(p);if(i<0)return false;
@@ -72,6 +73,7 @@ test("GNSS compatibility geometry keeps 200-cell batches and destroys them even 
       return createOperationalGnssReveal(v,{...options,document,now:()=>0,
         setTimer:(fn)=>{const id={};timers.set(id,fn);return id;},clearTimer:(id)=>timers.delete(id)});
     }});
+  installComponentBindings(context);
   vm.runInContext(source.replace(/^import .*;\r?\n/gm,'').replace(/export /g,''),context);
   vm.runInContext('bindPicking=()=>{};closeActiveGnssPanel=()=>{};clearHighlight=()=>{};hideTooltip=()=>{};setLegendVisible=()=>{};',context);
   const cells=Array.from({length:12000},(_,i)=>({id:`cell-${i}`,lat:26+(i%100)*.01,lon:50+Math.floor(i/100)*.01,
@@ -121,7 +123,7 @@ test("GNSS compatibility geometry keeps 200-cell batches and destroys them even 
   const picked=first.geometryInstances[0].id;
   viewer.scene.pick=()=>({id:picked});
   assert.equal(context.findPickedGnssEntity(viewer,{}),picked);
-  assert.match(context.renderPopupContent(picked.__gnssCell),/GNSS/);
+  assert.match(context.renderPopupContent(picked.__gnssCell).textContent,/GNSS/);
   const sameReveal=context.getGnssDiagnostics().reveal;
   for(let i=0;i<10;i++)context.renderGnssInterferenceLayer(viewer,cells,options);
   assert.equal(primitives[0],first);assert.equal(frames.length,0);

@@ -1,0 +1,92 @@
+﻿# StratOps component architecture
+
+Phase 1 establishes the component families for the operational frontend. The operational page includes the partials at build time. Static copy, icons, buttons, and structure belong in HTML. Controllers clone inert templates and bind data, state, and events where the existing lifecycle needs them.
+
+## 1. Widgets
+
+| Component | Feature parent | Where to edit |
+| --- | --- | --- |
+| Aircraft Tracker and Naval Tracker | `warzone-widget--aircraft`, `warzone-widget--naval` | `widgets.html` for the shells and filters. `tpl-wz-track-row` for both list items. `warzone-track-row.js` applies the existing tracker classes and repairs individual missing parts on reused cards. |
+| Orbital Satellite Intel | `warzone-widget--orbital`, `wz-orbital-widget` | `widgets.html` for the shell. `tpl-wz-orbital-widget`, `tpl-wz-orbital-region` and `tpl-wz-orbital-row` for the filters, regional disclosures and results. |
+| Cyber Status and Airspace Status | `warzone-widget--cyber`, `warzone-widget--airspace` | `widgets.html` for shells. The country summary, country row, source reports, report card and limited-coverage templates in `component-templates.html` serve both widgets. |
+| AOI Intelligence | `warzone-widget--aoi` | `widgets.html` for the header and controls. `tpl-wz-aoi-*` for drawing, scanning, loading, summary sections and list rows. |
+| Intel Wire | `warzone-widget--feed`, `wz-feed-item` | `widgets.html` for the panel, toolbar and footer. `tpl-wz-intel-wire-card`, `tpl-wz-intel-wire-tags` and the media templates supply each item and its controls. |
+| Strike Counter and Theater Intelligence | `warzone-widget--counter`, `wz-theater-panel` | `widgets.html` for the containing widget and periods. `tpl-wz-theater-card` and `tpl-wz-theater-empty` supply the theater results. |
+| GNSS Interference and Escalation Meter | `warzone-widget--gnss`, `warzone-widget--escalation` | `widgets.html` contains the legend, meter and controls. |
+| Map Layers | `wz-map-layers-pane` | `widgets.html` for the slide-out shell. `tpl-wz-layer-list`, `tpl-wz-layer-section` and `tpl-wz-layer-row` supply categories, layer rows and toggle slots. |
+| Published Notices | `wz-notice-widget` and `#warzone-notice-panel` | `notice-templates.html` supplies the floating shell, filters, notice cards, disclosure, toolbar, capture overlay and export content. |
+
+The standard floating widget uses `warzone-panel warzone-panel--floating`, `panel-container`, `panel-head`, optional `panel-actions`, `panel-content` and optional `panel-footer`. The outer panel owns placement and shadow. Its inner panel owns clipping, and the content owns scrolling. Map Layers has a grid shell and shares the header treatment and scrolling rules.
+
+## 2. Detail popups
+
+| Component | Feature parent | Where to edit |
+| --- | --- | --- |
+| Event, Cyber event and expanded cluster event details | `wz-event-popup` | `popups.html` holds the root and controls. `tpl-wz-event-satellite`, `tpl-wz-event-media`, `tpl-wz-event-related` and `tpl-wz-event-related-row` supply its subviews. |
+| Aircraft and Naval focused information | `wz-aircraft-information`, `wz-naval-information` | `tpl-wz-track-focus` holds map controls. The controllers retain their respective map modes and focus transitions. Tracker cards contain their expanded telemetry and AIS details. |
+| Orbital focused information | `wz-orbital-widget__details` | The focused details are a section inside `tpl-wz-orbital-widget`. |
+| Military Base and GNSS details | `wz-military-base`, `wz-gnss-detail` | `tpl-wz-military-base`, `tpl-wz-map-detail-row` and `tpl-wz-gnss-detail`. |
+| NOTAM detail and compact preview | `wz-notice-popup`, `wz-notice-preview` | `tpl-wz-notice-panel`, `tpl-wz-notice-popup`, `tpl-wz-notice-preview` and the notice row template. |
+| Radar details | `wz-sam-radar-card` | `tpl-wz-radar-detail`. Its colored edge, disclosure and configured display-radius copy stay with the feature. |
+| Reported Area, Replay context and Replay playback notice | `wz-reported-area-widget`, `wz-replay-report-context`, `wz-replay-playback-notice` | `replay-widgets.html` holds the existing templates. |
+
+Use `wz-popup` for the common map frame. Event and Orbital headers use `wz-popup__header`, while the event body uses `wz-popup__content`. The existing `wz-widget-milbase`, `wz-widget-header`, `wz-widget-header-actions` and `wz-widget-body` share floating-panel rules. Keep those bindings on map-detail markup. Using `panel-head` on a map-detail heading would also enroll it in the floating-widget text animation.
+
+## 3. Summaries and previews
+
+| Component | Feature parent | Where to edit |
+| --- | --- | --- |
+| Expanded cluster card and headline rows | `wzhs` | `tpl-wz-event-cluster-summary`, `tpl-wz-event-cluster-headline` and the empty state. |
+| Regional activity summary | `wzhs-activity-stack` | `tpl-wz-regional-summary` and `tpl-wz-regional-summary-row`. |
+| Satellite observation hover | `wz-satellite-hover-preview` | The hover shell and image templates. The controller still checks image URLs and owns loading, attribution and viewport clamping. |
+| Orbital hover, station summaries and compact cards | `wz-orbital-hover-card`, `wz-orbital-regions`, `wz-orbital-widget__summary`, `wz-theater-card` | `widgets.html` and their widget templates. |
+| GNSS hover | `wz-gnss-tooltip` | `widgets.html` holds the anchor. `tpl-wz-gnss-tooltip-content` holds the metadata and staged-state label. |
+
+Use `wz-summary` as the family selector. Passive cards have optional headers and actions. Keep feature-specific widths, pointer behavior and map anchors on their own variants.
+
+## 4. Modals and dialogs
+
+Use `wz-modal`, `wz-modal-box`, `wz-modal-inner`, semantic `header` and optional `footer`, and `wz-modal-body`. Intro and About put padding on their tab panes via `wz-modal__body--flush`. `wz-modal__tabs` and `wz-modal__tab` share the common tab chrome.
+
+| Component | Feature parent | Where to edit |
+| --- | --- | --- |
+| Entry, Operational Capabilities, Rules of Engagement, Sign In, Registration, Password Reset and My Account | `wz-intro` and the existing account panes, `wz-login` for the login dialog | `popups.html`. The shared native account dialog is defined in `stratops-account.html` and retains its own shell. |
+| Region Selector | `wz-region` | `popups.html`, with the existing region grid. |
+| Warnings, confirmation and device notices | `wz-layer-warning`, `wz-performance-warning`, `wz-focus-warning`, `wz-mobile-warning` | `popups.html`. Keep the control IDs and the action, focus and account hooks. |
+| About, Support, Support Return and Pricing | `wz-about`, `wz-donate-modal`, `wz-support-return`, `wz-pricing` | `popups.html`. |
+
+## 5. Content viewers
+
+| Component | Feature parent | Where to edit |
+| --- | --- | --- |
+| Satellite imagery | `wz-viewer wz-satellite-imagery-viewer` | `tpl-wz-satellite-imagery-viewer`, `tpl-wz-satellite-imagery-body`, `tpl-wz-metadata-row` and the existing observation toolbar in `popups.html`. |
+| Intel Wire reader | `wz-modal wz-viewer wz-intel-wire-detail-modal` | Reader shell, content and media templates. The tags are shared with the news card. Player and embed templates are shared with the inline feed. |
+| Operational Reports | `wz-modal wz-viewer wz-operational-reports` | `popups.html` defines the wrapper. The report pages and PDF viewer define their own content and responsive media controls. |
+| Inline media, startup showcase and capture views | `wz-feed-media-panel`, `wz-intel-wire-detail__media`, `wz-notice-capture`, `notam-export`, existing showcase and site-loader classes | The media, notice and startup partials. |
+
+## Controls, tokens and template bindings
+
+- `root.css` contains the original color, type, icon, clip, shadow, and z-index tokens. The Component Typography and Dimensions group supplies modal, panel and popup headings, metadata, body leading, labels, header geometry and tag dimensions. The existing size scale and background tokens remain the fallback for feature styles.
+- `warzone-components.css` shares frame, header, scroll, action, media, metadata, list-row, tab, badge and toggle treatment. Use existing `status-pill` and `feed-pill` variants for meaning and color. Compact source reports, related items and feed badges keep their own padding where needed. Use `btn-primary`, `btn-secondary`, `static-icon`, `wz--input`, `wz--dropdown`, `wz-selector` and `wz-check` from `required.css` for compatible controls.
+- Add a new template to the closest existing operational partial. Use a unique `tpl-wz-*` ID and a stable feature class on the rendered root. Use `cloneComponentTemplate` for one root or `cloneComponentFragment` for multiple siblings. Keep selectors used by delegated actions and state updates. Repeated rows use data attributes or classes in place of live document IDs.
+- Bind provider text through `textContent`. Retain the source URL validators before assigning links, images and video. The article rich-text formatter still emits escaped paragraphs, headings and lists from variable source text.
+- Keep tracker and status signatures, cached nodes, feed refresh, collapse state, coordinates and media selection in the controllers. For example, `ensureTrackerRowParts` repairs a missing button without discarding the card or its other controls. The status renderer compares the displayed data before replacing its disclosures.
+
+## Intentional boundaries and sizing
+
+Map markers, leader lines, focus-guide geometry, Cesium and canvas primitives, data-derived options and other variable fragments remain code-driven. Development-only tuners, specialist report viewers, mobile navigation, custom overlays and form defaults retain their own lifecycle and layouts. Several compact tags, metadata grids, scrollbars and media viewers still have local style rules for their distinct dimensions or state. The geographic overlay and z-index rules remain centralized in `root.css`.
+
+`style.css` retains its import order. `required.css` supplies the base controls, `warzone-components.css` supplies interface families and variants, and `navigation.css` and `mediaqueries.css` own the existing navigation and breakpoint rules. Keep root scaling and browser zoom behavior consistent. Use fixed pixels for exact screen-space geometry, such as the NOTAM anchor gap, relative units for typography, unitless line heights where tied to font size, and viewport-relative or fluid limits for available space. Existing measured offsets and fixed headers remain feature-specific.
+
+## Phase 1 files and checks
+
+| Area | Changed files |
+| --- | --- |
+| CSS | `dev/assets/css/root.css`, `required.css`, `warzone-components.css` |
+| Page and partials | `dev/pages/index.html`, `dev/partials/widgets.html`, `popups.html`, `replay-widgets.html`, `component-templates.html`, `notice-templates.html` |
+| Shared JavaScript | `dev/assets/js/warzone-component-templates.js`, `warzone-track-row.js` |
+| Presentation controllers | `dev/assets/js/essential.js`, `warzone-aoi-lens.js`, `warzone-gnss.js`, `warzone-hotspots.js`, `warzone-layers.js`, `warzone-live-airforce.js`, `warzone-live-naval.js`, `warzone-mil-sats.js`, `warzone-military-bases.js`, `warzone-notice-templates.js`, `warzone-notices.js`, `warzone-satellite-hover-preview.js`, `warzone-sweeper.js`, `warzone-theater-panel.js` |
+| Regression tests | `apps/worker/test/component-template-fixture.js`, `stratops-component-templates.test.js`, `aircraft-technical-details.test.js`, `feature-resource-lifecycle.test.js`, `gnss-render-lifecycle.test.js`, `hotspot-anchoring.test.js`, `naval-widget-card.test.js`, `notice-button-label.test.js`, `notice-template-dom.js`, `regional-event-feed-state.test.js`, `regional-status-country-rows.test.js`, `status-feed-reliability.test.js`, `status-pipeline-integration.test.js`, `tests/public-access.test.cjs` |
+
+The isolated production build and HTTP smoke check passed. The compiled operational document had no duplicate IDs, and the copied partials matched their source files. The selected suite passed 169 of 191 checks with the same 22 failures as the original branch revision. Windows denied the browser renderer access, so screenshot comparisons and live visual and lifecycle checks remain open.
+

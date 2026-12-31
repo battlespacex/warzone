@@ -1,4 +1,5 @@
 // File Path: /assets/js/warzone-mil-sats.js
+import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { json2satrec } from "../../../node_modules/satellite.js/dist/io.js";
@@ -699,49 +700,33 @@ function renderSatelliteRegionList() {
         : `${mappedCount}/${state.visibleRecords.length} visible assets inside monitoring regions`;
     list.replaceChildren();
     if (!groups.length) {
-        const empty = document.createElement("div");
-        empty.className = "wz-orbital-regions__empty";
+        const empty = cloneComponentTemplate("tpl-wz-orbital-empty");
         empty.textContent = state.loading ? "Locating satellites..." : "No visible satellites are currently inside a defined monitoring region.";
         list.appendChild(empty);
         return;
     }
     const activeRegionId = getActiveRegion?.()?.id || "";
     groups.forEach((group) => {
-        const accordion = document.createElement("details");
-        accordion.className = "wz-orbital-region-accordion";
+        const accordion = cloneComponentTemplate("tpl-wz-orbital-region");
         accordion.dataset.regionKey = group.key;
         accordion.open = state.expandedRegionKey === group.key;
         if (group.region?.id === activeRegionId) accordion.classList.add("is-current");
-
-        const head = document.createElement("summary");
-        head.className = "wz-orbital-region-accordion__head";
-        const title = document.createElement("strong");
-        title.textContent = formatUpper(group.label);
-        const count = document.createElement("span");
-        count.textContent = `${group.records.length} SAT${group.records.length === 1 ? "" : "S"}`;
-        head.appendChild(title);
-        head.appendChild(count);
-        accordion.appendChild(head);
-
-        const satellites = document.createElement("div");
-        satellites.className = "wz-orbital-region-accordion__satellites";
+        componentField(accordion, "title").textContent = formatUpper(group.label);
+        componentField(accordion, "count").textContent = group.records.length + (group.records.length === 1 ? " SAT" : " SATS");
+        const satellites = accordion.querySelector(".wz-orbital-region-accordion__satellites");
         group.records.forEach(({ record }) => {
-            const row = document.createElement("div");
-            row.className = "wz-orbital-satellite-row";
-            const name = document.createElement("span");
-            name.className = "wz-orbital-satellite-row__name";
-            name.textContent = formatUpper(record.name || record.objectName || record.noradId);
-            const action = document.createElement("button");
+            const row = cloneComponentTemplate("tpl-wz-orbital-row");
+            row.querySelector(".wz-orbital-satellite-row__name").textContent = formatUpper(record.name || record.objectName || record.noradId);
+            const action = row.querySelector("button");
             const isSelected = state.selectedId === record.id;
             const focusBlocked = Boolean(state.focusPendingId) || isSelected || !getAssetFocusController().canEnterFocus({
                 assetType: "satellite",
                 assetId: record.id,
             });
-            action.type = "button";
             action.className = isSelected
                 ? "btn-secondary white wz-orbital-satellite-row__action is-selected"
                 : "btn-primary wz-orbital-satellite-row__action";
-            action.innerHTML = `${isSelected ? "Focused" : "Focus"}`;
+            action.textContent = `${isSelected ? "Focused" : "Focus"}`;
             action.setAttribute("aria-label", isSelected
                 ? `${record.name || record.noradId} is focused`
                 : `Focus ${record.name || record.noradId}`);
@@ -751,11 +736,8 @@ function renderSatelliteRegionList() {
                 if (focusBlocked) return;
                 void selectSatellite(record.id);
             });
-            row.appendChild(name);
-            row.appendChild(action);
             satellites.appendChild(row);
         });
-        accordion.appendChild(satellites);
         accordion.addEventListener("toggle", () => {
             if (!accordion.open) {
                 if (state.expandedRegionKey === group.key) state.expandedRegionKey = "";
@@ -1477,102 +1459,21 @@ function setStatusText(text) {
     if (status) status.textContent = text;
 }
 
-function createSelect(id, label) {
-    const wrap = document.createElement("label");
-    wrap.className = "wz-orbital-controls__field";
-    const span = document.createElement("span");
-    span.textContent = label;
-    const selectorWrap = document.createElement("span");
-    selectorWrap.className = "wz-selector";
-    const select = document.createElement("select");
-    select.id = id;
-    select.className = "wz--dropdown";
-    select.setAttribute("aria-label", `Filter orbital assets by ${label.toLowerCase()}`);
-    wrap.appendChild(span);
-    selectorWrap.appendChild(select);
-    wrap.appendChild(selectorWrap);
-    select.addEventListener("change", () => {
-        const key = id.replace("wz-orbital-filter-", "");
-        state.filters[key] = String(select.value || "all");
-        updateVisibleRecords();
-        selectSatellite("", { flyOut: false });
-    });
-    return wrap;
-}
-
 function ensureControls() {
     if (state.controls?.isConnected) return state.controls;
     const panel = document.getElementById("wz-orbital-panel");
     if (!panel) return null;
-    const controls = document.createElement("div");
-    controls.className = "wz-orbital-widget";
-    const head = document.createElement("div");
-    head.className = "wz-orbital-controls__head";
-    const title = document.createElement("h3");
-    title.textContent = "Orbital Assets";
-    const status = document.createElement("span");
-    status.className = "wz-orbital-controls__status";
-    status.textContent = "Layer off";
-    head.appendChild(title);
-    head.appendChild(status);
-    const grid = document.createElement("div");
-    grid.className = "wz-orbital-controls__grid";
-    grid.appendChild(createSelect("wz-orbital-filter-association", "Class"));
-    grid.appendChild(createSelect("wz-orbital-filter-country", "Country"));
-    grid.appendChild(createSelect("wz-orbital-filter-mission", "Mission"));
-    grid.appendChild(createSelect("wz-orbital-filter-orbit", "Orbit"));
-    const note = document.createElement("p");
-    note.textContent = "Orbital data: CelesTrak / public GP elements.";
-    const controlsPanel = document.createElement("section");
-    controlsPanel.className = "wz-orbital-controls";
-    controlsPanel.appendChild(head);
-    controlsPanel.appendChild(grid);
-    controlsPanel.appendChild(note);
-
-    const regions = document.createElement("section");
-    regions.className = "wz-orbital-regions";
-    regions.innerHTML = `
-        <div class="wz-orbital-regions__head">
-            <h3>Current Satellite Regions</h3>
-            <span class="wz-orbital-regions__meta">Locating satellites...</span>
-        </div>
-        <div class="wz-orbital-regions__list" aria-live="polite"></div>
-    `;
-
-    const summary = document.createElement("section");
-    summary.className = "wz-orbital-widget__summary";
-    summary.innerHTML = `
-        <h3>Operational Overlay</h3>
-        <div class="wz-orbital-widget__summary-body">
-            <div class="wz-orbital-widget__summary-head">
-                <span class="wz-orbital-widget__summary-status">Layer off</span>
-            </div>
-            <div class="wz-orbital-widget__summary-grid"></div>
-            <p class="wz-orbital-widget__summary-note">Enable the layer to view publicly tracked military-associated orbital assets.</p>
-        </div>
-    `;
-
-    const details = document.createElement("section");
-    details.className = "wz-orbital-widget__details";
-    details.hidden = true;
-    details.innerHTML = `
-        <div class="wz-orbital-widget__details-head">
-            <div>
-                <span class="wz-orbital-widget__details-kicker">PUBLIC ORBITAL ESTIMATE</span>
-                <h3 class="wz-orbital-widget__details-title">UNSPECIFIED ASSET</h3>
-            </div>
-            <button type="button" class="btn-secondary white wz-orbital-widget__details-close"
-                aria-label="Unfocus satellite">Unfocus</button>
-        </div>
-        <div class="wz-orbital-widget__details-grid"></div>
-        <p class="wz-orbital-widget__details-note"></p>
-    `;
-    details.querySelector(".wz-orbital-widget__details-close")?.addEventListener("click", () => selectSatellite("", { flyOut: true }));
-
-    controlsPanel.insertBefore(details, grid);
-    controls.appendChild(controlsPanel);
-    controls.appendChild(regions);
-    controls.appendChild(summary);
+    const controls = cloneComponentTemplate("tpl-wz-orbital-widget");
+    controls.querySelectorAll(".wz-orbital-controls__field select").forEach(select => {
+        select.addEventListener("change", () => {
+            const key = select.id.replace("wz-orbital-filter-", "");
+            state.filters[key] = String(select.value || "all");
+            updateVisibleRecords();
+            selectSatellite("", { flyOut: false });
+        });
+    });
+    const details = controls.querySelector(".wz-orbital-widget__details");
+    details.querySelector(".wz-orbital-widget__details-close").addEventListener("click", () => selectSatellite("", { flyOut: true }));
     panel.replaceChildren(controls);
     state.controls = controls;
     state.focusCard = details;

@@ -21,7 +21,7 @@ body {
     font-family: var(--text-font);
     font-size: var(--text-base);
     color: var(--color-text);
-    line-height: 1.4;
+    line-height: var(--wz-body-leading);
     background: black;
     overflow: hidden;
     padding-bottom: env(safe-area-inset-bottom);
@@ -355,9 +355,9 @@ font-size: var(--icon-md);
 
 .btn-primary, .btn-icon-primary, .btn-secondary {
     font-weight: 600;
-    font-size: var(--text-sm);
+    font-size: var(--wz-control-label-size);
     text-transform: uppercase;
-    letter-spacing: .1rem;
+    letter-spacing: var(--wz-control-label-tracking);
     text-align: center;
     min-width: 8rem !important;
     max-width: fit-content;
@@ -905,11 +905,15 @@ background-color: var(--color-bg) !important;
 }
 
 
-.wz--dropdown {
-    color-scheme: dark;
+.wz--dropdown,
+.wz--input {
     height: 3rem;
     line-height: 3rem;
     width: 100%;
+}
+
+.wz--dropdown {
+    color-scheme: dark;
     max-width: 100%;
     min-width: 100%;
     padding: 0 3.5rem 0 1rem;
@@ -917,9 +921,6 @@ background-color: var(--color-bg) !important;
 }
 
 .wz--input {
-    height: 3rem;
-    line-height: 3rem;
-    width: 100%;
     max-width: 24rem;
     min-width: 15rem;
     padding: 0 1rem;

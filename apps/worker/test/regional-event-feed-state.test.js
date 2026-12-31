@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { initTheaterPanel, refreshTheaterReportSummary, selectTheaterHistory, updateTheaterPanel } from "../../../dev/assets/js/warzone-theater-panel.js";
+import { createComponentDocument } from "./component-template-fixture.js";
 
 const source = readFileSync(new URL("../../../dev/assets/js/essential.js", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../../../dev/assets/js/warzone-ui.js", import.meta.url), "utf8");
@@ -64,17 +65,25 @@ test("a failed or partial snapshot cannot display the successful-empty score", (
   assert.equal(renders(), 5);
 });
 
-test("Theater Intelligence rejects a foreign theater classification in a regional view", (t) => {
+function installTheaterFixture(t) {
   const previous = globalThis.document;
-  const panel = { innerHTML: "", firstElementChild: {}, prepend() {} };
-  globalThis.document = { getElementById: (id) => id === "wz-theater-panel" ? panel : null, createElement: () => ({}) };
+  const document = createComponentDocument();
+  const panel = document.createElement("div");
+  panel.id = "wz-theater-panel";
+  document.body.append(panel);
+  globalThis.document = document;
   t.after(() => { globalThis.document = previous; });
+  return panel;
+}
+
+test("Theater Intelligence rejects a foreign theater classification in a regional view", (t) => {
+  const panel = installTheaterFixture(t);
   initTheaterPanel();
   const reports = [{ report_type: "news", occurred_at: new Date().toISOString(), theater: { id: "taiwan-strait", score: 4 } }];
   updateTheaterPanel(reports, "", { id: "global" });
-  assert.match(panel.innerHTML, /Taiwan/);
+  assert.match(panel.textContent, /Taiwan/);
   updateTheaterPanel(reports, "", { id: "north_america", label: "North America" });
-  assert.doesNotMatch(panel.innerHTML, /Taiwan/);
+  assert.doesNotMatch(panel.textContent, /Taiwan/);
   assert.match(panel.firstElementChild.textContent, /North America.*1 mapped report/);
   updateTheaterPanel([], "", { id: "south_asia", label: "South Asia" });
   assert.match(panel.firstElementChild.textContent, /South Asia.*coverage is limited/);
@@ -93,7 +102,7 @@ test("an AOI scan cannot publish after its region changes", async () => {
     showPanel() {},
     setPanelBody: (body) => panels.push(body),
     buildSummary: () => result,
-    renderSummaryHtml: () => "obsolete fixture",
+    renderSummaryContent: () => "obsolete fixture",
   });
   vm.runInContext(aoi.match(/async function renderSummary\([^]*?\n}/)[0], context);
   const pending = context.renderSummary([]);
@@ -101,7 +110,7 @@ test("an AOI scan cannot publish after its region changes", async () => {
   release({});
   assert.equal(await pending, null);
   assert.equal(panels.length, 1);
-  assert.match(panels[0], /Scanning/);
+  assert.equal(panels[0], "tpl-wz-aoi-scanning");
 });
 
 test("the regional summary labels unavailable data and successful empty coverage", () => {
@@ -189,10 +198,7 @@ test("history windows use the original report time and seven days never extends 
 });
 
 test("strategic reports remain visible separately from mapped totals and failed refreshes are stale", async t => {
-  const previous = globalThis.document;
-  const panel = { innerHTML: "", firstElementChild: {} };
-  globalThis.document = { getElementById: id => id === "wz-theater-panel" ? panel : null };
-  t.after(() => { globalThis.document = previous; });
+  const panel = installTheaterFixture(t);
   let now = Date.parse("2026-12-20T10:00:00Z");
   t.mock.method(Date, "now", () => now);
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -203,7 +209,7 @@ test("strategic reports remain visible separately from mapped totals and failed 
     periods: { 72: { south_asia: { reports: 5, strategic: 5, subjectContext: 5 } } },
   }));
   await flush();
-  assert.doesNotMatch(panel.innerHTML, /sr-only/);
+  assert.equal(panel.querySelector(".sr-only"), null);
   assert.match(panel.firstElementChild.textContent, /5 regional reports.*No reported mapped activity/);
   updateTheaterPanel([], "Regional data unavailable", { id: "south_asia", label: "South Asia" });
   assert.match(panel.firstElementChild.textContent, /Regional data unavailable.*5 regional reports/);

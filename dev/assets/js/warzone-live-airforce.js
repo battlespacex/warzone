@@ -1,3 +1,4 @@
+import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 // File Path: /assets/js/warzone-live-airforce.js
 import * as Cesium from "cesium";
@@ -4649,37 +4650,9 @@ function ensureLiveTrackOverlayRoot(viewer) {
         root.appendChild(arm);
     });
 
-    const focusPanel = document.createElement("aside");
-    focusPanel.className = "wz-aircraft-focus-panel is-visible";
-    focusPanel.style.left = "50%";
-    focusPanel.style.top = "126px";
-    focusPanel.style.padding = "1rem";
-    focusPanel.setAttribute("aria-label", "Focused aircraft map controls");
-
-    const title = document.createElement("div");
-    title.className = "wz-aircraft-focus-panel__title";
-
-
-
-    const metrics = document.createElement("div");
-    metrics.className = "wz-aircraft-focus-panel__metrics";
-    metrics.dataset.aircraftFocusMetrics = "1";
-
-
-
-
-
-    focusPanel.append(title, metrics);
-
-    const controls = document.createElement("div");
-    controls.className = "wz-aircraft-focus-panel__controls";
-
-    const btnMap3d = document.createElement("button");
-    btnMap3d.type = "button";
-    btnMap3d.className = "wz-aircraft-focus-panel__mode";
-    btnMap3d.dataset.focusMapMode = "plain";
-    btnMap3d.textContent = "3D";
-    btnMap3d.setAttribute("aria-label", "Use plain 3D map");
+    const focusPanel = cloneComponentTemplate("tpl-wz-track-focus");
+    focusPanel.classList.add("wz-aircraft-information");
+    const btnMap3d = focusPanel.querySelector("[data-focus-map-mode=\"plain\"]");
     btnMap3d.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -4702,12 +4675,7 @@ function ensureLiveTrackOverlayRoot(viewer) {
             });
     });
 
-    const btnTerrain = document.createElement("button");
-    btnTerrain.type = "button";
-    btnTerrain.className = "wz-aircraft-focus-panel__mode";
-    btnTerrain.dataset.focusMapMode = "terrain";
-    btnTerrain.textContent = "TER";
-    btnTerrain.setAttribute("aria-label", "Use 3D terrain elevation map");
+    const btnTerrain = focusPanel.querySelector("[data-focus-map-mode=\"terrain\"]");
     btnTerrain.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -4730,34 +4698,20 @@ function ensureLiveTrackOverlayRoot(viewer) {
             });
     });
 
-    const btnContour = document.createElement("button");
-    btnContour.type = "button";
-    btnContour.className = "wz-aircraft-focus-panel__mode";
-    btnContour.dataset.focusMapMode = "contour";
-    btnContour.textContent = "CTR";
-    btnContour.setAttribute("aria-label", "Use contour terrain map");
+    const btnContour = focusPanel.querySelector("[data-focus-map-mode=\"contour\"]");
     btnContour.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
         void enableFocusedLiveTrackContourMode({ reason: "aircraft-focus-contour" });
     });
 
-    const unfocusButton = document.createElement("button");
-    unfocusButton.type = "button";
-    unfocusButton.className = "wz-aircraft-focus-panel__unfocus";
-    unfocusButton.textContent = "Unlock";
-    unfocusButton.setAttribute("aria-label", "Unlock aircraft");
+    const unfocusButton = focusPanel.querySelector(".wz-aircraft-focus-panel__unfocus");
     unfocusButton.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
         clearLiveTrackSelection({ duration: 0.95, focusFlyOut: true });
     });
 
-    controls.appendChild(btnMap3d);
-    controls.appendChild(btnTerrain);
-    controls.appendChild(btnContour);
-    controls.appendChild(unfocusButton);
-    focusPanel.appendChild(controls);
     root.appendChild(focusPanel);
 
     host.appendChild(root);

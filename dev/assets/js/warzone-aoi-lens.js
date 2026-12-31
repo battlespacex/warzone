@@ -1,4 +1,5 @@
 // File Path: /assets/js/warzone-aoi-lens.js
+import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { groundPriority } from "./warzone-render-priority.js";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
@@ -219,10 +220,7 @@ function activateEnabledAoi() {
     startAoiAircraftFreeze();
     document.body.classList.add("is-aoi-lens-active");
     setButtonState(true);
-    setPanelBody(`
-        <div class="wz-aoi-status wz-aoi-status--scan">Drag across the map to draw an AOI box.</div>
-        <div class="wz-aoi-empty">Release to scan. Press Esc to cancel. After the scan, click a corner handle to arm it, then drag to resize the AOI.</div>
-    `);
+    setPanelBody("tpl-wz-aoi-draw");
     if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches
         && !state.panel?.classList.contains("is-collapsed")) {
         state.panel?.querySelector("[data-panel-collapse]")?.click();
@@ -249,12 +247,7 @@ function clearAoi({ keepPanel = true } = {}) {
     state.viewer?.scene?.requestRender?.();
     if (keepPanel) {
         showPanel();
-        setPanelBody(`
-            <div class="wz-aoi-empty">AOI cleared. Draw a new area when ready.</div>
-            <button type="button" class="btn-primary wz-aoi-redraw-btn" data-aoi-redraw>
-                Draw AOI
-            </button>
-        `);
+        setPanelBody("tpl-wz-aoi-cleared");
     }
 }
 
@@ -308,10 +301,7 @@ function onPointerDown(event) {
             state.armedVertexIndex = vertexIndex;
             state.editVertexIndex = -1;
             drawSelection(state.polygon);
-            setPanelBody(`
-                <div class="wz-aoi-status wz-aoi-status--scan">Corner handle armed.</div>
-                <div class="wz-aoi-empty">Drag the highlighted handle to resize the AOI. Click it again to cancel editing.</div>
-            `);
+            setPanelBody("tpl-wz-aoi-corner");
             consumePointerEvent(event);
             return;
         }
@@ -379,7 +369,7 @@ async function onPointerUp(event) {
     const polygon = rectangleToPolygon(state.start, state.current);
     if (!isDrawablePolygon(polygon)) {
         drawPreview([]);
-        setPanelBody(`<div class="wz-aoi-empty">AOI was too small. Drag a larger area to scan.</div>`);
+        setPanelBody("tpl-wz-aoi-too-small");
         return;
     }
     state.active = false;
@@ -673,10 +663,10 @@ async function renderSummary(polygon) {
     const regionId = getActiveRegion()?.id;
     const lens = getActiveLens();
     showPanel();
-    setPanelBody(`<div class="wz-aoi-status wz-aoi-status--scan">Scanning current StratOps layers...</div>`);
+    setPanelBody("tpl-wz-aoi-scanning");
     const summary = await buildSummary(polygon, generation);
     if (generation !== state.scanGeneration || regionId !== getActiveRegion()?.id || lens !== getActiveLens()) return null;
-    setPanelBody(renderSummaryHtml(summary));
+    setPanelBody(renderSummaryContent(summary));
     return summary;
 }
 
@@ -687,7 +677,7 @@ function canRefreshRegionalResults() {
 function invalidateRegionalResults() {
     state.scanGeneration += 1;
     if (canRefreshRegionalResults()) {
-        setPanelBody('<div class="wz-aoi-status wz-aoi-status--scan">Loading regional event data.</div>');
+        setPanelBody("tpl-wz-aoi-loading");
     }
 }
 
@@ -946,77 +936,74 @@ function buildOperationalReadout({ events, coverage, severity, aircraft, naval, 
     return parts.join(" ");
 }
 
-function renderSummaryHtml(summary) {
-    const center = summary.center ? `${formatCoord(summary.center.lat)} / ${formatCoord(summary.center.lon)}` : "Unknown";
-    return `
-        <div class="wz-aoi-grid">
-            ${metric("Center", center)}
-            ${metric("Area", `${Math.round(summary.areaKm2).toLocaleString()} km2`)}
-            ${metric("Events", summary.events.length || (summary.coverage ? "—" : 0))}
-            ${metric("Highest", cleanLabel(summary.severity))}
-        </div>
-        <div class="wz-aoi-readout">${escapeHtml(summary.readout)}</div>
-        ${section("Timeline", renderTimeline(summary.timeline, summary.coverage))}
-        ${section("Events", renderGroups(summary.grouped, summary.coverage))}
-        ${section("Assets", renderAssets(summary))}
-        ${section("Strategic Locations", renderBases(summary.bases))}
-    `;
-}
+function renderSummaryContent(summary) {
+    const content = cloneComponentFragment("tpl-wz-aoi-results");
+    const center = summary.center ? formatCoord(summary.center.lat) + " / " + formatCoord(summary.center.lon) : "Unknown";
+    for (const [key, value] of Object.entries({
+        center, area: Math.round(summary.areaKm2).toLocaleString() + " km2",
+        count: summary.events.length || (summary.coverage ? "—" : 0),
+        severity: cleanLabel(summary.severity), readout: summary.readout,
+    })) componentField(content, key).textContent = value;
 
-function metric(label, value) {
-    return `<div class="wz-aoi-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
-}
+    const timeline = componentField(content, "timeline");
+    if (summary.timeline.some(item => item.count)) {
+        timeline.firstElementChild.append(...summary.timeline.map(item => {
+            const row = cloneComponentTemplate("tpl-wz-aoi-timeline-row");
+            row.firstElementChild.textContent = item.count;
+            row.append(document.createTextNode(item.label));
+            return row;
+        }));
+    } else showAoiEmpty(timeline, summary.coverage || "No timestamped AOI events in tracked windows.");
 
-function section(title, body) {
-    return `
-        <section class="wz-aoi-section">
-            <h3>${escapeHtml(title)}</h3>
-            <div class="wz-aoi-section__body">${body}</div>
-        </section>
-    `;
-}
+    const groups = componentField(content, "groups");
+    const kinds = ["severity", "source", "type"];
+    if (kinds.some(kind => summary.grouped[kind].length)) {
+        for (const kind of kinds) {
+            const rows = summary.grouped[kind];
+            const list = componentField(groups, kind + "-rows");
+            if (!rows.length) list.append(cloneComponentTemplate("tpl-wz-aoi-group-empty"));
+            else list.append(...rows.map(item => {
+                const row = cloneComponentTemplate("tpl-wz-aoi-group-row");
+                row.firstElementChild.textContent = item.count;
+                row.prepend(document.createTextNode(item.label + " "));
+                return row;
+            }));
+        }
+    } else showAoiEmpty(groups, summary.coverage || "No eligible mapped reports in the loaded regional data.");
 
-function renderTimeline(timeline, coverage) {
-    if (!timeline.some((item) => item.count)) return `<p class="wz-aoi-empty">${escapeHtml(coverage || "No timestamped AOI events in tracked windows.")}</p>`;
-    return `<div class="wz-aoi-timeline">${timeline.map((item) => `<span><b>${escapeHtml(item.count)}</b>${escapeHtml(item.label)}</span>`).join("")}</div>`;
-}
-
-function renderGroups(grouped, coverage) {
-    const groups = [
-        ["Severity", grouped.severity],
-        ["Source", grouped.source],
-        ["Type", grouped.type],
+    const assets = componentField(content, "assets");
+    const names = [
+        ...summary.aircraft.matches.slice(0, 5).map(track => assetName(track, "Aircraft")),
+        ...summary.naval.matches.slice(0, 5).map(vessel => assetName(vessel, "Vessel")),
     ];
-    if (!groups.some(([, rows]) => rows.length)) return `<p class="wz-aoi-empty">${escapeHtml(coverage || "No eligible mapped reports in the loaded regional data.")}</p>`;
-    return groups.map(([label, rows]) => `
-        <div class="wz-aoi-group">
-            <span>${escapeHtml(label)}</span>
-            <div>${rows.length ? rows.map((row) => `<em>${escapeHtml(row.label)} <b>${escapeHtml(row.count)}</b></em>`).join("") : "<em>None</em>"}</div>
-        </div>
-    `).join("");
+    if (names.length || summary.routes) {
+        componentField(assets, "aircraft-count").textContent = summary.aircraft.matches.length;
+        componentField(assets, "naval-count").textContent = summary.naval.matches.length;
+        componentField(assets, "routes").textContent = summary.routes;
+        const list = assets.querySelector("ul");
+        if (names.length) list.append(...names.map(name => {
+            const row = cloneComponentTemplate("tpl-wz-aoi-asset-row");
+            row.textContent = name;
+            return row;
+        }));
+        else list.remove();
+    } else showAoiEmpty(assets, "No active aircraft/naval contacts inside or near this AOI.");
+
+    const bases = componentField(content, "bases");
+    if (summary.bases.length) bases.firstElementChild.append(...summary.bases.slice(0, 8).map(base => {
+        const row = cloneComponentTemplate("tpl-wz-aoi-base-row");
+        row.querySelector("strong").textContent = base.name || "Known location";
+        row.querySelector("span").textContent = base.typeLabel || base.type || base.country || "";
+        return row;
+    }));
+    else showAoiEmpty(bases, "No known strategic locations inside this AOI.");
+    return content;
 }
 
-function renderAssets(summary) {
-    const rows = [
-        ...summary.aircraft.matches.slice(0, 5).map((track) => assetName(track, "Aircraft")),
-        ...summary.naval.matches.slice(0, 5).map((vessel) => assetName(vessel, "Vessel")),
-    ];
-    if (!rows.length && !summary.routes) return `<p class="wz-aoi-empty">No active aircraft/naval contacts inside or near this AOI.</p>`;
-    return `
-        <div class="wz-aoi-asset-counts">
-            <span>${summary.aircraft.matches.length} aircraft near</span>
-            <span>${summary.naval.matches.length} naval near</span>
-            <span>${summary.routes} route crossings</span>
-        </div>
-        ${rows.length ? `<ul class="wz-aoi-list">${rows.map((name) => `<li>${escapeHtml(name)}</li>`).join("")}</ul>` : ""}
-    `;
-}
-
-function renderBases(bases) {
-    if (!bases.length) return `<p class="wz-aoi-empty">No known strategic locations inside this AOI.</p>`;
-    return `<ul class="wz-aoi-list">${bases.slice(0, 8).map((base) => `
-        <li><strong>${escapeHtml(base.name || "Known location")}</strong><span>${escapeHtml(base.typeLabel || base.type || base.country || "")}</span></li>
-    `).join("")}</ul>`;
+function showAoiEmpty(container, message) {
+    const empty = cloneComponentTemplate("tpl-wz-aoi-empty");
+    empty.textContent = message;
+    container.replaceChildren(empty);
 }
 
 function assetName(item, fallback) {
@@ -1033,15 +1020,6 @@ function formatCoord(value) {
 
 function safeArray(value) {
     return Array.isArray(value) ? value : [];
-}
-
-function escapeHtml(value) {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#039;");
 }
 
 function ensurePanel() {
@@ -1092,9 +1070,9 @@ function hidePanel() {
     syncToolbarAvailability();
 }
 
-function setPanelBody(html) {
+function setPanelBody(view) {
     if (!state.panelBody) return;
-    state.panelBody.innerHTML = html;
+    state.panelBody.replaceChildren(typeof view === "string" ? cloneComponentFragment(view) : view);
     state.panelBody.querySelector("[data-aoi-redraw]")?.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();

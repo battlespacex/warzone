@@ -1,6 +1,6 @@
-<!-- Replay widgets: shared Milbase panel structure. The outer wrapper owns shadow and positioning. -->
+<!-- Replay widgets share a popup frame and the clipped map-details panel structure. -->
 <template id="tpl-wz-reported-area">
-    <section class="wz-reported-area-widget" aria-label="Reported area">
+    <section class="wz-reported-area-widget wz-popup" aria-label="Reported area">
         <div class="wz-widget-milbase">
             <header class="wz-widget-header">
                 <div class="wz-widget-kicker">
@@ -29,7 +29,7 @@
 </template>
 
 <template id="tpl-wz-replay-report-context">
-    <section class="wz-replay-report-context" aria-label="Reported event context">
+    <section class="wz-replay-report-context wz-popup" aria-label="Reported event context">
         <div class="wz-widget-milbase">
             <header class="wz-widget-header">
                 <div class="wz-widget-kicker">
@@ -50,7 +50,7 @@
 </template>
 
 <template id="tpl-wz-replay-playback-notice">
-    <div class="wz-replay-playback-notice">
+    <div class="wz-replay-playback-notice wz-popup">
         <div class="wz-widget-milbase wz-replay-notice-panel">
             <header class="wz-widget-header">
                 <div class="wz-widget-kicker">

@@ -6,6 +6,8 @@
 //  - Zoom-level labels (vessel name + class)
 //  - Click → short-lived X-lines targeting reticle
 //  - Naval Tracker widget list with live positions
+import { cloneComponentTemplate } from "./warzone-component-templates.js";
+import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
 import * as Cesium from "cesium";
 import { readRenderPriority } from "./warzone-render-priority.js";
 import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
@@ -2104,22 +2106,17 @@ function ensureNavalOverlayRoot(viewer) {
         root.appendChild(arm);
     });
 
-    const focusPanel = document.createElement("aside");
-    focusPanel.className = "wz-aircraft-focus-panel is-visible";
-    focusPanel.style.left = "50%";
-    focusPanel.style.top = "126px";
-    focusPanel.style.padding = ".45rem";
-    focusPanel.setAttribute("aria-label", "Focused naval map controls");
-
-    const controls = document.createElement("div");
-    controls.className = "wz-aircraft-focus-panel__controls";
-
-    const btnMap3d = document.createElement("button");
-    btnMap3d.type = "button";
-    btnMap3d.className = "wz-aircraft-focus-panel__mode";
-    btnMap3d.dataset.navalFocusMapMode = "plain";
-    btnMap3d.textContent = "3D";
-    btnMap3d.setAttribute("aria-label", "Use plain 3D map");
+    const focusPanel = cloneComponentTemplate("tpl-wz-track-focus");
+    focusPanel.classList.add("wz-naval-information");
+    focusPanel.setAttribute("aria-label", focusPanel.dataset.navalLabel);
+    focusPanel.querySelector(".wz-aircraft-focus-panel__title").remove();
+    focusPanel.querySelector("[data-aircraft-focus-metrics]").remove();
+    focusPanel.querySelector("[data-focus-map-mode=\"terrain\"]").remove();
+    focusPanel.querySelectorAll("[data-focus-map-mode]").forEach(button => {
+        button.dataset.navalFocusMapMode = button.dataset.focusMapMode;
+        delete button.dataset.focusMapMode;
+    });
+    const btnMap3d = focusPanel.querySelector("[data-naval-focus-map-mode=\"plain\"]");
     btnMap3d.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -2138,12 +2135,7 @@ function ensureNavalOverlayRoot(viewer) {
             .finally(() => { if (isCurrent()) syncNavalOverlayModeButtons(); });
     });
 
-    const btnContour = document.createElement("button");
-    btnContour.type = "button";
-    btnContour.className = "wz-aircraft-focus-panel__mode";
-    btnContour.dataset.navalFocusMapMode = "contour";
-    btnContour.textContent = "CTR";
-    btnContour.setAttribute("aria-label", "Use contour terrain map");
+    const btnContour = focusPanel.querySelector("[data-naval-focus-map-mode=\"contour\"]");
     btnContour.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -2166,21 +2158,14 @@ function ensureNavalOverlayRoot(viewer) {
             .finally(() => { if (isCurrent()) syncNavalOverlayModeButtons(); });
     });
 
-    const unfocusButton = document.createElement("button");
-    unfocusButton.type = "button";
-    unfocusButton.className = "wz-aircraft-focus-panel__unfocus";
-    unfocusButton.textContent = "Unlock";
-    unfocusButton.setAttribute("aria-label", "Unlock naval asset");
+    const unfocusButton = focusPanel.querySelector(".wz-aircraft-focus-panel__unfocus");
+    unfocusButton.setAttribute("aria-label", unfocusButton.dataset.navalLabel);
     unfocusButton.addEventListener("click", (event) => {
         event.preventDefault();
         event.stopPropagation();
         clearNavalSelection();
     });
 
-    controls.appendChild(btnMap3d);
-    controls.appendChild(btnContour);
-    controls.appendChild(unfocusButton);
-    focusPanel.appendChild(controls);
     root.appendChild(focusPanel);
 
     host.appendChild(root);
@@ -3917,115 +3902,36 @@ function updateNavalWidgetCard(card, vessel, selectedKey = "") {
     card.dataset.trackKey = String(vessel.track_key || "");
     // card.style.cursor = isFocusDisabled ? "default" : "pointer";
 
-    let top = card.querySelector(".wz-naval-item__top");
-    let titleEl = card.querySelector(".wz-naval-item__title");
-    let timeEl = card.querySelector(".wz-naval-item__time");
-    let meta = card.querySelector(".wz-naval-item__meta");
-    let stats = card.querySelector(".wz-naval-item__stats");
-    let foot = card.querySelector(".wz-naval-item__foot");
-    let actionBtn = card.querySelector(".wz-naval-action");
-
-    if (!top) {
-        top = document.createElement("div");
-        top.className = "wz-naval-item__top";
-        titleEl = document.createElement("strong");
-        titleEl.className = "wz-naval-item__title";
-        timeEl = document.createElement("span");
-        timeEl.className = "wz-naval-item__time";
-        top.appendChild(titleEl);
-        top.appendChild(timeEl);
-        card.appendChild(top);
-    }
-    if (!meta) {
-        meta = document.createElement("div");
-        meta.className = "wz-naval-item__meta";
-        meta.appendChild(document.createElement("span"));
-        meta.appendChild(document.createElement("span"));
-        card.appendChild(meta);
-    }
-    if (!stats) {
-        stats = document.createElement("div");
-        stats.className = "wz-naval-item__stats";
-        stats.appendChild(document.createElement("span"));
-        stats.appendChild(document.createElement("span"));
-        stats.appendChild(document.createElement("span"));
-        card.appendChild(stats);
-    }
-    if (!foot) {
-        foot = document.createElement("div");
-        foot.className = "wz-naval-item__foot";
-        card.appendChild(foot);
-    }
-    if (!actionBtn) {
-        actionBtn = document.createElement("button");
-        actionBtn.type = "button";
-        actionBtn.className = "wz-naval-action btn-primary";
-        actionBtn.appendChild(document.createElement("span"));
-        actionBtn.appendChild(document.createTextNode(""));
-        foot.appendChild(actionBtn);
-    }
-
-    titleEl = card.querySelector(".wz-naval-item__title");
-    timeEl = card.querySelector(".wz-naval-item__time");
-    actionBtn = card.querySelector(".wz-naval-action");
-    foot.querySelector(".wz-naval-item__provenance")?.remove();
+    const { meta, details, stats, time: timeEl, indicator: statusWrap, titleText, action: actionBtn, collapse } =
+        ensureTrackerRowParts(card, "naval");
+    card.querySelector(".wz-naval-item__provenance")?.remove();
     card.querySelector(".wz-aircraft-badge")?.remove();
-
-    let statusWrap = titleEl.querySelector(".wz-naval-title__status");
-    let statusIcon = statusWrap?.querySelector(".static-icon.stratops-ico-status-1") || null;
-    let titleText = titleEl.querySelector(".wz-naval-title__text");
-    if (!statusWrap) {
-        statusWrap = document.createElement("span");
-        statusWrap.className = "wz-naval-title__status is-active";
-        statusWrap.setAttribute("aria-hidden", "true");
-        statusIcon = document.createElement("span");
-        statusIcon.className = "static-icon stratops-ico-status-1";
-        statusIcon.setAttribute("aria-hidden", "true");
-        statusWrap.appendChild(statusIcon);
-        titleEl.appendChild(statusWrap);
-    }
     statusWrap.classList.toggle("is-active", status === "LIVE");
     statusWrap.classList.toggle("is-ended", status !== "LIVE");
     statusWrap.title = status;
-    if (!titleText) {
-        titleText = document.createElement("span");
-        titleText.className = "wz-naval-title__text";
-        titleEl.appendChild(titleText);
-    }
     titleText.textContent = String(name || "Unknown Vessel").toUpperCase();
     timeEl.textContent = timeLabel;
 
     const metaSpans = meta.querySelectorAll("span");
     if (metaSpans[0]) {
-        metaSpans[0].dataset.label = "Category";
         metaSpans[0].textContent = detailLabel;
     }
     if (metaSpans[1]) {
-        metaSpans[1].dataset.label = "Force";
         metaSpans[1].textContent = affiliationLabel;
     }
     const statSpans = stats.querySelectorAll("span");
     if (statSpans[0]) {
-        statSpans[0].dataset.label = "Speed";
         statSpans[0].textContent = String(speedLabel || "").toUpperCase();
     }
     if (statSpans[1]) {
-        statSpans[1].dataset.label = "Heading";
         statSpans[1].textContent = String(headingLabel || "").toUpperCase();
     }
     if (statSpans[2]) {
-        statSpans[2].dataset.label = "Position";
         statSpans[2].textContent = String(coordLabel || "").toUpperCase();
     }
 
 
     // Full AIS details live inside the focused vessel card, not on the globe.
-    let details = card.querySelector(".wz-naval-technical-details");
-    if (!details) {
-        details = document.createElement("div");
-        details.className = "wz-naval-technical-details";
-        card.insertBefore(details, foot);
-    }
     details.hidden = !expanded;
     details.style.display = expanded ? "flex" : "none";
     if (expanded) {
@@ -4087,19 +3993,10 @@ function updateNavalWidgetCard(card, vessel, selectedKey = "") {
         ]);
     }
 
-    let collapse = foot.querySelector("[data-naval-details-toggle]");
-    if (!collapse) {
-        collapse = document.createElement("button");
-        collapse.type = "button";
-        collapse.className = "btn-secondary white";
-        collapse.innerHTML = '<span aria-hidden="true"></span>';
-        foot.appendChild(collapse);
-    }
-
     collapse.dataset.navalDetailsToggle = String(vessel.track_key || "");
     collapse.hidden = !isSelected;
     collapse.style.display = isSelected ? "" : "none";
-    collapse.textContent = expanded ? "Collapse" : "Expand";
+    collapse.textContent = expanded ? collapse.dataset.collapseLabel : collapse.dataset.expandLabel;
     collapse.setAttribute("aria-expanded", String(expanded));
     actionBtn.disabled = isFocusDisabled;
     actionBtn.setAttribute("aria-disabled", isFocusDisabled ? "true" : "false");
@@ -4107,11 +4004,7 @@ function updateNavalWidgetCard(card, vessel, selectedKey = "") {
     actionBtn.hidden = isFocusDisabled && !isSelected;
     actionBtn.style.display = actionBtn.hidden ? "none" : "";
     actionBtn.dataset.navalTrackToggle = String(vessel.track_key || "");
-    const actionIcon = actionBtn.querySelector("span") || document.createElement("span");
-    if (!actionIcon.parentNode) {
-        actionBtn.appendChild(actionIcon);
-        actionBtn.appendChild(document.createTextNode(""));
-    }
+    const actionIcon = actionBtn.querySelector("span");
     actionIcon.setAttribute("aria-hidden", "true");
     const actionLabel = isSelected ? "Unfocus" : "Focus";
     if (!actionIcon.nextSibling) {
@@ -4179,7 +4072,7 @@ export function renderNavalTrackerWidget(options = {}) {
         const vesselKey = String(vessel.track_key || "");
         let card = existingCardMap.get(vesselKey) || null;
         if (!card) {
-            card = document.createElement("article");
+            card = createTrackerRow("naval");
             card.addEventListener("click", (event) => {
                 const trackKey = String(card.dataset.trackKey || "");
                 const detailsToggle = event.target.closest("[data-naval-details-toggle]");

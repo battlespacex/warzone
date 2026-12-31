@@ -1,4 +1,5 @@
 // File Path: /assets/js/warzone-hotspots.js
+import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { mountEventReplayAction } from "./warzone-event-replay.js";
 import { requestSharedSceneRender } from "./warzone-animation-scheduler.js";
@@ -1040,10 +1041,7 @@ function createActivityStackElements(rootEl) {
     lineEl.className = "wzhs-stack-line";
     lineEl.hidden = true;
     rootEl.appendChild(lineEl);
-    const stackEl = document.createElement("aside");
-    stackEl.className = "wzhs-activity-stack";
-    stackEl.setAttribute("aria-label", "Local activity summary");
-    stackEl.hidden = true;
+    const stackEl = cloneComponentTemplate("tpl-wz-regional-summary");
     rootEl.appendChild(stackEl);
     return { stackEl, lineEl, signature: "", height: 0, side: "", groupIds: [] };
 }
@@ -1120,26 +1118,25 @@ function renderActivityStack(stackNode, model, group, viewport) {
     const stackEl = stackNode.stackEl;
     if (signature !== stackNode.signature) {
         const trendArrow = model.trend?.state === "INCREASING" ? "↑" : model.trend?.state === "DECREASING" ? "↓" : "→";
-        stackEl.innerHTML = `
-            <header class="wzhs-activity-stack__header">
-                <span>${escapeHtml(sanitizeText(model.area_label))}</span>
-                <strong>${escapeHtml(model.total_event_count)} ${model.total_event_count === 1 ? "EVENT" : "EVENTS"}</strong>
-            </header>
-            <div class="wzhs-activity-stack__entries">
-                ${model.entries.map((entry) => `
-                    <div class="wzhs-activity-stack__entry" data-severity="${escapeHtml(entry.severity)}">
-                        <span class="wzhs-activity-stack__number">${escapeHtml(entry.number)}</span>
-                        <div class="wzhs-activity-stack__entry-copy">
-                            <strong>${escapeHtml(sanitizeText(entry.locality))}</strong>
-                            <span>${escapeHtml(entry.event_count)} ${entry.event_count === 1 ? "EVENT" : "EVENTS"}${entry.domains.length ? ` · ${escapeHtml(entry.domains.join(" / "))}` : ""}</span>
-                            ${entry.latest_event_time ? `<small>Latest ${escapeHtml(timeAgo(entry.latest_event_time))}</small>` : ""}
-                        </div>
-                    </div>`).join("")}
-            </div>
-            <footer class="wzhs-activity-stack__footer">
-                ${model.trend ? `<span>TREND <strong>${escapeHtml(model.trend.state)} ${trendArrow}</strong></span>` : ""}
-                <span><strong>${escapeHtml(model.verified_count)} / ${escapeHtml(model.total_event_count)}</strong> ${escapeHtml(model.verification_label)}</span>
-            </footer>`;
+        componentField(stackEl, "area").textContent = sanitizeText(model.area_label);
+        componentField(stackEl, "count").textContent = model.total_event_count + (model.total_event_count === 1 ? " EVENT" : " EVENTS");
+        componentField(stackEl, "trend-row").hidden = !model.trend;
+        componentField(stackEl, "trend").textContent = model.trend ? model.trend.state + " " + trendArrow : "";
+        componentField(stackEl, "verified").textContent = model.verified_count + " / " + model.total_event_count;
+        componentField(stackEl, "verification").textContent = model.verification_label;
+        const entries = model.entries.map(entry => {
+            const row = cloneComponentTemplate("tpl-wz-regional-summary-row");
+            row.dataset.severity = entry.severity;
+            componentField(row, "number").textContent = entry.number;
+            componentField(row, "locality").textContent = sanitizeText(entry.locality);
+            const count = entry.event_count + (entry.event_count === 1 ? " EVENT" : " EVENTS");
+            componentField(row, "count").textContent = entry.domains.length ? count + " · " + entry.domains.join(" / ") : count;
+            const latest = componentField(row, "latest");
+            if (entry.latest_event_time) latest.textContent = "Latest " + timeAgo(entry.latest_event_time);
+            else latest.remove();
+            return row;
+        });
+        stackEl.querySelector(".wzhs-activity-stack__entries").replaceChildren(...entries);
         stackNode.signature = signature;
         stackNode.height = 0;
     }
@@ -1209,29 +1206,32 @@ function stackVisible(clusters, overlapPx, maxPer) {
     return out;
 }
 // ─── DOM builders ─────────────────────────────────────────────────────────────
-function buildExpandedHTML(cluster) {
-    const items = dedupeDisplayItems(cluster?.items || []);
-    if (!items.length) {
-        return `<div class="wzhs-item wzhs-item--headline"><strong class="wzhs-item__title">No current headlines</strong></div>`;
-    }
-    return items.map((e, index) => {
-        const title = sanitizeText(e.__displayTitle || eventHeadline(e));
-        const severityClass = getPlatformSeverityClass(e.severity || "medium");
-        const severityLabel = sanitizeText(getPlatformSeverityLabel(e.severity, "Medium"));
-        const subline = sanitizeText(e.__displaySubline || eventSubline(e));
-        const itemTime = sanitizeText(timeAgo(e.occurred_at));
-        return `<button type="button" class="wzhs-item wzhs-item--headline wzhs-item--button" data-hotspot-event-index="${index}">
-            <div class="wzhs-item__row">
-                <span class="wzhs-item__sev wzhs-item__sev--${escapeHtml(severityClass)}" data-severity="${escapeHtml(severityClass)}">${escapeHtml(severityLabel)}</span>
-                ${itemTime ? `<span class="wzhs-item__time">${escapeHtml(itemTime)}</span>` : ""}
-            </div>
-            <strong class="wzhs-item__title">${escapeHtml(title)}</strong>
-            ${subline ? `<span class="wzhs-item__loc">${escapeHtml(subline)}</span>` : ""}
-        </button>`;
-    }).join("");
+function buildExpandedRows(items) {
+    if (!items.length) return [cloneComponentTemplate("tpl-wz-event-cluster-empty")];
+    return items.map((event, index) => {
+        const row = cloneComponentTemplate("tpl-wz-event-cluster-headline");
+        const severityClass = getPlatformSeverityClass(event.severity || "medium");
+        const severity = componentField(row, "severity");
+        severity.classList.add("wzhs-item__sev--" + severityClass);
+        severity.dataset.severity = severityClass;
+        severity.textContent = sanitizeText(getPlatformSeverityLabel(event.severity, "Medium"));
+        row.dataset.hotspotEventIndex = index;
+        componentField(row, "title").textContent = sanitizeText(event.__displayTitle || eventHeadline(event));
+        const time = componentField(row, "time");
+        const itemTime = sanitizeText(timeAgo(event.occurred_at));
+        if (itemTime) time.textContent = itemTime;
+        else time.remove();
+        const location = componentField(row, "location");
+        const subline = sanitizeText(event.__displaySubline || eventSubline(event));
+        if (subline) location.textContent = subline;
+        else location.remove();
+        return row;
+    });
 }
 function createCardEl(cluster, onToggle) {
-    const root = document.createElement("div");
+    const root = cloneComponentTemplate("tpl-wz-event-cluster-summary");
+    const detail = root.querySelector(".wzhs__detail");
+    const detailLocation = componentField(detail, "location");
     let activeCluster = cluster;
     root.dataset.clusterId = cluster.id;
     root.__clusterItems = dedupeDisplayItems(cluster?.items || []);
@@ -1270,7 +1270,7 @@ function createCardEl(cluster, onToggle) {
         const isFresh = cluster.items.some((item) => isRecentActivity(item?.occurred_at));
         root.__clusterItems = dedupeDisplayItems(cluster?.items || []);
         root.className = [
-            "wzhs",
+            "wz-summary", "wzhs",
             `wzhs--${cluster.cat}`,
             `wzhs--sev-${cluster.sev}`,
             isFresh ? "wzhs--fresh" : "",
@@ -1280,29 +1280,18 @@ function createCardEl(cluster, onToggle) {
         ].filter(Boolean).join(" ");
         root.dataset.category = categoryDataValue(cluster.cat);
         root.dataset.severity = getPlatformSeverityClass(cluster.sev);
-        root.innerHTML = `
-            <div class="wzhs__body">
-                <button type="button" class="wzhs__top" data-hotspot-toggle>
-                    <div class="wzhs__title">
-                        <div class="wzhs__icon static-icon">
-                            <span class="${cluster.icon}" aria-hidden="true"></span>
-                        </div>
-                        <span class="wzhs__count">${escapeHtml(cluster.count)}</span>
-                        <span class="wzhs__label">${escapeHtml(label)}</span>
-                    </div>
-                    <span class="wzhs__arr static-icon">
-                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                    </span>
-                </button>
-                ${isExpanded ? `
-                <div class="wzhs__detail">
-                    <div class="wzhs__header">
-                        ${loc ? `<span class="wzhs__loc">${escapeHtml(loc)}</span>` : ""}
-                        <span class="wzhs__time">${escapeHtml(time)}</span>
-                    </div>
-                    <div class="wzhs__items">${buildExpandedHTML(cluster)}</div>
-                </div>` : ""}
-            </div>`;
+        componentField(root, "icon").className = cluster.icon;
+        componentField(root, "count").textContent = cluster.count;
+        componentField(root, "label").textContent = label;
+        if (isExpanded) {
+            root.querySelector(".wzhs__body").append(detail);
+            detailLocation.hidden = !loc;
+            detailLocation.textContent = loc;
+            componentField(detail, "time").textContent = time;
+            detail.querySelector(".wzhs__items").replaceChildren(...buildExpandedRows(root.__clusterItems));
+        } else {
+            detail.remove();
+        }
         root.__wzCardRenderSignature = getRenderSignature(cluster, isExpanded);
     }
     refreshContent(false);

@@ -1,3 +1,5 @@
+import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
+import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 import { mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
 import { createCountryStatusClassifier, countryStatusTooltip } from "../../../apps/shared/status-signal-policy.js";
@@ -2409,15 +2411,11 @@ function renderEventPopupSatelliteContext(host, contextValue) {
     const context = normalizeSatelliteContextForPopup(contextValue);
     if (!context) {
         host.hidden = true;
-        host.innerHTML = "";
+        host.replaceChildren();
         return;
     }
     const isAvailable = context.status === "available";
-    const collectionLabel = context.collection === "sentinel-2-l2a"
-        ? "Sentinel-2 L2A"
-        : context.collection === "sentinel-1-grd"
-            ? "Sentinel-1 GRD"
-            : toUiLabel(context.collection, "Observation");
+    const collectionLabel = getSatelliteCollectionLabel(context.collection);
     const relationLabel = formatSatelliteRelation(context.eventTimeRelation);
     const metaRows = [
         `Provider: ${context.provider}`,
@@ -2429,22 +2427,23 @@ function renderEventPopupSatelliteContext(host, contextValue) {
         context.approximateResolution ? `Approx. resolution: ${context.approximateResolution}` : "",
     ].filter(Boolean);
     host.hidden = false;
-    host.innerHTML = `
-        <h4 class="wz-event-popup-satellite__title">Satellite Context</h4>
-        ${isAvailable ? `
-            <img
-                class="wz-event-popup-satellite__image"
-                src="${escapeHtml(context.imageUrl)}"
-                alt="Copernicus satellite context preview"
-                loading="lazy"
-                decoding="async">
-        ` : `<div class="wz-event-popup-satellite__status">Satellite context is being prepared.</div>`}
-        <div class="wz-event-popup-satellite__meta">
-            ${metaRows.map((row) => `<span>${escapeHtml(row)}</span>`).join("")}
-        </div>
-        <p class="wz-event-popup-satellite__note">${escapeHtml(context.disclaimer)}</p>
-        ${context.radarDisclaimer ? `<p class="wz-event-popup-satellite__note">${escapeHtml(context.radarDisclaimer)}</p>` : ""}
-    `;
+    const content = cloneComponentFragment("tpl-wz-event-satellite");
+    const image = content.querySelector("img");
+    if (isAvailable) {
+        image.src = context.imageUrl;
+        content.querySelector(".wz-event-popup-satellite__status").remove();
+    } else image.remove();
+    const meta = content.querySelector(".wz-event-popup-satellite__meta");
+    for (const value of metaRows) {
+        const row = document.createElement("span");
+        row.textContent = value;
+        meta.append(row);
+    }
+    componentField(content, "disclaimer").textContent = context.disclaimer;
+    const radarDisclaimer = componentField(content, "radar-disclaimer");
+    if (context.radarDisclaimer) radarDisclaimer.textContent = context.radarDisclaimer;
+    else radarDisclaimer.remove();
+    host.replaceChildren(content);
 }
 function debugSatelliteImagery(message, detail = null) {
     if (window.__stratopsDebugSatelliteImagery !== true) return;
@@ -2469,43 +2468,7 @@ function ensureSatelliteImageryViewer() {
     let viewer = document.getElementById("wz-satellite-imagery-viewer");
     if (viewer) return viewer;
 
-    viewer = document.createElement("section");
-    viewer.id = "wz-satellite-imagery-viewer";
-    viewer.className = "wz-satellite-imagery-viewer";
-    viewer.hidden = true;
-
-    viewer.setAttribute("role", "dialog");
-    viewer.setAttribute("aria-labelledby", "wz-satellite-imagery-title");
-
-    viewer.innerHTML = `
-        <div class="wz-satellite-imagery-viewer__panel">
-            <div class="panel-container">
-
-                <div class="panel-head wz-satellite-imagery-viewer__head">
-                    <h2>
-                        Satellite Observation
-                    </h2>
-
-                    <div class="panel-actions">
-                        <button
-                            type="button"
-                            class="static-icon"
-                            data-satellite-imagery-close
-                            aria-label="Close satellite observation"
-                            title="Close">
-                            <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                        </button>
-                    </div>
-                </div>
-
-                <div
-                    class="panel-content wz-satellite-imagery-viewer__body"
-                    data-satellite-imagery-body>
-                </div>
-
-            </div>
-        </div>
-    `;
+    viewer = cloneComponentTemplate("tpl-wz-satellite-imagery-viewer");
 
     document.body.appendChild(viewer);
 
@@ -2536,7 +2499,6 @@ export function openSatelliteImageryViewer(detail = {}) {
     const viewer = ensureSatelliteImageryViewer();
     viewer.dataset.stackKind = detail.entityId?.endsWith("-satellite-imagery") ? "focus" : "";
     const body = viewer.querySelector("[data-satellite-imagery-body]");
-    const titleEl = viewer.querySelector("#wz-satellite-imagery-title");
     const title = sanitizeEventPopupText(detail.displayTitle || detail.title || "Satellite observation", "Satellite observation");
     const summary = sanitizeEventPopupText(detail.displaySummary || detail.summary || "", "");
     const location = sanitizeEventPopupText(detail.locationLabel || "", "");
@@ -2576,77 +2538,37 @@ export function openSatelliteImageryViewer(detail = {}) {
         ["Location", location],
         [detail.independentObservation ? "Observation search centre" : "Coordinates", coords],
     ].filter((row) => row[1]);
-    if (titleEl) titleEl.textContent = title;
     if (body) {
-        body.innerHTML = `
-            <!-- TOP LEFT: SATELLITE IMAGE -->
-            <div class="wz-satellite-imagery-viewer__image-wrap">
-                <div
-                    class="wz-satellite-imagery-viewer__status"
-                    data-satellite-imagery-status>
-                    Loading satellite observation...
-                </div>
-                <img
-                    class="wz-satellite-imagery-viewer__image"
-                    ${context.imageUrl ? `src="${escapeHtml(context.imageUrl)}"` : 'hidden'}
-                    alt="Satellite observation for ${escapeHtml(title)}"
-                    loading="eager"
-                    decoding="async"
-                    data-satellite-imagery-image>
-                <div class="wz-satellite-imagery-viewer__image-footer">
-                    <span>${escapeHtml(context.provider || "Copernicus")}</span>
-                    <span>${escapeHtml(collectionLabel)}</span>
-                </div>
-            </div>
-            <div class="wz-satellite-imagery-viewer__content">
-                <div class="wz-satellite-imagery-viewer__event">
-                    <span class="wz-satellite-imagery-viewer__eyebrow">
-                        SATELLITE OBSERVATION
-                    </span>
-                    <h3>${escapeHtml(title)}</h3>
-                    ${summary ? `
-                        <p class="wz-satellite-imagery-viewer__summary">
-                            ${escapeHtml(summary)}
-                        </p>
-                    ` : ""}
-                </div>
-                <dl class="
-                    wz-satellite-imagery-viewer__meta
-                    wz-satellite-imagery-viewer__meta--primary
-                ">
-                    ${primaryMetaRows.map(([label, value]) => `
-                        <div>
-                            <dt>${escapeHtml(label)}</dt>
-                            <dd>${escapeHtml(value)}</dd>
-                        </div>
-                    `).join("")}
-                </dl>
-                <div class="wz-satellite-imagery-viewer__disclaimer">
-                    <span>OBSERVATION NOTICE</span>
-                    <p>${escapeHtml(context.disclaimer)}</p>
-                    ${context.radarDisclaimer
-                ? `<p>${escapeHtml(context.radarDisclaimer)}</p>`
-                : ""}
-                </div>
-                <div class="wz-satellite-imagery-viewer__actions">
-                    <a
-                        href="${escapeHtml(context.imageUrl)}"
-                        download
-                        class="wz-satellite-imagery-viewer__action">
-                        Download Image
-                    </a>
-                </div>
-            </div>
-            <dl class="wz-satellite-imagery-viewer__meta wz-satellite-imagery-viewer__meta--bottom">
-                ${bottomMetaRows.map(([label, value]) => `
-                    <div>
-                        <dt>${escapeHtml(label)}</dt>
-                        <dd>${escapeHtml(value)}</dd>
-                    </div>
-                `).join("")}
-            </dl>
-        `;
-        const image = body.querySelector("[data-satellite-imagery-image]");
+        const content = cloneComponentFragment("tpl-wz-satellite-imagery-body");
+        const image = content.querySelector("[data-satellite-imagery-image]");
+        image.alt = "Satellite observation for " + title;
+        image.hidden = !context.imageUrl;
+        const download = content.querySelector(".wz-satellite-imagery-viewer__action");
+        download.setAttribute("href", context.imageUrl || "");
+        componentField(content, "provider").textContent = context.provider || "Copernicus";
+        componentField(content, "collection").textContent = collectionLabel;
+        componentField(content, "title").textContent = title;
+        componentField(content, "disclaimer").textContent = context.disclaimer;
+        const summaryEl = componentField(content, "summary");
+        if (summary) summaryEl.textContent = summary;
+        else summaryEl.remove();
+        const radarDisclaimer = componentField(content, "radar-disclaimer");
+        if (context.radarDisclaimer) radarDisclaimer.textContent = context.radarDisclaimer;
+        else radarDisclaimer.remove();
+        for (const [selector, rows] of [
+            [".wz-satellite-imagery-viewer__meta--primary", primaryMetaRows],
+            [".wz-satellite-imagery-viewer__meta--bottom", bottomMetaRows],
+        ]) {
+            const list = content.querySelector(selector);
+            for (const [label, value] of rows) {
+                const row = cloneComponentTemplate("tpl-wz-metadata-row");
+                componentField(row, "label").textContent = label;
+                componentField(row, "value").textContent = value;
+                list.append(row);
+            }
+        }
+        body.replaceChildren(content);
+
         image?.addEventListener("load", () => {
             viewer.classList.remove("is-loading", "has-error");
             viewer.querySelector("[data-satellite-imagery-status]")?.setAttribute("hidden", "");
@@ -2662,6 +2584,7 @@ export function openSatelliteImageryViewer(detail = {}) {
             }
             debugSatelliteImagery("image failed", { id: detail.id, provider: context.provider });
         }, { once: true });
+        if (context.imageUrl) image.src = context.imageUrl;
     }
     viewer.hidden = false;
     viewer.classList.add("is-visible", "is-loading");
@@ -2680,36 +2603,20 @@ function getEventSatelliteContext(event = {}) {
         null
     );
 }
-function buildIntelWireSatelliteMarkup(event = {}) {
+function bindIntelWireSatellite(card, event) {
     const context = getEventSatelliteContext(event);
-    if (!context || context.status !== "available") return "";
-    const collectionLabel = context.collection === "sentinel-2-l2a"
-        ? "Sentinel-2 L2A"
-        : context.collection === "sentinel-1-grd"
-            ? "Sentinel-1 GRD"
-            : toUiLabel(context.collection, "Observation");
-    const relationLabel = formatSatelliteRelation(context.eventTimeRelation);
-    const metaRows = [
-        context.provider,
-        collectionLabel,
+    const satellite = card.querySelector("[data-satellite-context]");
+    if (!context || context.status !== "available") {
+        satellite.remove();
+        return;
+    }
+    const meta = [context.provider, getSatelliteCollectionLabel(context.collection),
         context.acquisitionTime ? formatSatelliteUtcTime(context.acquisitionTime) : "",
-        relationLabel,
-    ].filter(Boolean);
-    return `
-        <div class="wz-feed-satellite" data-satellite-context>
-            <div class="wz-feed-satellite__head">
-                <span class="wz-feed-satellite__label">Satellite Context</span>
-                <span class="wz-feed-satellite__meta">${escapeHtml(metaRows.join(" | "))}</span>
-            </div>
-            <img
-                class="wz-feed-satellite__image"
-                src="${escapeHtml(context.imageUrl)}"
-                alt="Copernicus satellite context preview"
-                loading="lazy"
-                decoding="async">
-            <p class="wz-feed-satellite__note">${escapeHtml(context.disclaimer)}</p>
-        </div>
-    `;
+        formatSatelliteRelation(context.eventTimeRelation)].filter(Boolean);
+    componentField(satellite, "satellite-meta").textContent = meta.join(" | ");
+    satellite.querySelector("img").src = context.imageUrl;
+    componentField(satellite, "satellite-note").textContent = context.disclaimer;
+    card.dataset.satelliteContext = "available";
 }
 function normalizeEventPopupImageEntry(entry = {}, fallbackTitle = "") {
     if (!entry || typeof entry !== "object") return null;
@@ -2891,7 +2798,7 @@ function renderEventPopupMedia(host, detail = {}, state = {}) {
     const media = getEventPopupMedia(detail);
     if (!media.images.length) {
         host.hidden = true;
-        host.innerHTML = "";
+        host.replaceChildren();
         return;
     }
     const imageCount = media.images.length;
@@ -2903,73 +2810,62 @@ function renderEventPopupMedia(host, detail = {}, state = {}) {
         media.imageSource || "",
     ].filter(Boolean);
     host.hidden = false;
-    host.innerHTML = `
-        <div class="wz-event-popup-media__frame">
-            <img
-                class="wz-event-popup-media__image"
-                src="${escapeHtml(activeImage.previewUrl || activeImage.fullUrl)}"
-                ${activeImage.fullUrl ? `data-full-src="${escapeHtml(activeImage.fullUrl)}"` : ""}
-                alt="${escapeHtml(activeImage.alt)}"
-                loading="lazy"
-                decoding="async">
-        </div>
-        <div class="wz-event-popup-media__bar">
-            <div class="wz-event-popup-media__text">
-                ${metaBits.length ? `<p class="wz-event-popup-media__eyebrow">${escapeHtml(metaBits.join(" | "))}</p>` : ""}
-                ${media.imageCaption ? `<p class="wz-event-popup-media__caption">${escapeHtml(media.imageCaption)}</p>` : ""}
-                ${media.imageCredit ? `<p class="wz-event-popup-media__credit">Credit: ${escapeHtml(media.imageCredit)}</p>` : ""}
-            </div>
-            ${imageCount > 1 ? `
-                <div class="wz-event-popup-media__nav">
-                    <button type="button" data-popup-media-nav="-1" aria-label="Previous image" class="static-icon stratops-ico-previous-2"></button>
-                    <button type="button" data-popup-media-nav="1" aria-label="Next image" class="static-icon stratops-ico-next-2"></button>
-                </div>
-            ` : ""}
-        </div>
-    `;
+    const content = cloneComponentFragment("tpl-wz-event-media");
+    const image = content.querySelector("img");
+    image.src = activeImage.previewUrl || activeImage.fullUrl;
+    image.alt = activeImage.alt;
+    if (activeImage.fullUrl) image.dataset.fullSrc = activeImage.fullUrl;
+    const eyebrow = componentField(content, "eyebrow");
+    if (metaBits.length) eyebrow.textContent = metaBits.join(" | ");
+    else eyebrow.remove();
+    const caption = componentField(content, "caption");
+    if (media.imageCaption) caption.textContent = media.imageCaption;
+    else caption.remove();
+    const credit = componentField(content, "credit");
+    if (media.imageCredit) credit.textContent = media.imageCredit;
+    else credit.parentElement.remove();
+    if (imageCount <= 1) content.querySelector(".wz-event-popup-media__nav").remove();
+    host.replaceChildren(content);
 }
 function renderEventPopupRelatedEvents(host, detail = {}) {
     if (!host) return;
     const items = getPopupRelatedItems(detail);
     if (!items.length) {
         host.hidden = true;
-        host.innerHTML = "";
+        host.replaceChildren();
         return;
     }
     host.hidden = false;
-    host.innerHTML = `
-        <h4 class="wz-event-popup-related__title">${detail.civilianObservation ? "Civilian Observations" : "Related Activity"}</h4>
-        <div class="wz-event-popup-related__list">
-            ${items.map((item, index) => {
-        const severityClass = getPlatformSeverityClass(item?.severity || "medium");
-        const severityLabel = sanitizeEventPopupText(getPlatformSeverityLabel(item?.severity || "", "Medium"), "Medium");
-        const title = sanitizeEventPopupText(item?.display_title || item?.title || item?.summary || "", "Activity report") || "Activity report";
+    const content = cloneComponentFragment("tpl-wz-event-related");
+    const label = content.querySelector("h4");
+    if (detail.civilianObservation) label.textContent = label.dataset.observationTitle;
+    const list = content.querySelector(".wz-event-popup-related__list");
+    items.forEach((item, index) => {
+        const row = cloneComponentTemplate("tpl-wz-event-related-row");
+        row.dataset.popupRelatedIndex = index;
+        const severity = componentField(row, "severity");
+        severity.classList.add("wz-event-popup-related__pill--" + getPlatformSeverityClass(item?.severity || "medium"));
+        severity.textContent = sanitizeEventPopupText(getPlatformSeverityLabel(item?.severity || "", "Medium"), "Medium");
+        componentField(row, "title").textContent = sanitizeEventPopupText(item?.display_title || item?.title || item?.summary || "", "Activity report") || "Activity report";
         const location = sanitizeEventPopupText(item?.display_location_label || item?.location_label || "", "");
         const source = sanitizeEventPopupText(item?.display_source_name || item?.source_name || "", "");
+        const locationEl = componentField(row, "location");
+        locationEl.textContent = detail.civilianObservation ? [source, location].filter(Boolean).join(" · ") : location;
+        if (!locationEl.textContent) locationEl.classList.remove("wz-event-popup-related__meta");
         const time = String(item?.occurred_at || "").trim();
-        const satellite = item?.satellite_available === true || normalizeSatelliteContextForPopup(item?.satellite_context || null);
-        return `
-                    <button type="button" class="wz-event-popup-related__item" data-popup-related-index="${index}">
-                        <div class="wz-event-popup-related__row">
-                            <span class="wz-event-popup-related__pill wz-event-popup-related__pill--${escapeHtml(severityClass)}">${escapeHtml(severityLabel)}</span>
-                            ${satellite ? `<span class="wz-event-popup-related__sat">Satellite</span>` : ""}
-                        </div>
-                        <p class="wz-event-popup-related__headline">${escapeHtml(title)}</p>
-                        <div class="wz-event-popup-related__meta-row">
-                            ${location || (detail.civilianObservation && source)
-                                ? `<span class="wz-event-popup-related__meta">${escapeHtml(detail.civilianObservation
-                                    ? [source, location].filter(Boolean).join(" · ") : location)}</span>` : `<span></span>`}
-                            ${time ? `<span class="wz-event-popup-related__meta">${escapeHtml(formatTime(time))}</span>` : ""}
-                        </div>
-                    </button>
-                `;
-    }).join("")}
-        </div>
-    `;
-    host.querySelectorAll('[data-popup-related-index]').forEach(button=>{
-        const replay=document.createElement('div');
-        button.insertAdjacentElement('afterend',replay);
-        mountEventReplayAction(replay,items[Number(button.dataset.popupRelatedIndex)]);
+        const timeEl = componentField(row, "time");
+        if (time) timeEl.textContent = formatTime(time);
+        else timeEl.remove();
+        if (item?.satellite_available !== true && !normalizeSatelliteContextForPopup(item?.satellite_context || null)) {
+            row.querySelector(".wz-event-popup-related__sat").remove();
+        }
+        list.append(row);
+    });
+    host.replaceChildren(content);
+    list.querySelectorAll("[data-popup-related-index]").forEach((button, index) => {
+        const replay = document.createElement("div");
+        button.insertAdjacentElement("afterend", replay);
+        mountEventReplayAction(replay, items[index]);
     });
 }
 function mergeEnrichedEventPopupDetail(detail = {}, event = {}) {
@@ -5417,112 +5313,77 @@ function getIntelWireMediaGridClass(prefix = "", count = 0, layoutMode = "collap
 function isIntelWireCardExpanded(card) {
     return card?.closest?.(".warzone-widget--feed")?.classList?.contains?.("is-feed-expanded") === true;
 }
-function formatIntelWireMediaToggleLabel(hiddenCount = 0, isOpen = false) {
-    if (isOpen) return "Show less";
-    return `+${Math.max(1, Number(hiddenCount) || 1)} more`;
+function createIntelWireMediaGrid(prefix, count, expanded) {
+    const grid = cloneComponentTemplate("tpl-wz-intel-wire-media-grid");
+    grid.className = getIntelWireMediaGridClass(prefix, count, expanded ? "expanded" : "collapsed");
+    return grid;
 }
-function buildIntelWireMediaIcon(kind = "image") {
-    if (kind === "video") {
-        return `
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 6.5C4 5.672 4.672 5 5.5 5h8C14.328 5 15 5.672 15 6.5v11c0 .828-.672 1.5-1.5 1.5h-8A1.5 1.5 0 0 1 4 17.5z"></path>
-                <path d="M16 10.1l3.615-2.41A.9.9 0 0 1 21 8.439v7.122a.9.9 0 0 1-1.385.75L16 13.9z"></path>
-            </svg>
-        `;
+
+function createIntelWireImagePanel(event, images, expanded) {
+    const grid = createIntelWireMediaGrid("wz-feed-media-grid", images.length, expanded);
+    images.forEach((entry, index) => {
+        const figure = cloneComponentTemplate("tpl-wz-intel-wire-thumbnail");
+        figure.dataset.mediaIndex = index;
+        const image = figure.querySelector("img");
+        image.src = entry.thumbUrl || entry.fullUrl || "";
+        if (entry.fullUrl) image.dataset.fallbackSrc = entry.fullUrl;
+        if (entry.width) image.width = Math.max(1, Number(entry.width) || 0);
+        if (entry.height) image.height = Math.max(1, Number(entry.height) || 0);
+        image.alt = stripPresentationEmoji(entry.alt || event.title || "Intel Wire image") || "Intel Wire image";
+        grid.append(figure);
+    });
+    return grid;
+}
+
+function createIntelWirePlayer(entry, title) {
+    if (entry.embedUrl) {
+        const frame = cloneComponentTemplate("tpl-wz-media-embed");
+        frame.title = title;
+        frame.src = entry.embedUrl;
+        return frame;
     }
-    return `
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z"></path>
-            <circle cx="8.25" cy="9" r="1.45"></circle>
-            <path d="M6.2 17l3.7-4.2 2.75 2.85 1.95-2.25L17.8 17z"></path>
-        </svg>
-    `;
+    const video = cloneComponentTemplate("tpl-wz-media-video");
+    if (entry.thumbUrl) video.poster = entry.thumbUrl;
+    video.setAttribute("src", entry.videoUrl || "");
+    return video;
 }
-function buildIntelWireImagePanelMarkup(event = {}, images = [], options = {}) {
-    const visibleImages = Array.isArray(images) ? images : [];
-    if (!visibleImages.length) return "";
-    const layoutMode = options.expanded === true ? "expanded" : "collapsed";
-    const gridClass = getIntelWireMediaGridClass("wz-feed-media-grid", visibleImages.length, layoutMode);
-    return `
-        <div class="${gridClass}">
-            ${visibleImages.map((entry, index) => `
-                <figure class="wz-feed-media-card wz-feed-media-card--image" data-media-kind="image" data-media-index="${index}">
-                    <img
-                        class="wz-feed-media-thumb"
-                        src="${escapeHtml(entry.thumbUrl || entry.fullUrl || "")}"
-                        ${entry.fullUrl ? `data-fallback-src="${escapeHtml(entry.fullUrl)}"` : ""}
-                        ${entry.width ? `width="${Math.max(1, Number(entry.width) || 0)}"` : ""}
-                        ${entry.height ? `height="${Math.max(1, Number(entry.height) || 0)}"` : ""}
-                        alt="${escapeHtml(stripPresentationEmoji(entry.alt || event.title || "Intel Wire image") || "Intel Wire image")}"
-                        loading="lazy"
-                        decoding="async">
-                </figure>
-            `).join("")}
-        </div>
-    `;
-}
-function buildIntelWireVideoPanelMarkup(event = {}, videos = [], state = {}, options = {}) {
-    const visibleVideos = Array.isArray(videos) ? videos : [];
-    if (!visibleVideos.length) return "";
-    const layoutMode = options.expanded === true ? "expanded" : "collapsed";
-    const gridClass = getIntelWireMediaGridClass("wz-feed-video-grid", visibleVideos.length, layoutMode);
-    const activeVideoIndex = Number.isInteger(state.activeVideoIndex) ? state.activeVideoIndex : -1;
-    const forcePlayers = options.expanded === true;
-    return `
-        <div class="${gridClass}">
-            ${visibleVideos.map((entry, index) => {
-        const isActive = forcePlayers || activeVideoIndex === index;
-        const title = stripPresentationEmoji(entry.title || event.title || `Video ${index + 1}`) || `Video ${index + 1}`;
-        if (isActive) {
-            if (entry.embedUrl) {
-                return `
-                            <div class="wz-feed-video-card wz-feed-video-card--active" data-media-kind="video" data-media-index="${index}">
-                                <iframe
-                                    class="wz-feed-video-embed"
-                                    src="${escapeHtml(entry.embedUrl)}"
-                                    title="${escapeHtml(title)}"
-                                    loading="lazy"
-                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                                    referrerpolicy="strict-origin-when-cross-origin"
-                                    allowfullscreen></iframe>
-                            </div>
-                        `;
-            }
-            return `
-                        <div class="wz-feed-video-card wz-feed-video-card--active" data-media-kind="video" data-media-index="${index}">
-                            <video
-                                class="wz-feed-video-player"
-                                src="${escapeHtml(entry.videoUrl || "")}"
-                                ${entry.thumbUrl ? `poster="${escapeHtml(entry.thumbUrl)}"` : ""}
-                                controls
-                                playsinline
-                                preload="metadata"></video>
-                        </div>
-                    `;
+
+function createIntelWireVideoPanel(event, videos, state, expanded) {
+    const grid = createIntelWireMediaGrid("wz-feed-video-grid", videos.length, expanded);
+    videos.forEach((entry, index) => {
+        const fallback = "Video " + (index + 1);
+        const title = stripPresentationEmoji(entry.title || event.title || fallback) || fallback;
+        if (expanded || state.activeVideoIndex === index) {
+            const wrapper = cloneComponentTemplate("tpl-wz-intel-wire-media-grid");
+            wrapper.className = "wz-feed-video-card wz-feed-video-card--active";
+            wrapper.dataset.mediaKind = "video";
+            wrapper.dataset.mediaIndex = index;
+            const player = createIntelWirePlayer(entry, title);
+            player.className = entry.embedUrl ? "wz-feed-video-embed" : "wz-feed-video-player";
+            wrapper.append(player);
+            grid.append(wrapper);
+            return;
         }
+        const preview = cloneComponentTemplate("tpl-wz-intel-wire-video-preview");
+        preview.dataset.feedVideoPlay = index;
+        preview.title = "Play " + title;
+        preview.setAttribute("aria-label", preview.title);
+        const thumbnail = preview.querySelector("img");
         const thumbUrl = String(entry.thumbUrl || "").trim();
-        const thumbMarkup = thumbUrl
-            ? `<img class="wz-feed-video-thumb" src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(title)}" loading="lazy" decoding="async">`
-            : `<div class="wz-feed-video-thumb wz-feed-video-thumb--placeholder" aria-hidden="true"></div>`;
-        return `
-                    <button
-                        type="button"
-                        class="wz-feed-video-card"
-                        data-feed-video-play="${index}"
-                        aria-label="Play ${escapeHtml(title)}"
-                        title="Play ${escapeHtml(title)}">
-                        ${thumbMarkup}
-                        <span class="wz-feed-video-play" aria-hidden="true"></span>
-                        <span class="wz-feed-video-meta">
-                            <strong>${escapeHtml(title)}</strong>
-                            ${entry.duration ? `<small>${escapeHtml(entry.duration)}</small>` : ""}
-                        </span>
-                    </button>
-                `;
-    }).join("")}
-        </div>
-    `;
+        if (thumbUrl) {
+            thumbnail.src = thumbUrl;
+            thumbnail.alt = title;
+            preview.querySelector(".wz-feed-video-thumb--placeholder").remove();
+        } else thumbnail.remove();
+        preview.querySelector("strong").textContent = title;
+        const duration = preview.querySelector("small");
+        if (entry.duration) duration.textContent = entry.duration;
+        else duration.remove();
+        grid.append(preview);
+    });
+    return grid;
 }
+
 function stopIntelWireCardMedia(card) {
     if (!card) return;
     card.querySelectorAll("video").forEach((video) => {
@@ -5732,76 +5593,35 @@ function buildIntelWireDetailContentMarkup(value = "") {
     flushBullets();
     return markup.join("");
 }
-function buildIntelWireDetailMediaMarkup(event = {}) {
+function createIntelWireReaderMedia(event) {
     const media = getIntelWireItemMedia(event);
-    const entries = [
-        ...media.images.map((entry, index) => {
-            const targetUrl = entry.fullUrl || entry.thumbUrl;
-            return `
-                <a
-                    class="wz-intel-wire-detail__media-card wz-intel-wire-detail__media-card--image"
-                    href="${escapeHtml(targetUrl)}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Open image ${index + 1} in a new tab">
-                    <img
-                        src="${escapeHtml(entry.thumbUrl || targetUrl)}"
-                        ${entry.fullUrl ? `data-fallback-src="${escapeHtml(entry.fullUrl)}"` : ""}
-                        alt="${escapeHtml(entry.alt || event.title || `Intel Wire image ${index + 1}`)}"
-                        loading="lazy"
-                        decoding="async">
-                </a>
-            `;
-        }),
-        ...media.videos.map((entry, index) => {
-            const title = entry.title || event.title || `Intel Wire video ${index + 1}`;
-            if (entry.embedUrl) {
-                return `
-                    <div class="wz-intel-wire-detail__media-card wz-intel-wire-detail__media-card--video">
-                        <iframe
-                            src="${escapeHtml(entry.embedUrl)}"
-                            title="${escapeHtml(title)}"
-                            loading="lazy"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            referrerpolicy="strict-origin-when-cross-origin"
-                            allowfullscreen></iframe>
-                    </div>
-                `;
-            }
-            return `
-                <div class="wz-intel-wire-detail__media-card wz-intel-wire-detail__media-card--video">
-                    <video
-                        src="${escapeHtml(entry.videoUrl || "")}"
-                        ${entry.thumbUrl ? `poster="${escapeHtml(entry.thumbUrl)}"` : ""}
-                        controls
-                        playsinline
-                        preload="metadata"></video>
-                </div>
-            `;
-        }),
-    ];
-    if (!entries.length) return "";
-    return `
-        <section class="wz-intel-wire-detail__media" aria-labelledby="wz-intel-wire-detail-media-title">
-            <h3 id="wz-intel-wire-detail-media-title">Media</h3>
-            <div class="wz-intel-wire-detail__media-grid">
-                ${entries.join("")}
-            </div>
-        </section>
-    `;
+    if (!media.images.length && !media.videos.length) return null;
+    const section = cloneComponentTemplate("tpl-wz-intel-wire-reader-media");
+    const grid = section.querySelector(".wz-intel-wire-detail__media-grid");
+    media.images.forEach((entry, index) => {
+        const targetUrl = entry.fullUrl || entry.thumbUrl;
+        const link = cloneComponentTemplate("tpl-wz-intel-wire-reader-image");
+        link.href = targetUrl;
+        link.setAttribute("aria-label", "Open image " + (index + 1) + " in a new tab");
+        const image = link.querySelector("img");
+        image.src = entry.thumbUrl || targetUrl;
+        if (entry.fullUrl) image.dataset.fallbackSrc = entry.fullUrl;
+        image.alt = entry.alt || event.title || "Intel Wire image " + (index + 1);
+        grid.append(link);
+    });
+    media.videos.forEach((entry, index) => {
+        const wrapper = cloneComponentTemplate("tpl-wz-intel-wire-media-grid");
+        wrapper.className = "wz-intel-wire-detail__media-card wz-intel-wire-detail__media-card--video";
+        wrapper.append(createIntelWirePlayer(entry, entry.title || event.title || "Intel Wire video " + (index + 1)));
+        grid.append(wrapper);
+    });
+    return section;
 }
+
 function ensureIntelWireDetailModal() {
     let modal = document.getElementById("wz-intel-wire-detail-modal");
     if (!modal) {
-        modal = document.createElement("div");
-        modal.id = "wz-intel-wire-detail-modal";
-        modal.className = "wz-modal wz-intel-wire-detail-modal";
-        modal.hidden = true;
-        modal.setAttribute("role", "dialog");
-        modal.setAttribute("aria-modal", "true");
-        modal.setAttribute("aria-hidden", "true");
-        modal.setAttribute("aria-labelledby", "wz-intel-wire-detail-title");
-        modal.setAttribute("aria-describedby", "wz-intel-wire-detail-content");
+        modal = cloneComponentTemplate("tpl-wz-intel-wire-reader");
         document.body.appendChild(modal);
     }
     if (!__intelWireDetailModalBound) {
@@ -5855,7 +5675,7 @@ function closeIntelWireDetailModal() {
     if (priorTimer) window.clearTimeout(priorTimer);
     const timer = window.setTimeout(() => {
         modal.hidden = true;
-        modal.innerHTML = "";
+        modal.replaceChildren();
         modal.dataset.hideTimer = "";
     }, 220);
     modal.dataset.hideTimer = String(timer);
@@ -5897,54 +5717,32 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
         ? `Confidence ${Math.round(Number(confidenceValue))}`
         : "";
     const contentMarkup = buildIntelWireDetailContentMarkup(fullText);
-    const mediaMarkup = buildIntelWireDetailMediaMarkup(event);
-    const sourceMeta = sourceName
-        ? `<span class="wz-intel-wire-detail__source">${escapeHtml(sourceName)}</span>`
-        : "";
-    modal.innerHTML = `
-        <div class="wz-intel-wire-detail__backdrop" data-intel-wire-modal-close aria-hidden="true"></div>
-        <div class="wz-modal-box wz-max-modal wz-intel-wire-detail__box" role="document">
-            <div class="wz-modal-inner">
-                <header class="wz-intel-wire-detail__header">
-                    <div class="wz-intel-wire-detail__heading">
-                        <p class="wz-intel-wire-detail__eyebrow">Intel Wire</p>
-                        <h2 id="wz-intel-wire-detail-title">${escapeHtml(title)}</h2>
-                        <div class="wz-intel-wire-detail__meta">
-                            <span class="feed-pill feed-pill--${escapeHtml(categoryClass)}" data-category="${escapeHtml(categoryClass)}">${escapeHtml(categoryLabel)}</span>
-                            <span class="feed-pill feed-pill--severity feed-pill--severity-${escapeHtml(severityClass)}" data-severity="${escapeHtml(severityClass)}">${escapeHtml(severityLabel)}</span>
-                            <span class="feed-pill" data-verification-state="${escapeHtml(verificationState.toLowerCase())}">${escapeHtml(verificationState)}</span>
-                            ${occurredAt ? `<time datetime="${escapeHtml(occurredAt)}" data-intel-wire-time="${escapeHtml(occurredAt)}">${escapeHtml(formatIntelWireDisplayTime(occurredAt))}</time>` : ""}
-                            ${sourceMeta}
-                            ${location && event.location_precision === "REGIONAL" ? `<span>Reported area: ${escapeHtml(location)}</span>` : ""}
-                            ${confidenceText ? `<span>${escapeHtml(confidenceText)}</span>` : ""}
-                        </div>
-                    </div>
-                    <div class="wz-close-modal">
-                        <button
-                            type="button"
-                            class="static-icon stratops-ico-close-1 "
-                            data-intel-wire-modal-close
-                            aria-label="Close full Intel Wire report"
-                            title="Close">
-                        </button>
-                    </div>
-                </header>
-                <div class="wz-modal-body wz-intel-wire-detail__body">
-                    <div id="wz-intel-wire-detail-content" class="wz-intel-wire-detail__content">${contentMarkup}</div>
-                    ${location ? `<p class="wz-intel-wire-detail__location"><strong>Location:</strong> ${escapeHtml(location)}</p>` : ""}
-                    ${mediaMarkup}
-                </div>
-                ${sourceUrl ? `
-                    <footer class="wz-intel-wire-detail__footer">
-                        <span>${sourceName ? `Source: ${escapeHtml(sourceName)}` : "Original source available"}</span>
-                        <a class="btn-primary" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">
-                            <span>Open source</span>
-                        </a>
-                    </footer>
-                ` : ""}
-            </div>
-        </div>
-    `;
+    const media = createIntelWireReaderMedia(event);
+    const content = cloneComponentFragment("tpl-wz-intel-wire-reader-content");
+    const meta = content.querySelector(".wz-intel-wire-detail__meta");
+    meta.prepend(createIntelWireTags(categoryClass, categoryLabel, severityClass, severityLabel, verificationState));
+    bindIntelWireTime(meta, occurredAt);
+    componentField(content, "title").textContent = title;
+    const sourceMeta = componentField(meta, "source");
+    if (sourceName) sourceMeta.textContent = sourceName;
+    else sourceMeta.remove();
+    if (location && event.location_precision === "REGIONAL") componentField(meta, "area").textContent = location;
+    else componentField(meta, "reported-area").remove();
+    const confidence = componentField(meta, "confidence");
+    if (confidenceText) confidence.textContent = confidenceText;
+    else confidence.remove();
+    content.querySelector(".wz-intel-wire-detail__content").innerHTML = contentMarkup;
+    const body = content.querySelector(".wz-intel-wire-detail__body");
+    const locationEl = componentField(body, "location");
+    if (location) locationEl.textContent = location;
+    else locationEl.parentElement.remove();
+    if (media) body.append(media);
+    const footer = content.querySelector(".wz-intel-wire-detail__footer");
+    if (sourceUrl) {
+        componentField(footer, "source-link").href = sourceUrl;
+        if (sourceName) componentField(footer, "source-caption").textContent = "Source: " + sourceName;
+    } else footer.remove();
+    modal.replaceChildren(content);
     __intelWireDetailModalLastFocusedElement = trigger instanceof HTMLElement ? trigger : document.activeElement;
     mountEventReplayAction(modal.querySelector('.wz-intel-wire-detail__body'), event);
     modal.hidden = false;
@@ -5953,7 +5751,7 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     refreshIntelWireRelativeTimes(modal);
     requestAnimationFrame(() => {
         modal.classList.add("is-visible");
-        modal.querySelector(".wz-intel-wire-detail__close")?.focus?.({ preventScroll: true });
+        modal.querySelector(".wz-close-modal [data-intel-wire-modal-close]")?.focus?.({ preventScroll: true });
     });
 }
 function syncIntelWireReadFullControl(card, event = {}) {
@@ -5996,9 +5794,35 @@ function syncVisibleIntelWireReadFullControls() {
         if (event) syncIntelWireReadFullControl(card, event);
     });
 }
+function createIntelWireTags(categoryClass, categoryLabel, severityClass, severityLabel, verificationState) {
+    const tags = cloneComponentFragment("tpl-wz-intel-wire-tags");
+    const category = tags.querySelector("[data-category]");
+    category.classList.add("feed-pill--" + categoryClass);
+    category.dataset.category = categoryClass;
+    category.textContent = categoryLabel;
+    const severity = tags.querySelector("[data-severity]");
+    severity.classList.add("feed-pill--severity-" + severityClass);
+    severity.dataset.severity = severityClass;
+    severity.textContent = severityLabel;
+    const verification = tags.querySelector("[data-verification-state]");
+    verification.dataset.verificationState = verificationState.toLowerCase();
+    verification.textContent = verificationState;
+    return tags;
+}
+
+function bindIntelWireTime(root, occurredAt) {
+    const time = root.querySelector("[data-intel-wire-time]");
+    if (!occurredAt) {
+        time.remove();
+        return;
+    }
+    time.dateTime = occurredAt;
+    time.dataset.intelWireTime = occurredAt;
+    time.textContent = formatIntelWireDisplayTime(occurredAt);
+}
+
 function createIntelWireFeedCard(event = {}, eventId = "", renderSignature = "") {
-    const card = document.createElement("article");
-    card.className = "timeline-item wz-feed-item";
+    const card = cloneComponentTemplate("tpl-wz-intel-wire-card");
     card.dataset.eventId = eventId;
     card.dataset.renderSignature = renderSignature || getIntelWireCardRenderSignature(event);
     const categoryLabel = getPlatformCategoryLabel(event, {
@@ -6031,42 +5855,26 @@ function createIntelWireFeedCard(event = {}, eventId = "", renderSignature = "")
         : `${toUiLabel(categoryClass, "Activity")} report`;
     const title = repairIntelWireTitle(event.display_title || event.title || "", rawSummary) || fallbackTitle;
     const summary = stripRepeatedEventTitle(rawSummary, title);
-    const sourceMarkup = safeUrl
-        ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(sourceName)}</a>`
-        : `${escapeHtml(sourceName)}`;
-    const satelliteMarkup = buildIntelWireSatelliteMarkup(event);
-    const occurredAt = String(event.occurred_at || event.published_at || "").trim();
-    if (satelliteMarkup) card.dataset.satelliteContext = "available";
-    card.innerHTML = `
-        <div class="timeline-time wz-feed-time">
-            <div class="wz-feed-capsule">
-                <span class="feed-pill feed-pill--${escapeHtml(categoryClass)}" data-category="${escapeHtml(categoryClass)}">${escapeHtml(categoryLabel)}</span>
-                <span class="feed-pill feed-pill--severity feed-pill--severity-${escapeHtml(severityClass)}" data-severity="${escapeHtml(severityClass)}">${escapeHtml(severityLabel)}</span>
-                <span class="feed-pill" data-verification-state="${escapeHtml(verificationState.toLowerCase())}">${escapeHtml(verificationState)}</span>
-            </div>
-            ${occurredAt ? `<time datetime="${escapeHtml(occurredAt)}" data-intel-wire-time="${escapeHtml(occurredAt)}">${escapeHtml(formatIntelWireDisplayTime(occurredAt))}</time>` : ""}
-            ${sourceName ? `<small class="wz-feed-source">${sourceMarkup}</small>` : ""}
-        </div>
-        <div class="timeline-body">
-            <strong class="wz-feed-title">${escapeHtml(title)}</strong>
-            ${summary ? `
-                <p class="wz-feed-summary">${escapeHtml(summary)}</p>
-                <button
-                    type="button"
-                    class="wz-feed-read-full btn-secondary white"
-                    data-intel-wire-read-full
-                    hidden
-                    aria-label="Read the complete Intel Wire report">
-                    <span>Read full</span>
-                </button>
-            ` : ""}
-            ${location ? `<small class="wz-feed-location">${escapeHtml(location)}</small>` : ""}
-            ${satelliteMarkup}
-            <div class="wz-feed-media-panel wz-feed-media-panel--images" data-feed-image-panel hidden></div>
-            <div class="wz-feed-media-panel wz-feed-media-panel--videos" data-feed-video-panel hidden></div>
-            <div class="wz-feed-actions" data-feed-media-actions hidden></div>
-        </div>
-    `;
+    card.querySelector(".wz-feed-capsule").append(createIntelWireTags(categoryClass, categoryLabel, severityClass, severityLabel, verificationState));
+    bindIntelWireTime(card, String(event.occurred_at || event.published_at || "").trim());
+    const sourceEl = card.querySelector(".wz-feed-source");
+    if (!sourceName) sourceEl.remove();
+    else if (safeUrl) {
+        const link = componentField(sourceEl, "source-link");
+        link.href = safeUrl;
+        link.textContent = sourceName;
+    } else sourceEl.textContent = sourceName;
+    componentField(card, "title").textContent = title;
+    const summaryEl = componentField(card, "summary");
+    if (summary) summaryEl.textContent = summary;
+    else {
+        summaryEl.remove();
+        card.querySelector("[data-intel-wire-read-full]").remove();
+    }
+    const locationEl = componentField(card, "location");
+    if (location) locationEl.textContent = location;
+    else locationEl.remove();
+    bindIntelWireSatellite(card, event);
     renderIntelWireMediaCard(card, event, eventId);
     mountEventReplayAction(card, event);
     return card;
@@ -6097,11 +5905,11 @@ function renderIntelWireMediaCard(card, event = {}, eventId = "") {
     if (!isIntelWireMediaEnabled() || totalCount <= 0) {
         stopIntelWireCardMedia(card);
         actionHost.hidden = true;
-        actionHost.innerHTML = "";
+        actionHost.replaceChildren();
         imageHost.hidden = true;
-        imageHost.innerHTML = "";
+        imageHost.replaceChildren();
         videoHost.hidden = true;
-        videoHost.innerHTML = "";
+        videoHost.replaceChildren();
         return;
     }
 
@@ -6122,41 +5930,37 @@ function renderIntelWireMediaCard(card, event = {}, eventId = "") {
     const hiddenCount = Math.max(0, totalCount - renderedCount);
     const shouldShowToggle = !isExpanded && (hiddenCount > 0 || state.allOpen);
     actionHost.hidden = !shouldShowToggle;
-    actionHost.innerHTML = shouldShowToggle
-        ? `
-            <button
-                type="button"
-                class="wz-feed-media-toggle btn-secondary white"
-                data-feed-media-toggle="all"
-                aria-expanded="${state.allOpen ? "true" : "false"}"
-                aria-controls="${escapeHtml(getIntelWireMediaPanelId(stableItemId, "images"))} ${escapeHtml(getIntelWireMediaPanelId(stableItemId, "videos"))}"
-                title="${escapeHtml(formatIntelWireMediaToggleLabel(hiddenCount, state.allOpen))}">
-                <span>${escapeHtml(formatIntelWireMediaToggleLabel(hiddenCount, state.allOpen))}</span>
-            </button>
-        `
-        : "";
+    if (shouldShowToggle) {
+        const button = cloneComponentTemplate("tpl-wz-intel-wire-media-toggle");
+        const text = button.querySelector("span");
+        text.textContent = state.allOpen ? text.dataset.closeLabel : "+" + Math.max(1, hiddenCount) + " more";
+        button.title = text.textContent;
+        button.setAttribute("aria-expanded", String(state.allOpen));
+        button.setAttribute("aria-controls", getIntelWireMediaPanelId(stableItemId, "images") + " " + getIntelWireMediaPanelId(stableItemId, "videos"));
+        actionHost.replaceChildren(button);
+    } else actionHost.replaceChildren();
 
     if (renderImages.length) {
         imageHost.hidden = false;
         imageHost.id = getIntelWireMediaPanelId(stableItemId, "images");
         imageHost.className = `wz-feed-media-panel wz-feed-media-panel--images${revealAll ? " is-open" : ""}`;
-        imageHost.innerHTML = buildIntelWireImagePanelMarkup(event, renderImages, { expanded: isExpanded });
+        imageHost.replaceChildren(createIntelWireImagePanel(event, renderImages, isExpanded));
     } else {
         imageHost.hidden = true;
         imageHost.className = "wz-feed-media-panel wz-feed-media-panel--images";
-        imageHost.innerHTML = "";
+        imageHost.replaceChildren();
     }
 
     if (renderVideos.length) {
         videoHost.hidden = false;
         videoHost.id = getIntelWireMediaPanelId(stableItemId, "videos");
         videoHost.className = `wz-feed-media-panel wz-feed-media-panel--videos${revealAll ? " is-open" : ""}`;
-        videoHost.innerHTML = buildIntelWireVideoPanelMarkup(event, renderVideos, state, { expanded: isExpanded });
+        videoHost.replaceChildren(createIntelWireVideoPanel(event, renderVideos, state, isExpanded));
     } else {
         stopIntelWireCardMedia(videoHost);
         videoHost.hidden = true;
         videoHost.className = "wz-feed-media-panel wz-feed-media-panel--videos";
-        videoHost.innerHTML = "";
+        videoHost.replaceChildren();
     }
 }
 function clampNumber(value, min, max) {
@@ -6627,118 +6431,126 @@ function isCurrentStatusReport(item,domain){
     const age=Date.now()-Date.parse(item.published_at || '');
     return Number.isFinite(age)&&age>=-300000&&age<=(item.kind==='vulnerability'?30:domain==='airspace'?1:7)*86400000;
 }
-function renderStatusFeedRows(container, domain, summaryMarkup = null) {
+function renderStatusFeedRows(container, domain, summaryRows = null) {
     const region = getActiveRegion?.();
     const whitelist = getRegionCountryWhitelist(region?.id);
     const items = __statusFeedItemsCache.filter(item => {
-        if (item.domain !== domain) return false;
-        if(!isCurrentStatusReport(item,domain))return false;
-        // Keep strategically relevant reports with unresolved incident geography visible.
+        if (item.domain !== domain || !isCurrentStatusReport(item, domain)) return false;
+        // Strategically relevant cyber reports can have unresolved incident geography.
         if (!item.country) return domain === "cyber";
         return !region || region.id === "global" || whitelist.has(normalizeCountryName(countryNameFromCode(item.country) || item.country));
     }).slice(0, 6);
-    // A country-only view must also replace reports that have expired/disappeared.
-    const markup = items.map(item => {
+    const formatter = renderStatusFeedRows.dateFormatter ||= new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+    const reports = items.map(item => {
         const stale = item.stale || Date.now() - Date.parse(item.fetched_at || "") >= (domain === "airspace" ? 3600000 : 86400000);
-        const label = stale ? "Stale" : item.kind === "vulnerability" ? "Vulnerability advisory" : item.kind === 'threat_intelligence' ? 'Threat report' : item.status === "restricted" ? "Airport restriction" : item.status === "advisory" ? "Advisory" : "Reported";
+        const label = stale ? "Stale" : item.kind === "vulnerability" ? "Vulnerability advisory" :
+            item.kind === "threat_intelligence" ? "Threat report" : item.status === "restricted" ? "Airport restriction" :
+                item.status === "advisory" ? "Advisory" : "Reported";
         let link = "";
-        try { const url = new URL(item.source_url); if (["https:", "http:"].includes(url.protocol)) link = url.href; } catch { /* Invalid public URL is not linked. */ }
-        const attribution = `${item.source_name} | ${item.published_at} | ${item.coverage}${stale ? ` | Last retrieved ${item.fetched_at}` : ""}`;
-        {
-            const published = new Date(item.published_at || "");
-            const formatter = renderStatusFeedRows.dateFormatter ||= new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-            const publishedText = Number.isFinite(published.getTime())
-                ? formatter.format(published)
-                : "Date unavailable";
-            const summary = String(item.summary || "").trim();
-            return `<article class="wz-status-report" title="${escapeHtml(attribution)}">
-                <details>
-                    <summary>
-                        <span class="wz-status-report__head"><strong>${domain === "cyber" ? '<img class="wz-cyber-status-icon" src="/assets/images/markers/cyber-status.svg" alt="" /> ' : ""}${escapeHtml(item.title)}</strong><span class="status-pill status-pill--${stale ? "unknown" : "elevated"}">${escapeHtml(label)}</span></span>
-                        ${domain === "cyber" ? `<span class="wz-cyber-status-caption">${escapeHtml(item.country ? countryNameFromCode(item.country) || item.country : "Geographic attribution unavailable")} · ${escapeHtml(label)}</span>` : ""}
-                        ${summary ? `<span class="wz-status-report__preview">${escapeHtml(summary)}</span>` : ""}
-                        <span class="wz-status-report__meta"><span>${escapeHtml(item.source_name || "Source unavailable")}</span><time datetime="${escapeHtml(item.published_at || "")}">${escapeHtml(publishedText)}</time></span>
-                    </summary>
-                    ${summary ? `<p class="wz-status-report__full">${escapeHtml(summary)}</p>` : ""}
-                    ${link ? `<a class="wz-status-report__source" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open original source</a>` : ""}
-                </details>
-            </article>`;
-        }
-    }).join("");
-    const reports = items.length ? `<div class="wz-status-details display-none" aria-label="Source reports">${markup}</div>` : "";
-    if (summaryMarkup !== null) {
-        const next = summaryMarkup + reports;
-        // Keep expanded disclosures, scroll position and DOM when telemetry did not change these widgets.
-        if (container.__wzStatusMarkup !== next || !container.firstElementChild) {
-            container.innerHTML = next;
-            container.__wzStatusMarkup = next;
-        }
-    } else if (reports) container.insertAdjacentHTML("beforeend", reports);
-    return items.length > 0;
+        try { const url = new URL(item.source_url); if (["https:", "http:"].includes(url.protocol)) link = url.href; } catch { /* Keep the report without a link. */ }
+        const published = new Date(item.published_at || "");
+        return {
+            stale, label, link, title: item.title ?? "",
+            caption: domain === "cyber" ? (item.country ? countryNameFromCode(item.country) || item.country : "Geographic attribution unavailable") + " · " + label : "",
+            attribution: [item.source_name, item.published_at, item.coverage].join(" | ") + (stale ? " | Last retrieved " + item.fetched_at : ""),
+            summary: String(item.summary || "").trim(),
+            source: item.source_name || "Source unavailable",
+            publishedAt: item.published_at || "",
+            publishedText: Number.isFinite(published.getTime()) ? formatter.format(published) : "Date unavailable",
+        };
+    });
+    const signature = JSON.stringify([summaryRows, reports]);
+    if (summaryRows !== null && container.__wzStatusMarkup === signature && container.firstElementChild) return reports.length > 0;
+    const summary = summaryRows === null ? null : createCountryStatusSummary(summaryRows);
+    const details = reports.length ? cloneComponentTemplate("tpl-wz-status-reports") : null;
+    if (details) details.append(...reports.map(createStatusReport));
+    // Reuse the existing disclosures and scroll position when their data is unchanged.
+    if (summary) {
+        container.replaceChildren(...(details ? [summary, details] : [summary]));
+        container.__wzStatusMarkup = signature;
+    } else if (details) container.append(details);
+    return reports.length > 0;
 }
+
+function createStatusReport(report) {
+    const card = cloneComponentTemplate("tpl-wz-status-report");
+    card.title = report.attribution;
+    const heading = card.querySelector(".wz-status-report__head strong");
+    if (report.caption) heading.append(document.createTextNode(" " + report.title));
+    else {
+        heading.textContent = report.title;
+        componentField(card, "caption").remove();
+    }
+    if (report.caption) componentField(card, "caption").textContent = report.caption;
+    const pill = card.querySelector(".status-pill");
+    pill.classList.add(report.stale ? "status-pill--unknown" : "status-pill--elevated");
+    pill.textContent = report.label;
+    for (const field of ["preview", "summary"]) {
+        const value = componentField(card, field);
+        if (report.summary) value.textContent = report.summary;
+        else value.remove();
+    }
+    componentField(card, "source").textContent = report.source;
+    const time = card.querySelector("time");
+    time.dateTime = report.publishedAt;
+    time.textContent = report.publishedText;
+    const link = card.querySelector("a");
+    if (report.link) link.href = report.link;
+    else link.remove();
+    return card;
+}
+
+function createCountryStatusSummary(rows) {
+    const summary = cloneComponentTemplate("tpl-wz-country-status");
+    for (const { label, status, explanation, count } of rows) {
+        const row = cloneComponentTemplate("tpl-wz-country-status-row");
+        componentField(row, "country").textContent = label;
+        const pill = row.querySelector(".status-pill");
+        pill.classList.add("status-pill--" + status);
+        pill.dataset.countryStatusTooltip = explanation;
+        pill.dataset.reportCount = count;
+        pill.textContent = status.replace(/_/g, " ").toUpperCase();
+        summary.append(row);
+    }
+    return summary;
+}
+
+function renderCountryStatus(events, domain, limit) {
+    const container = document.getElementById(domain + "-status-list");
+    if (!container) return;
+    installCountryStatusTooltip(container);
+    const enabled = isLayerEnabled(domain);
+    container.hidden = !enabled;
+    container.setAttribute("aria-hidden", enabled ? "false" : "true");
+    if (!enabled) {
+        container.replaceChildren();
+        return;
+    }
+    const rows = rankCountryRows(events, domain, limit);
+    if (!rows.length) {
+        container.replaceChildren();
+        if (renderStatusFeedRows(container, domain)) return;
+        const empty = cloneComponentTemplate("tpl-wz-status-coverage-empty");
+        const message = componentField(empty, "message");
+        message.textContent = message.dataset[domain + "Message"];
+        container.append(empty);
+        return;
+    }
+    renderStatusFeedRows(container, domain, rows.map(row => ({
+        label: row.label,
+        status: String(row.status || "unknown").toLowerCase(),
+        explanation: countryStatusTooltip(row.assessment, __statusFeedUnavailable ? "unavailable" : __statusFeedLoading ? "loading" : "available")
+            + (__statusFeedPartial ? " Status feed coverage is partial." : ""),
+        count: row.reportCount || 0,
+    })));
+}
+
 function renderCyberStatus(events) {
-    const container = document.getElementById("cyber-status-list");
-    if (!container) return;
-    installCountryStatusTooltip(container);
-    const enabled = isLayerEnabled("cyber");
-    container.hidden = !enabled;
-    container.setAttribute("aria-hidden", enabled ? "false" : "true");
-    if (!enabled) {
-        container.replaceChildren();
-        return;
-    }
-    const rows = rankCountryRows(events, "cyber", 8);
-    if (!rows.length) {
-        container.replaceChildren();
-        if (renderStatusFeedRows(container, "cyber")) return;
-        container.innerHTML = '<div class="status-row"><span>Insufficient regional cyber monitoring coverage</span><strong class="status-pill status-pill--limited_data">LIMITED DATA</strong></div>';
-        return;
-    }
-    const markup = rows.map((row) => {
-        const status = String(row.status || "unknown").toLowerCase();
-        const label = status.replace(/_/g,' ').toUpperCase();
-        const explanation = countryStatusTooltip(row.assessment,__statusFeedUnavailable?'unavailable':__statusFeedLoading?'loading':'available')
-            + (__statusFeedPartial ? " Status feed coverage is partial." : "");
-        return `
-            <div class="status-row">
-                <span>${escapeHtml(row.label)}</span>
-                <strong class="status-pill status-pill--${status}" tabindex="0" data-country-status-tooltip="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
-            </div>
-        `;
-    }).join("");
-    renderStatusFeedRows(container, "cyber", `<div class="wz-status-summary" aria-label="Country status">${markup}</div>`);
+    renderCountryStatus(events, "cyber", 8);
 }
+
 function renderAirspaceStatus(events) {
-    const container = document.getElementById("airspace-status-list");
-    if (!container) return;
-    installCountryStatusTooltip(container);
-    const enabled = isLayerEnabled("airspace");
-    container.hidden = !enabled;
-    container.setAttribute("aria-hidden", enabled ? "false" : "true");
-    if (!enabled) {
-        container.replaceChildren();
-        return;
-    }
-    const rows = rankCountryRows(events, "airspace", 10);
-    if (!rows.length) {
-        container.replaceChildren();
-        if (renderStatusFeedRows(container, "airspace")) return;
-        container.innerHTML = '<div class="status-row"><span>Insufficient current regional aviation evidence</span><strong class="status-pill status-pill--limited_data">LIMITED DATA</strong></div>';
-        return;
-    }
-    const markup = rows.map((row) => {
-        const status = String(row.status || "unknown").toLowerCase();
-        const label = status.replace(/_/g,' ').toUpperCase();
-        const explanation = countryStatusTooltip(row.assessment,__statusFeedUnavailable?'unavailable':__statusFeedLoading?'loading':'available')
-            + (__statusFeedPartial ? " Status feed coverage is partial." : "");
-        return `
-            <div class="status-row">
-                <span>${escapeHtml(row.label)}</span>
-                <strong class="status-pill status-pill--${status}" tabindex="0" data-country-status-tooltip="${escapeHtml(explanation)}" data-report-count="${row.reportCount || 0}">${label}</strong>
-            </div>
-        `;
-    }).join("");
-    renderStatusFeedRows(container, "airspace", `<div class="wz-status-summary" aria-label="Country status">${markup}</div>`);
+    renderCountryStatus(events, "airspace", 10);
 }
 function renderEscalation(events, region) {
     events = events.filter((event) => {
@@ -8813,121 +8625,40 @@ function updateAircraftWidgetCard(card, track, selection) {
     recordRealtimeWork("domUpdates");
     card.className = `wz-aircraft-item ${track.active ? "is-active" : "is-ended"} ${isSelected ? "is-selected" : ""} ${isFocusDisabled ? "is-focus-disabled" : ""}`;
     card.dataset.trackKey = String(track.track_key || "");
-    let top = card.querySelector(".wz-aircraft-item__top");
-    let titleEl = card.querySelector(".wz-aircraft-item__title");
-    let timeEl = card.querySelector(".wz-aircraft-item__time");
-    let meta = card.querySelector(".wz-aircraft-item__meta");
-    let stats = card.querySelector(".wz-aircraft-item__stats");
-    let foot = card.querySelector(".wz-aircraft-item__foot");
-    let actionBtn = card.querySelector(".wz-aircraft-action");
-    if (!top) {
-        top = document.createElement("div");
-        top.className = "wz-aircraft-item__top";
-        titleEl = document.createElement("strong");
-        titleEl.className = "wz-aircraft-item__title";
-        timeEl = document.createElement("span");
-        timeEl.className = "wz-aircraft-item__time";
-        top.appendChild(titleEl);
-        top.appendChild(timeEl);
-        card.appendChild(top);
-    }
-    if (!meta) {
-        meta = document.createElement("div");
-        meta.className = "wz-aircraft-item__meta";
-        meta.appendChild(document.createElement("span"));
-        meta.appendChild(document.createElement("span"));
-        card.appendChild(meta);
-    }
-    if (!stats) {
-        stats = document.createElement("div");
-        stats.className = "wz-aircraft-item__stats";
-        stats.appendChild(document.createElement("span"));
-        stats.appendChild(document.createElement("span"));
-        stats.appendChild(document.createElement("span"));
-        card.appendChild(stats);
-    }
-    if (!foot) {
-        foot = document.createElement("div");
-        foot.className = "wz-aircraft-item__foot";
-        actionBtn = document.createElement("button");
-        actionBtn.type = "button";
-        actionBtn.className = "wz-aircraft-action btn-primary";
-        actionBtn.appendChild(document.createElement("span"));
-        actionBtn.appendChild(document.createTextNode(""));
-        foot.appendChild(actionBtn);
-        card.appendChild(foot);
-    }
-    titleEl = card.querySelector(".wz-aircraft-item__title");
-    timeEl = card.querySelector(".wz-aircraft-item__time");
-    actionBtn = card.querySelector(".wz-aircraft-action");
-    let statusWrap = titleEl.querySelector(".wz-aircraft-title__status");
-    let statusIcon = statusWrap?.querySelector(".static-icon.stratops-ico-assets-air-1") || null;
-    let titleText = titleEl.querySelector(".wz-aircraft-title__text");
-    if (!statusWrap) {
-        statusWrap = document.createElement("span");
-        statusWrap.className = "wz-aircraft-title__status";
-        statusIcon = document.createElement("span");
-        statusIcon.className = "static-icon stratops-ico-assets-air-1";
-        statusIcon.setAttribute("aria-hidden", "true");
-        statusWrap.appendChild(statusIcon);
-        titleEl.appendChild(statusWrap);
-    }
-    if (!titleText) {
-        titleText = document.createElement("span");
-        titleText.className = "wz-aircraft-title__text";
-        titleEl.appendChild(titleText);
-    }
+    const { meta, details, stats, time: timeEl, indicator: statusWrap, titleText, action: actionBtn, collapse } =
+        ensureTrackerRowParts(card, "aircraft");
     statusWrap.className = `wz-aircraft-title__status ${track.active ? "is-active" : "is-ended"}`;
     statusWrap.setAttribute("aria-label", statusLabel);
     titleText.textContent = String(title || "").toUpperCase();
     timeEl.textContent = String(timeLabel || "").toUpperCase();
     const metaSpans = meta.querySelectorAll("span");
     if (metaSpans[0]) {
-        metaSpans[0].dataset.label = "Type";
         metaSpans[0].textContent = String(detailLabel || "").toUpperCase();
     }
     if (metaSpans[1]) {
-        metaSpans[1].dataset.label = "Operator";
         metaSpans[1].textContent = String(affiliationLabel || "").toUpperCase();
     }
     const statSpans = stats.querySelectorAll("span");
     if (statSpans[0]) {
-        statSpans[0].dataset.label = "ALT";
         statSpans[0].textContent = String(altitudeLabel || "").toUpperCase();
     }
     if (statSpans[1]) {
-        statSpans[1].dataset.label = "Speed";
         statSpans[1].textContent = String(speedLabel || "").toUpperCase();
     }
     if (statSpans[2]) {
-        statSpans[2].dataset.label = "Direction";
         statSpans[2].textContent = String(headingLabel || "").toUpperCase();
     }
     actionBtn.dataset.trackAction = action;
-    let details = card.querySelector(".wz-aircraft-technical-details");
-    if (!details) {
-        details = document.createElement("div");
-        details.className = "wz-aircraft-item__stats wz-aircraft-technical-details";
-        card.insertBefore(details, foot);
-    }
     details.hidden = !expanded;
     details.style.display = expanded ? "grid" : "none";
     if (expanded) renderAircraftTelemetry(details, telemetry.fields, true);
 
-    let collapse = foot.querySelector("[data-aircraft-details-toggle]");
-    if (!collapse) {
-        collapse = document.createElement("button");
-        collapse.type = "button";
-        collapse.className = "btn-secondary white";
-        collapse.innerHTML = '<span aria-hidden="true"></span>';
-        foot.appendChild(collapse);
-    }
     collapse.dataset.aircraftDetailsToggle = track.track_key;
     const showDetailsToggle = isSelected && selection.mode === "focus";
     collapse.hidden = !showDetailsToggle;
     // Some StratOps button CSS overrides the browser's [hidden] rule.
     collapse.style.display = showDetailsToggle ? "" : "none";
-    collapse.textContent = expanded ? "Collapse" : "Expand";
+    collapse.textContent = expanded ? collapse.dataset.collapseLabel : collapse.dataset.expandLabel;
     collapse.setAttribute("aria-expanded", String(expanded));
     actionBtn.dataset.trackToggle = String(track.track_key || "");
     actionBtn.disabled = isFocusDisabled;
@@ -8936,11 +8667,7 @@ function updateAircraftWidgetCard(card, track, selection) {
     // Only the focused aircraft has an action while a global focus is active.
     actionBtn.hidden = isFocusDisabled && !isSelected;
     actionBtn.style.display = actionBtn.hidden ? "none" : "";
-    const actionIcon = actionBtn.querySelector("span") || document.createElement("span");
-    if (!actionIcon.parentNode) {
-        actionBtn.appendChild(actionIcon);
-        actionBtn.appendChild(document.createTextNode(""));
-    }
+    const actionIcon = actionBtn.querySelector("span");
     actionIcon.setAttribute("aria-hidden", "true");
     if (!actionIcon.nextSibling) {
         actionBtn.appendChild(document.createTextNode(actionLabel));
@@ -8988,7 +8715,7 @@ function renderAircraftMovementsWidget() {
         const trackKey = String(track.track_key || "");
         let card = existingCardMap.get(trackKey) || null;
         if (!card) {
-            card = document.createElement("article");
+            card = createTrackerRow("aircraft");
             if (!card) return;
             card.className = "wz-aircraft-item";
             card.dataset.trackKey = trackKey;

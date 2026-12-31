@@ -1,4 +1,5 @@
 ﻿// File Path: /assets/js/warzone-theater-panel.js
+import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import { getTheaterDefinitions, theaterMatchesRegion } from "./warzone-theaters.js";
 import { getEventTimestampMs, getReportedConflictMapTimestamp, isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 let containerEl = null;
@@ -79,8 +80,9 @@ export function selectTheaterHistory(events, hours, now = Date.now()) {
     });
 }
 function renderEmpty(message) {
-    containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
-    containerEl.firstElementChild.textContent = message;
+    const empty = cloneComponentTemplate("tpl-wz-theater-empty");
+    empty.textContent = message;
+    containerEl.replaceChildren(empty);
 }
 function render(stats, availabilityMessage, region, historicalCount, hours) {
     const scope = region?.id === "global" ? "Global summary" : region?.label;
@@ -111,23 +113,20 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
         renderEmpty([scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · "));
         return;
     }
-    containerEl.innerHTML = sorted.map(t => {
-        const level = t.score > 0 ? getRiskLevel(t.score) : { label: "Reported activity", class: "is-low" };
-        return `
-            <div class="wz-theater-card" data-theater="${t.id}">
-                <div class="wz-theater-meta">
-                    <span class="wz-theater-title">${t.label}</span>
-                    <span class="wz-theater-risk ${level.class}">${level.label}</span>
-                </div>
-                <span class="wz-theater-score">
-                    ${t.score > 0 ? Math.round(t.score) : t.reports}
-                </span>
-            </div>
-        `;
-    }).join("");
+    const cards = sorted.map(theater => {
+        const level = theater.score > 0 ? getRiskLevel(theater.score) : { label: "Reported activity", class: "is-low" };
+        const card = cloneComponentTemplate("tpl-wz-theater-card");
+        card.dataset.theater = theater.id;
+        card.querySelector(".wz-theater-title").textContent = theater.label;
+        const risk = card.querySelector(".wz-theater-risk");
+        risk.classList.add(level.class);
+        risk.textContent = level.label;
+        card.querySelector(".wz-theater-score").textContent = theater.score > 0 ? Math.round(theater.score) : theater.reports;
+        return card;
+    });
+    containerEl.replaceChildren(...cards);
     if (scope || availabilityMessage || historicalStatus) {
-        const status = document.createElement("div");
-        status.className = "wz-theater-empty";
+        const status = cloneComponentTemplate("tpl-wz-theater-empty");
         status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }

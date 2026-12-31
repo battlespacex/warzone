@@ -1,3 +1,4 @@
+import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
 import { isSatelliteSourcePreviewUrl } from "../../../apps/shared/satellite-source-preview.js";
 
 let preview, image, title, credit, owner, media, loading, unavailable, details;
@@ -24,43 +25,18 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y, rep
         return;
     }
     if (!preview) {
-        preview = document.createElement("div");
-        preview.className = "wz-satellite-hover-preview";
-        preview.setAttribute("aria-hidden", "true");
-        const panel = document.createElement("div");
-        panel.className = "panel-container";
-        const header = document.createElement("div");
-        header.className = "panel-head";
-        title = document.createElement("h2");
-        header.append(title);
-        const content = document.createElement("div");
-        content.className = "panel-content";
-        media = document.createElement("div");
-        media.className = "wz-satellite-hover-preview__media";
-        loading = document.createElement("img");
-        loading.className = "wz-satellite-hover-preview__loader";
-        loading.src = "/assets/images/web/bx_minloader.gif";
-        loading.alt = "Loading satellite preview";
-        loading.hidden = true;
-        unavailable = document.createElement("span");
-        unavailable.className = "wz-satellite-hover-preview__unavailable";
-        unavailable.textContent = "Preview unavailable";
-        unavailable.hidden = true;
-        media.append(loading, unavailable);
-        credit = document.createElement("small");
-        credit.className = "wz-event-popup-satellite__meta wz-satellite-hover-preview__credit";
-        details = document.createElement("div");
-        details.className = "wz-satellite-hover-preview__details";
-        content.append(media, details, credit);
-        panel.append(header, content);
-        preview.append(panel);
+        preview = cloneComponentTemplate("tpl-wz-satellite-hover-preview");
+        title = componentField(preview, "title");
+        media = preview.querySelector(".wz-satellite-hover-preview__media");
+        loading = preview.querySelector(".wz-satellite-hover-preview__loader");
+        unavailable = preview.querySelector(".wz-satellite-hover-preview__unavailable");
+        credit = preview.querySelector(".wz-satellite-hover-preview__credit");
+        details = preview.querySelector(".wz-satellite-hover-preview__details");
         document.body.append(preview);
     }
     owner = anchor;
     if (!image || image.getAttribute("src") !== url || (image.complete && !image.naturalWidth)) {
-        const next = document.createElement("img");
-        next.className = "wz-satellite-hover-preview__image";
-        next.alt = "";
+        const next = cloneComponentTemplate("tpl-wz-satellite-hover-image");
         next.style.visibility = "hidden";
         loading.hidden = false;
         unavailable.hidden = true;

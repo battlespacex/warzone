@@ -3,9 +3,11 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { installComponentBindings, readComponentTemplates } from './component-template-fixture.js';
 const require = createRequire(import.meta.url);
 const { parseDocument } = require('htmlparser2');
 const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-notice-templates.js', import.meta.url), 'utf8');
+const templates = readComponentTemplates('notice-templates');
 
 export function installNoticeTemplates(context) {
     const document = context.document, create = document.createElement.bind(document);
@@ -66,5 +68,13 @@ export function installNoticeTemplates(context) {
         } });
         return template;
     };
-    vm.runInContext(source.replace(/\bexport /g, ''), context);
+    const find = document.getElementById?.bind(document);
+    document.getElementById = id => {
+        if (!templates.has(id)) return find?.(id) ?? null;
+        const template = document.createElement('template');
+        template.innerHTML = templates.get(id);
+        return template;
+    };
+    installComponentBindings(context);
+    vm.runInContext(source.replace(/^import .*\n/m, '').replace(/\bexport /g, ''), context);
 }

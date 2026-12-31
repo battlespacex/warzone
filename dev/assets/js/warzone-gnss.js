@@ -1,3 +1,4 @@
+import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-priority.js";
 import { createOperationalGnssReveal } from "./warzone-gnss-reveal.js";
@@ -256,20 +257,17 @@ function getLegendStatusElement() {
 }
 
 function renderTooltipContent(cell = {}) {
-    const severityLabel = normalizeSeverity(cell.severity);
-    const confidenceLabel = normalizeConfidence(cell.confidence);
-    const affected = Number(cell.affectedPercent || 0).toFixed(1);
-    const samples = Math.max(0, Number(cell.sampleCount || 0));
-    return [
-        `<div class="wz-gnss-tooltip__title">GNSS Jamming: ${severityLabel.charAt(0).toUpperCase()}${severityLabel.slice(1)}</div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Affected aircraft</span><strong>${affected}%</strong></div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Samples</span><strong>${samples}</strong></div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Confidence</span><strong>${confidenceLabel.charAt(0).toUpperCase()}${confidenceLabel.slice(1)}</strong></div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Region</span><strong>${cell.region || "Global"}</strong></div>`,
-        `<div class="wz-gnss-tooltip__row"><span>Observation Date (UTC)</span><strong>${escapeHtml(cell.observationPeriod || "Not reported")}</strong></div>`,
-        //`<div class="wz-gnss-tooltip__source">Source: ${cell.sourceLabel || "GNSS Jamming Monitor"}</div>`,
-        cell.isDemo ? `<div class="wz-gnss-tooltip__mode">Staged demo layer</div>` : "",
-    ].filter(Boolean).join("");
+    const content = cloneComponentFragment("tpl-wz-gnss-tooltip-content");
+    for (const [field, value] of Object.entries({
+        severity: titleCase(normalizeSeverity(cell.severity)),
+        confidence: titleCase(normalizeConfidence(cell.confidence)),
+        affected: Number(cell.affectedPercent || 0).toFixed(1) + "%",
+        samples: Math.max(0, Number(cell.sampleCount || 0)),
+        region: cell.region || "Global",
+        period: cell.observationPeriod || "Not reported",
+    })) componentField(content, field).textContent = value;
+    if (!cell.isDemo) content.querySelector(".wz-gnss-tooltip__mode").remove();
+    return content;
 }
 
 function positionTooltip(position = null) {
@@ -288,7 +286,7 @@ function positionTooltip(position = null) {
 function showTooltip(cell = null, position = null) {
     const tooltip = getTooltipElement();
     if (!tooltip || !cell || !position || __gnssState.visible !== true) return;
-    tooltip.innerHTML = renderTooltipContent(cell);
+    tooltip.replaceChildren(renderTooltipContent(cell));
     tooltip.hidden = false;
     tooltip.classList.add("is-visible");
     positionTooltip(position);
@@ -299,15 +297,6 @@ function hideTooltip() {
     if (!tooltip) return;
     tooltip.hidden = true;
     tooltip.classList.remove("is-visible");
-}
-
-function escapeHtml(value = "") {
-    return String(value ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
 }
 
 function formatCoordinate(value) {
@@ -487,47 +476,26 @@ function renderPopupContent(cell = {}) {
     const sampleCount = Math.max(0, Number(cell.sampleCount || 0));
     const affectedCount = cell.affectedAircraftCount != null && Number.isFinite(Number(cell.affectedAircraftCount))
         ? String(cell.affectedAircraftCount) : "Not reported";
-    //const sourceLabel = cell.sourceLabel || "GNSS Jamming Monitor";
-    return `
-        <div class="wz-widget-milbase wz-widget-gnss" itemscope itemtype="https://schema.org/Place">
-            <header class="wz-widget-header">
-                <div class="wz-widget-kicker">
-                    <span class="static-icon stratops-ico-assets-gnss-1 wz-gnss-popup__dot--${severity}" aria-hidden="true"></span>
-                    <span class="wz-widget-title">GNSS Intelligence</span>
-                </div>
-                <div class="wz-widget-header-actions">
-                    <button type="button" class="static-icon" data-widget-close aria-label="Close GNSS panel">
-                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                    </button>
-                </div>
-            </header>
-            <section class="wz-widget-body">
-                <h3>${escapeHtml(cell.classification || "Observed GNSS degradation")} - ${escapeHtml(severityLabel)}</h3>
-                <ul class="wz-widget-data-list">
-                    <li><strong>Affected Aircraft</strong><span>${escapeHtml(affected)}</span></li>
-                    <li><strong>Observed Aircraft</strong><span>${escapeHtml(String(sampleCount))}</span></li>
-                    <li><strong>Affected Count</strong><span>${escapeHtml(affectedCount)}</span></li>
-                    <li><strong>Observation Period</strong><span>${escapeHtml(cell.observationPeriod || "Not reported")}</span></li>
-                    <li><strong>Dataset Updated</strong><span>${escapeHtml(formatRelativeTimestamp(cell.updatedAt))}</span></li>
-                    <li><strong>Coordinates</strong><span>${escapeHtml(formatCoordinate(cell.lat))}, ${escapeHtml(formatCoordinate(cell.lon))}</span></li>
-                    <li><strong>Limitations</strong><span>${escapeHtml(cell.detectionLimitations || "Aircraft accuracy reports are indirect evidence; jammer location is unknown.")}</span></li>
-                </ul>
-            </section>
-        </div>
-    `;
+    const panel = cloneComponentTemplate("tpl-wz-gnss-detail");
+    componentField(panel, "icon").classList.add("wz-gnss-popup__dot--" + severity);
+    for (const [field, value] of Object.entries({
+        title: (cell.classification || "Observed GNSS degradation") + " - " + severityLabel,
+        affected,
+        observed: sampleCount,
+        count: affectedCount,
+        period: cell.observationPeriod || "Not reported",
+        updated: formatRelativeTimestamp(cell.updatedAt),
+        coordinates: formatCoordinate(cell.lat) + ", " + formatCoordinate(cell.lon),
+        limitations: cell.detectionLimitations || "Aircraft accuracy reports are indirect evidence; jammer location is unknown.",
+    })) componentField(panel, field).textContent = value;
+    return panel;
 }
 
 function showGnssPanel(viewer, entity, screenPosition = null) {
     if (!viewer || !entity?.__gnssCell) return;
     closeActiveGnssPanel();
 
-    const panel = document.createElement("div");
-    panel.id = "warzone-gnss-panel";
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-modal", "false");
-    panel.setAttribute("tabindex", "-1");
-    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:var(--z-popup-gnss-raised); opacity:0; transform:translate3d(0, 0, 0); pointer-events:none; transition:opacity 160ms ease;";
-    panel.innerHTML = renderPopupContent(entity.__gnssCell);
+    const panel = renderPopupContent(entity.__gnssCell);
     document.body.appendChild(panel);
     panel.__wzPanelSize = {
         width: panel.offsetWidth || 448,

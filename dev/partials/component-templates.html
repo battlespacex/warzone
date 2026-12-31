@@ -1,0 +1,712 @@
+<!-- Widget rows and content -->
+<template id="tpl-wz-track-row">
+    <article>
+        <div data-track-part="top">
+            <strong data-track-part="title">
+                <span data-track-part="indicator">
+                    <span class="static-icon" data-track-part="icon" data-aircraft-icon="stratops-ico-assets-air-1"
+                        data-naval-icon="stratops-ico-status-1" aria-hidden="true"></span>
+                </span>
+                <span data-track-part="title-text"></span>
+            </strong>
+            <span data-track-part="time"></span>
+        </div>
+        <div data-track-part="meta">
+            <span data-aircraft-label="Type" data-naval-label="Category"></span>
+            <span data-aircraft-label="Operator" data-naval-label="Force"></span>
+        </div>
+        <div data-track-part="stats">
+            <span data-aircraft-label="ALT" data-naval-label="Speed"></span>
+            <span data-aircraft-label="Speed" data-naval-label="Heading"></span>
+            <span data-aircraft-label="Direction" data-naval-label="Position"></span>
+        </div>
+        <div data-track-part="details" hidden></div>
+        <div data-track-part="foot">
+            <button type="button" class="btn-primary" data-track-part="action"><span aria-hidden="true"></span></button>
+            <button type="button" class="btn-secondary white" data-track-part="collapse"
+                data-expand-label="Expand" data-collapse-label="Collapse" hidden>Expand</button>
+        </div>
+    </article>
+</template>
+
+<template id="tpl-wz-orbital-widget">
+    <div class="wz-orbital-widget">
+        <section class="wz-orbital-controls">
+            <div class="wz-orbital-controls__head">
+                <h3>Orbital Assets</h3><span class="wz-orbital-controls__status">Layer off</span>
+            </div>
+            <section class="wz-orbital-widget__details" hidden>
+                <div class="wz-orbital-widget__details-head">
+                    <div>
+                        <span class="wz-orbital-widget__details-kicker">PUBLIC ORBITAL ESTIMATE</span>
+                        <h3 class="wz-orbital-widget__details-title">UNSPECIFIED ASSET</h3>
+                    </div>
+                    <button type="button" class="btn-secondary white wz-orbital-widget__details-close"
+                        aria-label="Unfocus satellite">Unfocus</button>
+                </div>
+                <div class="wz-orbital-widget__details-grid"></div>
+                <p class="wz-orbital-widget__details-note"></p>
+            </section>
+            <div class="wz-orbital-controls__grid">
+                <label class="wz-orbital-controls__field"><span>Class</span>
+                    <span class="wz-selector"><select id="wz-orbital-filter-association" class="wz--dropdown"
+                        aria-label="Filter orbital assets by class"></select></span>
+                </label>
+                <label class="wz-orbital-controls__field"><span>Country</span>
+                    <span class="wz-selector"><select id="wz-orbital-filter-country" class="wz--dropdown"
+                        aria-label="Filter orbital assets by country"></select></span>
+                </label>
+                <label class="wz-orbital-controls__field"><span>Mission</span>
+                    <span class="wz-selector"><select id="wz-orbital-filter-mission" class="wz--dropdown"
+                        aria-label="Filter orbital assets by mission"></select></span>
+                </label>
+                <label class="wz-orbital-controls__field"><span>Orbit</span>
+                    <span class="wz-selector"><select id="wz-orbital-filter-orbit" class="wz--dropdown"
+                        aria-label="Filter orbital assets by orbit"></select></span>
+                </label>
+            </div>
+            <p>Orbital data: CelesTrak / public GP elements.</p>
+        </section>
+        <section class="wz-summary wz-orbital-regions">
+            <div class="wz-orbital-regions__head">
+                <h3>Current Satellite Regions</h3>
+                <span class="wz-orbital-regions__meta">Locating satellites...</span>
+            </div>
+            <div class="wz-orbital-regions__list" aria-live="polite"></div>
+        </section>
+        <section class="wz-summary wz-orbital-widget__summary">
+            <h3>Operational Overlay</h3>
+            <div class="wz-orbital-widget__summary-body">
+                <div class="wz-orbital-widget__summary-head">
+                    <span class="wz-orbital-widget__summary-status">Layer off</span>
+                </div>
+                <div class="wz-orbital-widget__summary-grid"></div>
+                <p class="wz-orbital-widget__summary-note">Enable the layer to view publicly tracked military-associated orbital assets.</p>
+            </div>
+        </section>
+    </div>
+</template>
+
+<template id="tpl-wz-orbital-region">
+    <details class="wz-orbital-region-accordion">
+        <summary class="wz-orbital-region-accordion__head">
+            <strong data-field="title"></strong><span data-field="count"></span>
+        </summary>
+        <div class="wz-orbital-region-accordion__satellites"></div>
+    </details>
+</template>
+
+<template id="tpl-wz-orbital-row">
+    <div class="wz-orbital-satellite-row">
+        <span class="wz-orbital-satellite-row__name"></span>
+        <button type="button" class="btn-primary wz-orbital-satellite-row__action">Focus</button>
+    </div>
+</template>
+
+<template id="tpl-wz-orbital-empty">
+    <div class="wz-orbital-regions__empty"></div>
+</template>
+
+<template id="tpl-wz-track-focus">
+    <aside class="wz-aircraft-focus-panel is-visible" aria-label="Focused aircraft map controls"
+        data-naval-label="Focused naval map controls">
+        <div class="wz-aircraft-focus-panel__title"></div>
+        <div class="wz-aircraft-focus-panel__metrics" data-aircraft-focus-metrics="1"></div>
+        <div class="wz-aircraft-focus-panel__controls">
+            <button type="button" class="wz-aircraft-focus-panel__mode" data-focus-map-mode="plain"
+                aria-label="Use plain 3D map">3D</button>
+            <button type="button" class="wz-aircraft-focus-panel__mode" data-focus-map-mode="terrain"
+                aria-label="Use 3D terrain elevation map">TER</button>
+            <button type="button" class="wz-aircraft-focus-panel__mode" data-focus-map-mode="contour"
+                aria-label="Use contour terrain map">CTR</button>
+            <button type="button" class="wz-aircraft-focus-panel__unfocus" aria-label="Unlock aircraft"
+                data-naval-label="Unlock naval asset">Unlock</button>
+        </div>
+    </aside>
+</template>
+
+<template id="tpl-wz-layer-list">
+    <div class="wz-layers__list"></div>
+</template>
+
+<template id="tpl-wz-layer-section">
+    <section class="wz-layer-section">
+        <div class="wz-layer-section__head">
+            <h3 class="wz-layer-section__title text-stack"></h3>
+            <span class="wz-layer-section__meta">
+                <button type="button" class="wz-layer-section-toggle" data-layer-section-toggle aria-pressed="false"></button>
+                <span class="wz-layer-section__count sr-only"></span>
+            </span>
+        </div>
+        <div class="wz-layer-section__list"></div>
+    </section>
+</template>
+
+<template id="tpl-wz-layer-row">
+    <div class="wz-layer-item" data-layer role="button">
+        <span class="wz-layer-icon static-icon" aria-hidden="true"></span>
+        <span class="wz-layer-copy">
+            <span class="wz-layer-label"><span class="wz-layer-badge" aria-hidden="true">Premium</span></span>
+            <span class="wz-layer-desc"></span>
+        </span>
+        <span class="wz-layer-toggle"></span>
+    </div>
+</template>
+
+<template id="tpl-wz-theater-card">
+    <div class="wz-summary wz-theater-card" data-theater>
+        <div class="wz-theater-meta">
+            <span class="wz-theater-title"></span>
+            <span class="wz-theater-risk"></span>
+        </div>
+        <span class="wz-theater-score"></span>
+    </div>
+</template>
+
+<template id="tpl-wz-theater-empty">
+    <div class="wz-theater-empty"></div>
+</template>
+
+<template id="tpl-wz-country-status">
+    <div class="wz-status-summary" aria-label="Country status"></div>
+</template>
+
+<template id="tpl-wz-country-status-row">
+    <div class="status-row">
+        <span data-field="country"></span>
+        <strong class="status-pill" tabindex="0" data-country-status-tooltip data-report-count></strong>
+    </div>
+</template>
+
+<template id="tpl-wz-status-coverage-empty">
+    <div class="status-row">
+        <span data-field="message" data-cyber-message="Insufficient regional cyber monitoring coverage"
+            data-airspace-message="Insufficient current regional aviation evidence"></span>
+        <strong class="status-pill status-pill--limited_data">LIMITED DATA</strong>
+    </div>
+</template>
+
+<template id="tpl-wz-status-reports">
+    <div class="wz-status-details display-none" aria-label="Source reports"></div>
+</template>
+
+<template id="tpl-wz-status-report">
+    <article class="wz-status-report">
+        <details>
+            <summary>
+                <span class="wz-status-report__head">
+                    <strong><img class="wz-cyber-status-icon" src="/assets/images/markers/cyber-status.svg" alt=""></strong>
+                    <span class="status-pill"></span>
+                </span>
+                <span class="wz-cyber-status-caption" data-field="caption"></span>
+                <span class="wz-status-report__preview" data-field="preview"></span>
+                <span class="wz-status-report__meta"><span data-field="source"></span><time></time></span>
+            </summary>
+            <p class="wz-status-report__full" data-field="summary"></p>
+            <a class="wz-status-report__source" target="_blank" rel="noopener noreferrer">Open original source</a>
+        </details>
+    </article>
+</template>
+
+<template id="tpl-wz-aoi-draw">
+    <div class="wz-aoi-status wz-aoi-status--scan">Drag across the map to draw an AOI box.</div>
+    <div class="wz-aoi-empty">Release to scan. Press Esc to cancel. After the scan, click a corner handle to arm it, then drag to resize the AOI.</div>
+</template>
+
+<template id="tpl-wz-aoi-cleared">
+    <div class="wz-aoi-empty">AOI cleared. Draw a new area when ready.</div>
+    <button type="button" class="btn-primary wz-aoi-redraw-btn" data-aoi-redraw>Draw AOI</button>
+</template>
+
+<template id="tpl-wz-aoi-corner">
+    <div class="wz-aoi-status wz-aoi-status--scan">Corner handle armed.</div>
+    <div class="wz-aoi-empty">Drag the highlighted handle to resize the AOI. Click it again to cancel editing.</div>
+</template>
+
+<template id="tpl-wz-aoi-too-small">
+    <div class="wz-aoi-empty">AOI was too small. Drag a larger area to scan.</div>
+</template>
+
+<template id="tpl-wz-aoi-scanning">
+    <div class="wz-aoi-status wz-aoi-status--scan">Scanning current StratOps layers...</div>
+</template>
+
+<template id="tpl-wz-aoi-loading">
+    <div class="wz-aoi-status wz-aoi-status--scan">Loading regional event data.</div>
+</template>
+
+<template id="tpl-wz-aoi-results">
+    <div class="wz-aoi-grid">
+        <div class="wz-aoi-metric"><span>Center</span><strong data-field="center"></strong></div>
+        <div class="wz-aoi-metric"><span>Area</span><strong data-field="area"></strong></div>
+        <div class="wz-aoi-metric"><span>Events</span><strong data-field="count"></strong></div>
+        <div class="wz-aoi-metric"><span>Highest</span><strong data-field="severity"></strong></div>
+    </div>
+    <div class="wz-aoi-readout" data-field="readout"></div>
+    <section class="wz-aoi-section">
+        <h3>Timeline</h3>
+        <div class="wz-aoi-section__body" data-field="timeline"><div class="wz-aoi-timeline"></div></div>
+    </section>
+    <section class="wz-aoi-section">
+        <h3>Events</h3>
+        <div class="wz-aoi-section__body" data-field="groups">
+            <div class="wz-aoi-group"><span>Severity</span><div data-field="severity-rows"></div></div>
+            <div class="wz-aoi-group"><span>Source</span><div data-field="source-rows"></div></div>
+            <div class="wz-aoi-group"><span>Type</span><div data-field="type-rows"></div></div>
+        </div>
+    </section>
+    <section class="wz-aoi-section">
+        <h3>Assets</h3>
+        <div class="wz-aoi-section__body" data-field="assets">
+            <div class="wz-aoi-asset-counts">
+                <span><span data-field="aircraft-count"></span> aircraft near</span>
+                <span><span data-field="naval-count"></span> naval near</span>
+                <span><span data-field="routes"></span> route crossings</span>
+            </div>
+            <ul class="wz-aoi-list"></ul>
+        </div>
+    </section>
+    <section class="wz-aoi-section">
+        <h3>Strategic Locations</h3>
+        <div class="wz-aoi-section__body" data-field="bases"><ul class="wz-aoi-list"></ul></div>
+    </section>
+</template>
+
+<template id="tpl-wz-aoi-empty">
+    <p class="wz-aoi-empty"></p>
+</template>
+
+<template id="tpl-wz-aoi-timeline-row">
+    <span><b></b></span>
+</template>
+
+<template id="tpl-wz-aoi-group-row">
+    <em><b></b></em>
+</template>
+
+<template id="tpl-wz-aoi-group-empty"><em>None</em></template>
+<template id="tpl-wz-aoi-asset-row"><li></li></template>
+<template id="tpl-wz-aoi-base-row"><li><strong></strong><span></span></li></template>
+
+<!-- Detail popups -->
+<template id="tpl-wz-military-base">
+    <div id="warzone-milbase-panel" class="wz-popup wz-military-base" role="dialog" aria-modal="true"
+        aria-labelledby="milbase-name" aria-describedby="milbase-desc milbase-info" tabindex="-1">
+        <div class="wz-widget-milbase" itemscope itemtype="https://schema.org/Place">
+            <header class="wz-widget-header">
+                <div class="wz-widget-kicker">
+                    <span class="static-icon" data-field="icon" aria-hidden="true"></span>
+                    <span class="wz-widget-title" data-field="type-title"></span>
+                </div>
+                <div class="wz-widget-header-actions">
+                    <button type="button" id="milbase-close" class="static-icon" data-widget-close
+                        aria-label="Close military base information panel">
+                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </header>
+            <section class="wz-widget-body">
+                <p id="milbase-desc" class="sr-only">
+                    Military base information dialog showing installation name, country, operator, classification, and coordinates.
+                </p>
+                <h3 id="milbase-name" itemprop="name" data-field="title"></h3>
+                <ul id="milbase-info" class="wz-widget-data-list">
+                    <li><strong>Type</strong><span data-field="type"></span></li>
+                    <li><strong>Country</strong><span data-field="country"></span></li>
+                    <li><strong>Operator</strong><span data-field="operator"></span></li>
+                    <li><strong>Classification</strong><span data-field="classification"></span></li>
+                    <li><strong>Coordinates</strong><span data-field="coordinates"></span></li>
+                    <li data-field="correction-row" hidden>
+                        <strong>Data Quality</strong><span data-field="correction"></span>
+                    </li>
+                </ul>
+            </section>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-wz-event-satellite">
+    <h4 class="wz-event-popup-satellite__title">Satellite Context</h4>
+    <img class="wz-event-popup-satellite__image" alt="Copernicus satellite context preview" loading="lazy" decoding="async">
+    <div class="wz-event-popup-satellite__status">Satellite context is being prepared.</div>
+    <div class="wz-event-popup-satellite__meta"></div>
+    <p class="wz-event-popup-satellite__note" data-field="disclaimer"></p>
+    <p class="wz-event-popup-satellite__note" data-field="radar-disclaimer"></p>
+</template>
+
+<template id="tpl-wz-event-media">
+    <div class="wz-event-popup-media__frame">
+        <img class="wz-event-popup-media__image" alt="" loading="lazy" decoding="async">
+    </div>
+    <div class="wz-event-popup-media__bar">
+        <div class="wz-event-popup-media__text">
+            <p class="wz-event-popup-media__eyebrow" data-field="eyebrow"></p>
+            <p class="wz-event-popup-media__caption" data-field="caption"></p>
+            <p class="wz-event-popup-media__credit">Credit: <span data-field="credit"></span></p>
+        </div>
+        <div class="wz-event-popup-media__nav">
+            <button type="button" data-popup-media-nav="-1" aria-label="Previous image" class="static-icon stratops-ico-previous-2"></button>
+            <button type="button" data-popup-media-nav="1" aria-label="Next image" class="static-icon stratops-ico-next-2"></button>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-wz-event-related">
+    <h4 class="wz-event-popup-related__title" data-observation-title="Civilian Observations">Related Activity</h4>
+    <div class="wz-event-popup-related__list"></div>
+</template>
+
+<template id="tpl-wz-event-related-row">
+    <button type="button" class="wz-event-popup-related__item" data-popup-related-index>
+        <div class="wz-event-popup-related__row">
+            <span class="wz-event-popup-related__pill" data-field="severity"></span>
+            <span class="wz-event-popup-related__sat">Satellite</span>
+        </div>
+        <p class="wz-event-popup-related__headline" data-field="title"></p>
+        <div class="wz-event-popup-related__meta-row">
+            <span class="wz-event-popup-related__meta" data-field="location"></span>
+            <span class="wz-event-popup-related__meta" data-field="time"></span>
+        </div>
+    </button>
+</template>
+
+<template id="tpl-wz-gnss-tooltip-content">
+    <div class="wz-gnss-tooltip__title">GNSS Jamming: <span data-field="severity"></span></div>
+    <div class="wz-gnss-tooltip__row"><span>Affected aircraft</span><strong data-field="affected"></strong></div>
+    <div class="wz-gnss-tooltip__row"><span>Samples</span><strong data-field="samples"></strong></div>
+    <div class="wz-gnss-tooltip__row"><span>Confidence</span><strong data-field="confidence"></strong></div>
+    <div class="wz-gnss-tooltip__row"><span>Region</span><strong data-field="region"></strong></div>
+    <div class="wz-gnss-tooltip__row"><span>Observation Date (UTC)</span><strong data-field="period"></strong></div>
+    <div class="wz-gnss-tooltip__mode">Staged demo layer</div>
+</template>
+
+<template id="tpl-wz-map-detail-row">
+    <li>
+        <strong data-field="label"></strong>
+        <span data-field="value"></span>
+        <a data-field="link" target="_blank" rel="noopener noreferrer"></a>
+    </li>
+</template>
+
+<template id="tpl-wz-gnss-detail">
+    <div id="warzone-gnss-panel" class="wz-popup wz-gnss-detail" role="dialog" aria-modal="false" tabindex="-1">
+        <div class="wz-widget-milbase wz-widget-gnss" itemscope itemtype="https://schema.org/Place">
+            <header class="wz-widget-header">
+                <div class="wz-widget-kicker">
+                    <span class="static-icon stratops-ico-assets-gnss-1" data-field="icon" aria-hidden="true"></span>
+                    <span class="wz-widget-title">GNSS Intelligence</span>
+                </div>
+                <div class="wz-widget-header-actions">
+                    <button type="button" class="static-icon" data-widget-close aria-label="Close GNSS panel">
+                        <span class="stratops-ico-close-1" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </header>
+            <section class="wz-widget-body">
+                <h3 data-field="title"></h3>
+                <ul class="wz-widget-data-list">
+                    <li><strong>Affected Aircraft</strong><span data-field="affected"></span></li>
+                    <li><strong>Observed Aircraft</strong><span data-field="observed"></span></li>
+                    <li><strong>Affected Count</strong><span data-field="count"></span></li>
+                    <li><strong>Observation Period</strong><span data-field="period"></span></li>
+                    <li><strong>Dataset Updated</strong><span data-field="updated"></span></li>
+                    <li><strong>Coordinates</strong><span data-field="coordinates"></span></li>
+                    <li><strong>Limitations</strong><span data-field="limitations"></span></li>
+                </ul>
+            </section>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-wz-radar-detail">
+    <div class="wz-popup wz-sam-radar-card">
+        <div class="wz-sam-radar-card__surface">
+            <header class="wz-sam-radar-card__summary">
+                <div class="wz-sam-radar-card__kicker">
+                    <span class="wz-sam-radar-card__category">Radar Intelligence</span>
+                    <strong class="wz-sam-radar-card__title">Sam Radar</strong>
+                    <strong class="wz-sam-radar-card__meta">Simulated Surface-to-Air Coverage </strong>
+                </div>
+                <div class="wz-widget-header-actions">
+                    <button type="button" class="static-icon wz-sam-radar-card__toggle"
+                        aria-expanded="false" aria-label="Expand SAM radar information">
+                        <span class="stratops-ico-top-1" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </header>
+            <div class="wz-sam-radar-card__details" aria-hidden="true" inert>
+                <p class="wz-sam-radar-card__description">Simulated radar coverage placed at a source event's coordinates. This does not identify a physical radar or report live detections.</p>
+                <dl class="wz-sam-radar-card__data">
+                    <div><dt>System Type</dt><dd>Simulated air-defense radar sweep</dd></div>
+                    <div><dt>Data Basis</dt><dd>Source event coordinates</dd></div>
+                    <div><dt>Coverage</dt><dd data-sam-coverage></dd></div>
+                    <div><dt>Detection Status</dt><dd>No live radar detections</dd></div>
+                    <div><dt>Event Location</dt><dd data-sam-location></dd></div>
+                </dl>
+            </div>
+        </div>
+    </div>
+</template>
+
+<!-- Nonmodal summaries and previews -->
+<template id="tpl-wz-satellite-hover-preview">
+    <div class="wz-summary wz-satellite-hover-preview" aria-hidden="true">
+        <div class="panel-container">
+            <div class="panel-head"><h2 data-field="title"></h2></div>
+            <div class="panel-content">
+                <div class="wz-satellite-hover-preview__media">
+                    <img class="wz-satellite-hover-preview__loader" src="/assets/images/web/bx_minloader.gif"
+                        alt="Loading satellite preview" hidden>
+                    <span class="wz-satellite-hover-preview__unavailable" hidden>Preview unavailable</span>
+                </div>
+                <div class="wz-satellite-hover-preview__details"></div>
+                <small class="wz-event-popup-satellite__meta wz-satellite-hover-preview__credit"></small>
+            </div>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-wz-satellite-hover-image">
+    <img class="wz-satellite-hover-preview__image" alt="">
+</template>
+
+<template id="tpl-wz-event-cluster-summary">
+    <div class="wz-summary wzhs">
+        <div class="wzhs__body">
+            <button type="button" class="wzhs__top" data-hotspot-toggle>
+                <div class="wzhs__title">
+                    <div class="wzhs__icon static-icon">
+                        <span data-field="icon" aria-hidden="true"></span>
+                    </div>
+                    <span class="wzhs__count" data-field="count"></span>
+                    <span class="wzhs__label" data-field="label"></span>
+                </div>
+                <span class="wzhs__arr static-icon">
+                    <span class="stratops-ico-close-1" aria-hidden="true"></span>
+                </span>
+            </button>
+            <div class="wzhs__detail">
+                <div class="wzhs__header">
+                    <span class="wzhs__loc" data-field="location"></span>
+                    <span class="wzhs__time" data-field="time"></span>
+                </div>
+                <div class="wzhs__items"></div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<template id="tpl-wz-event-cluster-headline">
+    <button type="button" class="wzhs-item wzhs-item--headline wzhs-item--button" data-hotspot-event-index>
+        <div class="wzhs-item__row">
+            <span class="wzhs-item__sev" data-field="severity" data-severity></span>
+            <span class="wzhs-item__time" data-field="time"></span>
+        </div>
+        <strong class="wzhs-item__title" data-field="title"></strong>
+        <span class="wzhs-item__loc" data-field="location"></span>
+    </button>
+</template>
+
+<template id="tpl-wz-event-cluster-empty">
+    <div class="wzhs-item wzhs-item--headline"><strong class="wzhs-item__title">No current headlines</strong></div>
+</template>
+
+<template id="tpl-wz-regional-summary">
+    <aside class="wz-summary wzhs-activity-stack" aria-label="Local activity summary" hidden>
+        <header class="wzhs-activity-stack__header">
+            <span data-field="area"></span><strong data-field="count"></strong>
+        </header>
+        <div class="wzhs-activity-stack__entries"></div>
+        <footer class="wzhs-activity-stack__footer">
+            <span data-field="trend-row">TREND <strong data-field="trend"></strong></span>
+            <span><strong data-field="verified"></strong> <span data-field="verification"></span></span>
+        </footer>
+    </aside>
+</template>
+
+<template id="tpl-wz-regional-summary-row">
+    <div class="wzhs-activity-stack__entry" data-severity>
+        <span class="wzhs-activity-stack__number" data-field="number"></span>
+        <div class="wzhs-activity-stack__entry-copy">
+            <strong data-field="locality"></strong>
+            <span data-field="count"></span>
+            <small data-field="latest"></small>
+        </div>
+    </div>
+</template>
+
+<!-- Content viewers -->
+<template id="tpl-wz-satellite-imagery-viewer">
+    <section id="wz-satellite-imagery-viewer" class="wz-viewer wz-satellite-imagery-viewer"
+        hidden role="dialog" aria-labelledby="wz-satellite-imagery-title">
+        <div class="wz-satellite-imagery-viewer__panel">
+            <div class="panel-container">
+                <div class="panel-head wz-satellite-imagery-viewer__head">
+                    <h2 id="wz-satellite-imagery-title">Satellite Observation</h2>
+                    <div class="panel-actions">
+                        <button type="button" class="static-icon" data-satellite-imagery-close
+                            aria-label="Close satellite observation" title="Close">
+                            <span class="stratops-ico-close-1" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                </div>
+                <div class="panel-content wz-satellite-imagery-viewer__body" data-satellite-imagery-body></div>
+            </div>
+        </div>
+    </section>
+</template>
+
+<template id="tpl-wz-satellite-imagery-body">
+    <div class="wz-satellite-imagery-viewer__image-wrap">
+        <div class="wz-satellite-imagery-viewer__status" data-satellite-imagery-status>Loading satellite observation...</div>
+        <img class="wz-satellite-imagery-viewer__image" alt="" loading="eager" decoding="async" data-satellite-imagery-image>
+        <div class="wz-satellite-imagery-viewer__image-footer">
+            <span data-field="provider"></span><span data-field="collection"></span>
+        </div>
+    </div>
+    <div class="wz-satellite-imagery-viewer__content">
+        <div class="wz-satellite-imagery-viewer__event">
+            <span class="wz-satellite-imagery-viewer__eyebrow">SATELLITE OBSERVATION</span>
+            <h3 data-field="title"></h3>
+            <p class="wz-satellite-imagery-viewer__summary" data-field="summary"></p>
+        </div>
+        <dl class="wz-satellite-imagery-viewer__meta wz-satellite-imagery-viewer__meta--primary"></dl>
+        <div class="wz-satellite-imagery-viewer__disclaimer">
+            <span>OBSERVATION NOTICE</span>
+            <p data-field="disclaimer"></p>
+            <p data-field="radar-disclaimer"></p>
+        </div>
+        <div class="wz-satellite-imagery-viewer__actions">
+            <a download class="wz-satellite-imagery-viewer__action">Download Image</a>
+        </div>
+    </div>
+    <dl class="wz-satellite-imagery-viewer__meta wz-satellite-imagery-viewer__meta--bottom"></dl>
+</template>
+
+<template id="tpl-wz-metadata-row">
+    <div><dt data-field="label"></dt><dd data-field="value"></dd></div>
+</template>
+
+<template id="tpl-wz-intel-wire-reader">
+    <div id="wz-intel-wire-detail-modal" class="wz-modal wz-viewer wz-intel-wire-detail-modal"
+        hidden role="dialog" aria-modal="true" aria-hidden="true"
+        aria-labelledby="wz-intel-wire-detail-title" aria-describedby="wz-intel-wire-detail-content"></div>
+</template>
+
+<template id="tpl-wz-intel-wire-reader-content">
+    <div class="wz-intel-wire-detail__backdrop" data-intel-wire-modal-close aria-hidden="true"></div>
+    <div class="wz-modal-box wz-max-modal wz-intel-wire-detail__box" role="document">
+        <div class="wz-modal-inner">
+            <header class="wz-intel-wire-detail__header">
+                <div class="wz-intel-wire-detail__heading">
+                    <p class="wz-intel-wire-detail__eyebrow">Intel Wire</p>
+                    <h2 id="wz-intel-wire-detail-title" data-field="title"></h2>
+                    <div class="wz-intel-wire-detail__meta">
+                        <time data-intel-wire-time></time>
+                        <span class="wz-intel-wire-detail__source" data-field="source"></span>
+                        <span data-field="reported-area">Reported area: <span data-field="area"></span></span>
+                        <span data-field="confidence"></span>
+                    </div>
+                </div>
+                <div class="wz-close-modal">
+                    <button type="button" class="static-icon stratops-ico-close-1" data-intel-wire-modal-close
+                        aria-label="Close full Intel Wire report" title="Close"></button>
+                </div>
+            </header>
+            <div class="wz-modal-body wz-intel-wire-detail__body">
+                <div id="wz-intel-wire-detail-content" class="wz-intel-wire-detail__content"></div>
+                <p class="wz-intel-wire-detail__location"><strong>Location:</strong> <span data-field="location"></span></p>
+            </div>
+            <footer class="wz-intel-wire-detail__footer">
+                <span data-field="source-caption">Original source available</span>
+                <a class="btn-primary" data-field="source-link" target="_blank" rel="noopener noreferrer">
+                    <span>Open source</span>
+                </a>
+            </footer>
+        </div>
+    </div>
+</template>
+
+<!-- Intel Wire cards and reader share the same category, severity and verification slots. -->
+<template id="tpl-wz-intel-wire-tags">
+    <span class="feed-pill" data-category></span>
+    <span class="feed-pill feed-pill--severity" data-severity></span>
+    <span class="feed-pill" data-verification-state></span>
+</template>
+
+<template id="tpl-wz-intel-wire-card">
+    <article class="timeline-item wz-feed-item">
+        <div class="timeline-time wz-feed-time">
+            <div class="wz-feed-capsule"></div>
+            <time data-intel-wire-time></time>
+            <small class="wz-feed-source">
+                <a target="_blank" rel="noopener noreferrer" data-field="source-link"></a>
+            </small>
+        </div>
+        <div class="timeline-body">
+            <strong class="wz-feed-title" data-field="title"></strong>
+            <p class="wz-feed-summary" data-field="summary"></p>
+            <button type="button" class="wz-feed-read-full btn-secondary white" data-intel-wire-read-full
+                hidden aria-label="Read the complete Intel Wire report">
+                <span>Read full</span>
+            </button>
+            <small class="wz-feed-location" data-field="location"></small>
+            <div class="wz-feed-satellite" data-satellite-context>
+                <div class="wz-feed-satellite__head">
+                    <span class="wz-feed-satellite__label">Satellite Context</span>
+                    <span class="wz-feed-satellite__meta" data-field="satellite-meta"></span>
+                </div>
+                <img class="wz-feed-satellite__image" alt="Copernicus satellite context preview" loading="lazy" decoding="async">
+                <p class="wz-feed-satellite__note" data-field="satellite-note"></p>
+            </div>
+            <div class="wz-feed-media-panel wz-feed-media-panel--images" data-feed-image-panel hidden></div>
+            <div class="wz-feed-media-panel wz-feed-media-panel--videos" data-feed-video-panel hidden></div>
+            <div class="wz-feed-actions" data-feed-media-actions hidden></div>
+        </div>
+    </article>
+</template>
+
+<template id="tpl-wz-intel-wire-media-grid"><div></div></template>
+
+<template id="tpl-wz-intel-wire-thumbnail">
+    <figure class="wz-feed-media-card wz-feed-media-card--image" data-media-kind="image" data-media-index>
+        <img class="wz-feed-media-thumb" alt="" loading="lazy" decoding="async">
+    </figure>
+</template>
+
+<template id="tpl-wz-intel-wire-video-preview">
+    <button type="button" class="wz-feed-video-card" data-feed-video-play>
+        <img class="wz-feed-video-thumb" alt="" loading="lazy" decoding="async">
+        <div class="wz-feed-video-thumb wz-feed-video-thumb--placeholder" aria-hidden="true"></div>
+        <span class="wz-feed-video-play" aria-hidden="true"></span>
+        <span class="wz-feed-video-meta"><strong></strong><small></small></span>
+    </button>
+</template>
+
+<template id="tpl-wz-media-video">
+    <video controls playsinline preload="metadata"></video>
+</template>
+
+<template id="tpl-wz-media-embed">
+    <iframe loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+</template>
+
+<template id="tpl-wz-intel-wire-media-toggle">
+    <button type="button" class="wz-feed-media-toggle btn-secondary white" data-feed-media-toggle="all" aria-expanded="false">
+        <span data-close-label="Show less"></span>
+    </button>
+</template>
+
+<template id="tpl-wz-intel-wire-reader-media">
+    <section class="wz-intel-wire-detail__media" aria-labelledby="wz-intel-wire-detail-media-title">
+        <h3 id="wz-intel-wire-detail-media-title">Media</h3>
+        <div class="wz-intel-wire-detail__media-grid"></div>
+    </section>
+</template>
+
+<template id="tpl-wz-intel-wire-reader-image">
+    <a class="wz-intel-wire-detail__media-card wz-intel-wire-detail__media-card--image" target="_blank" rel="noopener noreferrer">
+        <img alt="" loading="lazy" decoding="async">
+    </a>
+</template>

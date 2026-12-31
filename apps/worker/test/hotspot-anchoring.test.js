@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { createComponentDocument } from "./component-template-fixture.js";
 
 globalThis.window = globalThis.window || {};
 globalThis.__STRATOPS_DEV_TOOLS__ = false;
@@ -87,16 +88,8 @@ test("satellite hover uses only approved thumbnail metadata and clamps to the vi
   const oldDocument = globalThis.document;
   const oldWindow = globalThis.window;
   const oldStyle = globalThis.getComputedStyle;
-  const makeElement = () => ({
-    children: [], style: {}, classList: new Set(), listeners: new Map(),
-    append(...children) { this.children.push(...children); },
-    prepend(child) { this.children.unshift(child); },
-    addEventListener(type, listener) { this.listeners.set(type, listener); },
-    setAttribute() {}, getAttribute() { return this.src; },
-    getBoundingClientRect() { return { width: 200, height: 140 }; },
-  });
-  const body = makeElement();
-  globalThis.document = { body, createElement: makeElement };
+  globalThis.document = createComponentDocument();
+  const { body } = globalThis.document;
   globalThis.window = { innerWidth: 300, innerHeight: 200 };
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => "12px" });
   try {
@@ -107,7 +100,6 @@ test("satellite hover uses only approved thumbnail metadata and clamps to the vi
     showSatelliteHoverPreview(anchor, { status: "available", imageUrl, acquisitionDate: "2026-12-20", attribution: "Copernicus" }, "Fixture event", 290, 190,
       { location_label: "Lyon, France", location_precision: "LOCAL" });
     const [preview] = body.children;
-    preview.classList.remove = preview.classList.delete.bind(preview.classList);
     const [header, content] = preview.children[0].children;
     const [media, details, credit] = content.children;
     const [image, loader, unavailable] = media.children;

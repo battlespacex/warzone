@@ -1,4 +1,5 @@
 ﻿// File Path: /assets/js/warzone-sweeper.js
+import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-priority.js";
 import {
@@ -504,39 +505,11 @@ function ensureRadarLabelLayer() {
 function createRadarLabel(text = "", samDetails = null) {
     const layer = ensureRadarLabelLayer();
     if (!layer) return null;
-    const el = document.createElement("div");
+    const el = samDetails ? cloneComponentTemplate("tpl-wz-radar-detail") : document.createElement("div");
     if (samDetails) {
         const { event, preset, overlayId, lat, lon } = samDetails;
-        const detailId = `wz-sam-radar-details-${overlayId}`;
-        el.className = "wz-sam-radar-card";
-        el.innerHTML = `
-            <div class="wz-sam-radar-card__surface">
-                <header class="wz-sam-radar-card__summary">
-                    <div class="wz-sam-radar-card__kicker">
-                        <span class="wz-sam-radar-card__category">Radar Intelligence</span>
-                        <strong class="wz-sam-radar-card__title">Sam Radar</strong>
-                        <strong class="wz-sam-radar-card__meta">Simulated Surface-to-Air Coverage </strong>
-                    </div>
-                    <div class="wz-widget-header-actions">
-                        <button type="button"
-                            class="static-icon wz-sam-radar-card__toggle"
-                            aria-expanded="false"
-                            aria-label="Expand SAM radar information" >
-                            <span class="stratops-ico-top-1" aria-hidden="true"></span>
-                        </button>
-                    </div>
-                </header>
-                <div class="wz-sam-radar-card__details" id="${detailId}" aria-hidden="true" inert>
-                    <p class="wz-sam-radar-card__description">Simulated radar coverage placed at a source event's coordinates. This does not identify a physical radar or report live detections.</p>
-                    <dl class="wz-sam-radar-card__data">
-                        <div><dt>System Type</dt><dd>Simulated air-defense radar sweep</dd></div>
-                        <div><dt>Data Basis</dt><dd>Source event coordinates</dd></div>
-                        <div><dt>Coverage</dt><dd data-sam-coverage></dd></div>
-                        <div><dt>Detection Status</dt><dd>No live radar detections</dd></div>
-                        <div><dt>Event Location</dt><dd data-sam-location></dd></div>
-                    </dl>
-                </div>
-            </div>`;
+        const detailId = "wz-sam-radar-details-" + overlayId;
+        el.querySelector(".wz-sam-radar-card__details").id = detailId;
         el.querySelector(".wz-sam-radar-card__toggle").setAttribute("aria-controls", detailId);
         el.querySelector("[data-sam-coverage]").textContent =
             `${Math.round(preset.radius / 1000)} km display radius (configured preset)`;
@@ -544,19 +517,6 @@ function createRadarLabel(text = "", samDetails = null) {
         el.querySelector("[data-sam-location]").textContent = location
             ? `${location} (event coordinates)`
             : `${lat.toFixed(3)}°, ${lon.toFixed(3)}° (event coordinates)`;
-        // const sourceName = String(event?.source_name || parseEventMetadata(event)?.source_name || "").trim();
-        // const sourceUrl = resolveOverlaySourceUrl(event);
-        // const sourceEl = el.querySelector("[data-sam-source]");
-        //if (sourceUrl) {
-        //    const link = document.createElement("a");
-        //    link.href = sourceUrl;
-         //   link.target = "_blank";
-         //   link.rel = "noopener noreferrer";
-        //    link.textContent = sourceName || "View event source";
-        //    sourceEl.appendChild(link);
-        //} else {
-        //    sourceEl.textContent = sourceName || "Source not available";
-        //}
         el.hidden = __dismissedSamRadarIds.has(overlayId);
     } else {
         el.className = "wz-radar-label";

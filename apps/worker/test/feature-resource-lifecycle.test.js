@@ -163,7 +163,7 @@ async function aoiHarness() {
     startAoiAircraftFreeze: noop, stopAoiAircraftFreeze: noop,
     onPointerDown: () => { callbacks += 1; }, onPointerMove: () => { callbacks += 1; },
     onPointerUp: noop, onPointerCancel: noop, onCanvasClick: noop, onKeyDown: noop,
-    renderSummaryHtml: () => "completed", buildSummary: async () => ({}),
+    renderSummaryContent: () => "completed", buildSummary: async () => ({}),
   });
   return { c, state, canvas, win, callbacks: () => callbacks };
 }

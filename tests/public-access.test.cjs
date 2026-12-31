@@ -28,7 +28,7 @@ test('anonymous public mode enables formerly paid layers without inventing an id
     assert.equal(c.window.__stratopsAuthState, undefined);
     for (const id of vm.runInContext('LAYER_DEFS.map(l => l.id)', c)) {
         assert.equal(c.canUseLayer(id), true, id);
-        assert.equal(c.renderLayerBadge({ premium: true }), '');
+        assert.equal(c.shouldShowLayerBadge({ premium: true }), false);
     }
     for (const id of ['gnss', 'aircraft', 'naval', 'orbital-assets', 'satellite-imagery']) {
         c.resetLayerStateForFreshLoad();
@@ -45,7 +45,7 @@ test('runtime switch restores account gates while operational feature switches s
     const c = application(false);
     assert.equal(c.canUseLayer('aircraft'), false);
     assert.equal(c.isStratOpsFeatureEnabled('system.authentication'), true);
-    assert.match(c.renderLayerBadge({ premium: true }), /Premium/);
+    assert.equal(c.shouldShowLayerBadge({ premium: true }), true);
     c.window.STRATOPS_PUBLIC_ACCESS = true;
     c.window.STRATOPS_FEATURES.mapLayers.gnss = false;
     assert.equal(c.canUseLayer('aircraft'), true);

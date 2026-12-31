@@ -35,9 +35,9 @@
                 </button>
             </div>
         </div>
-        <div id="wz-event-popup" class="wz-event-popup" hidden aria-live="polite" role="dialog" aria-modal="false"
+        <div id="wz-event-popup" class="wz-event-popup wz-popup" hidden aria-live="polite" role="dialog" aria-modal="false"
             aria-labelledby="wz-event-popup-title" aria-describedby="wz-event-popup-summary">
-            <div class="wz-event-popup__head">
+            <div class="wz-event-popup__head wz-popup__header">
                 <div class="wz-event-popup-tags">
                     <span id="wz-event-popup-cat" class="wz-event-popup__cat"></span>
                     <span id="wz-event-popup-sev" class="wz-event-popup__sev"></span>
@@ -47,7 +47,7 @@
                     <span class="stratops-ico-close-1" aria-hidden="true"></span>
                 </button>
             </div>
-            <div class="wz-event-popup__body">
+            <div class="wz-event-popup__body wz-popup__content">
                 <h3 id="wz-event-popup-title" class="wz-event-popup__title"></h3>
                 <p id="wz-event-popup-summary" class="wz-event-popup__summary"></p>
                 <div class="wz-event-popup__meta">
@@ -98,7 +98,7 @@
                             Rules of Engagement
                         </button>
                     </nav>
-                    <section class="wz-modal-body">
+                    <section class="wz-modal-body wz-modal__body--flush">
                         <section id="wz-intro-privacy" class="wz-content" aria-labelledby="wz-intro-privacy-title"
                             hidden>
                             <h2 id="wz-intro-privacy-title" tabindex="-1">Privacy Policy</h2>
@@ -900,7 +900,7 @@
                             Data Governance
                         </button>
                     </nav>
-                    <section class="wz-modal-body">
+                    <section class="wz-modal-body wz-modal__body--flush">
                         <div class="wz-content is-active" data-pane="about" id="wz-about-pane-overview" role="tabpanel"
                             aria-labelledby="wz-about-tab-overview" aria-hidden="false">
                             <h2>Strategic Overview</h2>
@@ -1110,7 +1110,7 @@
             </div>
         </div>
     </div>
-    <div id="wz-operational-reports-modal" class="wz-modal wz-operational-reports" aria-modal="true" role="dialog"
+    <div id="wz-operational-reports-modal" class="wz-modal wz-viewer wz-operational-reports" aria-modal="true" role="dialog"
         aria-labelledby="wz-operational-reports-title" aria-describedby="wz-operational-reports-summary" hidden>
         <div class="wz-modal-box wz-max-modal">
             <div class="wz-modal-inner">

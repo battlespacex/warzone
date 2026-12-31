@@ -6,6 +6,7 @@ import {runStatusFeedFetch} from '../src/status-feed-runner.js';
 import {fetchAllStatusItems} from '../src/status-fetcher.js';
 import {getStatusSources} from '../src/status-sources.js';
 import {toPublicStatusSignal} from '../../shared/status-signal-policy.js';
+import { createComponentDocument, installStatusBindings } from "./component-template-fixture.js";
 
 test('ingestion preserves the 30-day window for documented strategic advisories through the widget',async()=>{
   const original=globalThis.fetch,configuredAge=process.env.STATUS_FEED_MAX_AGE_DAYS;delete process.env.STATUS_FEED_MAX_AGE_DAYS;
@@ -20,11 +21,13 @@ test('ingestion preserves the 30-day window for documented strategic advisories 
     const result=await runStatusFeedFetch({sources:[source]});assert.equal(result.total_items,2,'the public 30-day advisory contract applies to strategic records');
     assert.equal(result.rejected_items.length,1);
     const items=result.items.map(row=>toPublicStatusSignal(row,at));assert.ok(items.every(row=>row.country===null && row.status==='advisory'));assert.equal(items[0].published_at,older);
-    const frontend=fs.readFileSync(new URL('../../../dev/assets/js/essential.js',import.meta.url),'utf8'),start=frontend.indexOf('function renderStatusFeedRows(');
-    const c=vm.createContext({__statusFeedItemsCache:items,__statusFeedUnavailable:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),
+    const frontend=fs.readFileSync(new URL('../../../dev/assets/js/essential.js',import.meta.url),'utf8');
+    const document = createComponentDocument();
+    const c=vm.createContext({document,__statusFeedItemsCache:items,__statusFeedUnavailable:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),
       normalizeCountryName:x=>x,countryNameFromCode:()=>'',escapeHtml:String,URL});
-    vm.runInContext(frontend.match(/function isCurrentStatusReport\([^]*?\n}/)[0]+'\n'+frontend.slice(start,frontend.indexOf('\n}',start)+2),c);let html='';
-    assert.equal(c.renderStatusFeedRows({insertAdjacentHTML:(_where,value)=>{html+=value;}},'cyber'),true);assert.match(html,/Older fixture/);assert.match(html,/Vulnerability advisory/);assert.doesNotMatch(html,/critical|safe|attack in Qatar/i);
+    installStatusBindings(c, frontend);
+    const container = document.createElement("div");
+    assert.equal(c.renderStatusFeedRows(container,'cyber'),true);assert.match(container.textContent,/Older fixture/);assert.match(container.textContent,/Vulnerability advisory/);assert.doesNotMatch(container.textContent,/critical|safe|attack in Qatar/i);
     const warm=await runStatusFeedFetch({sources:[source],maxAgeDays:7});assert.equal(warm.total_items,1,'explicit operator retention remains authoritative');assert.equal(calls,1,'warm worker cycle reuses the same source response');
   }finally{globalThis.fetch=original;if(configuredAge===undefined)delete process.env.STATUS_FEED_MAX_AGE_DAYS;else process.env.STATUS_FEED_MAX_AGE_DAYS=configuredAge;}
 });

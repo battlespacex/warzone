@@ -1,4 +1,5 @@
 ﻿// File Path: /assets/js/warzone-military-bases.js
+import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { isStratOpsPublicAccessEnabled } from "./stratops-feature-config.js";
@@ -509,16 +510,6 @@ function showBasePanel(base, sx, sy, entity = null) {
     closeActiveBasePanel();
     const displayBase = normalizeMilitaryBaseDisplayData(base);
 
-    const escapeHTML = (value) => {
-        if (value === null || value === undefined || value === "") return "—";
-        return String(value)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-    };
-
     const formatCoord = (value) => {
         const num = Number(value);
         return Number.isFinite(num) ? `${num.toFixed(4)}°` : "—";
@@ -528,26 +519,6 @@ function showBasePanel(base, sx, sy, entity = null) {
         if (!value) return "—";
         const str = String(value).trim();
         return str ? str.charAt(0).toUpperCase() + str.slice(1) : "—";
-    };
-
-    const renderExtraRows = () => {
-        const fields = Array.isArray(base?.metadata?.displayFields)
-            ? base.metadata.displayFields
-            : [];
-        const hiddenLabels = new Set(["source", "source section", "country"]);
-        return fields
-            .filter((field) => field?.label && field?.value)
-            .filter((field) => !hiddenLabels.has(String(field.label).trim().toLowerCase()))
-            .map((field) => {
-                const label = escapeHTML(field.label);
-                const value = escapeHTML(field.value);
-                const url = String(field.url || "").trim();
-                const content = /^https?:\/\//i.test(url)
-                    ? `<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer">${value}</a>`
-                    : `<span>${value}</span>`;
-                return `<li><strong>${label}</strong>${content}</li>`;
-            })
-            .join("");
     };
 
     const tc = getTypeColor(displayBase?.type);
@@ -560,73 +531,42 @@ function showBasePanel(base, sx, sy, entity = null) {
     const lat = formatCoord(displayBase?.lat);
     const lon = formatCoord(displayBase?.lon);
     const iconClass = TYPE_PANEL_ICON?.[displayBase?.type] || TYPE_PANEL_ICON.unknown;
-    const countryCorrection = ["coordinate_corrected", "host_country_corrected"].includes(displayBase?.countryQuality) && displayBase?.originalCountry
-        ? `<li><strong>Data Quality</strong><span>Host country corrected from imported value "${escapeHTML(displayBase.originalCountry)}" by coordinates.</span></li>`
-        : "";
+    const panel = cloneComponentTemplate("tpl-wz-military-base");
+    const icon = componentField(panel, "icon");
+    icon.classList.add(iconClass);
+    icon.style.color = tc;
+    for (const [field, value] of Object.entries({
+        title: name, type: tl, "type-title": tl, country, operator, classification, coordinates: lat + ", " + lon,
+    })) componentField(panel, field).textContent = value;
 
-    const panel = document.createElement("div");
-    panel.id = "warzone-milbase-panel";
-    panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-modal", "true");
-    panel.setAttribute("aria-labelledby", "milbase-name");
-    panel.setAttribute("aria-describedby", "milbase-desc milbase-info");
-    panel.setAttribute("tabindex", "-1");
-    panel.style.cssText = "position:fixed; width:28rem; max-width:calc(100vw - 1rem); z-index:var(--z-popup-military-base-raised); opacity:0; transform:translateY(0.35rem); pointer-events:none; transition:opacity 160ms ease, transform 160ms ease;";
+    if (["coordinate_corrected", "host_country_corrected"].includes(displayBase?.countryQuality) && displayBase?.originalCountry) {
+        componentField(panel, "correction-row").hidden = false;
+        componentField(panel, "correction").textContent =
+            `Host country corrected from imported value "${displayBase.originalCountry}" by coordinates.`;
+    } else {
+        componentField(panel, "correction-row").remove();
+    }
 
-    panel.innerHTML = `
-    <div class="wz-widget-milbase" itemscope itemtype="https://schema.org/Place">
-        <header class="wz-widget-header">
-            <div class="wz-widget-kicker">
-                <span class="static-icon ${escapeHTML(iconClass)}"
-                    style="color:${escapeHTML(tc)}"
-                    aria-hidden="true"></span>
-                <span class="wz-widget-title">${escapeHTML(tl)}</span>
-            </div>
-            <div class="wz-widget-header-actions">
-                <button
-                    type="button"
-                    id="milbase-close"
-                    class="static-icon"
-                    data-widget-close
-                    aria-label="Close military base information panel">
-                    <span class="stratops-ico-close-1" aria-hidden="true"></span>
-                </button>
-            </div>
-        </header>
-
-        <section class="wz-widget-body">
-            <p id="milbase-desc" class="sr-only">
-                Military base information dialog showing installation name, country, operator, classification, and coordinates.
-            </p>
-
-            <h3 id="milbase-name" itemprop="name">${escapeHTML(name)}</h3>
-
-            <ul id="milbase-info" class="wz-widget-data-list">
-                <li>
-                    <strong>Type</strong>
-                    <span>${escapeHTML(tl)}</span>
-                </li>
-                <li>
-                    <strong>Country</strong>
-                    <span>${escapeHTML(country)}</span>
-                </li>
-                <li>
-                    <strong>Operator</strong>
-                    <span>${escapeHTML(operator)}</span>
-                </li>
-                <li>
-                    <strong>Classification</strong>
-                    <span>${escapeHTML(classification)}</span>
-                </li>
-                <li>
-                    <strong>Coordinates</strong>
-                    <span>${lat}, ${lon}</span>
-                </li>
-                ${countryCorrection}
-                ${renderExtraRows()}
-            </ul>
-        </section>
-    </div>`;
+    const info = panel.querySelector("#milbase-info");
+    const fields = Array.isArray(base?.metadata?.displayFields) ? base.metadata.displayFields : [];
+    const hiddenLabels = new Set(["source", "source section", "country"]);
+    for (const field of fields) {
+        if (!field?.label || !field?.value || hiddenLabels.has(String(field.label).trim().toLowerCase())) continue;
+        const row = cloneComponentTemplate("tpl-wz-map-detail-row");
+        const value = componentField(row, "value");
+        const link = componentField(row, "link");
+        const url = String(field.url || "").trim();
+        componentField(row, "label").textContent = field.label;
+        if (/^https?:\/\//i.test(url)) {
+            link.href = url;
+            link.textContent = field.value;
+            value.remove();
+        } else {
+            value.textContent = field.value;
+            link.remove();
+        }
+        info.append(row);
+    }
 
     document.body.appendChild(panel);
 

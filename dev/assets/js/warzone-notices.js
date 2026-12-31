@@ -225,7 +225,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function compactPreview(n, entity, position) {
         if (!n) return; const key = 'preview:' + JSON.stringify([n.id, n.title, n.activityType, n.region, n.fir, currentStatus(n), n.effectiveUntil]);
         if (previewMode && panel && panelKey === key) { selected.notice = n; selected.signature = JSON.stringify(n); return; }
-        widgetRequested = true; mountPanel(n.title || n.sourceId, true); panelKey = key; detailOpen = true; previewMode = true; selectAnchor(n); panel.className = 'wz-notice-popup wz-notice-preview';
+        widgetRequested = true; mountPanel(n.title || n.sourceId, true); panelKey = key; detailOpen = true; previewMode = true; selectAnchor(n); panel.className = 'wz-popup wz-notice-popup wz-notice-preview';
         const body = panel.querySelector('.wz-widget-body'); body.querySelector('ul').hidden = true;
         const view = cloneNoticeTemplate('preview');
         noticeField(view, 'category').textContent = n.activityType || n.noticeType;
@@ -340,6 +340,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (popup && panel) { mainWidget = { panel, key: panelKey, disposeDrag }; panel.inert = true; panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; panel.setAttribute('aria-hidden', 'true'); disposeDrag = null; panel = null; }
         else if (!popup) close();
         panel = cloneNoticeTemplate('panel'); panel.id = popup ? 'warzone-notice-popup' : 'warzone-notice-panel';
+        if (popup) panel.className = 'wz-popup';
         noticeAction(panel, 'close').onclick = () => { if (detailOpen) dismissDetails(); else { widgetRequested = false; close(); } }; panel.querySelector('h3').textContent = title;
         panel.setAttribute('tabindex', '-1'); document.body.append(panel);
         const width = panel.offsetWidth || 448, height = panel.offsetHeight || 260;
@@ -355,7 +356,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function showState(title, message) { if (!widgetRequested || detailOpen) return; const key = title + '|' + message; if (panel && panelKey === key) return; mountPanel(title); panelKey = key; panel.querySelector('ul').hidden = true; const p = cloneNoticeTemplate('state'); p.textContent = message; panel.querySelector('.wz-widget-body').append(p); }
     function details(n, entity, position) {
         if (panel) { panel.style.minWidth = ''; panel.style.maxWidth = ''; panel.style.maxHeight = ''; }
-        if (!n?.id) return; widgetRequested = true; mountPanel(n.title || n.sourceId, true); detailOpen = true; previewMode = false; panel.className = 'wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
+        if (!n?.id) return; widgetRequested = true; mountPanel(n.title || n.sourceId, true); detailOpen = true; previewMode = false; panel.className = 'wz-popup wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
 
         const body = panel.querySelector('.wz-widget-body'), view = cloneNoticeTemplate('popup');
         body.querySelector('ul').remove();

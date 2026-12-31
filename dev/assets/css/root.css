@@ -92,6 +92,31 @@
 
 /* #endregion =========== */
 
+/* #region =========== Component Typography and Dimensions =========== */
+:root {
+    --wz-modal-title-size: var(--text-xxl);
+    --wz-modal-subheading-size: var(--text-xl);
+    --wz-panel-title-size: var(--text-base);
+    --wz-panel-title-tracking: .1rem;
+    --wz-popup-title-size: var(--text-lg);
+    --wz-metadata-size: var(--text-sm);
+    --wz-supporting-text-size: var(--text-xs);
+    --wz-body-leading: 1.4;
+    --wz-control-label-size: var(--text-sm);
+    --wz-control-label-tracking: .1rem;
+    --wz-panel-header-height: 4rem;
+    --wz-panel-header-icon-gap: .5rem;
+    --wz-panel-header-inset: 0 1rem 0 1.5rem;
+    --wz-component-header-gap: 1rem;
+    --wz-tag-height: 2.6rem;
+    --wz-tag-min-height: 1.6rem;
+    --wz-tag-inset: .2rem .8rem 0;
+    --wz-tag-size: var(--text-xs);
+    --wz-tag-tracking: .1rem;
+    --wz-tag-weight: var(--text-heading-weight);
+}
+/* #endregion =========== */
+
 /* #region =========== Icon Sizes =========== */
 :root {
     --icon-xxl: 4.6rem;

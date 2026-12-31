@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import { createComponentDocument, installStatusBindings } from "./component-template-fixture.js";
 
 const source = readFileSync(fileURLToPath(new URL("../../../dev/assets/js/essential.js", import.meta.url)), "utf8");
 const hints = source.match(/const REGION_COUNTRY_HINTS = \{[\s\S]*?\n\};/)?.[0];
@@ -61,26 +62,40 @@ test('ISO identifiers resolve South Asian countries and global reports stay outs
 
 test('status summaries and reports have independent parents and reported colors without invented severity',()=>{
   for(const domain of ['cyber','airspace']){
-    const container={innerHTML:'',setAttribute(){},replaceChildren(){this.innerHTML='';},insertAdjacentHTML(_where,html){this.innerHTML+=html;}};
-    const c=vm.createContext({document:{getElementById:()=>container},installCountryStatusTooltip:()=>{},countryStatusTooltip,isLayerEnabled:()=>true,rankCountryRows:()=>[{status:'limited_data',label:'Qatar',evidenceLabel:'Reports',assessment:{reason:'Insufficient monitoring coverage',evidence:[]}}],
+    const document = createComponentDocument();
+    const container = document.createElement("div");
+    container.id = domain + "-status-list";
+    document.body.append(container);
+    const c=vm.createContext({document,installCountryStatusTooltip:()=>{},countryStatusTooltip,isLayerEnabled:()=>true,rankCountryRows:()=>[{status:'limited_data',label:'Qatar',evidenceLabel:'Reports',assessment:{reason:'Insufficient monitoring coverage',evidence:[]}}],
       __statusFeedItemsCache:[{domain,kind:'reported_signal',title:'Reported fixture',country:'Qatar',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}],
       __statusFeedUnavailable:false,__statusFeedPartial:true,__statusFeedLoading:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),normalizeCountryName:x=>x,countryNameFromCode:x=>x,escapeHtml:String,URL});
-    for(const name of ['isCurrentStatusReport','renderStatusFeedRows',domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus'])vm.runInContext(source.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],c);
+    installStatusBindings(c, source);
     c[domain==='cyber'?'renderCyberStatus':'renderAirspaceStatus']([]);
-    assert.match(container.innerHTML,/wz-status-summary/);assert.match(container.innerHTML,/wz-status-details/);assert.match(container.innerHTML,/status-pill--limited_data/);
-    assert.doesNotMatch(container.innerHTML,/status-pill--critical/);
-    assert.match(container.innerHTML,/Status feed coverage is partial/);
-    if(domain==='cyber')assert.match(container.innerHTML,/cyber-status.svg/);
+    assert.ok(container.querySelector(".wz-status-summary"));
+    assert.ok(container.querySelector(".wz-status-details"));
+    const pill = container.querySelector(".status-pill--limited_data");
+    assert.ok(pill);
+    assert.equal(container.querySelector(".status-pill--critical"), null);
+    assert.match(pill.dataset.countryStatusTooltip, /Status feed coverage is partial/);
+    if (domain === "cyber") assert.match(container.querySelector(".wz-cyber-status-icon").getAttribute("src"), /cyber-status.svg/);
   }
 });
 
 test('identical status reports preserve disclosure DOM and expired reports are removed',()=>{
-  let writes=0,html='';const container={firstElementChild:{},set innerHTML(v){writes++;html=v;},get innerHTML(){return html;}};
-  const c=vm.createContext({__statusFeedItemsCache:[{domain:'cyber',kind:'reported_signal',title:'Fixture',country:'Qatar',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}],
+  const document = createComponentDocument();
+  const container = document.createElement("div");
+  const c=vm.createContext({document,__statusFeedItemsCache:[{domain:'cyber',kind:'reported_signal',title:'Fixture',country:'Qatar',published_at:new Date().toISOString(),fetched_at:new Date().toISOString()}],
     __statusFeedUnavailable:false,getActiveRegion:()=>({id:'middle_east'}),getRegionCountryWhitelist:()=>new Set(['Qatar']),normalizeCountryName:x=>x,countryNameFromCode:x=>x,escapeHtml:String,URL});
-  for(const name of ['isCurrentStatusReport','renderStatusFeedRows'])vm.runInContext(source.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0],c);
-  for(let i=0;i<100;i++)c.renderStatusFeedRows(container,'cyber','<div>Country summary</div>');assert.equal(writes,1);assert.match(html,/wz-status-details/);
-  c.__statusFeedItemsCache=[];c.renderStatusFeedRows(container,'cyber','<div>Country summary</div>');assert.equal(writes,2);assert.doesNotMatch(html,/wz-status-details/);
+  installStatusBindings(c, source);
+  const rows = [{ label: "Qatar", status: "limited_data", explanation: "", count: 0 }];
+  c.renderStatusFeedRows(container, "cyber", rows);
+  const report = container.querySelector(".wz-status-details");
+  assert.ok(report);
+  for (let i = 0; i < 100; i++) c.renderStatusFeedRows(container, "cyber", rows);
+  assert.equal(container.querySelector(".wz-status-details"), report);
+  c.__statusFeedItemsCache = [];
+  c.renderStatusFeedRows(container, "cyber", rows);
+  assert.equal(container.querySelector(".wz-status-details"), null);
 });
 
 test('classification expiry updates the widgets without issuing a provider/API request',()=>{
