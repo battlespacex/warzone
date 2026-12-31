@@ -52,6 +52,7 @@ for (const dialog of document.querySelectorAll("dialog")) {
 }
 const labels = {
     quota: "The current email allowance has been used.", busy: "A send is in progress. Check Campaigns before continuing.",
+    confirmation_busy: "Two confirmation requests are in progress. Try again when one finishes.",
     delivery_disabled: "Delivery is disabled. Check the approved sender and delivery settings.",
     newsletter_ses_disabled: "Newsletter SMTP delivery is disabled.",
     newsletter_sender_unverified: "Newsletter delivery requires a verified sender.",
@@ -94,6 +95,9 @@ const expandedSourceRegions = new Set();
 let visibleRows = [];
 const selection = new Set();
 let selectVisible;
+let confirmationTimer;
+let confirmationClockOffset = 0;
+let confirmationControls = [];
 const isPeopleView = value => value === "members" || value === "subscribers";
 
 async function request(action, data = {}) {
@@ -173,7 +177,7 @@ const headings = {
     members: ["Select", "Name", "Email", "Registered", "Verified", "Status", "Role", "Newsletter Subscription", "Last sign-in", "Session expires", "Actions"],
     subscribers: ["Select", "Email", "Status", "Source", "Subscribed", "Confirmed", "Unsubscribed", "Consent", "Updated", "Actions"],
     campaign: ["Subject", "Type", "Created", "Approved", "Status", "Recipients", "Delivery results", "Actions"],
-    audit: ["Time", "Administrator ID", "Action", "Target ID", "Result"],
+    audit: ["Time", "Administrator", "Action", "Affected record", "Result"],
 };
 function actionButton(parent, label, operation) {
     const button = add(parent, "button", label);
@@ -182,6 +186,7 @@ function actionButton(parent, label, operation) {
         button.disabled = true;
         try { await operation(); } finally { button.disabled = false; }
     }));
+    return button;
 }
 const directoryActions = {
     disable: ["Suspend Account", "This revokes the current session and prevents sign-in."],
@@ -197,12 +202,57 @@ const directoryActions = {
 const subscriptionLabels = { active: "Subscribed", unsubscribed: "Unsubscribed", none: "Not subscribed",
     pending: "Pending confirmation", suppressed: "Suppressed" };
 const resultLabels = { ok: "Completed", confirmation_sent: "Confirmation accepted for delivery",
+    confirmation_reserved: "Confirmation reserved for delivery",
     confirmation_cancelled: "Confirmation cancelled because it was no longer eligible",
+    confirmation_check_unavailable: "Confirmation was cancelled because recipient eligibility could not be checked",
     confirmation_required: "Confirmation required", consent_required: "Use the subscriber’s own signup to record consent",
-    suppressed: "Address is suppressed", unchanged: "Already in the requested state", confirmation_cooldown: "Confirmation recently requested",
+    suppressed: "Address is suppressed", unchanged: "Already in the requested state", confirmation_cooldown: "Confirmation cooldown active",
     last_administrator: "The last eligible administrator is protected", member_ineligible: "A verified, active member is required",
     quota: "Newsletter confirmation quota reached", protected_or_missing: "Account is protected or no longer available",
-    failed: "Operation failed", delivery_unconfirmed: "Confirmation delivery could not be verified" };
+    failed: "Operation failed", delivery_unconfirmed: "The mail server did not confirm acceptance. Check the current status before sending again." };
+
+function confirmationAvailability(value, now) {
+    const minutes = Math.ceil((Date.parse(value) - now) / 60000);
+    const availability = `Another confirmation is available at ${timestamp(value)}.`;
+    return minutes > 0 ? `${minutes} min remaining. ${availability}` : availability;
+}
+
+function updateConfirmationControls() {
+    const now = Date.now() + confirmationClockOffset;
+    let delay = Infinity;
+    confirmationControls = confirmationControls.filter(({ buttons, note, availableAt }) => {
+        const remaining = Date.parse(availableAt) - now;
+        for (const button of buttons) button.disabled = remaining > 0;
+        note.hidden = remaining <= 0;
+        if (remaining <= 0) return false;
+        note.textContent = confirmationAvailability(availableAt, now);
+        delay = Math.min(delay, remaining % 60000 || 60000);
+        return true;
+    });
+    if (Number.isFinite(delay)) confirmationTimer = setTimeout(updateConfirmationControls, delay);
+}
+
+const auditActions = {
+    review: "Review Campaign", approve: "Approve Campaign", reserve: "Reserve Campaign Delivery",
+    test_send: "Send Test Email", settle: "Record Delivery Result",
+};
+
+function renderAuditRow(row, item) {
+    cell(row, timestamp(item.created_at));
+    cell(row, [item.actor_name, item.actor_email].filter(Boolean).join(" · ") || "Administrator unavailable");
+    const label = directoryActions[item.action]?.[0] || auditActions[item.action] || "Recorded Action";
+    cell(row, label);
+    const target = [item.target_name, item.target_email].filter(Boolean).join(" · ");
+    const fallback = ["review", "approve"].includes(item.action) ? "Campaign"
+        : ["reserve", "test_send", "settle"].includes(item.action) ? "Email delivery" : "Record unavailable";
+    cell(row, target || fallback);
+    const result = cell(row, resultLabels[item.result] || item.result);
+    const details = add(result, "details");
+    add(details, "summary", "Audit details");
+    add(details, "div", `Administrator ID ${item.actor_id ?? "—"}`);
+    add(details, "div", `Target ID ${item.target_id ?? "—"}`);
+    if (label === "Recorded Action") add(details, "div", `Action code ${item.action}`);
+}
 
 function addNewBadge(parent) {
     add(parent, "span", "NEW").className = "audience-badge";
@@ -223,18 +273,28 @@ async function reviewRegistrations(kind, ids) {
 }
 function subscriptionActions(parent, item, current) {
     if (current === "suppressed") return;
-    if (current !== "active") directoryAction(parent, item, "subscribe");
-    if (current === "pending") directoryAction(parent, item, "send_confirmation");
+    const subscribe = current !== "active" && directoryAction(parent, item, "subscribe");
+    if (current === "pending") {
+        const resend = directoryAction(parent, item, "send_confirmation");
+        const availableAt = item.confirmation_available_at;
+        if (Date.parse(availableAt) > Date.now() + confirmationClockOffset) {
+            const note = add(parent, "div");
+            confirmationControls.push({ buttons: [subscribe, resend], note, availableAt });
+        }
+    }
     if (current === "pending" || current === "active") directoryAction(parent, item, "unsubscribe");
 }
 function directoryAction(parent, item, action) {
     const [label, consequence] = directoryActions[action];
-    actionButton(parent, label, async () => {
+    return actionButton(parent, label, async () => {
         if (!await confirmAction(`${label} ${item.email}? ${consequence}`)) return;
         const receipt = await request(action, { id: item.id, kind: view, confirm: true });
         await loadView();
-        const result = receipt.results[0]?.result;
-        status.textContent = resultLabels[result] || "The operation could not be confirmed.";
+        const itemResult = receipt.results[0];
+        status.textContent = itemResult?.confirmation_available_at
+            ? confirmationAvailability(itemResult.confirmation_available_at, Date.now() + confirmationClockOffset)
+            : resultLabels[itemResult?.result] || "The operation could not be confirmed.";
+        if (itemResult?.audit_unconfirmed) status.textContent += " The audit receipt could not be verified.";
     });
 }
 function selectionCheckbox(parent, label) {
@@ -324,7 +384,7 @@ function renderDirectory(rows) {
                 actionButton(actions, "Deliver up to 10", () => deliverBatch(item.id));
             }
         } else {
-            for (const text of [timestamp(item.created_at), item.actor_id, item.action, item.target_id, resultLabels[item.result] || item.result]) cell(row, text);
+            renderAuditRow(row, item);
         }
     }
     if (!rows.length) {
@@ -851,6 +911,8 @@ function renderSourceSummary(data) {
 async function loadView() {
     const selected = view;
     const version = ++viewVersion;
+    clearTimeout(confirmationTimer);
+    confirmationControls = [];
     $("overview").hidden = selected !== "overview";
     $("sources").hidden = selected !== "sources";
     $("directory").hidden = !headings[selected];
@@ -876,8 +938,10 @@ async function loadView() {
         role: $("role-filter").value, verification: $("verification-filter").value,
         subscription: $("subscription-filter").value, unread: $("unread-filter").checked });
     if (version !== viewVersion) return;
+    confirmationClockOffset = data.confirmation_clock ? Date.parse(data.confirmation_clock) - Date.now() : 0;
     if (selected === "overview") renderOverview(data);
     else renderDirectory(isPeopleView(selected) ? data.rows : data);
+    if (confirmationControls.length) updateConfirmationControls();
     updateNotifications(data.notifications);
 }
 
@@ -930,17 +994,23 @@ $("apply-bulk").addEventListener("click", () => run(async () => {
         await loadView();
         let successful = 0, skipped = 0, failed = 0;
         const reasons = new Map();
-        for (const { result } of receipt.results) {
+        let nextConfirmation;
+        for (const { result, confirmation_available_at } of receipt.results) {
             if (result === "ok" || result === "confirmation_sent") successful++;
             else {
-                if (result === "failed" || result === "delivery_unconfirmed") failed++;
+                if (["failed", "delivery_unconfirmed", "confirmation_check_unavailable"].includes(result)) failed++;
                 else skipped++;
                 reasons.set(result, (reasons.get(result) || 0) + 1);
+                if (confirmation_available_at && (!nextConfirmation || Date.parse(confirmation_available_at) < Date.parse(nextConfirmation))) {
+                    nextConfirmation = confirmation_available_at;
+                }
             }
         }
         status.textContent = `${successful} successful, ${skipped} skipped, ${failed} failed.`;
         if (reasons.size) status.textContent += " " + [...reasons].map(([reason, count]) =>
             `${count} · ${resultLabels[reason] || reason}`).join(". ");
+        if (nextConfirmation) status.textContent += ` ${confirmationAvailability(nextConfirmation, Date.now() + confirmationClockOffset)}`;
+        if (receipt.results.some(result => result.audit_unconfirmed)) status.textContent += " Some audit receipts could not be verified.";
     } finally { button.disabled = false; }
 }));
 message.addEventListener("submit", event => event.preventDefault());

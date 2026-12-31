@@ -1,1 +1,68 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>{{subject}}</title></head><body style="margin:0;padding:0;background:#e9edf0;font-family:Arial,Helvetica,sans-serif;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#e9edf0"><tr><td align="center" style="padding:24px 8px;"><!--[if mso]><table role="presentation" width="640" cellspacing="0" cellpadding="0"><tr><td><![endif]--><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:640px;background:#101a22;color:#ffffff;" bgcolor="#101a22"><tr><td style="height:5px;background:#78d5df;font-size:0;line-height:5px;">&nbsp;</td></tr><tr><td style="padding:28px 30px 20px;"><img src="{{logo_url}}" alt="StratOps" width="{{logo_width}}" style="display:block;width:{{logo_width}}px;max-width:100%;height:auto;border:0;"></td></tr>{{#hero}}<tr><td><img src="{{hero_url}}" alt="" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr>{{/hero}}{{message}}<tr><td bgcolor="#192e3b" style="padding:24px 30px;color:#dbe5eb;border-top:1px solid #345361;font-size:12px;line-height:19px;"><p style="margin:0 0 10px;color:#ffffff;">&copy; {{year}} StratOps</p><p style="margin:0 0 10px;"><a style="color:#a3e5eb;" href="https://stratops.space/">Website</a> &nbsp;|&nbsp; <a style="color:#a3e5eb;" href="https://stratops.space/contact/">Contact</a> &nbsp;|&nbsp; <a style="color:#a3e5eb;" href="https://stratops.space/about/#audience-privacy">Privacy</a></p>{{footer}}{{#preview}}<p>Preview only. Recipient links are added at delivery.</p>{{/preview}}{{#mailing}}<p>{{sender_details}}</p>{{/mailing}}</td></tr></table><!--[if mso]></td></tr></table><![endif]--><p style="font-size:12px;color:#33434c;line-height:18px;">Please do not reply to this automated email.</p></td></tr></table></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="supported-color-schemes" content="dark">
+    <title>{{subject}}</title>
+    <style>
+        :root { color-scheme: dark; supported-color-schemes: dark; }
+        @media (prefers-color-scheme: dark) {
+            .email-canvas { background-color: #0a1117 !important; color: #dbe5eb !important; }
+            .email-panel { background-color: #101a22 !important; color: #ffffff !important; }
+            .email-footer { background-color: #192e3b !important; color: #dbe5eb !important; }
+            .email-heading { color: #ffffff !important; }
+            .email-copy { color: #dbe5eb !important; }
+            .email-category { color: #78d5df !important; }
+            .email-link { color: #a3e5eb !important; }
+            .email-accent, .email-button { background-color: #78d5df !important; }
+            .email-button, .email-button-link { color: #10202a !important; }
+        }
+        [data-ogsb] .email-canvas { background-color: #0a1117 !important; }
+        [data-ogsb] .email-panel { background-color: #101a22 !important; }
+        [data-ogsb] .email-footer { background-color: #192e3b !important; }
+        [data-ogsb] .email-accent, [data-ogsb] .email-button { background-color: #78d5df !important; }
+        [data-ogsc] .email-heading, [data-ogsc] .email-panel { color: #ffffff !important; }
+        [data-ogsc] .email-copy, [data-ogsc] .email-footer, [data-ogsc] .email-canvas { color: #dbe5eb !important; }
+        [data-ogsc] .email-category { color: #78d5df !important; }
+        [data-ogsc] .email-link { color: #a3e5eb !important; }
+        [data-ogsc] .email-button, [data-ogsc] .email-button-link { color: #10202a !important; }
+    </style>
+    <style>
+        /* Gmail inverts both blend layers together. Keep colored links and CTAs outside them. */
+        u + .email-canvas .gmail-screen { background: #000000; mix-blend-mode: screen; }
+        u + .email-canvas .gmail-difference { background: #000000; mix-blend-mode: difference; }
+    </style>
+</head>
+<body class="email-canvas" style="margin:0;padding:0;background-color:#0a1117;color:#dbe5eb;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-canvas" bgcolor="#0a1117" style="background-color:#0a1117;color:#dbe5eb;">
+        <tr>
+            <td align="center" class="email-canvas" bgcolor="#0a1117" style="padding:24px 8px;background-color:#0a1117;background-image:linear-gradient(#0a1117,#0a1117);color:#dbe5eb;">
+                <!--[if mso]><table role="presentation" width="640" cellspacing="0" cellpadding="0" bgcolor="#101a22"><tr><td bgcolor="#101a22" style="color:#ffffff;"><![endif]-->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-panel" bgcolor="#101a22" style="max-width:640px;background-color:#101a22;color:#ffffff;">
+                    <tr><td class="email-accent" bgcolor="#78d5df" style="height:5px;background-color:#78d5df;background-image:linear-gradient(#78d5df,#78d5df);font-size:0;line-height:5px;">&nbsp;</td></tr>
+                    <tr>
+                        <td class="email-panel" bgcolor="#101a22" style="padding:28px 30px 20px;background-color:#101a22;background-image:linear-gradient(#101a22,#101a22);color:#ffffff;">
+                            <img src="{{logo_url}}" alt="StratOps" width="{{logo_width}}" style="display:block;width:{{logo_width}}px;max-width:100%;height:auto;border:0;background-color:#101a22;background-image:linear-gradient(#101a22,#101a22);color:#ffffff;filter:drop-shadow(0 0 1px #101a22) drop-shadow(0 0 2px #101a22);">
+                        </td>
+                    </tr>
+                    {{#hero}}<tr><td class="email-panel" bgcolor="#101a22" style="background-color:#101a22;color:#ffffff;"><img src="{{hero_url}}" alt="" width="640" style="display:block;width:100%;max-width:640px;height:auto;border:0;"></td></tr>{{/hero}}
+                    {{message}}
+                    <tr>
+                        <td class="email-footer" bgcolor="#192e3b" style="padding:24px 30px;background-color:#192e3b;background-image:linear-gradient(#192e3b,#192e3b);color:#dbe5eb;border-top:1px solid #345361;font-size:12px;line-height:19px;">
+                            <div class="gmail-screen"><div class="gmail-difference"><p class="email-heading" style="margin:0 0 10px;color:#ffffff;">&copy; {{year}} StratOps</p></div></div>
+                            <p class="email-copy" style="margin:0 0 10px;color:#dbe5eb;"><a class="email-link" style="color:#a3e5eb;" href="https://stratops.space/">Website</a> &nbsp;|&nbsp; <a class="email-link" style="color:#a3e5eb;" href="https://stratops.space/contact/">Contact</a> &nbsp;|&nbsp; <a class="email-link" style="color:#a3e5eb;" href="https://stratops.space/about/#audience-privacy">Privacy</a></p>
+                            {{footer}}
+                            {{#preview}}<p class="email-copy" style="color:#dbe5eb;">Preview only. Recipient links are added at delivery.</p>{{/preview}}
+                            {{#mailing}}<p class="email-copy" style="color:#dbe5eb;">{{sender_details}}</p>{{/mailing}}
+                        </td>
+                    </tr>
+                </table>
+                <!--[if mso]></td></tr></table><![endif]-->
+                <div class="gmail-screen"><div class="gmail-difference"><p class="email-copy" style="font-size:12px;color:#dbe5eb;line-height:18px;">Please do not reply to this automated email.</p></div></div>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

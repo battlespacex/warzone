@@ -113,11 +113,22 @@ function decodeAlternative(message) {
 function assertBranded(html) {
     assert.match(html, /<table role="presentation"/);
     assert.match(html, /\[if mso\]/);
+    assert.match(html, /name="color-scheme" content="dark"/);
+    assert.match(html, /name="supported-color-schemes" content="dark"/);
+    assert.match(html, /@media \(prefers-color-scheme: dark\)/);
+    assert.match(html, /\[data-ogsb\] \.email-panel/);
+    assert.match(html, /\[data-ogsc\] \.email-link/);
+    assert.match(html, /u \+ \.email-canvas \.gmail-difference/);
+    assert.match(html, /bgcolor="#0a1117"/);
     assert.match(html, /bgcolor="#101a22"/);
     assert.match(html, /bgcolor="#78d5df"/);
-    assert.match(html, /stratops-full-logo\.png" alt="StratOps"/);
+    assert.match(html, /stratops-full-logo\.png" alt="StratOps"[^>]+background-image:linear-gradient\(#101a22,#101a22\)/);
+    assert.match(html, /<h1 class="email-heading"\s+style="[^"]*color:#ffffff;/);
+    assert.match(html, /<a class="email-button-link"/);
     assert.doesNotMatch(html, /\{\{\w+\}\}/);
 }
+
+const previewNotice = '<p class="email-copy" style="color:#dbe5eb;">Preview only. Recipient links are added at delivery.</p>';
 
 async function capture(send) {
     let message;
@@ -144,7 +155,8 @@ test("verification and reset MIME use the same address-free layout as their Comp
         assert.doesNotMatch(html + body, /Fixture sender|Fixture mailing address|newsletter-unsubscribe/);
         const template = audienceTemplates.find(({ id }) => id === `account-${purpose}`);
         const preview = renderAudienceMail({ ...template, template: template.id }, { ...settings, preview: true });
-        assert.equal(html.replace(` href="${url}"`, ""), preview.html.replace("<p>Preview only. Recipient links are added at delivery.</p>", ""));
+        assertBranded(preview.html);
+        assert.equal(html.replace(` href="${url}"`, ""), preview.html.replace(previewNotice, ""));
         assert.doesNotMatch(preview.body + preview.html, /#stratops-account-|href="https:\/\/stratops\.space\/about\/"/);
     }
 });
@@ -172,7 +184,9 @@ test("campaign MIME requires sender details and keeps its recipient-specific uns
         assert.throws(() => renderAudienceMail(content, { unsubscribeUrl }), /required sender mailing details/);
         const invalid = { ...mailingDetails, mailingAddress: "123 Main Street, 00000", unsubscribeUrl };
         assert.throws(() => renderAudienceMail(content, invalid), /required sender mailing details/);
-        assert.doesNotMatch(renderAudienceMail(content, { ...invalid, preview: true }).html, /123 Main Street/);
+        const preview = renderAudienceMail(content, { ...invalid, preview: true }).html;
+        assertBranded(preview);
+        assert.doesNotMatch(preview, /123 Main Street/);
         const payload = renderAudienceMail(content, { ...mailingDetails, unsubscribeUrl });
         const { body, html } = await capture(mailer => sendStratOpsMail({}, { ...payload, email: "reader@example.test" }, mailer));
         assertBranded(html);
@@ -195,13 +209,14 @@ test("subscription receipt templates share the named layouts and keep their dist
         assert.match(html, /width="220"/);
         const definition = audienceTemplates.find(template => template.id === id);
         const preview = renderAudienceMail({ ...definition, template: id }, { ...mailingDetails, preview: true }).html;
+        assertBranded(preview);
         if (id === "subscribed") {
             assert.match(html, /You requested StratOps email updates/);
             assert.ok(html.includes(unsubscribeUrl) && body.includes(unsubscribeUrl));
             assert.ok(!preview.includes(unsubscribeUrl));
         } else {
             assert.match(html, /Your subscription is cancelled\./);
-            assert.equal(preview.replace("<p>Preview only. Recipient links are added at delivery.</p>", ""), html);
+            assert.equal(preview.replace(previewNotice, ""), html);
         }
     }
 });

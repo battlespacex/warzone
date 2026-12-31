@@ -120,6 +120,65 @@ test("visible selection maintains the bulk count and indeterminate header state"
     assert.deepEqual(boxes.map(box => box.checked), [false, false]);
 });
 
+test("confirmation controls show the cooldown and become available without a reload", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const presentation = source.slice(source.indexOf("function confirmationAvailability("), source.indexOf("function addNewBadge("));
+    const subscription = source.slice(source.indexOf("function subscriptionActions("), source.indexOf("function directoryAction("));
+    const availableAt = "2026-12-31T18:15:00Z";
+    let now = Date.parse(availableAt) - 90_000;
+    let timer;
+    const buttons = new Map();
+    const note = {};
+    const clock = { parse: Date.parse, now: () => now };
+    const { subscriptionActions, updateConfirmationControls } = runInNewContext(presentation + subscription +
+        "\n({ subscriptionActions, updateConfirmationControls })", {
+        Date: clock, timestamp: value => value, confirmationClockOffset: 0, confirmationControls: [],
+        confirmationTimer: null, setTimeout: (callback, delay) => { timer = { callback, delay }; },
+        add: () => note,
+        directoryAction: (_parent, _item, action) => {
+            const button = { disabled: false };
+            buttons.set(action, button);
+            return button;
+        },
+    });
+    subscriptionActions({}, { confirmation_available_at: availableAt }, "pending");
+    updateConfirmationControls();
+    assert.equal(buttons.get("send_confirmation").disabled, true);
+    assert.equal(buttons.get("subscribe").disabled, true);
+    assert.equal(buttons.get("unsubscribe").disabled, false);
+    assert.equal(note.textContent, `2 min remaining. Another confirmation is available at ${availableAt}.`);
+    assert.equal(timer.delay, 30_000);
+    now += timer.delay;
+    timer.callback();
+    assert.match(note.textContent, /^1 min remaining/);
+    now += timer.delay;
+    timer.callback();
+    assert.equal(buttons.get("send_confirmation").disabled, false);
+    assert.equal(note.hidden, true);
+});
+
+test("audit rows show identities and action labels, with UUIDs in collapsed details", () => {
+    const source = readFileSync(new URL("../src/audience-admin/admin.js", import.meta.url), "utf8");
+    const presentation = source.slice(source.indexOf("const directoryActions ="), source.indexOf("function addNewBadge("));
+    const add = (parent, tag, text) => {
+        const element = { tag, text, children: [] };
+        parent.children.push(element);
+        return element;
+    };
+    const render = runInNewContext(presentation + "\nrenderAuditRow", {
+        timestamp: value => value, add, cell: (row, text) => add(row, "td", text),
+    });
+    const row = { children: [] };
+    render(row, { actor_id: id, actor_name: "Admin", actor_email: "admin@example.test", target_id: "subscriber-uuid",
+        target_name: "Reader", target_email: "reader@example.test", action: "send_confirmation", result: "confirmation_sent" });
+    assert.deepEqual(row.children.slice(1).map(cell => cell.text), ["Admin · admin@example.test", "Send Subscription Confirmation",
+        "Reader · reader@example.test", "Confirmation accepted for delivery"]);
+    const [details] = row.children[4].children;
+    assert.equal(details.tag, "details");
+    assert.ok(!details.open);
+    assert.deepEqual(details.children.map(element => element.text), ["Audit details", `Administrator ID ${id}`, "Target ID subscriber-uuid"]);
+});
+
 async function fixture(t, respond = () => ({ authorized: true }), options = {}) {
     const app = express();
     const calls = [];
@@ -488,6 +547,35 @@ test("blocked confirmation resends report the failed prerequisite to authorized 
         assert.equal(response.status, 503);
         assert.deepEqual(await response.json(), { error });
         assert.deepEqual(calls, ["authorize"]);
+    }
+});
+
+test("confirmation results distinguish blocked eligibility checks, uncertain SMTP, and missing audit receipts", async (t) => {
+    for (const [failure, result, outcome, attempts] of [
+        ["eligibility", { result: "confirmation_check_unavailable" }, "cancelled", 0],
+        ["smtp", { result: "delivery_unconfirmed" }, "unconfirmed", 1],
+        ["audit", { result: "confirmation_sent", audit_unconfirmed: true }, "sent", 1],
+    ]) {
+        let sends = 0;
+        const { request } = await fixture(t, (action, data) => {
+            if (action === "confirmation_recipient") {
+                if (failure === "eligibility") throw new Error("Unavailable");
+                return { id, email: "reader@example.test" };
+            }
+            if (action === "confirmation_result") {
+                assert.equal(data.outcome, outcome);
+                return { ok: failure !== "audit" };
+            }
+            return { ok: true, results: [{ id, result: "confirmation_reserved" }],
+                confirmations: [{ target: id, recipient: { id }, auditId: "42" }] };
+        }, { sendSubscriptionConfirmation: async () => {
+            sends++;
+            if (failure === "smtp") throw new Error("SMTP response lost");
+        } });
+        const response = await request({ action: "send_confirmation", id, kind: "subscribers", confirm: true });
+        assert.equal(response.status, 200);
+        assert.deepEqual((await response.json()).results, [{ id, ...result }]);
+        assert.equal(sends, attempts);
     }
 });
 

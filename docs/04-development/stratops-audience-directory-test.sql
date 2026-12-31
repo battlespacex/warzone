@@ -1,4 +1,4 @@
--- Run only in a disposable database after phases 1–3 and the directory migration.
+-- Run only in a disposable database after phases 1–3 and both directory migrations.
 begin;
 do $$
 declare
@@ -8,6 +8,10 @@ declare
     protected_subscriber uuid;
     opted_out uuid;
     pending_id uuid;
+    recent_id uuid;
+    original_consent_at timestamptz;
+    budget_before jsonb;
+    quota_case text;
     response jsonb;
     primary_session text := repeat('a',64);
     secondary_session text := repeat('b',64);
@@ -63,6 +67,52 @@ begin
         values ('suppressed@example.test','suppressed','app','stratops-newsletter-v1',now()) returning id into protected_subscriber;
     insert into public.stratops_newsletter_subscribers(email,status,signup_source,consent_version,consent_at,updated_at)
         values ('directory-secondary@example.test','pending','app','stratops-newsletter-v1',now()-interval '26 hours',now()-interval '26 hours') returning id into pending_id;
+    recent_id := public.stratops_newsletter_claim('directory-recent@example.test','app',repeat('8',64));
+    if recent_id is null then raise exception 'Could not create public signup fixture'; end if;
+    update public.stratops_newsletter_subscribers set updated_at=now()-interval '14 minutes', consent_at=now()-interval '14 minutes'
+        where id=recent_id returning consent_at into original_consent_at;
+    select to_jsonb(b) into budget_before from public.stratops_newsletter_budget b where singleton;
+    response := public.stratops_audience_directory(replacement_session,'send_confirmation',jsonb_build_object(
+        'kind','subscribers','id',recent_id,'confirm',true,'digest',repeat('9',64)));
+    if response#>>'{results,0,result}' is distinct from 'confirmation_cooldown'
+        or (response#>>'{results,0,confirmation_available_at}')::timestamptz is distinct from now()+interval '1 minute'
+        or response->'confirmations' is distinct from '[]'::jsonb
+        or (select to_jsonb(b) from public.stratops_newsletter_budget b where singleton) is distinct from budget_before
+        then raise exception 'The resend cooldown must return availability without consuming quota: %',response; end if;
+    response := public.stratops_audience_directory(replacement_session,'subscribers','{"search":"directory-recent"}');
+    if (response#>>'{rows,0,confirmation_available_at}')::timestamptz is distinct from now()+interval '1 minute'
+        or (response->>'confirmation_clock')::timestamptz is distinct from now()
+        then raise exception 'Directory cooldown metadata missing: %',response; end if;
+
+    update public.stratops_newsletter_subscribers set updated_at=now()-interval '15 minutes' where id=recent_id;
+    if public.stratops_newsletter_claim('directory-recent@example.test','app',repeat('7',64)) is not null
+        then raise exception 'The public signup cooldown should still be 24 hours'; end if;
+    response := public.stratops_audience_directory(replacement_session,'send_confirmation',jsonb_build_object(
+        'kind','subscribers','id',recent_id,'confirm',true,'digest',repeat('9',64)));
+    if response#>>'{results,0,result}' is distinct from 'confirmation_reserved'
+        or not exists(select 1 from public.stratops_newsletter_subscribers where id=recent_id and consent_at=original_consent_at
+            and confirmation_digest=repeat('9',64) and confirmation_expires_at=now()+interval '48 hours')
+        then raise exception 'Resend must become available at 15 minutes and preserve consent and expiry: %',response; end if;
+
+    update public.stratops_newsletter_subscribers set updated_at=now()-interval '15 minutes' where id=recent_id;
+    select to_jsonb(b) into budget_before from public.stratops_newsletter_budget b where singleton;
+    foreach quota_case in array array['day','month'] loop
+        update public.stratops_newsletter_budget set daily_attempts=case when quota_case='day' then 10 else 1 end,
+            monthly_attempts=case when quota_case='month' then 100 else 10 end where singleton;
+        response := public.stratops_audience_directory(replacement_session,'send_confirmation',jsonb_build_object(
+            'kind','subscribers','id',recent_id,'confirm',true,'digest',repeat('7',64)));
+        if response#>>'{results,0,result}' is distinct from 'quota' or response->'confirmations' is distinct from '[]'::jsonb
+            then raise exception 'Resend did not honor the % quota: %',quota_case,response; end if;
+    end loop;
+    update public.stratops_newsletter_budget set daily_attempts=(budget_before->>'daily_attempts')::integer,
+        monthly_attempts=(budget_before->>'monthly_attempts')::integer where singleton;
+
+    update public.stratops_newsletter_subscribers set consent_version='fixture-outdated' where id=recent_id;
+    response := public.stratops_audience_directory(replacement_session,'send_confirmation',jsonb_build_object(
+        'kind','subscribers','id',recent_id,'confirm',true,'digest',repeat('7',64)));
+    if response#>>'{results,0,result}' is distinct from 'consent_required' or response->'confirmations' is distinct from '[]'::jsonb
+        then raise exception 'Resend accepted outdated consent: %',response; end if;
+
     response := public.stratops_audience_directory(replacement_session,'bulk',jsonb_build_object(
         'kind','subscribers','operation','subscribe','ids',jsonb_build_array(opted_out,protected_subscriber,pending_id),
         'confirm',true,'digests',jsonb_build_object(pending_id::text,repeat('e',64))));
@@ -94,6 +144,18 @@ begin
         not exists(select 1 from public.stratops_audience_audit where actor_id=primary_id and target_id=ordinary_id and action='reactivate' and result='ok') then
         raise exception 'Reinstatement session or audit state incorrect';
     end if;
+    insert into public.stratops_audience_audit(actor_id,action,target_id,result)
+        values(primary_id,'suppress',protected_subscriber,'ok');
+    response := public.stratops_audience_directory(replacement_session,'audit');
+    if not (response @> jsonb_build_array(
+        jsonb_build_object('actor_id',primary_id,'actor_name','Primary','actor_email','directory-primary@example.test',
+            'action','suppress','target_id',protected_subscriber,'target_name',null,'target_email','suppressed@example.test'),
+        jsonb_build_object('actor_id',primary_id,'action','revoke_session','target_id',secondary_id,
+            'target_name','Secondary','target_email','directory-secondary@example.test'),
+        jsonb_build_object('actor_id',primary_id,'action','subscribe','target_id',pending_id,
+            'target_name','Secondary','target_email','directory-secondary@example.test')))
+        or public.stratops_audience_directory(repeat('0',64),'audit') is not null
+        then raise exception 'Audit identity resolution or authorization failed: %',response; end if;
 end;
 $$;
 rollback;

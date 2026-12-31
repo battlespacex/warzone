@@ -172,7 +172,7 @@ export function audienceAdminRouter({
         if (tokens.size && list) data.digests = Object.fromEntries([...tokens].map(([id, token]) => [id, sha256(token)]));
         if (tokens.size && !list) data.digest = sha256(tokens.get(body.id.toLowerCase()));
         if (!tokens.size) return applyDirectoryUpdate(session, action, data, tokens, res);
-        if (confirmationSending >= 2) return res.status(429).json({ error: "busy" });
+        if (confirmationSending >= 2) return res.status(429).json({ error: "confirmation_busy" });
         confirmationSending++;
         try { return await applyDirectoryUpdate(session, action, data, tokens, res, { requireMailingAddress }); }
         finally { confirmationSending--; }
@@ -186,23 +186,29 @@ export function audienceAdminRouter({
         if (action === "review_notifications") return res.json({ ok: true, notifications: result.notifications });
         if (!Array.isArray(result.results)) return res.sendStatus(503);
         for (const { target, recipient, auditId } of result.confirmations || []) {
-            let outcome = "unconfirmed";
+            let outcome = "cancelled";
+            let resultCode = "confirmation_check_unavailable";
             const confirmation = tokens.get(target);
             try {
                 // The directory RPC rechecks the recorded signup consent, pending status, and current token before SMTP.
                 const current = confirmation && await rpc(session, "confirmation_recipient", {
                     id: auditId, subscriber: recipient.id, digest: sha256(confirmation),
                 }, true);
+                resultCode = "confirmation_cancelled";
                 if (validAddress(current?.email)) {
+                    outcome = "unconfirmed";
+                    resultCode = "delivery_unconfirmed";
                     await sendSubscriptionConfirmation({ ...current, confirmation }, policy);
                     outcome = "sent";
-                } else outcome = "cancelled";
+                    resultCode = "confirmation_sent";
+                }
             } catch { /* A handoff without a receipt is never automatically retried. */ }
             const recorded = await rpc(session, "confirmation_result", { id: auditId, outcome }, true).catch(() => null);
             const item = result.results.find(row => row.id === target);
-            if (item) item.result = !recorded?.ok ? "delivery_unconfirmed"
-                : outcome === "sent" ? "confirmation_sent"
-                    : outcome === "cancelled" ? "confirmation_cancelled" : "delivery_unconfirmed";
+            if (item) {
+                item.result = resultCode;
+                if (!recorded?.ok) item.audit_unconfirmed = true;
+            }
         }
         return res.json({ ok: true, results: result.results });
     }

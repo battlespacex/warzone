@@ -1,3 +1,5 @@
+-- Run after the newsletter, accounts, and Audience Administration Phase 3 migrations.
+-- Safe to rerun on an installed directory. Applying this file does not write to subscriber records.
 begin;
 
 create table if not exists public.stratops_audience_directory_settings (
@@ -17,6 +19,8 @@ create table if not exists public.stratops_audience_notification_reads (
     primary key (administrator_id,kind,record_id)
 );
 alter table public.stratops_audience_audit add column if not exists result text;
+alter table public.stratops_audience_audit add column if not exists target_kind text
+    check (target_kind in ('members','subscribers'));
 alter table public.stratops_audience_directory_settings enable row level security;
 alter table public.stratops_audience_notification_reads enable row level security;
 revoke all on public.stratops_audience_directory_settings, public.stratops_audience_notification_reads
@@ -49,6 +53,8 @@ declare
     is_admin boolean;
     outcome text;
     digest text;
+    resend_cooldown constant interval := interval '15 minutes';
+    confirmation_available_at timestamptz;
     confirmations jsonb := '[]';
 begin
     if operation in ('subscribe','send_confirmation') then
@@ -114,6 +120,9 @@ begin
                     coalesce(settings.primary_admin_id=m.id,false) or m.id=actor as protected,
                     settings.primary_admin_id is not null as admin_management,
                     coalesce(n.status,'none') as subscription_status,
+                    case when n.status='pending' and n.consent_version='stratops-newsletter-v1'
+                        and (n.unsubscribed_at is null or n.unsubscribed_at<n.consent_at)
+                        then n.updated_at+resend_cooldown end as confirmation_available_at,
                     m.created_at>=settings.notifications_since and r.record_id is null as unread
                 from public.stratops_members m
                 left join public.stratops_member_sessions s on s.member_id=m.id and s.expires_at>now()
@@ -134,6 +143,9 @@ begin
     elsif p_action='subscribers' then
         select coalesce(jsonb_agg(q order by q.consent_at desc,q.id),'[]') into rows from (
             select n.id,n.email,n.status,n.signup_source,n.consent_version,n.consent_at,n.confirmed_at,n.unsubscribed_at,
+                case when n.status='pending' and n.consent_version='stratops-newsletter-v1'
+                    and (n.unsubscribed_at is null or n.unsubscribed_at<n.consent_at)
+                    then n.updated_at+resend_cooldown end as confirmation_available_at,
                 n.created_at,n.updated_at,n.created_at>=settings.notifications_since and r.record_id is null as unread
             from public.stratops_newsletter_subscribers n left join public.stratops_audience_notification_reads r
                 on r.administrator_id=actor and r.kind='subscribers' and r.record_id=n.id
@@ -142,12 +154,35 @@ begin
             order by n.consent_at desc,n.id limit 25 offset page_offset
         ) q;
     elsif p_action='audit' then
-        return (select coalesce(jsonb_agg(q order by q.id desc),'[]') from (
-            select id,created_at,actor_id,action,target_id,result from public.stratops_audience_audit
+        with audit_page as (
+            select id,created_at,actor_id,action,target_id,result,target_kind from public.stratops_audience_audit
             where created_at>=now()-interval '90 days' order by id desc limit 25 offset page_offset
-        ) q);
+        )
+        select coalesce(jsonb_agg(q order by q.id desc),'[]') into rows from (
+            select a.id,a.created_at,a.actor_id,a.action,a.target_id,a.result,
+                administrator.display_name as actor_name, administrator.email as actor_email,
+                case when member_target.id is null then subscriber_member.display_name
+                    when subscriber_target.id is null then member_target.display_name end as target_name,
+                case when member_target.id is null then subscriber_target.email
+                    when subscriber_target.id is null then member_target.email end as target_email
+            from audit_page a
+            left join public.stratops_members administrator on administrator.id=a.actor_id
+            left join public.stratops_members member_target on member_target.id=a.target_id and (
+                a.target_kind='members' or a.target_kind is null and a.action in
+                    ('disable','reactivate','revoke_session','promote','demote','subscribe','unsubscribe','send_confirmation'))
+            left join public.stratops_audience_deliveries delivery on delivery.id=a.target_id
+                and a.action in ('reserve','settle')
+            left join public.stratops_newsletter_subscribers subscriber_target on subscriber_target.id=case
+                when a.action in ('reserve','settle') then delivery.subscriber_id else a.target_id end and (
+                a.target_kind='subscribers' or a.target_kind is null and a.action in
+                    ('suppress','subscribe','unsubscribe','send_confirmation','reserve','settle'))
+            left join public.stratops_members subscriber_member on subscriber_member.email=subscriber_target.email
+        ) q;
+        return rows;
     end if;
-    if p_action in ('members','subscribers') then return jsonb_build_object('rows',rows,'notifications',counts); end if;
+    if p_action in ('members','subscribers') then
+        return jsonb_build_object('rows',rows,'notifications',counts,'confirmation_clock',now());
+    end if;
 
     if p_action='confirmation_recipient' then
         return (select jsonb_build_object('id',n.id,'email',n.email)
@@ -185,6 +220,7 @@ begin
     foreach target in array ids loop
         outcome := 'ok';
         receipt := null;
+        confirmation_available_at := null;
         digest := case when p_action='bulk' then p_data->'digests'->>target::text else p_data->>'digest' end;
         begin
             if kind='members' then select * into member from public.stratops_members where id=target for update; end if;
@@ -235,7 +271,9 @@ begin
                     or subscriber.unsubscribed_at>=subscriber.consent_at then outcome := 'consent_required';
                 elsif digest is null or digest !~ '^[a-f0-9]{64}$' then
                     outcome := 'confirmation_required';
-                elsif subscriber.updated_at>now()-interval '24 hours' then outcome := 'confirmation_cooldown';
+                elsif subscriber.updated_at+resend_cooldown>now() then
+                    outcome := 'confirmation_cooldown';
+                    confirmation_available_at := subscriber.updated_at+resend_cooldown;
                 else
                     daily_used := case when budget.utc_day=today then budget.daily_attempts else 0 end;
                     monthly_used := case when budget.utc_month=month_start then budget.monthly_attempts else 0 end;
@@ -254,9 +292,11 @@ begin
             outcome := 'failed';
             receipt := null;
         end;
-        insert into public.stratops_audience_audit(actor_id,action,target_id,result)
-        values(actor,operation,target,outcome) returning id::text into audit_id;
-        results := results || jsonb_build_array(jsonb_build_object('id',target,'result',outcome));
+        insert into public.stratops_audience_audit(actor_id,action,target_id,result,target_kind)
+        values(actor,operation,target,outcome,kind) returning id::text into audit_id;
+        results := results || jsonb_build_array(jsonb_build_object('id',target,'result',outcome) ||
+            case when confirmation_available_at is not null then jsonb_build_object('confirmation_available_at',confirmation_available_at)
+                else '{}'::jsonb end);
         if receipt is not null then
             confirmations := confirmations || jsonb_build_array(jsonb_build_object('target',target,'recipient',receipt,'auditId',audit_id));
         end if;
