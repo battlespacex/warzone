@@ -1,5 +1,6 @@
 import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
 import { widgetPresentation } from "./warzone-widget-presentation.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 import { mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
@@ -3036,21 +3037,16 @@ function bindGlobeEventPopup() {
         const gap = 14;
         const viewportPad = 16;
         const parentRect = popup.offsetParent?.getBoundingClientRect?.() || { left: 0, top: 0 };
-        const popupSize = popup.__wzPopupSize || {
-            width: popup.offsetWidth || 448,
-            height: popup.offsetHeight || 260,
-        };
-        const width = Math.min(popupSize.width, window.innerWidth - (viewportPad * 2));
-        const height = Math.min(popupSize.height, window.innerHeight - (viewportPad * 2));
-        let left = x + gap;
-        if (left + width > window.innerWidth - viewportPad) {
-            left = x - width - gap;
+        const viewport = `${window.innerWidth}:${window.innerHeight}:${desktopWorkspace.getVersion()}`;
+        if (popup.__wzPopupViewport !== viewport || !popup.__wzPopupSize) {
+            popup.__wzPopupViewport = viewport;
+            popup.__wzPopupSize = { width: popup.offsetWidth || 448, height: popup.offsetHeight || 260 };
         }
-        left = Math.min(Math.max(viewportPad, left), window.innerWidth - width - viewportPad);
-        const top = Math.min(
-            Math.max(viewportPad, y - (height / 2)),
-            window.innerHeight - height - viewportPad
-        );
+        const bounds = desktopWorkspace.getBounds() || {
+            left: viewportPad, top: viewportPad,
+            right: window.innerWidth - viewportPad, bottom: window.innerHeight - viewportPad,
+        };
+        const { left, top } = popupPosition(bounds, { x, y, ...popup.__wzPopupSize, gap }, desktopWorkspace.getPopupObstacles());
         popup.style.left = "0";
         popup.style.top = "0";
         popup.style.right = "auto";
@@ -5956,6 +5952,7 @@ function clampNumber(value, min, max) {
 }
 function positionExpandedFeedPanel(feedPanel, anchorRect) {
     if (!feedPanel || feedPanel.inert || !feedPanel.classList.contains("is-feed-expanded")) return;
+    if (widgetPresentation.requestWorkspaceLayout()) return;
     const parent = feedPanel.offsetParent || feedPanel.parentElement;
     const parentRect = parent?.getBoundingClientRect?.() || { left: 0, width: window.innerWidth || 0 };
     const parentWidth = parent?.clientWidth || parentRect.width || window.innerWidth || 0;
@@ -10831,6 +10828,9 @@ export function bindFloatingPanel(panel, options = {}) {
         let dragParentRect = null;
         let dragMaxLeft = 0;
         let dragMaxTop = 0;
+        let dragMinLeft = 0;
+        let dragMinTop = 0;
+        let moved = false;
         let pendingLeft = 0;
         let pendingTop = 0;
         let dragFrame = 0;
@@ -10848,8 +10848,9 @@ export function bindFloatingPanel(panel, options = {}) {
             if (dragFrame) return;
             dragFrame = requestAnimationFrame(applyPanelPosition);
         }
-        function stopDrag() {
-            const completedDrag = dragging;
+        function stopDrag(event) {
+            const changedPosition = dragging && moved;
+            const completedDrag = changedPosition && event?.type === "pointerup";
             dragging = false;
             if (dragFrame) {
                 cancelAnimationFrame(dragFrame);
@@ -10862,6 +10863,7 @@ export function bindFloatingPanel(panel, options = {}) {
             if (completedDrag && panel.dataset.widgetId) {
                 widgetPresentation.savePosition(panel.dataset.widgetId, { left: pendingLeft, top: pendingTop });
             }
+            if (changedPosition && panel.dataset.widgetId) widgetPresentation.requestWorkspaceLayout?.();
             activePointerId = null;
             dragParentRect = null;
             panel.classList.remove("is-dragging");
@@ -10879,13 +10881,15 @@ export function bindFloatingPanel(panel, options = {}) {
             if (!dragParentRect) return;
             let nextLeft = e.clientX - dragParentRect.left - dragOffsetX;
             let nextTop = e.clientY - dragParentRect.top - dragOffsetY;
-            nextLeft = Math.max(0, Math.min(nextLeft, dragMaxLeft));
-            nextTop = Math.max(0, Math.min(nextTop, dragMaxTop));
+            nextLeft = Math.max(dragMinLeft, Math.min(nextLeft, dragMaxLeft));
+            nextTop = Math.max(dragMinTop, Math.min(nextTop, dragMaxTop));
+            if (nextLeft === pendingLeft && nextTop === pendingTop) return;
+            moved = true;
             queuePanelPosition(nextLeft, nextTop);
         }
         function onPointerUp(e) {
             if (activePointerId !== null && e.pointerId !== activePointerId) return;
-            stopDrag();
+            stopDrag(e);
         }
         const onPointerDown = (e) => {
             if (e.button !== 0) return;
@@ -10897,11 +10901,14 @@ export function bindFloatingPanel(panel, options = {}) {
             const currentLeft = panelRect.left - parentRect.left;
             const currentTop = panelRect.top - parentRect.top;
             dragParentRect = parentRect;
-            dragMaxLeft = Math.max(0, (options.fixed ? window.innerWidth : parent.clientWidth) - panel.offsetWidth);
-            dragMaxTop = Math.max(0, (options.fixed ? window.innerHeight : parent.clientHeight) - panel.offsetHeight);
+            const bounds = panel.dataset.widgetId && widgetPresentation.getWorkspaceBounds?.();
+            dragMinLeft = bounds ? bounds.left - parentRect.left : 0;
+            dragMinTop = bounds ? bounds.top - parentRect.top : 0;
+            dragMaxLeft = bounds ? bounds.right - parentRect.left - panel.offsetWidth : (options.fixed ? window.innerWidth : parent.clientWidth) - panel.offsetWidth;
+            dragMaxTop = bounds ? bounds.bottom - parentRect.top - (head.offsetHeight + 96) : (options.fixed ? window.innerHeight : parent.clientHeight) - panel.offsetHeight;
             pendingLeft = currentLeft;
             pendingTop = currentTop;
-            applyPanelPosition();
+            moved = false;
             dragOffsetX = e.clientX - panelRect.left;
             dragOffsetY = e.clientY - panelRect.top;
             dragging = true;
@@ -10918,6 +10925,7 @@ export function bindFloatingPanel(panel, options = {}) {
         head.addEventListener("pointerdown", onPointerDown);
         const onResize = () => {
             if (!options.fixed || panel.inert) return;
+            if (panel.dataset.widgetId && widgetPresentation.getWorkspaceBounds?.()) return;
             const rect=panel.getBoundingClientRect();
             pendingLeft=Math.max(0,Math.min(rect.left,window.innerWidth-panel.offsetWidth));
             pendingTop=Math.max(0,Math.min(rect.top,window.innerHeight-panel.offsetHeight));

@@ -781,6 +781,97 @@ font-size: var(--text-sm);
     }
 }
 
+/* Desktop workspace. Cap readable widths and leave large viewports available for placement. */
+@media (width > 1024px), (width > 768px) and (orientation: landscape) {
+    :root {
+        --map-layers-pane-width: min(var(--wz-widget-pane-width), var(--wz-desktop-pane-limit), 88dvw, var(--wz-popup-available-width));
+    }
+
+    .warzone-logo {
+        max-width: calc(var(--wz-workspace-width) - 2 * var(--wz-desktop-header-wing));
+    }
+
+    .warzone-logo img {
+        width: calc(var(--wz-logo-height) * 3.8);
+        height: auto;
+    }
+
+    .warzone-region-bar,
+    .warzone-actions {
+        max-width: var(--wz-desktop-header-wing);
+    }
+
+    .warzone-region-bar :is(.wz-region-control, .wz-region-select-btn, .wz-region-select-btn__label) {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .warzone-region-bar .wz-region-select-btn__label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .warzone-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .warzone-status-bar {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .wz-dock:has(.wz-widget-manager) {
+        align-items: flex-end;
+        max-width: min(var(--wz-workspace-width), calc(var(--wz-viewport-width) - var(--wz-dock-tooltip-width) - var(--wz-safe-left) - var(--wz-safe-right)));
+    }
+
+    .wz-dock__desktop-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: .8rem;
+        overflow: visible;
+    }
+
+    .wz-dock__label {
+        max-width: var(--wz-dock-tooltip-width);
+        white-space: normal;
+        text-align: center;
+        overflow-wrap: anywhere;
+    }
+
+    .wz-widget-manager__panel > .panel-head {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+    }
+
+    .warzone-ui-layer .warzone-widget[data-widget-id] {
+        --wz-widget-width-limit: var(--wz-desktop-compact-widget-limit);
+    }
+
+    .warzone-ui-layer :is(.warzone-widget--aircraft, .warzone-widget--naval)[data-widget-id] {
+        --wz-widget-width-limit: var(--wz-desktop-standard-widget-limit);
+    }
+
+    .warzone-ui-layer .warzone-widget--orbital[data-widget-id] {
+        --wz-widget-width-limit: var(--wz-desktop-wide-widget-limit);
+    }
+
+    .warzone-ui-layer .warzone-widget--feed[data-widget-id] {
+        --wz-widget-width-limit: var(--wz-desktop-feed-widget-limit);
+    }
+
+    .warzone-ui-layer .warzone-widget--feed.is-feed-expanded[data-widget-id] {
+        --wz-widget-width-limit: var(--wz-widget-feed-expanded-width);
+    }
+
+    .warzone-ui-layer :is(.warzone-widget--aoi[data-widget-id], #warzone-notice-panel) {
+        --wz-widget-width-limit: var(--wz-desktop-pane-limit);
+    }
+}
+
 /* Coarse input at any width. The widget manager remains outside the dock strip. */
 @media (pointer: coarse) {
     .wz-dock :is(.wz-dock__btn, .wz-widget-manager button, .wz-widget-dock-status button),

@@ -5,6 +5,7 @@ import { groundPriority, readRenderPriority } from "./warzone-render-priority.js
 import { isStratOpsPublicAccessEnabled } from "./stratops-feature-config.js";
 import { MILITARY_BASES } from "./warzone-military-bases-data.js";
 import { normalizeMilitaryBaseDisplayData } from "./warzone-military-base-quality.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 
 /* ─── State ─────────────────────────────────────────────────────────────── */
 const __state = {
@@ -384,15 +385,10 @@ function positionBasePanel(panel, sx, sy) {
     const rect = panel.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const width = Math.min(rect.width || 448, Math.max(0, vw - 2 * viewportPad));
-    const height = Math.min(rect.height || 240, Math.max(0, vh - 2 * viewportPad));
-
-    let left = sx + 16;
-    let top = sy - 16;
-
-    if (left + width > vw - viewportPad) left = sx - width - 16;
-    left = Math.max(viewportPad, Math.min(left, vw - width - viewportPad));
-    top = Math.max(viewportPad, Math.min(top, vh - height - viewportPad));
+    const bounds = desktopWorkspace.getBounds() || { left: viewportPad, top: viewportPad, right: vw - viewportPad, bottom: vh - viewportPad };
+    const { left, top } = popupPosition(bounds, {
+        x: sx, y: sy, width: rect.width || 448, height: rect.height || 240, gap: 16, top: sy - 16,
+    }, desktopWorkspace.getPopupObstacles());
 
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
@@ -436,7 +432,7 @@ function updateActiveBasePanelPosition() {
     }
     const viewer = __state.viewer, camera = viewer?.camera, scene = viewer?.scene;
     if (!scene) return;
-    const measure = [active.panel.offsetWidth, active.panel.offsetHeight, window.innerWidth, window.innerHeight].join('|');
+    const measure = [active.panel.offsetWidth, active.panel.offsetHeight, window.innerWidth, window.innerHeight, desktopWorkspace.getVersion()].join('|');
     if (camera?.viewMatrix && active.view && Cesium.Matrix4.equals(camera.viewMatrix, active.view) && measure === active.measure) return;
     active.view = camera?.viewMatrix ? Cesium.Matrix4.clone(camera.viewMatrix) : null; active.measure = measure;
     const project = Cesium.SceneTransforms.worldToWindowCoordinates || Cesium.SceneTransforms.wgs84ToWindowCoordinates;

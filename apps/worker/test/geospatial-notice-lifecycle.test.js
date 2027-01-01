@@ -1,5 +1,6 @@
 import {installNoticeTemplates} from './notice-template-dom.js';
 import {createWidgetPresentation} from '../../../dev/assets/js/warzone-widget-presentation.js';
+import {desktopWorkspace} from '../../../dev/assets/js/warzone-workspace-layout.js';
 import * as RealCesium from 'cesium';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,7 +32,7 @@ function harness(fetchImpl){
     class Handler{constructor(){handlers.push(this);}setInputAction(fn,type){if(type===1)this.hover=fn;else this.click=fn;}destroy(){const index=handlers.indexOf(this);if(index>=0)handlers.splice(index,1);}}
     const restores=[];
     const viewer={camera:{positionWC:new Cartesian3(7e6,1,2),directionWC:new Cartesian3(-1,0,0),upWC:new Cartesian3(0,0,1),cancelFlight(){},flyToBoundingSphere(){flights++;},flyTo(view){restores.push(view);}},dataSources:{async add(s){sources.push(s);return s;},remove(s){const index=sources.indexOf(s);if(index>=0)sources.splice(index,1);}},scene:{canvas:{},requestRender(){},pick:()=>({id:sources[0]?.entities.values[0]})},flyTo(){flights++;}};
-    const context=vm.createContext({widgetPresentation,Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
+    const context=vm.createContext({widgetPresentation,desktopWorkspace,Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
         NOTICE_LAYERS,matchesNoticeLayers,correlateObservation,noticeGeometryParts,noticeGeometryPoints,noticeStatus,nextNoticeBoundary,noticeGeometryClassification,getAllLiveTrackSnapshots:()=>[],getAllNavalSnapshots:()=>[],
         onLayerChange(fn){layerListeners.add(fn);return ()=>layerListeners.delete(fn);},onRegionChange(fn){regionListeners.add(fn);return ()=>regionListeners.delete(fn);},
         isLayerEnabled:id=>enabled.has(id),getActiveRegion:()=>({bounds:{minLat:20,maxLat:30,minLon:60,maxLon:70}}),getAssetFocusController:()=>({getState:()=>focus}),

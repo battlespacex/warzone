@@ -1004,6 +1004,7 @@ document.addEventListener("DOMContentLoaded", () => {
     applyStratOpsFeatureVisibility();
     restoreLayerStateForStartup();
     const returnFocus = bindWidgetManager({ presentation: widgetPresentation, isAvailable: isWidgetAvailable, isLayerEnabled, onLayerChange });
+    widgetPresentation.bindWorkspace(() => window.__warzoneViewer?.scene?.requestRender?.());
     document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => {
         const id = widget.dataset.widgetId;
         widgetPresentation.register(id, widget, { blocked: () => !isWidgetFeatureEnabled(id), returnFocus });
@@ -1052,8 +1053,5 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("wz:aircraft-focus-lock-changed", (event) => {
         setAircraftTrackerFocusLocked(Boolean(event?.detail?.enabled));
     });
-    window.addEventListener("resize", () => {
-        widgetPresentation.reflowPositions();
-    }, { passive: true });
 });
 }

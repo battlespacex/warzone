@@ -2,6 +2,7 @@
 import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import * as Cesium from "cesium";
 import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-priority.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 import {
     registerAnimationTask,
     requestSharedSceneRender,
@@ -634,6 +635,7 @@ function updateRadarLabels() {
     const canvas = __radarViewer.scene?.canvas;
     const canvasWidth = Number(canvas?.clientWidth || canvas?.width || 0);
     const canvasHeight = Number(canvas?.clientHeight || canvas?.height || 0);
+    const workspace = desktopWorkspace.getBounds();
     const occluder = __radarItems.some((item) => item.isSamRadar) &&
         __radarViewer.scene?.globe?.ellipsoid && __radarViewer.camera?.positionWC
         ? new Cesium.EllipsoidalOccluder(
@@ -668,25 +670,25 @@ function updateRadarLabels() {
             const height = item.labelEl.offsetHeight;
             const margin = 10;
             const gap = 18;
-            labelX = p.x + gap;
-            if (labelX + width > canvasWidth - margin) labelX = p.x - width - gap;
-            labelX = clamp(labelX, margin, Math.max(margin, canvasWidth - width - margin));
-            const summary = item.labelEl.querySelector(
-                ".wz-sam-radar-card__summary"
-            );
-            const details = item.labelEl.querySelector(
-                ".wz-sam-radar-card__details"
-            );
-
-            const expandedHeight =
-                (summary?.offsetHeight || 0) +
-                (details?.scrollHeight || 0) +
-                24;
-            labelY = clamp(
-                p.y + gap,
-                margin,
-                Math.max(margin, canvasHeight - expandedHeight - margin)
-            );
+            if (workspace) {
+                const position = popupPosition(workspace, {
+                    x: p.x, y: p.y, width, height, gap, top: p.y + gap,
+                }, __activeSamRadarItem === item ? desktopWorkspace.getPopupObstacles() : []);
+                labelX = position.left;
+                labelY = position.top;
+            } else {
+                labelX = p.x + gap;
+                if (labelX + width > canvasWidth - margin) labelX = p.x - width - gap;
+                labelX = clamp(labelX, margin, Math.max(margin, canvasWidth - width - margin));
+                const summary = item.labelEl.querySelector(".wz-sam-radar-card__summary");
+                const details = item.labelEl.querySelector(".wz-sam-radar-card__details");
+                const expandedHeight = (summary?.offsetHeight || 0) + (details?.scrollHeight || 0) + 24;
+                labelY = clamp(
+                    p.y + gap,
+                    margin,
+                    Math.max(margin, canvasHeight - expandedHeight - margin)
+                );
+            }
         }
         const left = `${labelX}px`;
         const top = `${labelY}px`;

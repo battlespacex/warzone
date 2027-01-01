@@ -8,6 +8,7 @@ import { CALIBRATION_PREVIEW_ANCHOR, replayPresentationPoint, replayPresentation
 import { cleanReportMarkupFragments } from '../../../dev/assets/js/warzone-report-text.js';
 import { strikeArcHeight, strikeArcDistance } from '../../../dev/assets/js/warzone-strike-arc-profile.js';
 import { createReportedAreaPanel, reportedAreaDetails } from '../../../dev/assets/js/warzone-replay-presentation.js';
+import { popupPosition } from '../../../dev/assets/js/warzone-workspace-layout.js';
 import { getLocationLevel } from '../../../apps/shared/event-location-policy.js';
 import { groundPriority, readRenderPriority } from '../../../dev/assets/js/warzone-render-priority.js';
 const { parse } = createRequire(import.meta.url)('@babel/parser');
@@ -611,8 +612,11 @@ test('Reported Area follows its projected globe anchor and hides offscreen', () 
     const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-replay-presentation.js', import.meta.url), 'utf8');
     const declaration = parse(source, { sourceType: 'module' }).program.body.find(n => n.declaration?.id?.name === 'trackReportedAreaPanel').declaration;
     let screen = { x: 300, y: 250 }, update, removed = false;
+    let workspace = null;
     const position = { id: 'approved-location' };
     const context = vm.createContext({
+        popupPosition,
+        desktopWorkspace: { getBounds: () => workspace, getPopupObstacles: () => [] },
         Cesium: {
             Cartesian2: class { }, EllipsoidalOccluder: class { isPointVisible() { return true; } },
             SceneTransforms: { worldToWindowCoordinates(_scene, point) { assert.equal(point, position); return screen; } }
@@ -641,6 +645,9 @@ test('Reported Area follows its projected globe anchor and hides offscreen', () 
     assert.equal(widget.style.transform, 'translate3d(392px, 354px, 0)');
     screen = { x: 900, y: 200 }; update();
     assert.equal(widget.style.transform, 'translate3d(548px, 54px, 0)');
+    workspace = { left: 24, top: 112, right: 976, bottom: 590 };
+    update();
+    assert.equal(widget.style.transform, 'translate3d(548px, 112px, 0)');
     untrackContext();
 });
 

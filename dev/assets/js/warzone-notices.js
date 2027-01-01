@@ -3,6 +3,7 @@ import * as Cesium from 'cesium';
 import { groundPriority, readRenderPriority } from './warzone-render-priority.js';
 import { onLayerChange, isLayerEnabled } from './warzone-layers.js';
 import { widgetPresentation } from './warzone-widget-presentation.js';
+import { desktopWorkspace } from './warzone-workspace-layout.js';
 import { NOTICE_LAYERS, correlateObservation, matchesNoticeLayers, noticeGeometryParts, noticeGeometryPoints, noticeStatus, nextNoticeBoundary, noticeGeometryClassification } from '../../../apps/shared/geospatial-notices.js';
 import { getAllLiveTrackSnapshots } from './warzone-live-airforce.js';
 import { getAllNavalSnapshots } from './warzone-live-naval.js';
@@ -302,7 +303,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (previewMode && (!records.has(selected?.id) || !source?.entities.getById(selected?.id) || selected.entity?.show === false || source?.show === false)) { dismissDetails(); return; }
         if (!selected?.world) { dismissDetails(); return; }
         const scene = viewer.scene, camera = viewer.camera;
-        const measure = [panel.offsetWidth, panel.offsetHeight, scene.canvas.clientWidth, scene.canvas.clientHeight, window.innerWidth, window.innerHeight].join('|');
+        const measure = [panel.offsetWidth, panel.offsetHeight, scene.canvas.clientWidth, scene.canvas.clientHeight, window.innerWidth, window.innerHeight, desktopWorkspace.getVersion()].join('|');
         if (camera?.viewMatrix && popupView && Cesium.Matrix4.equals(camera.viewMatrix, popupView) && measure === popupMeasure) return;
         popupView = camera?.viewMatrix ? Cesium.Matrix4.clone(camera.viewMatrix) : null; popupMeasure = measure;
         if (camera?.positionWC && !new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84, camera.positionWC).isPointVisible(selected.world)) { dismissDetails(); return; }
@@ -314,16 +315,23 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function positionNoticeAt(point) {
         const map = viewer.scene.canvas.getBoundingClientRect?.() || { left: 0, top: 0 };
         const x = map.left + point.x, y = map.top + point.y;
-        const bounds = {
+        const mapBounds = {
             left: Math.max(0, map.left) + 11, top: Math.max(0, map.top) + 11,
             right: Math.min(window.innerWidth || 1024, map.right ?? window.innerWidth ?? 1024) - 11,
             bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11
         };
-        if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) { dismissDetails(); return; }
+        if (x < mapBounds.left || x > mapBounds.right || y < mapBounds.top || y > mapBounds.bottom) { dismissDetails(); return; }
+        const workspace = desktopWorkspace.getBounds();
+        const available = workspace && {
+            left: Math.max(mapBounds.left, workspace.left), top: Math.max(mapBounds.top, workspace.top),
+            right: Math.min(mapBounds.right, workspace.right), bottom: Math.min(mapBounds.bottom, workspace.bottom),
+        };
+        const bounds = available && available.right > available.left && available.bottom > available.top ? available : mapBounds;
         panel.style.minWidth = '0'; panel.style.maxWidth = Math.max(0, bounds.right - bounds.left) + 'px';
         panel.style.maxHeight = `min(55vh, ${Math.max(0, bounds.bottom - bounds.top)}px)`;
         const width = panel.offsetWidth || (previewMode ? 280 : 320), height = panel.offsetHeight || 220;
-        const obstacles = [...(document.querySelectorAll?.('#wz-map-layers-pane, .wz-dock, .wz-header') || [])].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden').map(el => el.getBoundingClientRect());
+        const obstacles = workspace ? desktopWorkspace.getPopupObstacles() :
+            [...(document.querySelectorAll?.('#wz-map-layers-pane, .wz-dock, .wz-header') || [])].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden').map(el => el.getBoundingClientRect());
         const placed = placeNoticePreview(x, y, width, height, bounds, style.popupGap, obstacles, popupSide, popupTopOffset === null ? null : y + popupTopOffset);
         if (placed.left + width <= x) popupSide = 'left'; else if (placed.left >= x) popupSide = 'right';
         if (popupTopOffset === null) popupTopOffset = placed.top - y;
@@ -376,6 +384,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             const host = document.querySelector?.('.warzone-ui-layer') || document.body;
             host.append(listPanel);
             unregisterList = presentation.register('notices', listPanel, {
+                fixed: true,
                 defaultPosition: () => positionDefaultPanel(listPanel),
                 returnFocus: () => document.querySelector?.('[data-widget-manager-toggle]')?.focus(),
             });

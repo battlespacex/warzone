@@ -4,6 +4,7 @@ import { addGroundPrimitiveByPriority, groundPriority } from "./warzone-render-p
 import { createOperationalGnssReveal } from "./warzone-gnss-reveal.js";
 import { setDataSourceActive } from "./warzone-data-source-lifecycle.js";
 import { createGnssRasterLayer } from "./warzone-gnss-raster.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 
 const GNSS_LAYER_NAME = "warzone-gnss-interference";
 const GNSS_TOOLTIP_ID = "wz-gnss-tooltip";
@@ -368,22 +369,20 @@ function closeActiveGnssPanel() {
 function positionGnssPanel(panel, sx, sy) {
     if (!panel || !Number.isFinite(sx) || !Number.isFinite(sy)) return;
 
-    const size = panel.__wzPanelSize || {
-        width: panel.offsetWidth || 448,
-        height: panel.offsetHeight || 260,
-    };
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
+    const viewport = `${viewportWidth}:${viewportHeight}:${desktopWorkspace.getVersion()}`;
+    if (panel.__wzPanelViewport !== viewport || !panel.__wzPanelSize) {
+        panel.__wzPanelViewport = viewport;
+        panel.__wzPanelSize = { width: panel.offsetWidth || 448, height: panel.offsetHeight || 260 };
+    }
     const viewportPad = 8;
-    const width = Math.min(size.width || 448, Math.max(0, viewportWidth - 2 * viewportPad));
-    const height = Math.min(size.height || 260, Math.max(0, viewportHeight - 2 * viewportPad));
-
-    let left = sx + 16;
-    let top = sy - 18;
-
-    if (left + width > viewportWidth - viewportPad) left = sx - width - 16;
-    left = Math.max(viewportPad, Math.min(left, viewportWidth - width - viewportPad));
-    top = Math.max(viewportPad, Math.min(top, viewportHeight - height - viewportPad));
+    const bounds = desktopWorkspace.getBounds() || {
+        left: viewportPad, top: viewportPad, right: viewportWidth - viewportPad, bottom: viewportHeight - viewportPad,
+    };
+    const { left, top } = popupPosition(bounds, {
+        x: sx, y: sy, ...panel.__wzPanelSize, gap: 16, top: sy - 18,
+    }, desktopWorkspace.getPopupObstacles());
     panel.style.transform = `translate3d(${left}px, ${top}px, 0)`;
 }
 

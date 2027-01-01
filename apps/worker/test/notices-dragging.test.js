@@ -16,7 +16,9 @@ test('notice header reuses real floating-panel drag, captures input, clamps boun
     const dispose=c.bindFloatingPanel(panel,{headerSelector:'.wz-widget-header',fixed:true,onPosition:value=>position=value});
     const pointer={button:0,pointerId:1,clientX:510,clientY:110,target:{closest:()=>null},preventDefault(){prevented++;},stopPropagation(){stopped++;}};
     headerEvents.get('pointerdown')(pointer);assert.equal(captured,1);assert.equal(prevented,1);assert.equal(stopped,1);assert.equal(focused,1);
-    events.get('pointermove')({...pointer,clientX:2000,clientY:2000});assert.equal(frames.size,1);events.get('pointerup')(pointer);
+    events.get('pointerup')({...pointer,type:'pointerup'});assert.equal(saved.length,0,'a header click keeps default placement');
+    headerEvents.get('pointerdown')(pointer);
+    events.get('pointermove')({...pointer,clientX:2000,clientY:2000});assert.equal(frames.size,1);events.get('pointerup')({...pointer,type:'pointerup'});
     assert.equal(position.left,700);assert.equal(position.top,500);assert.equal(panel.style.left,'700px');assert.equal(events.size,0);assert.equal(captured,null);
     windowEvents.get('resize')();assert.equal(position.left,500);assert.equal(position.top,100);
     assert.deepEqual(saved,[{id:'notices',left:700,top:500}], 'only the completed drag persists a position');

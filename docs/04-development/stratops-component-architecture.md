@@ -197,3 +197,47 @@ The isolated production build and compiled-page HTTP smoke passed. The smoke che
 
 The CSS token arithmetic passed for all 47 requested viewport pairs and 30 modeled Windows-scaling and browser-zoom pairs. This check exercised the declared viewport formulas with simulated insets and two default text sizes. Playwright reported `spawn EPERM` when launching Chrome. Actual desktop visual parity, browser zoom, Windows scaling, touch behavior, fullscreen transitions, device testing and live Cesium checks remain open.
 
+## Phase 5 desktop workspace
+
+`warzone-workspace-layout.js` fits floating panels to the measured Phase 4 workspace and the visible header and bottom dock. Map Layers keeps its slide-out position and reserves its open footprint. The dock status controls are also reserved when shown. The allocator uses the actual widget width and height, so wider windows create room for placement and globe visibility. The desktop width limits in `root.css` preserve readable panels through the existing root font-size profiles.
+
+| Default area | Widgets |
+| --- | --- |
+| Left edge and upper left | Map Layers, Theater Intelligence, Aircraft Tracker and GNSS |
+| Upper right | Naval Tracker and Escalation Meter |
+| Lower left | Airspace Status and Orbital Satellite Intel |
+| Right and lower right | AOI, Intel Wire, Published Notices and Cyber Status |
+
+These are preferred origins. The allocator tries nearby positions along the workspace and panel edges, with clearance between default panels. Saved panels are reserved first. Tight windows can still have overlap, and the existing widget manager, Bring forward and Minimize actions remain available. Positions are recalculated on panel size and visibility changes, resize, and fullscreen through one coalesced layout callback. The layout does not change widget modes, map layers or focus.
+
+A completed header drag saves coordinates through the existing presentation controller. A header click leaves the default placement in place. Saved coordinates remain relative to the widget workspace, with viewport coordinates retained for the fixed Published Notices list. Smaller viewports constrain the displayed position and reserve room below the header for content. Returning to a larger viewport reapplies the saved coordinates. Reset positions clears the saved coordinates and restores adaptive defaults. The original compact navigation query also defines when the desktop allocator yields to the Phase 4 compact layout.
+
+Event and cyber details, Military Base, GNSS, radar, satellite previews, regional and expanded cluster cards, replay context and Reported Area use the desktop frame for screen-space fitting. NOTAM details keep their canvas bounds, side preference and leader line while taking the visible workspace into account. The selected map anchors and projection paths stay with their feature controllers. Popup controllers can reuse the cached bounds between camera frames.
+
+Desktop header controls have reserved space alongside the centered logo. The dock wraps its existing desktop controls while keeping the manager reachable. The manager header stays visible when the list scrolls. Widgets keep their Phase 4 header and footer sizing, and their scrollable bodies accommodate the available height.
+
+### Phase 5 files and integration points
+
+| Area | Files |
+| --- | --- |
+| Workspace and presentation | `dev/assets/js/warzone-workspace-layout.js`, `warzone-widget-presentation.js`, `warzone-boot.js`, `essential.js` |
+| Detail placement | `dev/assets/js/warzone-gnss.js`, `warzone-hotspots.js`, `warzone-military-bases.js`, `warzone-notices.js`, `warzone-replay-presentation.js`, `warzone-satellite-hover-preview.js`, `warzone-sweeper.js` |
+| Styles | `dev/assets/css/root.css`, `mediaqueries.css`, `warzone-components.css` |
+| Regression coverage | `apps/worker/test/stratops-desktop-workspace.test.js`, `stratops-responsive-sizing.test.js`, `notices-dragging.test.js`, `military-base-popup-persistence.test.js`, `geospatial-notice-lifecycle.test.js`, `event-replay.test.mjs` |
+
+`planDesktopWidgets`, `workspaceBounds`, `constrainWorkspaceBox` and `popupPosition` implement the geometry. The Phase 3 controller connects them through `bindWorkspace` and `reflowPositions`. `bindFloatingPanel` constrains drag movement and saves only after release. `positionExpandedFeedPanel` delegates desktop placement to the workspace while retaining the existing compact behavior. The feature handlers `positionBasePanel`, `positionGnssPanel`, `renderActivityStack`, `positionNoticeAt`, `trackReportedAreaPanel`, `showSatelliteHoverPreview` and `updateRadarLabels` apply the shared bounds to their presentation.
+
+### Phase 5 verification
+
+The isolated production build and compiled-page HTTP smoke passed. The focused suite passed all sixteen checks, including modelled layout at the 21 requested desktop viewport pairs, saved overlap, clamping, resize, fullscreen, and presentation restoration. The radar, regional popup and replay suite passed 47 of 51 checks with the same four failures on Phase 4 and Phase 5. The comparable regression run passed 150 of 167 checks. All seventeen failures matched Phase 4, which passed 150 of 169 checks including two browser launch failures. Phase 5 confirmed `spawn EPERM` with one Chrome attempt and excluded both browser tests from the final comparison.
+
+The geometry tests and HTTP smoke exercised layout calculations and compiled assets. Desktop visual parity, live globe and popup interaction, actual Windows scaling and browser zoom, and physical display transitions remain open for browser verification.
+
+### Manual browser verification
+
+1. Run `npm run dev` from the checkout and use the homepage’s **Enter StratOps** action. Check entry, acknowledgement, sign-in or guest access, and region selection in the test environment.
+2. At 1024 × 768, 1280 × 720, 1920 × 1080 and 3440 × 1440 or 5120 × 1440, open Map Layers and several widgets. Check access to Region Selector, account and support controls, the dock, Widget Manager, headers and scrollable bodies. On the widest viewport verify that the globe gains space and the panels retain their widths.
+3. Drag two widgets into deliberate overlap. Reload, resize smaller, enter and exit fullscreen, then return to the original size. Confirm that the saved layout returns. Use Minimize, Restore, Bring forward and Reset positions. Confirm the associated layer selections and focused asset remain available.
+4. Open event, Military Base, GNSS, radar and NOTAM details near each edge. Check that controls stay within the visible workspace and that notices retain their list and map-anchor behavior. Open imagery, article and report viewers and a confirmation dialog at a short viewport height. Check their header, body scroll and close actions.
+5. Repeat the short and wide cases at actual Windows scaling settings from 100% to 200% and browser zoom from 80% to 200%. Record the CSS viewport dimensions alongside the physical display settings.
+

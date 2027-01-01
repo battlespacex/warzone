@@ -5,6 +5,7 @@ import { mountEventReplayAction } from "./warzone-event-replay.js";
 import { requestSharedSceneRender } from "./warzone-animation-scheduler.js";
 import { isEventVisible } from "./warzone-layers.js";
 import { showSatelliteHoverPreview, hideSatelliteHoverPreview } from "./warzone-satellite-hover-preview.js";
+import { constrainWorkspaceBox, desktopWorkspace } from "./warzone-workspace-layout.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -1147,8 +1148,11 @@ function renderActivityStack(stackNode, model, group, viewport) {
             ? cssLengthToPx("--hotspot-stack-width-small", 270)
             : cssLengthToPx("--hotspot-stack-width", 320)
     );
-    if (stackNode.viewportWidth !== viewport.width) {
+    const workspace = desktopWorkspace.getBounds();
+    const layoutVersion = desktopWorkspace.getVersion();
+    if (stackNode.viewportWidth !== viewport.width || stackNode.layoutVersion !== layoutVersion) {
         stackNode.viewportWidth = viewport.width;
+        stackNode.layoutVersion = layoutVersion;
         stackNode.height = 0;
     }
     const offset = cssLengthToPx("--hotspot-stack-offset", 34);
@@ -1170,10 +1174,17 @@ function renderActivityStack(stackNode, model, group, viewport) {
     const desiredLeft = side === "left"
         ? group.bounds.left - offset - panelWidth
         : group.bounds.right + offset;
-    const left = Math.max(leftInset, Math.min(maxLeft, desiredLeft));
+    let left = Math.max(leftInset, Math.min(maxLeft, desiredLeft));
     if (!stackNode.height) stackNode.height = stackEl.offsetHeight || 260;
     const maxTop = Math.max(topInset, viewport.height - stackNode.height - bottomInset);
-    const top = Math.max(topInset, Math.min(maxTop, group.bounds.centerY - stackNode.height / 2));
+    let top = Math.max(topInset, Math.min(maxTop, group.bounds.centerY - stackNode.height / 2));
+    if (workspace) {
+        const fitted = constrainWorkspaceBox({
+            left: left + viewport.left, top: top + viewport.top, width: panelWidth, height: stackNode.height,
+        }, workspace);
+        left = fitted.left - viewport.left;
+        top = fitted.top - viewport.top;
+    }
     stackEl.style.left = `${left}px`;
     stackEl.style.top = `${top}px`;
     stackNode.panel = { side, left, top, width: panelWidth, height: stackNode.height };
@@ -1638,6 +1649,8 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             })
             : null;
         renderActivityStack(activityStack, stackModel, activeGroup, {
+            left: overlayRect.left,
+            top: overlayRect.top,
             width: overlayRect.width,
             height: overlayRect.height,
         });

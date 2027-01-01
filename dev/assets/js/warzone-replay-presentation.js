@@ -1,5 +1,6 @@
 import * as Cesium from "cesium";
 import { isSatelliteSourcePreviewUrl } from "../../../apps/shared/satellite-source-preview.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 
 const utc = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
@@ -37,9 +38,10 @@ export function trackReportedAreaPanel(viewer, widget, position, options = {}) {
         const x = screen.x + canvas.left, y = screen.y + canvas.top;
         const aboveRight = options.placement === "above-right";
         const gap = aboveRight ? 72 : 16;
-        const side = x + width + gap + 8 <= viewportWidth ? x + gap : x - width - gap;
-        const left = Math.max(8, Math.min(side, viewportWidth - width - 8));
-        const top = Math.max(8, Math.min(aboveRight ? y - height - 16 : y - 16, viewportHeight - height - 8));
+        const bounds = desktopWorkspace.getBounds() || { left: 8, top: 8, right: viewportWidth - 8, bottom: viewportHeight - 8 };
+        const { left, top } = popupPosition(bounds, {
+            x, y, width, height, gap, top: aboveRight ? y - height - 16 : y - 16,
+        }, desktopWorkspace.getPopupObstacles());
         widget.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
     };
     const unsubscribe = scene.postRender.addEventListener(update);

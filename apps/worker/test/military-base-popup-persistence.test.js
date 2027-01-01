@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {parseExpressionAt} from 'acorn';
 import * as Cesium from 'cesium';
+import {desktopWorkspace,popupPosition} from '../../../dev/assets/js/warzone-workspace-layout.js';
 const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-military-bases.js',import.meta.url),'utf8');
 function harness(){
  let projected={x:600,y:300},visible=true,reads=0,cleanups=0;
@@ -15,7 +16,7 @@ function harness(){
  const state={viewer,runtimeBound:false,activePanel:{panel,baseId:'stable-base',data:{id:'stable-base'},world:Cesium.Cartesian3.fromDegrees(0,0),cleanup(){cleanups++;}}};
  const window={innerWidth:1200,innerHeight:800,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)};
  const c=vm.createContext({__state:state,window,Cesium:{...Cesium,SceneTransforms:{worldToWindowCoordinates:()=>projected},EllipsoidalOccluder:class{isPointVisible(){return visible;}}},
-  bindClickHandler:()=>({destroy(){}}),areMilitaryBasesInteractive:()=>true,refreshBaseIconSizing(){},applyCtrHighlightVisibility(){}});
+  desktopWorkspace,popupPosition,bindClickHandler:()=>({destroy(){}}),areMilitaryBasesInteractive:()=>true,refreshBaseIconSizing(){},applyCtrHighlightVisibility(){}});
  for(const name of ['positionBasePanel','isScreenPointInViewport','setBasePanelVisible','getEntityScreenPosition','updateActiveBasePanelPosition','closeActiveBasePanel','bindBaseRuntime','unbindBaseRuntime']){
   const start=source.indexOf(`function ${name}(`);vm.runInContext(source.slice(start,parseExpressionAt(source,start,{ecmaVersion:'latest'}).end),c);
  }

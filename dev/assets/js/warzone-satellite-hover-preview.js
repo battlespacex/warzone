@@ -1,5 +1,6 @@
 import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
 import { isSatelliteSourcePreviewUrl } from "../../../apps/shared/satellite-source-preview.js";
+import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 
 let preview, image, title, credit, owner, media, loading, unavailable, details;
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
@@ -64,9 +65,10 @@ export function showSatelliteHoverPreview(anchor, context, eventTitle, x, y, rep
     credit.textContent = [context.attribution || context.provider || "Copernicus", date || "Observation date unavailable"].join(" · ");
     const { width, height } = preview.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(preview).getPropertyValue("--wz-satellite-hover-gap")) || 12;
-    const left = x + gap + width <= window.innerWidth - gap ? x + gap : x - gap - width;
-    preview.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - width - gap))}px`;
-    preview.style.top = `${Math.max(gap, Math.min(y - height / 2, window.innerHeight - height - gap))}px`;
+    const bounds = desktopWorkspace.getBounds() || { left: gap, top: gap, right: window.innerWidth - gap, bottom: window.innerHeight - gap };
+    const position = popupPosition(bounds, { x, y, width, height, gap }, desktopWorkspace.getPopupObstacles());
+    preview.style.left = `${position.left}px`;
+    preview.style.top = `${position.top}px`;
     preview.classList.add("is-visible");
 }
 

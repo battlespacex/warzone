@@ -57,7 +57,8 @@ test("compact rules keep inline drag coordinates and preserve the map's root fon
 
 test("Intel Wire preserves its anchor and clamps the CSS-sized panel without writing its width", () => {
     const source = read("assets/js/essential.js");
-    const context = vm.createContext({ window: { innerWidth: 1000 }, document: { documentElement: { clientWidth: 1000 } } });
+    const context = vm.createContext({ window: { innerWidth: 1000 }, document: { documentElement: { clientWidth: 1000 } },
+        widgetPresentation: { requestWorkspaceLayout: () => false } });
     const declarations = source.match(/const FEED_EXPAND_VIEWPORT_PAD = \d+;/)[0];
     const functions = ["clampNumber", "positionExpandedFeedPanel"].map(name => source.match(new RegExp(`function ${name}\\([^]*?\\n}`))[0]);
     vm.runInContext([declarations, ...functions].join("\n"), context);

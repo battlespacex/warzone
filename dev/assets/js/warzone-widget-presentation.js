@@ -1,3 +1,5 @@
+import { desktopWorkspace } from "./warzone-workspace-layout.js";
+
 const STORAGE_KEY = "wz_widget_presentation";
 const DEFAULTS = {
     counter: true, layers: true, escalation: true, aircraft: false, naval: false,
@@ -6,7 +8,7 @@ const DEFAULTS = {
 };
 const MODES = new Set(["expanded", "minimized", "closed"]);
 
-export function createWidgetPresentation({ getStorage = () => globalThis.localStorage, minimizeOnFocus = () => false, startsCompact = () => false } = {}) {
+export function createWidgetPresentation({ getStorage = () => globalThis.localStorage, minimizeOnFocus = () => false, startsCompact = () => false, workspace } = {}) {
     const entries = new Map();
     const listeners = new Set();
     const panels = new Map();
@@ -75,10 +77,11 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         entries.get(id).mode = mode;
         render(id);
         if (mode === "expanded") bringToFront(id);
-        if (mode === "expanded" && prior !== mode && entries.get(id).position) applyPosition(id);
+        if (!workspace?.active() && mode === "expanded" && prior !== mode && entries.get(id).position) applyPosition(id);
         if (prior !== mode) {
             persist();
             for (const listener of listeners) listener(id, mode);
+            workspace?.schedule();
         }
         const panel = panels.get(id)?.panel;
         if (focus && mode === "expanded" && !panel?.inert) panel?.focus({ preventScroll: true });
@@ -121,7 +124,8 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         panel.addEventListener("click", onClick);
         if (!panel.hasAttribute("tabindex")) panel.tabIndex = -1;
         render(id);
-        applyPosition(id);
+        if (!workspace?.active()) applyPosition(id);
+        workspace?.observe(panel);
         if (deferredFocus.has(id)) {
             const origin = deferredFocus.get(id);
             deferredFocus.delete(id);
@@ -132,6 +136,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
             panel.removeEventListener("focusin", raise);
             panel.removeEventListener("click", onClick);
             if (panels.get(id)?.panel === panel) panels.delete(id);
+            workspace?.unobserve(panel);
         };
     }
 
@@ -139,6 +144,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         if (!get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
         entries.get(id).position = { left: position.left, top: position.top };
         persist();
+        workspace?.schedule();
     }
 
     function resetPositions() {
@@ -146,13 +152,35 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         for (const [id, entry] of entries) {
             const hadPosition = Boolean(entry.position);
             entry.position = null;
-            if (hadPosition || panels.get(id)?.defaultPosition) applyPosition(id, { reset: true });
+            if (!workspace?.active() && (hadPosition || panels.get(id)?.defaultPosition)) applyPosition(id, { reset: true });
         }
         persist();
+        workspace?.schedule();
+    }
+
+    function reflowPositions() {
+        const bindings = [...panels].map(([id, binding]) => ({
+            id, panel: binding.panel, position: entries.get(id).position,
+            fixed: binding.fixed ?? Boolean(binding.defaultPosition),
+        }));
+        if (workspace?.active() && workspace.place(bindings)) return;
+        for (const { id, panel, position } of bindings) {
+            const wasPlaced = workspace?.owns(panel);
+            workspace?.clear(panel);
+            if (!panel.inert && (position || wasPlaced)) applyPosition(id);
+        }
     }
 
     return {
         get, set, register, render, bringToFront, savePosition, resetPositions,
+        reflowPositions,
+        bindWorkspace(onBoundsChange) { workspace?.bind(reflowPositions, onBoundsChange); },
+        getWorkspaceBounds() { return workspace?.getBounds(); },
+        requestWorkspaceLayout() {
+            if (!workspace?.active()) return false;
+            workspace.schedule();
+            return true;
+        },
         isMaximized(id) {
             initialize();
             return entries.get(id)?.maximized === true;
@@ -162,11 +190,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
             initialize();
             entries.get(id).maximized = Boolean(maximized);
             persist();
-        },
-        reflowPositions() {
-            for (const [id, entry] of entries) {
-                if (entry.position && entry.mode === "expanded") applyPosition(id);
-            }
+            workspace?.schedule();
         },
         minimizeAll(available = () => true) {
             for (const id of Object.keys(DEFAULTS)) if (get(id) === "expanded" && available(id)) set(id, "minimized");
@@ -179,5 +203,6 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 }
 
 export const widgetPresentation = createWidgetPresentation({
+    workspace: desktopWorkspace,
     startsCompact: () => globalThis.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches === true,
 });

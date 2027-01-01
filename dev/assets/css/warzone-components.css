@@ -213,31 +213,27 @@
 
 .wzhs-item__sev--critical,
 .feed-pill.feed-pill--severity-critical {
-    color: var(--criticality-level-ex-cl);
-    background: var(--criticality-level-ex-bg);
+    background: var(--criticality-level-ex-cl);
 }
 
 .wzhs-item__sev--high,
+.feed-pill.feed-pill--strike,
 .feed-pill.feed-pill.feed-pill--severity-high {
-    color: var(--criticality-level-hi-cl);
-    background: var(--criticality-level-hi-bg);
+    background: var(--criticality-level-hi-cl);
 }
 
 .wzhs-item__sev--medium,
 .feed-pill.feed-pill--severity-medium {
-    color: var(--criticality-level-med-cl);
-    background: var(--criticality-level-med-bg);
+    background: var(--criticality-level-med-cl);
 }
 
 .wzhs-item__sev--low,
 .feed-pill.feed-pill--severity-low {
-    color: var(--criticality-level-lo-cl);
-    background: var(--criticality-level-lo-bg);
+    background: var(--criticality-level-lo-cl);
 }
 
 .feed-pill.feed-pill--severity-unknown {
-    color: var(--criticality-level-de-cl);
-    background: var(--criticality-level-de-bg);
+    background: var(--criticality-level-de-cl);
 }
 
 .wzhs-item__time {
@@ -1289,7 +1285,7 @@
     z-index: var(--event-popup-stack-z, var(--z-popup-event));
     width: var(--wz-popup-standard-width);
     max-width: var(--wz-popup-available-width);
-    max-height: min(var(--wz-popup-standard-height), var(--wz-popup-available-height), calc(var(--wz-viewport-height) - 2 * var(--wz-event-viewport-inset)));
+    max-height: min(var(--wz-popup-standard-height), var(--wz-popup-available-height), var(--wz-desktop-panel-room, var(--wz-popup-available-height)), calc(var(--wz-viewport-height) - 2 * var(--wz-event-viewport-inset)));
 }
 
 /* .wz-event-popup:before {
@@ -4710,8 +4706,8 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
 }
 
 .warzone-widget.warzone-panel--floating {
-    --wz-widget-width: clamp(var(--wz-widget-min-width), var(--wz-widget-preferred-width, var(--wz-widget-compact-width)), var(--wz-widget-max-width));
-    --wz-widget-height: min(var(--wz-widget-preferred-height, var(--wz-widget-compact-height)), var(--wz-widget-max-height));
+    --wz-widget-width: clamp(var(--wz-widget-min-width), var(--wz-widget-preferred-width, var(--wz-widget-compact-width)), min(var(--wz-widget-max-width), var(--wz-widget-width-limit, var(--wz-widget-max-width))));
+    --wz-widget-height: min(var(--wz-widget-preferred-height, var(--wz-widget-compact-height)), var(--wz-widget-max-height), var(--wz-desktop-panel-room, var(--wz-widget-max-height)), var(--wz-position-height-limit, var(--wz-widget-max-height)));
     --wz-widget-inline-room: max(0px, calc(100% - var(--wz-widget-width)));
     width: var(--wz-widget-width);
     max-height: var(--wz-widget-height);
@@ -4720,6 +4716,11 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
 .warzone-widget.warzone-panel--floating > .panel-container {
     min-height: 0;
     min-width: 0;
+}
+
+.warzone-widget.warzone-panel--floating .panel-content {
+    scrollbar-gutter: stable;
+    overflow-wrap: anywhere;
 }
 
 .warzone-widget :is(.panel-head, .panel-footer) {
@@ -5092,6 +5093,24 @@ UNUSED CANDIDATE END */
     transform: translateY(0);
     pointer-events: auto;
     overflow-y: auto;
+}
+
+body[data-desktop-workspace] .wz-sam-radar-card {
+    transform: none;
+    max-height: var(--wz-desktop-panel-room);
+    overflow-y: auto;
+}
+
+body[data-desktop-workspace] .wzhs--open {
+    --wz-cluster-card-left: calc(var(--wzhs-anchor-x, 0px) - 50%);
+    --wz-cluster-card-top: calc(var(--wzhs-anchor-y, 0px) - 50%);
+    translate:
+        calc(clamp(var(--wz-desktop-left), var(--wz-cluster-card-left), var(--wz-desktop-right) - 100%) - var(--wz-cluster-card-left))
+        calc(clamp(var(--wz-desktop-top), var(--wz-cluster-card-top), var(--wz-desktop-bottom) - 100%) - var(--wz-cluster-card-top));
+}
+
+body[data-desktop-workspace] :is(.wz-military-base, .wz-gnss-detail, .wz-replay-report-context, .wz-reported-area-widget, .wz-satellite-hover-preview) > :is(.wz-widget-milbase, .panel-container) {
+    max-height: min(var(--wz-desktop-panel-room), var(--wz-popup-available-height));
 }
 
 .wz-sam-radar-card__description {
@@ -8292,6 +8311,11 @@ body:not(.is-operational-report-open) .warzone-view {
     font-size: var(--wz-section-title-size);
     line-height: var(--wz-heading-leading);
     overflow-wrap: anywhere;
+}
+
+#warzone-notice-panel {
+    max-width: min(var(--wz-widget-max-width), var(--wz-widget-width-limit, var(--wz-widget-max-width)));
+    max-height: min(var(--wz-notice-panel-max-height), var(--wz-desktop-panel-room, var(--wz-widget-max-height)), var(--wz-position-height-limit, var(--wz-widget-max-height)));
 }
 
 .wz-notice-controls,
