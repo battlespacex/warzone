@@ -84,16 +84,16 @@ body.is-app-active.is-map-layers-open .warzone-commandbar > :is(.warzone-region-
 .warzone-logo img {
     z-index: 1;
     width: auto;
-    height: 6rem;
+    height: var(--wz-logo-height);
 }
 
 .warzone-region-bar,
 .warzone-actions {
     position: absolute;
-    top: 3rem;
+    top: calc(var(--wz-safe-top) + var(--wz-header-control-offset));
     display: flex;
     align-items: center;
-    gap: .5rem;
+    gap: var(--wz-header-control-gap);
     opacity: 0;
     transition: opacity 0.5s ease, transform 0.35s ease, left var(--map-layers-pane-transition);
     will-change: opacity;
@@ -114,7 +114,7 @@ body.is-app-active .warzone-region-bar.is-region-prompt-visible {
 }
 
 .warzone-region-bar {
-    left: 2rem;
+    left: max(2rem, var(--wz-safe-left));
 }
 
 .warzone-region-bar .static-icon {
@@ -156,8 +156,8 @@ body.is-app-active .warzone-region-bar.is-region-prompt-visible {
 
 .warzone-actions .action-icon {
     font-size: var(--icon-xxl);
-    height: 3.4rem;
-    width: 3.4rem;
+    height: var(--wz-icon-control-size);
+    width: var(--wz-icon-control-size);
     overflow: hidden;
 }
 
@@ -188,23 +188,17 @@ body.is-app-active .warzone-region-bar.is-region-prompt-visible {
     ;
 }
 
-@media (max-width: 900px) {
-    .warzone-commandbar {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-}
 
 /* #endregion =========== */
 
 /* #region =========== DOCK BUTTONS =========== */
 .wz-dock {
     position: fixed;
-    bottom: 2.5rem;
+    bottom: calc(var(--wz-dock-offset) + var(--wz-safe-bottom));
     left: 50%;
     z-index: var(--z-navigation-dock);
     pointer-events: auto;
-    max-width: calc(100vw - 4rem);
+    max-width: var(--wz-workspace-width);
     /* filter: var(--widget-shadow); */
     opacity: 0;
     transform: translateX(-50%) translateY(6rem);
@@ -225,7 +219,8 @@ body.is-app-active .wz-dock {
     transition: padding 0.45s ease, clip-path 0.45s ease; */
     display: flex;
     align-items: center;
-    gap: 2rem;
+    gap: var(--wz-dock-gap);
+    min-width: 0;
     width: auto;
     max-width: 100%;
     transition: width 0.3s ease;
@@ -256,16 +251,22 @@ body.is-app-active .wz-dock {
     bottom: calc(100% + var(--wz-widget-manager-gap));
     left: 50%;
     transform: translateX(-50%);
-    width: min(var(--wz-widget-manager-width), calc(100vw - 2rem));
+    width: min(var(--wz-widget-manager-width), var(--wz-popup-available-width));
 }
 
 .wz-widget-manager__panel {
     z-index: 1;
-    max-height: min(60vh, calc(100dvh - var(--wz-hud-dock-clearance)));
+    max-height: min(var(--wz-widget-manager-height), var(--wz-workspace-height));
     overflow: auto;
+    overscroll-behavior: contain;
     background: var(--color-bg-header, #171b24);
-    border: 1px solid currentColor;
+    border: var(--wz-separator-width) solid currentColor;
     box-shadow: 0 .5rem 2rem #0009;
+}
+
+.wz-widget-dock-status {
+    max-height: var(--wz-workspace-height);
+    overflow-y: auto;
 }
 
 .wz-widget-manager__panel .panel-head,
@@ -294,7 +295,8 @@ body.is-app-active .wz-dock {
     align-items: center;
     gap: var(--wz-widget-manager-gap);
     padding-block: var(--wz-widget-manager-gap);
-    border-top: 1px solid #ffffff30;
+    border-top: var(--wz-separator-width) solid #ffffff30;
+    overflow-wrap: anywhere;
 }
 
 .wz-widget-manager__list [data-managed-mode] {
@@ -345,14 +347,10 @@ body.is-app-active .wz-dock {
     padding: 0;
     opacity: 1;
     transform: scale(1);
-    width: 3.2rem;
-    min-width: 3.2rem;
+    width: var(--wz-dock-item-width);
+    min-width: var(--wz-dock-item-width);
     transition: width 0.45s ease, max-width 0.45s ease, opacity 0.35s ease, transform 0.35s ease;
 
-}
-
-.wz-dock__btn:hover {
-    transform: translateY(-0.5rem);
 }
 
 .wz-dock__btn.wz-dock--gone {
@@ -370,11 +368,11 @@ body.is-app-active .wz-dock {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 3rem;
+    height: var(--wz-control-height);
 }
 
 .wz-dock__icon .static-icon {
-    font-size: var(--icon-xl);
+    font-size: var(--wz-dock-icon-size);
     line-height: 1;
     display: block;
     pointer-events: none;
@@ -446,7 +444,7 @@ body.is-app-active .wz-dock {
     transform: translateX(-50%) translateY(.4rem);
 }
 
-.wz-dock__btn:hover .wz-dock__label {
+.wz-dock__btn:focus-visible .wz-dock__label {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
 }

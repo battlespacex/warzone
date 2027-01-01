@@ -154,3 +154,46 @@ The final regression run passed 149 of 169 checks. It reproduced the failures fr
 
 Windows denied Playwright permission to launch Chrome. Live globe hit testing, focus and camera transitions, visual stacking, touch interaction and authenticated onboarding still require browser verification.
 
+## Phase 4 responsive sizing
+
+`dev/assets/css/root.css` holds the responsive viewport, workspace, component, control and navigation tokens. `--wz-viewport-width` and `--wz-viewport-height` use dynamic CSS viewport units. Safe-area insets and HUD clearances define `--wz-workspace-width` and `--wz-workspace-height` for widgets. Popups and dialogs use their own available width or height so the full-screen viewport and the smaller HUD workspace can serve different surfaces.
+
+| Area | Where to adjust |
+| --- | --- |
+| HUD margins, header and dock clearance | Edit the Responsive Viewport and Workspace group in `root.css`. Dock offset and item dimensions are in Controls and Navigation Dimensions. |
+| Floating widgets | Edit the compact, standard, wide, pane and feed dimensions in `root.css`. An individual widget sets `--wz-widget-preferred-width` and `--wz-widget-preferred-height` on its existing feature class. The frame clamps the preferred size to the workspace. Headers and footers retain their actions while the body scrolls. |
+| Detail popups and previews | Use the compact, standard and extended detail sizes or the summary width. Edit `--wz-popup-viewport-inset` for the common boundary. Feature selectors retain the event inset, NOTAM detail placement, passive preview widths and measured map anchors. |
+| Dialogs and content viewers | Use compact confirmation, standard, wide, entry or viewer tokens. Intro and About keep their tab-pane padding. Support keeps its larger width, and Operational Reports and satellite imagery keep their specialist layouts and scroll owners. |
+| Typography and spacing | Edit Component Typography and Dimensions in `root.css`. Panel titles, modal titles, detail headings, metadata and control labels use separate semantic sizes. Military Base, GNSS and NOTAM rows and satellite observation metadata share the metadata size and unitless leading. |
+| Tags, controls and scrollbars | Common tags use shared weight, minimum height, padding and clip shape, and can grow for long labels. Compact tags and semantic colors use feature variants. The root control tokens size standard and compact actions, inputs, toggle tracks, dock targets and scrollbars. |
+
+Use `rem` for typography and dimensions that should follow the text scale. Use unitless line heights, pixels for precise screen-space insets, the 44px coarse-input target and thin separators, and CSS viewport units for available space. Use `min()`, `max()` and `clamp()` to bound a preferred size. The previous viewport-specific root font profiles remain in place because globe and hotspot code read the computed root size. At a 16px browser default, the legacy rules use 61.5% up to 1920 CSS pixels, the browser default through the intermediate range, 73.5% from 2560px and 62.5% from 3440px. The two narrow phone bands retain their existing 62.5% rule. Shared bounds now constrain the effects of those size jumps on the interface. A future root-scale change requires browser comparison of the dependent map overlays and desktop views.
+
+### Breakpoint reference
+
+| CSS viewport or capability | Operational sizing behavior |
+| --- | --- |
+| Up to 480px and up to 600px | Legacy compact controls and narrow dock settings. The dock strip can scroll while the manager stays reachable. |
+| Up to 768px, or portrait up to 1024px | The existing compact navigation mode. Applies to narrow landscape windows as well as phone and tablet portrait views. |
+| Up to 980px, or portrait up to 1024px | Shared compact widget bounds and default origin. User-dragged coordinates retain priority. |
+| Landscape from 769px to 1366px | Existing compact command bar rules for tablets and laptops. The widgets use their bounded feature sizes where the compact widget rule does not apply. |
+| At most 540px high | Short landscape and zoomed windows use tighter HUD clearances and scrollable dialog and viewer content. |
+| Standard desktop, large desktop and ultrawide | The same viewport and workspace limits apply. Existing desktop positions are used where they fit. The legacy 1920px, 2560px and 3440px thresholds continue to govern the root scale. High-density displays follow their effective CSS viewport. |
+| Coarse input, fine hover and reduced motion | Coarse pointers receive larger dock and widget actions. Fine pointers retain dock hover treatment. Reduced-motion preferences shorten the shared HUD and widget transitions. |
+
+Application-wide overrides belong in `mediaqueries.css`. Component-local rules can stay with satellite viewers, report viewers, media grids and other surfaces with their own internal layout. The marketing styles were reviewed for bounded sizes and semantic tokens. They share the imported root stylesheet, so its token declarations appear in both compiled bundles. The marketing rules use their existing sizing system.
+
+Intel Wire retains its existing positional adjustment in `positionExpandedFeedPanel`. CSS supplies the expanded width and JavaScript measures that width to preserve the side of expansion and clamp the panel. Phase 3 continues to own presentation, movement persistence and restore actions. Existing runtime map anchoring, application access and canvas sizing retain their owners.
+
+### Phase 4 files and verification
+
+| Area | Changed files |
+| --- | --- |
+| Shared styles | `dev/assets/css/root.css`, `required.css`, `warzone-components.css`, `navigation.css`, `mediaqueries.css` |
+| Feature styles and positioning | `dev/assets/css/warzone-map.css` for AOI frame sizing, `dev/assets/js/essential.js` for `positionExpandedFeedPanel` and `bindFeedControls` |
+| Regression coverage | `apps/worker/test/stratops-responsive-sizing.test.js` |
+
+The isolated production build and compiled-page HTTP smoke passed. The smoke check verified that the compiled CSS consumes the sizing tokens and that the operational page still has all twelve manager entries and unique IDs. The Phase 3 regression selection passed 150 of 169 checks, compared with 149 of 169 in the Phase 3 run. All nineteen remaining failures matched Phase 3. The intermittent status-feed fallback check passed on this run. The final focused selection passed all thirteen checks, including the three new sizing tests.
+
+The CSS token arithmetic passed for all 47 requested viewport pairs and 30 modeled Windows-scaling and browser-zoom pairs. This check exercised the declared viewport formulas with simulated insets and two default text sizes. Playwright reported `spawn EPERM` when launching Chrome. Actual desktop visual parity, browser zoom, Windows scaling, touch behavior, fullscreen transitions, device testing and live Cesium checks remain open.
+

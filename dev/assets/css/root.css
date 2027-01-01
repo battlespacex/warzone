@@ -99,21 +99,32 @@
     --wz-panel-title-size: var(--text-base);
     --wz-panel-title-tracking: .1rem;
     --wz-popup-title-size: var(--text-lg);
+    --wz-section-title-size: var(--text-lg);
     --wz-metadata-size: var(--text-sm);
     --wz-supporting-text-size: var(--text-xs);
     --wz-body-leading: 1.4;
+    --wz-heading-leading: 1.15;
+    --wz-metadata-leading: 1.3;
     --wz-control-label-size: var(--text-sm);
     --wz-control-label-tracking: .1rem;
     --wz-panel-header-height: 4rem;
     --wz-panel-header-icon-gap: .5rem;
     --wz-panel-header-inset: 0 1rem 0 1.5rem;
     --wz-component-header-gap: 1rem;
+    --wz-panel-padding: 1rem;
+    --wz-panel-content-padding: 1.5rem;
+    --wz-panel-footer-padding: var(--wz-panel-content-padding);
+    --wz-metadata-gap: .5rem;
+    --wz-row-gap: .7rem;
+    --wz-separator-width: 1px;
     --wz-tag-height: 2.6rem;
     --wz-tag-min-height: 1.6rem;
     --wz-tag-inset: .2rem .8rem 0;
     --wz-tag-size: var(--text-xs);
     --wz-tag-tracking: .1rem;
     --wz-tag-weight: var(--text-heading-weight);
+    --wz-tag-leading: 1.15;
+    --wz-tag-clip: var(--clippath-shape-3);
 }
 /* #endregion =========== */
 
@@ -127,19 +138,96 @@
 }
 
 /* #endregion =========== */
-/* #region =========== Spacing & Layout =========== */
+/* #region =========== Responsive Viewport and Workspace =========== */
 :root {
     --sec-width: calc(100% - 4rem);
     --min-width: calc(100% - 4rem);
     --max-width: 100%;
+    --wz-viewport-width: 100dvw;
+    --wz-viewport-height: 100dvh;
+    --wz-safe-top: env(safe-area-inset-top, 0px);
+    --wz-safe-right: env(safe-area-inset-right, 0px);
+    --wz-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --wz-safe-left: env(safe-area-inset-left, 0px);
     --wz-hud-inline-margin: 2.5rem;
     --wz-hud-header-clearance: 12rem;
     --wz-hud-dock-clearance: 8rem;
-    --wz-widget-manager-width: 36rem;
-    --wz-widget-manager-gap: 0.75rem;
+    --wz-hud-start: max(var(--wz-hud-inline-margin), var(--wz-safe-left));
+    --wz-hud-end: max(var(--wz-hud-inline-margin), var(--wz-safe-right));
+    --wz-hud-top: calc(var(--wz-safe-top) + var(--wz-hud-header-clearance));
+    --wz-hud-bottom: calc(var(--wz-safe-bottom) + var(--wz-hud-dock-clearance));
+    --wz-workspace-width: max(0px, calc(var(--wz-viewport-width) - var(--wz-hud-start) - var(--wz-hud-end)));
+    --wz-workspace-height: max(0px, calc(var(--wz-viewport-height) - var(--wz-hud-top) - var(--wz-hud-bottom)));
     --wz-popup-viewport-inset: 8px;
     --wz-event-viewport-inset: 16px;
-    --wz-popup-available-height: calc(100dvh - 2 * var(--wz-popup-viewport-inset));
+    --wz-popup-available-width: max(0px, calc(var(--wz-viewport-width) - max(var(--wz-popup-viewport-inset), var(--wz-safe-left)) - max(var(--wz-popup-viewport-inset), var(--wz-safe-right))));
+    --wz-popup-available-height: max(0px, calc(var(--wz-viewport-height) - max(var(--wz-popup-viewport-inset), var(--wz-safe-top)) - max(var(--wz-popup-viewport-inset), var(--wz-safe-bottom))));
+}
+/* #endregion =========== */
+
+/* #region =========== Widget, Popup and Viewer Dimensions =========== */
+:root {
+    --wz-widget-compact-width: 28rem;
+    --wz-widget-standard-width: 32rem;
+    --wz-widget-wide-width: 42rem;
+    --wz-widget-pane-width: 34rem;
+    --wz-widget-feed-width: 50rem;
+    --wz-widget-feed-expanded-width: min(70dvw, 1120px);
+    --wz-widget-min-width: min(20rem, var(--wz-workspace-width));
+    --wz-widget-max-width: var(--wz-workspace-width);
+    --wz-widget-max-height: var(--wz-workspace-height);
+    --wz-widget-compact-height: 32dvh;
+    --wz-widget-standard-height: 55dvh;
+    --wz-widget-wide-height: 65dvh;
+    --wz-widget-feed-height: 75dvh;
+    --wz-widget-footer-height: 3rem;
+    --wz-widget-spacing: 2rem;
+    --map-layers-pane-width: min(var(--wz-widget-pane-width), 88dvw, var(--wz-popup-available-width));
+    --wz-popup-compact-width: 28rem;
+    --wz-popup-standard-width: 32rem;
+    --wz-popup-extended-width: 36rem;
+    --wz-popup-summary-width: 34rem;
+    --wz-popup-compact-height: 40dvh;
+    --wz-popup-standard-height: 55dvh;
+    --wz-replay-context-max-height: 32rem;
+    --wz-radar-detail-max-height: 36rem;
+    --wz-modal-inset: 2rem;
+    --wz-modal-available-height: max(0px, calc(var(--wz-viewport-height) - var(--wz-safe-top) - var(--wz-safe-bottom) - 2 * var(--wz-modal-inset)));
+    --wz-modal-compact-width: 40rem;
+    --wz-modal-standard-width: 52rem;
+    --wz-modal-wide-width: 70rem;
+    --wz-modal-entry-width: var(--wz-modal-wide-width);
+    --wz-modal-support-width: 82rem;
+    --wz-modal-height: 70dvh;
+    --wz-modal-body-padding: 2rem;
+    --wz-modal-footer-padding: 1.5rem;
+    --wz-viewer-width: 88rem;
+    --wz-viewer-height: 86dvh;
+    --wz-report-viewer-width: 144rem;
+    --wz-report-viewer-height: 96rem;
+}
+/* #endregion =========== */
+
+/* #region =========== Controls and Navigation Dimensions =========== */
+:root {
+    --wz-control-height: 3rem;
+    --wz-compact-control-height: 2.6rem;
+    --wz-input-height: var(--wz-control-height);
+    --wz-icon-control-size: 3.4rem;
+    --wz-toggle-size: 2rem;
+    --wz-toggle-track-width: 3rem;
+    --wz-touch-target-size: 44px;
+    --wz-scrollbar-width: .8rem;
+    --wz-header-control-offset: 3rem;
+    --wz-header-control-gap: .5rem;
+    --wz-logo-height: 6rem;
+    --wz-dock-offset: 2.5rem;
+    --wz-dock-item-width: 3.2rem;
+    --wz-dock-icon-size: var(--icon-xl);
+    --wz-dock-gap: 2rem;
+    --wz-widget-manager-width: 36rem;
+    --wz-widget-manager-height: 60dvh;
+    --wz-widget-manager-gap: .75rem;
 }
 
 /* #endregion =========== */
@@ -318,7 +406,7 @@
     --warzone-replay-demo-pulse-opacity: 0.65;
 
 
-    --warzone-reported-area-widget-width: 32rem;
+    --warzone-reported-area-widget-width: var(--wz-popup-standard-width);
     --wz-satellite-hover-width: 34rem;
     --wz-satellite-hover-details-padding: 1rem 1.5rem;
     --wz-satellite-hover-details-font: 400 var(--text-base) var(--heading-font), sans-serif;
@@ -508,7 +596,7 @@
     --warzone-dev-satellite-trigger-highlight-size-px: 64;
     --warzone-dev-satellite-trigger-highlight-ms: 4200;
     --warzone-satellite-imagery-viewer-width: 86rem;
-    --warzone-satellite-imagery-viewer-max-height: 75vh;
+    --warzone-satellite-imagery-viewer-max-height: var(--wz-widget-feed-height);
     --warzone-orbital-symbol-size: 6;
     --warzone-orbital-symbol-hover-size: 9;
     --warzone-orbital-symbol-color: var(--color-teal-glow);
@@ -732,7 +820,7 @@
     --hotspot-zoom-regional-min-height: 5200000;
     --hotspot-zoom-local-stack-min-height: 2600000;
     --hotspot-zoom-locality-min-height: 620000;
-    --hotspot-stack-width: 32rem;
+    --hotspot-stack-width: var(--wz-popup-standard-width);
     --hotspot-stack-width-small: 27rem;
     --hotspot-stack-max-height: 54rem;
     --hotspot-stack-font-size: 1.1rem;
@@ -2447,9 +2535,9 @@
     --wz-notice-marker-size: var(--wz-notam-marker-size);
     --wz-notice-show-radius: 0;
     /* 1 opts into approximate source radius circles. */
-    --wz-notice-panel-width: 34rem;
-    --wz-notice-popup-width: 32rem;
-    --wz-notice-panel-max-height: 55vh;
+    --wz-notice-panel-width: var(--wz-widget-pane-width);
+    --wz-notice-popup-width: var(--wz-popup-standard-width);
+    --wz-notice-panel-max-height: min(var(--wz-widget-standard-height), var(--wz-widget-max-height));
     --wz-cyber-icon-size: 1.8rem;
 }
 

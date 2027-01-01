@@ -60,9 +60,10 @@
     right: 2rem;
     top: 10rem;
     z-index: var(--z-widget-aoi);
-    width: 34rem;
-    max-width: min(34rem, calc(100vw - 4rem));
-    max-height: calc(100vh - 15rem);
+    --wz-widget-preferred-width: var(--wz-widget-pane-width);
+    --wz-widget-preferred-height: max(0px, calc(var(--wz-workspace-height) - 10rem));
+    width: min(var(--wz-widget-pane-width), var(--wz-widget-max-width));
+    max-height: var(--wz-widget-preferred-height);
     pointer-events: none;
 }
 .wz-aoi-panel .panel-container,
@@ -74,10 +75,6 @@
     pointer-events: auto;
 }
 
-.wz-aoi-panel .panel-content,
-.warzone-widget--aoi .panel-content {
-    max-height: calc(100vh - 20rem);
-}
 .wz-aoi-panel__body {
     display: grid;
     gap: 1rem;

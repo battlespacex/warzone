@@ -1,12 +1,10 @@
-﻿/* assets/css/mediaqueries.css */
+/* assets/css/mediaqueries.css */
 /* #region =========== RESPONSIVE =========== */
-@media (max-width: 1280px) {
-    .analytics-grid--top,
-    .analytics-grid--charts {
-        grid-template-columns: 1fr 1fr;
-    }
-}
 @media (max-width: 900px) {
+    .warzone-commandbar {
+        flex-direction: column;
+        align-items: flex-start;
+    }
     .analytics-grid--top,
     .analytics-grid--charts,
     .weapons-grid,
@@ -56,36 +54,6 @@
         overflow-x: auto;
     }
 }
-/* ── Tablet (769–980px): widgets as popup modals ── */
-@media (min-width: 769px) and (max-width: 980px) {
-    .wz-widget-backdrop {
-        display: block;
-    }
-    .warzone-panel--floating {
-        position: absolute !important;
-        left: 50% !important;
-        right: auto !important;
-        top: 50% !important;
-        bottom: auto !important;
-        width: 42rem !important;
-        max-width: calc(100vw - 4rem) !important;
-        max-height: 80dvh;
-        overflow-y: auto;
-        transform: translate(-50%, -50%) !important;
-        z-index: calc(var(--z-widget-floating-mobile) + var(--widget-stack-z, 20) - 20) !important;
-        transition: opacity 280ms cubic-bezier(0.4, 0, 0.2, 1), transform 280ms cubic-bezier(0.4, 0, 0.2, 1) !important;
-    }
-        .warzone-panel--floating.wz-is-hidden {
-            opacity: 0 !important;
-            transform: translate(-50%, -50%) scale(0.95) !important;
-            pointer-events: none !important;
-        }
-    .warzone-widget .panel-content {
-        max-height: 60dvh;
-        overflow-y: auto;
-    }
-
-}
 /* #endregion */
 /* #region =========== Mobile (≤768px) =========== */
 @media only screen and (min-width: 360px) and (max-width: 414px) {
@@ -111,19 +79,6 @@
         .hidden-on-mob {
         display: none !important;
     }
-
-    
-    .warzone-ui-layer.secondary-content {
-        position: relative;
-        width: 100%;
-        height: 100%;
-        padding: 0;
-        margin: 0;
-        box-sizing: border-box;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-     }
 
     .wz-map-details {
         inset: 0;
@@ -258,48 +213,6 @@
     .warzone-map {
         min-height: 48rem;
     }
-    .wz-widget-backdrop {
-        display: block; 
-    }
-
-
-
-
-
-        .warzone-panel--floating {
-position: absolute !important;
-        top: auto !important;
-        left: 0 !important;
-        right: 0 !important;
-        bottom: auto !important;
-        width: calc(100% - 7rem) !important;
-        min-width: calc(100% - 7rem) !important;
-        max-width: none !important;
-        max-height: 80vh !important;
-        margin: auto;
-        max-height: 80dvh;
-        overflow-y: auto;
-        z-index: calc(var(--z-widget-floating-mobile) + var(--widget-stack-z, 20) - 20) !important;
-        transform: none !important;
-        transition: opacity 280ms cubic-bezier(0.4, 0, 0.2, 1), transform 280ms cubic-bezier(0.4, 0, 0.2, 1) !important;
-    }
-        .warzone-panel--floating.wz-is-hidden {
-            opacity: 0 !important;
-           /* transform: scale(0.95) translateY(1rem) !important; */
-            transform: translateY(-50%) scale(0.96) !important;
-            pointer-events: none !important;
-        }
-        .warzone-panel--floating .panel-head {
-            /* transform: none !important; */
-            cursor: default !important;
-        }
-    .warzone-widget .panel-content {
-        max-height: var(--wz-mobile-widget-content-maxh) !important;
-        overflow-y: auto;
-    }
-    .warzone-panel--floating:not(.wz-is-hidden):not(.is-collapsed) .panel-content {
-        visibility: visible;
-    }
 
 
 
@@ -316,50 +229,6 @@ font-size: var(--text-sm);
     .wz-reset-orientation {
         left: 1.5rem;
         bottom: 12rem;
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    .warzone-widget .panel-content {
-        max-height: 55dvh;
-        overflow-y: auto;
     }
     .warzone-widget--layers {
         top: calc(var(--wz-bar-h, 6rem) + 1.5rem) !important;
@@ -378,9 +247,6 @@ font-size: var(--text-sm);
     .timeline-item {
         grid-template-columns: 1fr;
     }
-    .wz-modal {
-        padding: 10rem 3.5rem;
-    }
     .wz-modal__tabs {
         overflow-x: auto;
     }
@@ -396,14 +262,6 @@ font-size: var(--text-sm);
 
     .wz-modal:after {
         height: 3rem;
-    }
-
-    .wz-modal-box {
-        width: 100% !important;
-        min-width: 100% !important;
-        max-width: 100% !important;
-        height:  100% !important;
-        max-height: 80vh !important;
     }
 
     .wz-region-grid,
@@ -496,22 +354,13 @@ font-size: var(--text-sm);
     .warzone-brand-actions {
         display: flex !important;
     }
-    .warzone-panel--floating {
-        position: absolute !important;
-        width: 28rem !important;
-        max-width: calc(100vw - 28rem) !important;
-        max-height: none !important;
-        inset: auto !important;
-        transform: translateY(0) scale(1) !important;
-    }
-}
-.wz-orbital-mobile-close {
-    display: none !important;
 }
 
 @media (max-width: 1024px) and (orientation: portrait), (max-width: 768px) {
     :root {
-        --wz-mobile-widget-content-maxh: min(56dvh, calc(100dvh - 18rem));
+        --wz-dock-offset: 1rem;
+        --wz-dock-item-width: 4rem;
+        --wz-dock-gap: 1.1rem;
         --warzone-base-icon-viewport-scale: 1.1;
         --warzone-resolution-scale: 1;
         --warzone-idle-resolution-min: 1;
@@ -577,11 +426,6 @@ font-size: var(--text-sm);
         display: none;
     }
 
-    .wz-dock {
-        bottom: 1rem;
-        max-width: calc(100vw - 4rem);
-    }
-
     .wz-dock__desktop-actions {
         display: none;
     }
@@ -598,17 +442,9 @@ font-size: var(--text-sm);
     .wz-dock__mobile-actions {
         display: flex;
         height: auto;
-        gap: 1.1rem;
-    }
-
-    .wz-dock__mobile-actions .wz-dock__btn {
-        width: 4rem;
-        min-width: 4rem;
-        height: 4rem;
-    }
-
-    .wz-dock__mobile-actions .wz-dock__icon {
-        height: 4rem;
+        gap: var(--wz-dock-gap);
+        overflow-x: auto;
+        scrollbar-width: none;
     }
 
     .wz-mobile-dock-backdrop {
@@ -785,26 +621,15 @@ font-size: var(--text-sm);
             min-height: 4.4rem;
         }
 
-    .warzone-widget--counter,
-    .warzone-widget--airspace,
-    .warzone-widget--layers,
-    .warzone-widget--feed,
-    .warzone-widget--escalation,
-    .warzone-widget--cyber,
-    .warzone-widget--aircraft,
-    .warzone-widget--naval {
-        top: 50% !important;
-        bottom: auto !important;
-    }
-
 
 
     .wz-modal__head {
         padding-right: 5rem;
     }
 
-    .wz-modal-body {
-        padding: 1.5rem;
+    .wz-modal {
+        --wz-modal-inset: 1rem;
+        --wz-modal-body-padding: 1.5rem;
     }
 
     .wz-modal__tab {
@@ -819,6 +644,12 @@ font-size: var(--text-sm);
 
 
 @media (max-width: 600px) {
+    :root {
+        --wz-dock-offset: 2rem;
+        --wz-dock-item-width: 3.4rem;
+        --wz-dock-icon-size: 3.4rem;
+    }
+
     .wzhs__body {
         min-width: 7rem;
         max-width: 16rem;
@@ -833,33 +664,25 @@ font-size: var(--text-sm);
         gap: 1.4rem;
         margin: 1rem 0;
         padding: 0 1rem;
-        max-height: 18rem;
+        max-height: min(18rem, var(--wz-workspace-height));
     }
 
     .wzhs--open .wzhs__body {
         min-width: 16rem;
-        max-width: 90vw;
+        max-width: min(90dvw, var(--wz-popup-available-width));
     }
 
     .wz-dock {
-        max-width: calc(100vw - 4rem);
         overflow-x: visible;
         overflow-y: visible;
         left: 50%;
         right: auto;
-        bottom: 2rem;
         transform: translateX(-50%) !important;
     }
 
     .wz-btn-container {
         height: auto;
-        gap: 1.1rem;
-    }
-
-    .wz-dock__btn {
-        width: 3.4rem;
-        height: 3.4rem;
-        flex-shrink: 0;
+        gap: var(--wz-dock-gap);
     }
 
     /* .wz-dock__mobile-actions .wz-dock__btn {
@@ -878,10 +701,6 @@ font-size: var(--text-sm);
         display: none;
     }
 
-    .wz-dock__icon .static-icon {
-        font-size: 3.4rem;
-    }
-
     .wz-dock__label {
         display: none;
     }
@@ -898,49 +717,21 @@ font-size: var(--text-sm);
 
 
 @media (max-width: 767px) {
-    .wz-aoi-panel {
-        right: 1rem;
-        left: 1rem;
-        top: 8rem;
-        width: auto;
-        max-width: none;
-        max-height: calc(100vh - 12rem);
-    }
-    .wz-aoi-panel .panel-content {
-        max-height: calc(100vh - 17rem);
-    }
     .wz-aoi-grid {
         grid-template-columns: 1fr;
     }
 }
-
-/* 3440px and wider */
+/* Compatibility root sizes read by map overlays. Interface bounds use the CSS viewport. */
 @media screen and (max-width: 1920px) {
-     html { font-size: 61.5%}
+    html { font-size: 61.5%; }
 }
-
-    
-/* 2560px and wider */
 @media screen and (min-width: 2560px) {
-    html { font-size: 73.5% ;}
+    html { font-size: 73.5%; }
 }
-
-/* 3440px and wider */
 @media screen and (min-width: 3440px) {
-     html { font-size: 62.5%}
+    html { font-size: 62.5%; }
 }
-
-
-/* 1. Standard Mobile Devices (360px to 414px) */
-/* Targets: Base iPhones, standard Samsung Galaxy, Google Pixel, etc. */
-@media only screen and (min-width: 360px) and (max-width: 414px) {
-    html { font-size: 62.5%;}
-    .wz-pre-entry-fullscreen { display: none !important }
-}
-
-/* 2. Large / Plus / Max Mobile Devices (415px to 440px) */
-/* Targets: iPhone Pro Max/Plus, Galaxy Ultra, Pixel Pro, etc. */
-@media only screen and (min-width: 415px) and (max-width: 440px) {
+@media only screen and (min-width: 360px) and (max-width: 414px), only screen and (min-width: 415px) and (max-width: 440px) {
     html { font-size: 62.5%;}
     .wz-pre-entry-fullscreen { display: none !important }
 }
@@ -951,26 +742,83 @@ font-size: var(--text-sm);
     }
 }
 
-@media (max-width: 1024px) and (orientation: portrait), (max-width: 768px) {
-    .wz-widget-backdrop[hidden] {
-        display: none !important;
+/* Tablet-width and compact portrait workspace. Inline drag coordinates take precedence. */
+@media (max-width: 980px), (max-width: 1024px) and (orientation: portrait) {
+    :root {
+        --wz-hud-inline-margin: 1rem;
+        --wz-hud-header-clearance: 8rem;
+        --wz-hud-dock-clearance: 7rem;
     }
-    .warzone-widget.warzone-panel--floating {
-        max-width: calc(100vw - 2rem) !important;
-        max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem) !important;
+
+    .warzone-ui-layer .warzone-widget[data-widget-id] {
+        --wz-widget-preferred-height: var(--wz-widget-max-height);
+        left: calc(var(--wz-widget-inline-room) / 2);
+        right: auto;
+        top: 0;
+        bottom: auto;
     }
-    .warzone-widget.warzone-panel--floating.is-collapsed .panel-content {
-        height: 0 !important;
-        max-height: 0 !important;
-        opacity: 0 !important;
-        visibility: hidden;
-        overflow: hidden;
-        pointer-events: none;
+}
+
+/* Short landscape and zoomed windows at any width. */
+@media (max-height: 540px) {
+    :root {
+        --wz-hud-header-clearance: min(7rem, 15dvh);
+        --wz-hud-dock-clearance: min(6rem, 15dvh);
+        --wz-logo-height: min(4rem, 11dvh);
+        --wz-header-control-offset: 1rem;
+        --wz-dock-offset: 1rem;
+        --wz-modal-inset: 1rem;
+        --wz-modal-height: var(--wz-modal-available-height);
+        --wz-widget-compact-height: var(--wz-widget-max-height);
     }
-    .warzone-widget.warzone-panel--floating [data-panel-collapse] {
-        display: inline-flex !important;
+
+    .warzone-logo {
+        top: var(--wz-header-control-offset);
     }
-    .wz-orbital-mobile-close {
-        display: inline-flex !important;
+
+    .wz-modal__head {
+        padding-block: 1rem;
+    }
+}
+
+/* Coarse input at any width. The widget manager remains outside the dock strip. */
+@media (pointer: coarse) {
+    .wz-dock :is(.wz-dock__btn, .wz-widget-manager button, .wz-widget-dock-status button),
+    .warzone-ui-layer :is(.panel-actions, .wz-widget-header-actions) > button {
+        min-height: var(--wz-touch-target-size);
+        min-width: var(--wz-touch-target-size);
+    }
+
+    .wz-dock .wz-dock--gone {
+        min-width: 0;
+    }
+
+    .wz-dock__desktop-actions {
+        overflow-x: auto;
+    }
+
+    .warzone-ui-layer :is(.panel-head, .wz-widget-header, .wz-map-layers-pane__head) {
+        height: auto;
+        min-height: max(var(--wz-panel-header-height), var(--wz-touch-target-size));
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .wz-dock__btn:hover {
+        transform: translateY(-.5rem);
+    }
+
+    .wz-dock__btn:hover .wz-dock__label {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wz-dock,
+    .warzone-widget[data-widget-id],
+    .wz-map-layers-pane {
+        transition-duration: 0s;
+        transition-delay: 0s;
     }
 }

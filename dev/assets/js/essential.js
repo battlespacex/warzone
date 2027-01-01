@@ -450,7 +450,6 @@ const NAVAL_WIDGET_RENDER_THROTTLE_MS = 120;
 const FEED_INITIAL_VISIBLE_COUNT = 12;
 const FEED_LOAD_MORE_COUNT = 12;
 const FEED_EXPAND_VIEWPORT_PAD = 16;
-const FEED_EXPAND_MAX_WIDTH = 1120;
 const INTEL_WIRE_REFRESH_MS = 5 * 60 * 1000;
 const INTEL_WIRE_ENDPOINT_BACKOFF_MS = 30 * 60 * 1000;
 const INTEL_WIRE_MAX_ITEMS = 120;
@@ -5955,35 +5954,27 @@ function renderIntelWireMediaCard(card, event = {}, eventId = "") {
 function clampNumber(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
-function positionExpandedFeedPanel(feedPanel) {
-    if (!feedPanel || feedPanel.inert) return;
-    if (!feedPanel.classList.contains("is-feed-expanded")) {
-        feedPanel.style.removeProperty("width");
-        return;
-    }
+function positionExpandedFeedPanel(feedPanel, anchorRect) {
+    if (!feedPanel || feedPanel.inert || !feedPanel.classList.contains("is-feed-expanded")) return;
     const parent = feedPanel.offsetParent || feedPanel.parentElement;
     const parentRect = parent?.getBoundingClientRect?.() || { left: 0, width: window.innerWidth || 0 };
     const parentWidth = parent?.clientWidth || parentRect.width || window.innerWidth || 0;
     const viewportWidth = document.documentElement?.clientWidth || window.innerWidth || parentWidth;
-    const viewportPad = Math.min(FEED_EXPAND_VIEWPORT_PAD, Math.max(8, viewportWidth * 0.03));
-    const availableWidth = Math.max(280, Math.min(parentWidth, viewportWidth) - (viewportPad * 2));
-    const preferredWidth = Math.min(
-        availableWidth,
-        Math.max(feedPanel.offsetWidth || 0, Math.min(viewportWidth * 0.7, FEED_EXPAND_MAX_WIDTH))
-    );
-    const rect = feedPanel.getBoundingClientRect();
+    const visibleWidth = feedPanel.offsetWidth;
+    const availableLeft = Math.max(0, parentWidth - visibleWidth);
+    const viewportPad = Math.min(FEED_EXPAND_VIEWPORT_PAD, Math.max(8, viewportWidth * 0.03), availableLeft / 2);
+    const rect = anchorRect || feedPanel.getBoundingClientRect();
     const leftInParent = rect.left - parentRect.left;
     const rightInParent = rect.right - parentRect.left;
     const centerX = rect.left + (rect.width / 2);
     const minLeft = viewportPad;
-    const maxLeft = Math.max(minLeft, parentWidth - preferredWidth - viewportPad);
+    const maxLeft = availableLeft - viewportPad;
     const preferredLeft = centerX > viewportWidth / 2
-        ? rightInParent - preferredWidth
+        ? rightInParent - visibleWidth
         : leftInParent;
     const nextLeft = clampNumber(preferredLeft, minLeft, maxLeft);
     feedPanel.style.left = `${nextLeft}px`;
     feedPanel.style.right = "auto";
-    feedPanel.style.width = `${preferredWidth}px`;
 }
 function runFeedPanelAction(action) {
     requestAnimationFrame(() => {
@@ -6060,8 +6051,9 @@ function bindFeedControls() {
     const feedPanel = document.querySelector('[data-widget-id="feed"]');
     const feedList = document.getElementById("live-feed-list");
     function syncFeedSize(expanded) {
+        const anchorRect = expanded && !feedPanel?.inert ? feedPanel?.getBoundingClientRect() : null;
         feedPanel?.classList.toggle("is-feed-expanded", expanded);
-        positionExpandedFeedPanel(feedPanel);
+        positionExpandedFeedPanel(feedPanel, anchorRect);
         if (!expandBtn) return;
         expandBtn.setAttribute("aria-pressed", String(expanded));
         expandBtn.setAttribute("aria-label", expanded ? "Shrink intel wire widget" : "Expand intel wire widget");
