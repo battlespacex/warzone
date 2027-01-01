@@ -1,5 +1,17 @@
 const FOCUSED_WIDGETS = { aircraft: "aircraft", naval: "naval", satellite: "orbital" };
 const FOCUS_LABELS = { entering: "focusing", temporarily_suspended: "focus suspended", asset_unavailable: "focused asset unavailable" };
+
+export function containDialogTab(dialog, event) {
+    if (event.key !== "Tab") return;
+    const controls = [...dialog.querySelectorAll('button, a[href], input, textarea, select, iframe, video[controls], [tabindex]')]
+        .filter(control => control.tabIndex >= 0 && !control.matches(":disabled") && control.getClientRects().length &&
+            !control.closest("[inert], [hidden]") && getComputedStyle(control).visibility === "visible");
+    const boundary = event.shiftKey ? controls.at(0) : controls.at(-1);
+    if (boundary && event.target !== boundary && dialog.contains(event.target)) return;
+    event.preventDefault();
+    (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
+}
+
 export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, onLayerChange }) {
     const manager = document.querySelector(".wz-widget-manager");
     if (!manager) return () => {};
@@ -12,6 +24,7 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
     const aoiDockButtons = document.querySelectorAll("#dock-aoi-lens, #wz-mobile-aoi-lens");
     let focused = "";
     let focusState = "";
+    let activeAsset = "";
 
     function setOpen(open, restoreFocus = false) {
         dialog.hidden = !open;
@@ -24,7 +37,8 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
             const id = row.dataset.manageWidget;
             const mode = presentation.get(id);
             row.hidden = !isAvailable(id);
-            row.querySelector("[data-managed-mode]").textContent = mode[0].toUpperCase() + mode.slice(1);
+            row.querySelector("[data-managed-mode]").textContent = presentation.isParked(id)
+                ? "Expanded · in background" : mode[0].toUpperCase() + mode.slice(1);
             const action = mode === "expanded" ? "Bring forward" : mode === "minimized" ? "Restore" : "Open";
             const button = row.querySelector("[data-widget-restore]");
             button.textContent = action;
@@ -34,7 +48,7 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
             status.querySelector("[data-managed-layer-state]").textContent = isLayerEnabled(status.dataset.managedLayer) ? "On" : "Off";
         }
         const transferringFocus = focusControls.contains(document.activeElement);
-        focusControls.hidden = !focused || presentation.get(focused) === "expanded";
+        focusControls.hidden = !focused || presentation.isVisible(focused);
         if (!focusControls.hidden) {
             const name = rows.find(row => row.dataset.manageWidget === focused)?.querySelector("[data-managed-name]").textContent;
             focusControls.querySelector("[data-focus-status-label]").textContent = `${name} ${FOCUS_LABELS[focusState] || "focused"}`;
@@ -42,7 +56,7 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
             trigger.focus();
         }
         const aoiFocused = aoiControls.contains(document.activeElement);
-        const aoiVisible = isAvailable("aoi") && presentation.get("aoi") === "expanded";
+        const aoiVisible = isAvailable("aoi") && presentation.isVisible("aoi");
         aoiControls.hidden = !isAvailable("aoi") || !isLayerEnabled("aoi") || aoiVisible;
         for (const button of aoiDockButtons) {
             button.classList.toggle("wz-dock--gone", aoiVisible);
@@ -87,10 +101,16 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
         const state = event.detail;
         focusState = state.state;
         focused = state.assetId && !["inactive", "exiting"].includes(state.state) ? FOCUSED_WIDGETS[state.assetType] || "" : "";
-        if (focused && state.state === "active") presentation.onAssetFocus(focused, state);
+        if (!focused) activeAsset = "";
+        if (focused && state.state === "active") {
+            const asset = `${focused}:${state.assetId}`;
+            if (asset !== activeAsset) presentation.onAssetFocus(focused, state);
+            activeAsset = asset;
+        }
         render();
     });
     presentation.subscribe(render);
+    presentation.subscribeVisibility(render);
     onLayerChange(render);
     render();
     return () => trigger.focus();

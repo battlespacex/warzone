@@ -153,7 +153,7 @@ const FEATURE_SELECTOR_MAP = {
     "dock.airspace": "[data-dock-widget=\"airspace\"], [data-dock-proxy=\"airspace\"]",
     "dock.aoiScan": "#dock-aoi-lens, #wz-mobile-aoi-lens",
     "dock.reports": "#dock-reports, #wz-mobile-reports",
-    "dock.fullscreen": "#dock-fullscreen",
+    "dock.fullscreen": "#dock-fullscreen, [data-mobile-action=\"fullscreen\"]",
     "dock.about": "#dock-about, [data-dock-proxy=\"about\"]",
     "dock.mobileMenu": "#wz-mobile-dock-menu-open, #wz-mobile-dock-menu, #wz-mobile-dock-backdrop",
 
@@ -249,7 +249,11 @@ const isLocalDeveloperBuild = __STRATOPS_DEV_TOOLS__ === true &&
     ["localhost", "127.0.0.1", "::1", "[::1]"].includes(String(window.location.hostname || "").toLowerCase());
 const localDefaults = isLocalDeveloperBuild
     ? mergeFeatureDefaults(DEFAULT_STRATOPS_FEATURES, {
-        system: { devPanel: true },
+        system: {
+            devPanel: true,
+            ...(typeof __STRATOPS_LOCAL_TABLET_PREVIEW__ !== "undefined" &&
+                __STRATOPS_LOCAL_TABLET_PREVIEW__ === true ? { mobileWarning: false } : {}),
+        },
         developer: Object.fromEntries(Object.keys(DEFAULT_STRATOPS_FEATURES.developer).map((key) => [key, true])),
     })
     : DEFAULT_STRATOPS_FEATURES;

@@ -78,3 +78,50 @@ test("Intel Wire preserves its anchor and clamps the CSS-sized panel without wri
     assert.equal(panel.style.left, "0px");
     assert.equal(panel.style.width, undefined);
 });
+
+test("tablet preview requires an opted-in development build on loopback", () => {
+    const code = read("assets/js/stratops-feature-config.js").replaceAll("export function", "function");
+    const mobileWarning = (hostname, devTools, preview) => {
+        const context = vm.createContext({
+            window: { location: { hostname, search: "?tablet=1" }, localStorage: { tablet: "true" } },
+            __STRATOPS_DEV_TOOLS__: devTools, __STRATOPS_LOCAL_TABLET_PREVIEW__: preview,
+        });
+        vm.runInContext(code, context);
+        return context.isStratOpsFeatureEnabled("system.mobileWarning");
+    };
+    assert.equal(mobileWarning("localhost", true, true), false);
+    assert.equal(mobileWarning("127.0.0.1", true, true), false);
+    assert.equal(mobileWarning("localhost", true, false), true);
+    assert.equal(mobileWarning("localhost", false, true), true);
+    assert.equal(mobileWarning("stratops.example.test", true, true), true);
+    assert.equal(mobileWarning("192.168.1.10", true, true), true);
+    const webpack = readFileSync(new URL("../../../webpack.config.js", import.meta.url), "utf8");
+    assert.match(webpack, /__STRATOPS_LOCAL_TABLET_PREVIEW__:\s*JSON\.stringify\(isDev && process\.env\.STRATOPS_DEV_TABLET_PREVIEW === "1"\)/);
+});
+
+test("tablet navigation traps Tab in the visible dialog controls and keeps overflow actions in the template", () => {
+    const menu = read("partials/nav.html");
+    assert.match(menu, /id="wz-mobile-dock-menu"[^>]*aria-hidden="true" inert/);
+    assert.match(menu, /data-mobile-action="fullscreen" data-tablet-only/);
+    const vmContext = vm.createContext({ getComputedStyle: () => ({ visibility: "visible" }) });
+    vm.runInContext(read("assets/js/warzone-widget-manager.js").replaceAll("export function", "function"), vmContext);
+    let focused;
+    const control = name => ({
+        tabIndex: 0, closest: () => null, matches: () => false, getClientRects: () => [1],
+        focus() { focused = name; },
+    });
+    const first = control("first"), last = control("last");
+    const hidden = { ...control("hidden"), getClientRects: () => [] };
+    const dialog = { querySelectorAll: () => [first, hidden, last], contains: target => target === first || target === last };
+    let prevented = 0;
+    const press = (target, shiftKey) => vmContext.containDialogTab(dialog, {
+        key: "Tab", target, shiftKey, preventDefault() { prevented++; },
+    });
+    press(first, false);
+    assert.equal(prevented, 0);
+    press(last, false);
+    assert.equal(focused, "first");
+    press(first, true);
+    assert.equal(focused, "last");
+    assert.equal(prevented, 2);
+});

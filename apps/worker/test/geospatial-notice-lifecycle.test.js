@@ -26,6 +26,7 @@ function harness(fetchImpl){
     class Element{constructor(tag){this.tag=tag;this.children=[];this.style={};this.selectors=new Map();this.listeners=new Map();this.dataset={};this.className='';}
         addEventListener(name, fn){this.listeners.set(name,fn);}
         removeEventListener(name){this.listeners.delete(name);}
+        focus(){}
         hasAttribute(name){return this.getAttribute?.(name)!=null;}
         get classList(){return {toggle:(name,enabled)=>{const names=new Set(this.className.split(' ').filter(Boolean)); if(enabled)names.add(name);else names.delete(name);this.className=[...names].join(' ');}};}
         set innerHTML(value){this.children=[];this.selectors.clear();}setAttribute(){}getContext(){return this.context||=( {fillRect(){this.fill=this.fillStyle;},beginPath(){},moveTo(){},lineTo(){},stroke(){}} );}append(...children){this.children.push(...children);}remove(){const index=panels.indexOf(this);if(index>=0)panels.splice(index,1);}querySelector(selector){if(selector==='.wz-notice-controls'){const body=this.selectors.get('.wz-widget-body')||this,controls=body.children.find(el=>el.className==='wz-notice-controls');if(controls)return controls;}if(!this.selectors.has(selector))this.selectors.set(selector,new Element(selector));return this.selectors.get(selector);}}
@@ -210,6 +211,51 @@ test('minimizing the notice list leaves its detail open and restoring retains th
     h.widgetPresentation.set('notices','expanded');
     assert.equal(main.inert,false);assert.equal(main.querySelector('[data-action="status"]').value,'all');
     assert.equal(body.scrollTop,93);h.context.disposeNoticeLayers();
+});
+test('tablet notice Back restores the original list, controls, focus and scroll', async () => {
+    const h = harness(async () => ({ ok: true, json: async () => ({ notices: [n], total: 1 }) }));
+    const readerState = new Set();
+    const document = h.context.document;
+    document.body.setAttribute = name => readerState.add(name);
+    document.body.removeAttribute = name => readerState.delete(name);
+    h.context.desktopWorkspace = {
+        getTabletLayout: () => "portrait", isConstrainedTablet: () => true,
+        getBounds: () => ({ left: 24, top: 100, right: 744, bottom: 900 }),
+        schedule: () => h.widgetPresentation.reflowPositions(),
+    };
+    h.enabled.add('aviation-notam');
+    h.context.initNoticeLayers(h.viewer);
+    await h.settle();
+    const list = h.panels[0];
+    const status = list.querySelector('[data-action="status"]');
+    status.value = 'all';
+    status.onchange();
+    await h.settle();
+    const body = list.querySelector('.wz-widget-body');
+    body.scrollTop = 93;
+    const card = list.querySelector('[data-action="view"]');
+    card.isConnected = true;
+    card.focus = () => { document.activeElement = card; };
+    card.onclick();
+    const detail = h.panels[0];
+    const back = detail.querySelector('[data-action="return-list"]');
+    assert.equal(back.hidden, false);
+    assert.equal(readerState.has('data-tablet-notice-reader'), true);
+    assert.equal(list.inert, true);
+    assert.equal(h.widgetPresentation.get('notices'), 'expanded');
+    back.onclick();
+    assert.equal(h.panels[0], list);
+    assert.equal(list.inert, false);
+    assert.equal(document.activeElement, card);
+    assert.equal(list.querySelector('[data-action="status"]').value, 'all');
+    assert.equal(body.scrollTop, 93);
+    assert.equal(h.enabled.has('aviation-notam'), true);
+    card.onclick();
+    h.widgetPresentation.set('notices', 'closed');
+    h.panels[0].querySelector('[data-action="return-list"]').onclick();
+    assert.equal(list.inert, true);
+    assert.equal(h.widgetPresentation.get('notices'), 'closed');
+    h.context.disposeNoticeLayers();
 });
 test('region notice work waits for camera settlement and cancels deferred callbacks on disable',async()=>{
     let ready=true,calls=0;const h=harness(async()=>{calls++;return {ok:true,json:async()=>({notices:[n]})};});

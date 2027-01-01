@@ -11,8 +11,10 @@ const MODES = new Set(["expanded", "minimized", "closed"]);
 export function createWidgetPresentation({ getStorage = () => globalThis.localStorage, minimizeOnFocus = () => false, startsCompact = () => false, workspace } = {}) {
     const entries = new Map();
     const listeners = new Set();
+    const visibilityListeners = new Set();
     const panels = new Map();
     const deferredFocus = new Map();
+    let parked = new Set();
     let front = null;
 
     function read(key) {
@@ -46,13 +48,23 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         return entries.get(id)?.mode;
     }
 
+    function canPresent(id) {
+        const binding = panels.get(id);
+        return get(id) === "expanded" && !binding?.blocked?.() && !binding?.covered?.();
+    }
+
+    function isVisible(id) {
+        return canPresent(id) && !parked.has(id);
+    }
+
     function render(id) {
         const binding = panels.get(id);
         if (!binding) return;
-        const { panel, renderVisibility, blocked } = binding;
+        const { panel, renderVisibility } = binding;
         const mode = get(id);
-        const visible = mode === "expanded" && !blocked?.();
+        const visible = isVisible(id);
         panel.dataset.widgetPresentation = mode;
+        panel.classList.toggle("wz-tablet-parked", parked.has(id));
         panel.inert = !visible;
         panel.setAttribute("aria-hidden", String(!visible));
         if (renderVisibility) renderVisibility(visible);
@@ -67,13 +79,16 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         front = id;
         render(previous);
         render(id);
+        workspace?.schedule();
     }
 
     function set(id, mode, { focus = false } = {}) {
         const prior = get(id);
         if (!prior || !MODES.has(mode)) return false;
         deferredFocus.delete(id);
-        if (focus && mode === "expanded" && !panels.has(id)) deferredFocus.set(id, globalThis.document?.activeElement);
+        if (focus && mode === "expanded" && (!panels.has(id) || parked.has(id))) {
+            deferredFocus.set(id, globalThis.document?.activeElement);
+        }
         entries.get(id).mode = mode;
         render(id);
         if (mode === "expanded") bringToFront(id);
@@ -112,7 +127,9 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
     function register(id, panel, options = {}) {
         if (!get(id) || !panel) return () => {};
         panels.set(id, { panel, ...options });
-        const raise = () => bringToFront(id);
+        const raise = () => {
+            if (!workspace?.getTabletLayout?.()) bringToFront(id);
+        };
         const onClick = (event) => {
             const button = event.target.closest("[data-panel-collapse], [data-widget-close], [data-map-layers-close]");
             if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
@@ -126,10 +143,10 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         render(id);
         if (!workspace?.active()) applyPosition(id);
         workspace?.observe(panel);
-        if (deferredFocus.has(id)) {
+        if (deferredFocus.has(id) && !panel.inert) {
             const origin = deferredFocus.get(id);
             deferredFocus.delete(id);
-            if (!panel.inert && origin === globalThis.document?.activeElement) panel.focus({ preventScroll: true });
+            if (origin === globalThis.document?.activeElement) panel.focus({ preventScroll: true });
         }
         return () => {
             panel.removeEventListener("pointerdown", raise, true);
@@ -141,7 +158,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
     }
 
     function savePosition(id, position) {
-        if (!get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
+        if (workspace?.getTabletLayout?.() || !get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
         entries.get(id).position = { left: position.left, top: position.top };
         persist();
         workspace?.schedule();
@@ -162,17 +179,32 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         const bindings = [...panels].map(([id, binding]) => ({
             id, panel: binding.panel, position: entries.get(id).position,
             fixed: binding.fixed ?? Boolean(binding.defaultPosition),
+            eligible: canPresent(id),
         }));
-        if (workspace?.active() && workspace.place(bindings)) return;
+        const placement = workspace?.active() && workspace.place(bindings, front);
+        const previous = parked;
+        parked = placement?.parked ?? new Set();
         for (const { id, panel, position } of bindings) {
+            if (previous.has(id) !== parked.has(id) || panel.inert === isVisible(id)) {
+                render(id);
+                for (const listener of visibilityListeners) listener(id);
+            }
+            if (!panel.inert && deferredFocus.has(id)) {
+                const origin = deferredFocus.get(id);
+                deferredFocus.delete(id);
+                if (origin === globalThis.document?.activeElement) panel.focus({ preventScroll: true });
+            }
+            if (placement) continue;
             const wasPlaced = workspace?.owns(panel);
             workspace?.clear(panel);
-            if (!panel.inert && (position || wasPlaced)) applyPosition(id);
+            if (!panel.inert && (position || wasPlaced)) applyPosition(id, { reset: wasPlaced });
         }
     }
 
     return {
-        get, set, register, render, bringToFront, savePosition, resetPositions,
+        get, set, register, render, bringToFront, savePosition, resetPositions, isVisible,
+        isParked(id) { return parked.has(id); },
+        isTablet() { return Boolean(workspace?.getTabletLayout?.()); },
         reflowPositions,
         bindWorkspace(onBoundsChange) { workspace?.bind(reflowPositions, onBoundsChange); },
         getWorkspaceBounds() { return workspace?.getBounds(); },
@@ -196,13 +228,18 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
             for (const id of Object.keys(DEFAULTS)) if (get(id) === "expanded" && available(id)) set(id, "minimized");
         },
         onAssetFocus(id, state) {
-            if (get(id) === "expanded" && minimizeOnFocus(id, state)) set(id, "minimized");
+            if (isVisible(id) && minimizeOnFocus(id, state)) set(id, "minimized");
         },
         subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+        subscribeVisibility(listener) {
+            visibilityListeners.add(listener);
+            return () => visibilityListeners.delete(listener);
+        },
     };
 }
 
 export const widgetPresentation = createWidgetPresentation({
     workspace: desktopWorkspace,
+    minimizeOnFocus: () => desktopWorkspace.isConstrainedTablet(),
     startsCompact: () => globalThis.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches === true,
 });

@@ -7,7 +7,7 @@ import {
 } from "./stratops-feature-config.js";
 import { isLayerEnabled, onLayerChange, restoreLayerStateForStartup } from "./warzone-layers.js";
 import { widgetPresentation } from "./warzone-widget-presentation.js";
-import { bindWidgetManager } from "./warzone-widget-manager.js";
+import { bindWidgetManager, containDialogTab } from "./warzone-widget-manager.js";
 
 let __siteLoaderHideTimer = 0;
 let __siteLoaderHardStopTimer = 0;
@@ -270,12 +270,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const changed = open !== isMapLayersOpen();
         document.body.classList.toggle("is-map-layers-open", open);
         syncMapLayersPaneUi();
-        if (changed) requestMapLayersResizeBurst(480);
+        if (changed && !widgetPresentation.isTablet()) requestMapLayersResizeBurst(480);
     }
     function bindMapLayersPane(returnFocus) {
         const pane = getMapLayersPane();
         if (!pane) return;
         widgetPresentation.register("layers", pane, {
+            fixed: true,
             blocked: () => !document.body.classList.contains("is-app-active") || !isDockWidgetFeatureEnabled("layers"),
             renderVisibility: setMapLayersPaneOpen,
             returnFocus,
@@ -852,12 +853,14 @@ document.addEventListener("DOMContentLoaded", () => {
         mobileDockBackdrop?.setAttribute("aria-hidden", String(!isOpen));
         mobileDockMenuOpen?.setAttribute("aria-expanded", String(isOpen));
         if (isOpen) {
+            mobileDockMenu.inert = false;
             mobileDockMenuClose?.focus();
             return;
         }
         if (!isOpen && mobileDockMenu?.contains(document.activeElement)) {
             mobileDockMenuOpen?.focus();
         }
+        if (mobileDockMenu) mobileDockMenu.inert = !isOpen;
     }
     mobileDockMenuOpen?.addEventListener("click", () => setMobileDockMenuOpen(true));
     mobileDockMenuClose?.addEventListener("click", () => setMobileDockMenuOpen(false));
@@ -866,12 +869,15 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!isMobileLayout()) setMobileDockMenuOpen(false);
     }, { passive: true });
     document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape" && mobileDockMenu?.classList.contains("is-open")) {
+        if (!mobileDockMenu?.classList.contains("is-open")) return;
+        if (event.key === "Escape") {
             setMobileDockMenuOpen(false);
+        } else if (widgetPresentation.isTablet()) {
+            containDialogTab(mobileDockMenu, event);
         }
     });
     function isWidgetVisible(widget) {
-        return widgetPresentation.get(widget.dataset.widgetId) === "expanded";
+        return widgetPresentation.isVisible(widget.dataset.widgetId);
     }
     function setWidgetHeaderControlsDisabled(widget, disabled = false) {
         widget?.querySelectorAll("[data-panel-collapse], [data-widget-close]").forEach((btn) => {
@@ -1011,6 +1017,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     bindMapLayersPane(returnFocus);
     widgetPresentation.subscribe(syncWidgetChrome);
+    widgetPresentation.subscribeVisibility(syncWidgetChrome);
     syncWidgetChrome();
     requestAnimationFrame(() => {
         document.documentElement.classList.remove("wz-no-transitions");
@@ -1021,7 +1028,7 @@ document.addEventListener("DOMContentLoaded", () => {
         btn.addEventListener("click", () => {
             const id = btn.dataset.dockWidget;
             if (!isWidgetAvailable(id)) return;
-            const open = widgetPresentation.get(id) === "expanded";
+            const open = widgetPresentation.isVisible(id);
             widgetPresentation.set(id, open ? "closed" : "expanded", { focus: !open });
         });
     });
@@ -1031,10 +1038,10 @@ document.addEventListener("DOMContentLoaded", () => {
             const target = action === "about"
                 ? document.getElementById("dock-about")
                 : document.querySelector(`.wz-dock__desktop-actions .wz-dock__btn[data-dock-widget="${action}"]`);
-            target?.click();
             if (btn.closest(".wz-mobile-dock-menu")) {
                 setMobileDockMenuOpen(false);
             }
+            target?.click();
         });
     });
     document.querySelectorAll("[data-mobile-action]").forEach((btn) => {
@@ -1047,6 +1054,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 window.__openLoginModal?.();
             } else if (action === "support") {
                 window.__openSupportModal?.();
+            } else if (action === "fullscreen" && isStratOpsFeatureEnabled("dock.fullscreen")) {
+                btnFullscreen?.click();
             }
         });
     });

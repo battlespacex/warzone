@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWidgetPresentation } from "../../../dev/assets/js/warzone-widget-presentation.js";
-import { createDesktopWorkspace, planDesktopWidgets, popupPosition, workspaceBounds } from "../../../dev/assets/js/warzone-workspace-layout.js";
+import { createDesktopWorkspace, planDesktopWidgets, planTabletWidgets, popupPosition, tabletLayoutForViewport, workspaceBounds } from "../../../dev/assets/js/warzone-workspace-layout.js";
 
 const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -95,7 +95,9 @@ function workspaceFixture() {
     const frame = element(box(24, 100, 1500, 680));
     const dock = element(box(300, 763, 600, 48));
     const header = element(box(30, 20, 700, 56));
-    doc.body = { classList: { contains: () => false }, dataset: {}, style: { setProperty: (key, value) => css.set(key, value) } };
+    doc.body = { classList: { contains: () => false }, dataset: {}, style: {
+        setProperty: (key, value) => css.set(key, value), getPropertyValue: key => css.get(key) ?? "",
+    } };
     doc.querySelector = selector => ({ ".warzone-ui-layer": frame, ".wz-dock": dock })[selector];
     doc.querySelectorAll = () => [header];
     viewport.getComputedStyle = () => ({ visibility: "visible", getPropertyValue: () => "12px" });
@@ -107,7 +109,7 @@ function workspaceFixture() {
         getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
     }) });
     const panel = size => Object.assign(element(box(0, 0, ...size)), { offsetParent: frame, offsetWidth: size[0], offsetHeight: size[1] });
-    return { viewport, doc, frame, dock, header, css, create, panel, frames,
+    return { viewport, doc, frame, dock, header, css, create, panel, frames, storage,
         flush() { const callbacks = frames.splice(0); callbacks.forEach(fn => fn()); },
     };
 }
@@ -151,4 +153,98 @@ test("resize and fullscreen schedule one layout, restore saved coordinates and r
     presentation.resetPositions();
     h.flush();
     assert.notEqual(aircraft.style.left, "1000px");
+});
+
+test("each requested tablet viewport fits its panels and leaves central globe space", () => {
+    const viewports = [[600, 960], [768, 1024], [800, 1280], [810, 1080], [820, 1180], [834, 1194], [900, 1200], [1024, 1366]];
+    for (const [short, long] of viewports) {
+        for (const [width, height] of [[short, long], [long, short]]) {
+            const layout = tabletLayoutForViewport(width, height, true);
+            assert.equal(layout, width < height ? "portrait" : "landscape");
+            const bounds = box(20, 84, width - 40, height - 160);
+            const panelWidth = layout === "portrait" ? width * 0.78 : width * 0.29;
+            const { positions, parked } = planTabletWidgets(bounds,
+                ["feed", "layers", "gnss"].map(id => widget(id, panelWidth, height * 0.52)), "layers", layout);
+            const layers = positions.get("layers");
+            assert.ok(within(layers, bounds));
+            assert.equal(parked.has("gnss"), true);
+            if (layout === "portrait") {
+                assert.equal(positions.size, 1);
+                assert.equal(layers.bottom, bounds.bottom);
+            } else {
+                assert.equal(positions.size, 2);
+                assert.ok(positions.get("feed").left - layers.right >= (bounds.right - bounds.left) * 0.3);
+            }
+        }
+    }
+    const narrow = box(12, 65, 696, 255);
+    const { positions } = planTabletWidgets(narrow, [widget("aircraft", 300), widget("naval", 300)], "aircraft", "landscape");
+    assert.equal(positions.size, 1, "a second panel yields to the map");
+    assert.equal(tabletLayoutForViewport(720, 480, true), "landscape");
+    assert.equal(tabletLayoutForViewport(720, 480, false), null);
+    assert.equal(tabletLayoutForViewport(550, 680, false), "portrait");
+    assert.equal(tabletLayoutForViewport(430, 932, true), null);
+    assert.equal(tabletLayoutForViewport(1280, 800, false), null);
+});
+
+test("rotation and virtual keyboard reflow preserve desktop coordinates and mounted widget state", () => {
+    const h = workspaceFixture();
+    const visual = Object.assign(new EventTarget(), { scale: 1, height: 740, offsetTop: 0 });
+    Object.assign(h.viewport, { innerWidth: 1600, innerHeight: 840, visualViewport: visual });
+    let coarse = false;
+    h.viewport.matchMedia = query => ({ get matches() { return query.includes("coarse") && coarse; } });
+    const presentation = h.create();
+    presentation.bindWorkspace();
+    const aircraft = h.panel([280, 270]);
+    const feed = h.panel([280, 240]);
+    presentation.register("aircraft", aircraft);
+    presentation.register("feed", feed);
+    presentation.savePosition("aircraft", { left: 420, top: 140 });
+    presentation.set("aircraft", "expanded");
+    presentation.set("feed", "expanded");
+    h.flush();
+    assert.equal(aircraft.style.left, "420px");
+    const stored = h.storage.get("wz_widget_presentation");
+    const size = (width, height) => {
+        Object.assign(h.viewport, { innerWidth: width, innerHeight: height });
+        visual.height = height;
+        h.frame.rect = box(24, 90, width - 48, height - 160);
+        h.dock.rect = box(80, height - 65, width - 160, 48);
+        h.viewport.dispatchEvent(new Event("resize"));
+        h.flush();
+    };
+    coarse = true;
+    size(768, 1024);
+    assert.equal(h.doc.body.dataset.tabletLayout, "portrait");
+    assert.equal(aircraft.inert, true);
+    assert.equal(presentation.get("aircraft"), "expanded");
+    assert.equal(feed.inert, false);
+    presentation.set("aircraft", "expanded", { focus: true });
+    h.flush();
+    assert.equal(aircraft.inert, false);
+    assert.equal(aircraft.focused, true);
+    assert.equal(feed.inert, true);
+    presentation.savePosition("aircraft", { left: 10, top: 10 });
+    assert.equal(h.storage.get("wz_widget_presentation"), stored);
+    size(1024, 768);
+    assert.equal(h.doc.body.dataset.tabletLayout, "landscape");
+    assert.equal(feed.inert, false);
+    Object.assign(visual, { height: 420, offsetTop: 30 });
+    visual.dispatchEvent(new Event("resize"));
+    visual.dispatchEvent(new Event("scroll"));
+    assert.equal(h.frames.length, 1);
+    h.flush();
+    assert.equal(h.css.get("--wz-tablet-visible-height"), "420px");
+    assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "318px");
+    assert.ok(parseFloat(feed.style.top) + h.frame.rect.top + feed.offsetHeight <= 450);
+    visual.scale = 2;
+    visual.dispatchEvent(new Event("resize"));
+    h.flush();
+    assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "0px");
+    coarse = false;
+    size(1600, 840);
+    assert.equal(h.doc.body.dataset.tabletLayout, undefined);
+    assert.equal(h.css.get("--wz-tablet-visible-height"), "");
+    assert.equal(aircraft.style.left, "420px");
+    assert.equal(h.storage.get("wz_widget_presentation"), stored);
 });

@@ -32,6 +32,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     let terminalState = false;
     let noticeFocus = null, focusButton = null;
     let previewMode = false, previewLeader = null, previewTimer = 0, expiryTimer = 0, captureSequence = 0, cancelCapture = null;
+    let listTrigger = null;
     let removePopupTracking = null, popupLayout = '', edgeArmed = false, popupOffset = { x: 16, y: -18 }, popupView = null, popupMeasure = '', popupSize = '', lastAnchor = null;
     let popupSide = null, popupTopOffset = null;
     const fading = new Map();
@@ -271,10 +272,21 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         removePopupTracking?.(); removePopupTracking = null;
         removePanel(panel, fade && detailOpen && active()); panel = null;
         selected = null; focusButton = null; detailOpen = false; previewMode = false; previewLeader?.remove(); previewLeader = null; panelKey = ''; popupLayout = ''; edgeArmed = false;
+        if (listTrigger) {
+            listTrigger = null;
+            document.body.removeAttribute('data-tablet-notice-reader');
+            desktopWorkspace.schedule?.();
+        }
     }
-    function dismissDetails() {
+    function dismissDetails(restoreListFocus = false) {
+        const trigger = listTrigger;
         close();
         syncListUnfocus();
+        if (restoreListFocus && trigger && presentation.get('notices') === 'expanded') {
+            presentation.set('notices', 'expanded');
+            presentation.render?.('notices');
+            if (!listPanel?.inert) (trigger.isConnected ? trigger : listPanel)?.focus({ preventScroll: true });
+        }
     }
     function syncListUnfocus() {
         const controls = listPanel?.querySelector('.wz-notice-controls');
@@ -301,16 +313,36 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function positionPopup() {
         if (!detailOpen || !panel) return;
         if (previewMode && (!records.has(selected?.id) || !source?.entities.getById(selected?.id) || selected.entity?.show === false || source?.show === false)) { dismissDetails(); return; }
-        if (!selected?.world) { dismissDetails(); return; }
+        if (!selected?.world) { if (!positionTabletReader()) dismissDetails(); return; }
         const scene = viewer.scene, camera = viewer.camera;
         const measure = [panel.offsetWidth, panel.offsetHeight, scene.canvas.clientWidth, scene.canvas.clientHeight, window.innerWidth, window.innerHeight, desktopWorkspace.getVersion()].join('|');
         if (camera?.viewMatrix && popupView && Cesium.Matrix4.equals(camera.viewMatrix, popupView) && measure === popupMeasure) return;
         popupView = camera?.viewMatrix ? Cesium.Matrix4.clone(camera.viewMatrix) : null; popupMeasure = measure;
-        if (camera?.positionWC && !new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84, camera.positionWC).isPointVisible(selected.world)) { dismissDetails(); return; }
+        if (camera?.positionWC && !new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84, camera.positionWC).isPointVisible(selected.world)) {
+            if (!positionTabletReader()) dismissDetails();
+            return;
+        }
         const point = Cesium.SceneTransforms.worldToWindowCoordinates(scene, selected.world);
-        if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) { dismissDetails(); return; }
-        const map = scene.canvas.getBoundingClientRect(), x = map.left + point.x, y = map.top + point.y;
+        if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+            if (!positionTabletReader()) dismissDetails();
+            return;
+        }
         positionNoticeAt(point);
+    }
+    function positionTabletReader(point) {
+        if (previewMode || !desktopWorkspace.isConstrainedTablet?.()) return false;
+        const bounds = desktopWorkspace.getBounds();
+        if (bounds) {
+            panel.style.minWidth = '0';
+            panel.style.maxWidth = `${bounds.right - bounds.left}px`;
+            panel.style.maxHeight = `min(64dvh, ${bounds.bottom - bounds.top}px)`;
+            panel.style.left = `${Math.max(bounds.left, (bounds.left + bounds.right - panel.offsetWidth) / 2)}px`;
+            panel.style.top = `${Math.max(bounds.top, bounds.bottom - panel.offsetHeight)}px`;
+            panel.style.right = 'auto';
+        }
+        if (point) updatePreviewLeader(point);
+        else { previewLeader?.remove(); previewLeader = null; }
+        return true;
     }
     function positionNoticeAt(point) {
         const map = viewer.scene.canvas.getBoundingClientRect?.() || { left: 0, top: 0 };
@@ -320,7 +352,11 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             right: Math.min(window.innerWidth || 1024, map.right ?? window.innerWidth ?? 1024) - 11,
             bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11
         };
-        if (x < mapBounds.left || x > mapBounds.right || y < mapBounds.top || y > mapBounds.bottom) { dismissDetails(); return; }
+        if (x < mapBounds.left || x > mapBounds.right || y < mapBounds.top || y > mapBounds.bottom) {
+            if (!positionTabletReader()) dismissDetails();
+            return;
+        }
+        if (positionTabletReader(point)) return;
         const workspace = desktopWorkspace.getBounds();
         const available = workspace && {
             left: Math.max(mapBounds.left, workspace.left), top: Math.max(mapBounds.top, workspace.top),
@@ -353,7 +389,9 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             panel = cloneNoticeTemplate('panel');
             panel.id = 'warzone-notice-popup';
             panel.className = 'wz-popup';
-            noticeAction(panel, 'close').onclick = dismissDetails;
+            noticeAction(panel, 'close').onclick = () => dismissDetails(true);
+            const back = noticeAction(panel, 'return-list');
+            if (back) back.onclick = () => dismissDetails(true);
             for (const type of ['pointerdown', 'click', 'dblclick', 'wheel']) {
                 panel.addEventListener?.(type, event => event.stopPropagation());
             }
@@ -385,6 +423,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             host.append(listPanel);
             unregisterList = presentation.register('notices', listPanel, {
                 fixed: true,
+                covered: () => Boolean(listTrigger && detailOpen && desktopWorkspace.isConstrainedTablet?.()),
                 defaultPosition: () => positionDefaultPanel(listPanel),
                 returnFocus: () => document.querySelector?.('[data-widget-manager-toggle]')?.focus(),
             });
@@ -410,6 +449,8 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function details(n, entity, position) {
         if (panel) { panel.style.minWidth = ''; panel.style.maxWidth = ''; panel.style.maxHeight = ''; }
         if (!n?.id) return; mountPopup(n.title || n.sourceId); detailOpen = true; previewMode = false; panel.className = 'wz-popup wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
+        const back = noticeAction(panel, 'return-list');
+        if (back) back.hidden = !listTrigger;
 
         const body = panel.querySelector('.wz-widget-body'), view = cloneNoticeTemplate('popup');
         body.querySelector('ul').remove();
@@ -441,7 +482,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             }
         };
         if (records.has(n.id)) {
-            noticeAction(actions, 'back').onclick = dismissDetails;
+            noticeAction(actions, 'back').onclick = () => dismissDetails(true);
         } else {
             noticeAction(actions, 'back').remove();
         }
@@ -539,7 +580,15 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             status.textContent = n.status || 'Unknown';
             status.className = `status-pill status-pill--${statusKey}`;
             const text = noticeField(card, 'summary'); text.textContent = [n.country, n.fir, n.activityType, ['Polygon', 'MultiPolygon'].includes(n.geometry?.type) ? 'Published area boundary' : ['LineString', 'MultiLineString'].includes(n.geometry?.type) ? (n.metadata?.corridorWidthMeters ? 'Published corridor' : 'Published route') : n.metadata?.radiusSource === 'published' ? 'Published circular area' : n.geometry?.type === 'Point' ? 'Location only; no valid published area boundary' : 'Location unavailable'].filter(Boolean).join(' · ');
-            const button = noticeAction(card, 'view'); button.onclick = () => details(records.get(n.id) || n, source?.entities.getById(n.id));
+            const button = noticeAction(card, 'view'); button.onclick = () => {
+                if (desktopWorkspace.getTabletLayout?.()) listTrigger = button;
+                details(records.get(n.id) || n, source?.entities.getById(n.id));
+                if (listTrigger) {
+                    document.body.setAttribute('data-tablet-notice-reader', '');
+                    desktopWorkspace.schedule?.();
+                    (noticeAction(panel, 'return-list') || noticeAction(panel, 'close'))?.focus({ preventScroll: true });
+                }
+            };
             cards.append(card);
         }
         body.scrollTop = scroll;

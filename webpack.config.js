@@ -296,6 +296,7 @@ module.exports = (env, argv) => {
                 STRATOPS_TERRAIN_BASE_URL: JSON.stringify(terrainBaseUrl),
                 STRATOPS_PERF_EMPTY_GLOBE: JSON.stringify(perfEmptyGlobe),
                 __STRATOPS_DEV_TOOLS__: JSON.stringify(isDev),
+                __STRATOPS_LOCAL_TABLET_PREVIEW__: JSON.stringify(isDev && process.env.STRATOPS_DEV_TABLET_PREVIEW === "1"),
             }),
             ...(!isDev ? [cesiumManifest] : []),
 

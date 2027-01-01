@@ -71,7 +71,8 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     const events = new Map();
     const layerListeners = new Set();
     const layers = new Set(["aircraft", "aviation-notam", "aoi"]);
-    const store = createWidgetPresentation();
+    let constrained = false;
+    const store = createWidgetPresentation({ minimizeOnFocus: () => constrained });
     const seen = [];
     document.querySelector = selector => document.body.querySelector(selector);
     document.querySelectorAll = selector => document.body.querySelectorAll(selector);
@@ -80,7 +81,7 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     document.activeElement = trigger;
     trigger.focus = () => { document.activeElement = trigger; };
     const context = vm.createContext({ document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
-    vm.runInContext(managerSource.replace("export function", "function"), context);
+    vm.runInContext(managerSource.replaceAll("export function", "function"), context);
     const returnFocus = context.bindWidgetManager({
         presentation: store, isAvailable: () => true, isLayerEnabled: id => layers.has(id),
         onLayerChange: listener => layerListeners.add(listener),
@@ -116,6 +117,17 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     assert.equal(panel.inert, false);
     assert.equal(input.value, "preserved-filter");
     assert.equal(list.scrollTop, 123);
+
+    constrained = true;
+    events.get("wz:asset-focus-changed")({ detail: { assetId: "next-fixture", assetType: "aircraft", state: "active" } });
+    assert.equal(store.get("aircraft"), "minimized");
+    assert.equal(focus.hidden, false);
+    focus.querySelector("[data-focus-unfocus]").listeners.get("click")();
+    assert.equal(seen.at(-1).detail.widgetId, "aircraft");
+    focus.querySelector("[data-focus-restore]").listeners.get("click")();
+    events.get("wz:asset-focus-changed")({ detail: { assetId: "next-fixture", assetType: "aircraft", state: "active" } });
+    assert.equal(store.get("aircraft"), "expanded", "restoration while focused remains available");
+    assert.equal(layers.has("aircraft"), true);
 
     panel.listeners.get("click")({ target: panel.querySelector("[data-widget-close]") });
     layers.delete("aircraft");
@@ -156,12 +168,20 @@ test("Intel Wire refresh defers while closed and the reader closes without alter
     const document = createComponentDocument(`${widgets}<section id="wz-intel-wire-detail-modal"></section>`);
     const feed = document.body.querySelector('[data-widget-id="feed"]');
     const reader = document.getElementById("wz-intel-wire-detail-modal");
+    const returnControl = createComponentDocument(read("partials/component-templates.html")).body.querySelector(".wz-intel-wire-detail__return");
+    assert.equal(returnControl.textContent.trim(), "Back to Intel Wire");
+    assert.equal(returnControl.parentElement.getAttribute("data-intel-wire-modal-close"), "");
+    const feedList = feed.querySelector("#live-feed-list");
+    feedList.scrollTop = 151;
+    const trigger = document.createElement("button");
+    let returnedFocus = false;
+    trigger.focus = () => { returnedFocus = true; };
     let renders = 0;
     let finishClose;
     const context = vm.createContext({
         document: { ...document, querySelector: selector => document.body.querySelector(selector) },
         widgetPresentation: presentation, __intelWirePresentationBound: false, __intelWirePanelActive: false,
-        __intelWireRenderPending: false, __lastFeedSignature: null, __intelWireDetailModalLastFocusedElement: null,
+        __intelWireRenderPending: false, __lastFeedSignature: null, __intelWireDetailModalLastFocusedElement: trigger,
         isDocumentHidden: () => false, requestAnimationFrame: callback => callback(),
         window: { setTimeout: callback => { finishClose = callback; return 1; } },
         stopIntelWireCardMedia() {}, refreshIntelWireRelativeTimes() {}, positionExpandedFeedPanel() {}, rerenderVisibleIntelWireMediaCards() {},
@@ -179,8 +199,11 @@ test("Intel Wire refresh defers while closed and the reader closes without alter
     context.renderCurrentIntelWireView();
     assert.equal(renders, 1);
     context.closeIntelWireDetailModal();
+    assert.equal(reader.inert, true);
+    assert.equal(returnedFocus, true);
     finishClose();
     assert.equal(reader.hidden, true);
     assert.equal(presentation.get("feed"), "minimized");
     assert.equal(context.__intelWireCountryFilter, "filter");
+    assert.equal(feedList.scrollTop, 151);
 });

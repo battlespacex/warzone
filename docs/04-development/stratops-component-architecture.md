@@ -241,3 +241,48 @@ The geometry tests and HTTP smoke exercised layout calculations and compiled ass
 4. Open event, Military Base, GNSS, radar and NOTAM details near each edge. Check that controls stay within the visible workspace and that notices retain their list and map-anchor behavior. Open imagery, article and report viewers and a confirmation dialog at a short viewport height. Check their header, body scroll and close actions.
 5. Repeat the short and wide cases at actual Windows scaling settings from 100% to 200% and browser zoom from 80% to 200%. Record the CSS viewport dimensions alongside the physical display settings.
 
+## 6. Tablet portrait and landscape
+
+The previous portrait layout inherited the compact phone controls. Tablet landscape usually inherited desktop floating placement, which can cover the globe with several expanded widgets. Phase 6 extends the same measured workspace and presentation controller with tablet placement. Classification uses CSS viewport dimensions and orientation. Landscape also uses `any-pointer: coarse`, so connecting a mouse or keyboard does not disable tablet layout. A touch tablet in portrait or an intermediate portrait window gets one bottom panel. Roomy landscape supports two side panels when they leave at least 30% of the measured width and 200 CSS pixels clear in the center. Short or narrow landscape uses one panel.
+
+The manager identifies expanded panels in the background and can bring them forward. These panels stay mounted with their content and scroll state and are inert while hidden. Minimized and closed modes still use the existing persistence. Focusing an aircraft, naval asset or satellite from a visible panel on a constrained tablet minimizes the panel and exposes Unfocus and Restore in the dock. The controller does not change the selected asset or enabled layers. Rotating recomputes placement and keeps the saved desktop coordinates available for return to desktop.
+
+The existing resize callback tracks the visible viewport at normal zoom so the dock and dialogs have room above the virtual keyboard. It caps widget and anchored-detail positions in the measured workspace. All anchored details retain their map projections. GNSS cells and satellite observation icons use the existing tap-to-detail actions. Map Layers has tablet category disclosures alongside its existing activation switches. Portrait Intel Wire uses a single-column feed and opens the same reader with a Back to Intel Wire action. Published Notices opens a list-origin detail above the dock on constrained tablets. Back restores the mounted list and its focus, filters and scroll. Roomy landscape can show an anchored detail alongside the list. Imagery, articles and reports use the existing viewers and shared dialog sizing.
+
+### Local preview
+
+From the checkout, opt in for the development server:
+
+```powershell
+$env:STRATOPS_DEV_TABLET_PREVIEW = '1'
+npm.cmd run dev:app
+```
+
+Open the URL printed by the server on `localhost` or `127.0.0.1` and use browser device emulation. The opt-in is compiled only in webpack development mode and the app applies it only at loopback hostnames. Production builds and normal development startup keep the existing device gate. URL parameters and browser storage do not enable the preview.
+
+### Phase 6 files and integration points
+
+| Files | Changes |
+| --- | --- |
+| `dev/assets/js/warzone-workspace-layout.js` | `tabletLayoutForViewport`, `planTabletWidgets` and `createDesktopWorkspace` handle viewport classification, the keyboard, temporary placement and popup obstacles. |
+| `dev/assets/js/warzone-widget-presentation.js`, `dev/assets/js/warzone-widget-manager.js` | `createWidgetPresentation`, `bindWidgetManager` and `containDialogTab` handle background widgets, accessibility and focus controls. |
+| `dev/assets/js/warzone-boot.js`, `dev/assets/js/essential.js` | `bindMapLayersPane`, `setMobileDockMenuOpen`, dock synchronization, `bindFloatingPanel` and the Intel Wire reader open, close and bind functions connect the existing controls. |
+| `dev/assets/js/warzone-layers.js`, `dev/assets/js/warzone-notices.js` | `initLayerPanel` binds the tablet disclosures. Notice `showList`, `mountList`, `mountPopup`, `details`, `close`, `dismissDetails`, `positionPopup`, `positionNoticeAt` and `positionTabletReader` keep the list separate from the detail presentation. |
+| `dev/assets/css/mediaqueries.css` | Shared orientation, safe-area, scrolling, dialog, dock and touch-target rules. |
+| `dev/partials/component-templates.html`, `dev/partials/nav.html`, `dev/partials/notice-templates.html`, `dev/partials/widgets.html` | Editable disclosures, return and fullscreen controls and the GNSS tap hint. |
+| `dev/assets/js/stratops-feature-config.js`, `webpack.config.js` | Opt-in development-only loopback preview. |
+| `apps/worker/test/stratops-desktop-workspace.test.js`, `apps/worker/test/stratops-responsive-sizing.test.js`, `apps/worker/test/stratops-widget-presentation.test.js`, `apps/worker/test/geospatial-notice-lifecycle.test.js` | Tablet matrix, orientation, keyboard, device gate, widget controls and the two reading flows. |
+
+### Phase 6 verification
+
+The production build and compiled-page HTTP smoke passed. The 20 focused checks and the tablet notice Back test passed. The modelled matrix covers 600 × 960, 768 × 1024, 800 × 1280, 810 × 1080, 820 × 1180, 834 × 1194, 900 × 1200 and 1024 × 1366, including all reversed dimensions. The comparable suite passed 150 of 167 checks and the anchored-detail suite passed 47 of 51. Both failure lists matched Phase 5 with an isolated provider cache. The two Chrome checks were excluded after Phase 5's Windows `spawn EPERM` launch failure. These results cover layout calculations, DOM and state fixtures and compiled assets. Live globe interaction and real tablet browsers and hardware still need verification.
+
+### Manual tablet verification
+
+1. Start the opted-in loopback preview. Test the eight portrait sizes, their landscape reversals and a narrow Split View. Check the region control, logo, clock, account, support, screenshot, fullscreen and manager. Use touch, mouse and keyboard, including Tab, Shift+Tab and Escape.
+2. Open several widgets and enable their layers. Minimize, restore, close and reopen widgets with the manager. Focus aircraft, naval and orbital assets and check their dock Unfocus and Restore actions. Scroll tracker results, change filters and rotate in both directions. Confirm the globe remains usable and that selected assets, layers and user settings survive.
+3. Draw an AOI, scroll its results, rotate and check Cancel and Clear. Toggle Map Layers category disclosures and exercise the existing performance confirmation. Tap GNSS and satellite observations and open event, base, radar, cyber, reported-area, cluster and regional details near viewport edges.
+4. Filter and scroll Published Notices and Intel Wire, open a detail, then return. Check preserved filters, scroll, focus and attribution. Open imagery and Operational Reports, then rotate and confirm media controls, scrolling and close actions remain reachable.
+5. Exercise Capabilities, Rules of Engagement, guest entry, region selection, sign-in, registration, reset, account, About, Support and warnings. Open a virtual keyboard in both orientations and verify access to form fields and confirmation buttons. Confirm the same Cesium view, satellite initialization and camera state through entry and rotation, and check that data requests, loaders and event handlers do not duplicate.
+6. Return to a fine-pointer desktop viewport and confirm the saved floating positions return. Verify the normal production device gate in a separately served production build without changing feature flags.
+

@@ -1,5 +1,6 @@
 import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
 import { widgetPresentation } from "./warzone-widget-presentation.js";
+import { containDialogTab } from "./warzone-widget-manager.js";
 import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
@@ -5630,9 +5631,12 @@ function ensureIntelWireDetailModal() {
             target.closest(".wz-intel-wire-detail__media-card")?.classList.add("is-media-unavailable");
         }, true);
         document.addEventListener("keydown", (event) => {
-            if (event.key !== "Escape") return;
             const activeModal = document.getElementById("wz-intel-wire-detail-modal");
             if (!activeModal || activeModal.hidden || !activeModal.classList.contains("is-visible")) return;
+            if (event.key !== "Escape") {
+                if (event.key === "Tab" && desktopWorkspace.getTabletLayout()) containDialogTab(activeModal, event);
+                return;
+            }
             event.preventDefault();
             closeIntelWireDetailModal();
         });
@@ -5653,6 +5657,7 @@ function closeIntelWireDetailModal() {
         } catch { }
     });
     modal.classList.remove("is-visible");
+    modal.inert = true;
     modal.setAttribute("aria-hidden", "true");
     document.body.classList.remove("wz-intel-wire-detail-open");
     const priorTimer = Number(modal.dataset.hideTimer || 0);
@@ -5730,6 +5735,7 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     __intelWireDetailModalLastFocusedElement = trigger instanceof HTMLElement ? trigger : document.activeElement;
     mountEventReplayAction(modal.querySelector('.wz-intel-wire-detail__body'), event);
     modal.hidden = false;
+    modal.inert = false;
     modal.setAttribute("aria-hidden", "false");
     document.body.classList.add("wz-intel-wire-detail-open");
     refreshIntelWireRelativeTimes(modal);
@@ -10878,6 +10884,10 @@ export function bindFloatingPanel(panel, options = {}) {
         function onPointerMove(e) {
             if (!dragging) return;
             if (activePointerId !== null && e.pointerId !== activePointerId) return;
+            if (panel.dataset.widgetId && widgetPresentation.isTablet?.()) {
+                stopDrag(e);
+                return;
+            }
             if (!dragParentRect) return;
             let nextLeft = e.clientX - dragParentRect.left - dragOffsetX;
             let nextTop = e.clientY - dragParentRect.top - dragOffsetY;
@@ -10893,6 +10903,7 @@ export function bindFloatingPanel(panel, options = {}) {
         }
         const onPointerDown = (e) => {
             if (e.button !== 0) return;
+            if (panel.dataset.widgetId && widgetPresentation.isTablet?.()) return;
             if (e.target.closest("button,a,input,select,textarea")) return;
             const parent = panel.offsetParent || panel.parentElement;
             if (!parent) return;

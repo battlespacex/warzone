@@ -269,7 +269,7 @@
        role="dialog"
        aria-modal="true"
        aria-labelledby="wz-mobile-dock-menu-title"
-       aria-hidden="true">
+       aria-hidden="true" inert>
     <div class="wz-mobile-dock-menu__head">
         <h2 id="wz-mobile-dock-menu-title">Map Controls</h2>
         <button class="wz-mobile-dock-menu__close" id="wz-mobile-dock-menu-close" type="button" aria-label="Close map controls">
@@ -312,6 +312,9 @@
         </button>
         <button class="wz-mobile-dock-menu__item" id="wz-mobile-reports" type="button">
             <span class="static-icon stratops-ico-file-1" aria-hidden="true"></span><span>Reports</span>
+        </button>
+        <button class="wz-mobile-dock-menu__item" type="button" data-mobile-action="fullscreen" data-tablet-only>
+            <span class="static-icon stratops-ico-dock-zoom-1" aria-hidden="true"></span><span>Toggle fullscreen</span>
         </button>
         <button class="wz-mobile-dock-menu__item" type="button" data-dock-proxy="about">
             <span class="static-icon stratops-ico-dock-stratops-1" aria-hidden="true"></span><span>About StratOps</span>

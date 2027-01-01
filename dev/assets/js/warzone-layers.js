@@ -1113,7 +1113,16 @@ export function initLayerPanel() {
         toggle.dataset.layerSectionToggle = section.id;
         toggle.setAttribute("aria-label", "Toggle " + section.title + " category");
         group.querySelector(".wz-layer-section__count").textContent = section.layers.length;
-        group.querySelector(".wz-layer-section__list").append(...section.layers.map(renderLayerRow));
+        const rows = group.querySelector(".wz-layer-section__list");
+        rows.id = `${title.id}-layers`;
+        const disclosure = group.querySelector("[data-layer-section-disclosure]");
+        disclosure.setAttribute("aria-label", `Show or hide ${section.title} layers`);
+        disclosure.setAttribute("aria-controls", rows.id);
+        disclosure.addEventListener("click", () => {
+            const collapsed = group.classList.toggle("wz-layer-section--collapsed");
+            disclosure.setAttribute("aria-expanded", String(!collapsed));
+        });
+        rows.append(...section.layers.map(renderLayerRow));
         list.append(group);
     }
     container.replaceChildren(list);
