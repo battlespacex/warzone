@@ -23,6 +23,7 @@ test("Chrome: expanded Intel pagination, keyed cards, scroll and actions survive
     let __lastFeedSignature=null,__lastFeedDataSignature=null,__feedVisibleCount=12,__intelWireRenderedItems=new Map();
     const FEED_INITIAL_VISIBLE_COUNT=12,FEED_LOAD_MORE_COUNT=12;
     const noop=()=>{},bindIntelWirePanelLifecycle=noop,startIntelWireRelativeTimeLoop=noop;
+    const widgetPresentation={isMaximized:()=>false},positionExpandedFeedPanel=noop;
     const getIntelWireCountryFilterOptions=()=>[],hasActiveIntelWireFilters=()=>false,stopIntelWireCardMedia=noop;
     const refreshIntelWireRelativeTimes=noop,syncIntelWireReadFullControl=noop,renderIntelWireMediaCard=noop,syncVisibleIntelWireReadFullControls=noop;
     const getIntelWireMediaState=()=>({}), syncFeedExpandedState=noop,refreshFeedExpandedLayout=noop;

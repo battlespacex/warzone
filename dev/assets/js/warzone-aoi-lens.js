@@ -32,7 +32,6 @@ const state = {
     viewer: null,
     enabled: false,
     scanGeneration: 0,
-    restoreTimer: 0,
     dataSource: null,
     active: false,
     drawing: false,
@@ -50,7 +49,6 @@ const state = {
     desktopButton: null,
     mobileButton: null,
     quickButton: null,
-    panelObserver: null,
     suppressNextClick: false,
     hiddenForModal: false,
     previousCameraEnableInputs: null,
@@ -66,10 +64,8 @@ export function initWarzoneAoiLens(viewer) {
     state.dataSource = new Cesium.CustomDataSource(AOI_SOURCE_NAME);
     state.dataSource.show = false;
     ensurePanel();
-    hidePanel();
     bindToolbarButtons();
     setButtonState(false);
-    syncToolbarAvailability();
     window.__warzoneAoiLens = {
         activate,
         isInputActive: () => state.active || state.drawing || state.editing,
@@ -94,7 +90,11 @@ function bindToolbarButtons() {
         button.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            activate();
+            if (isLayerEnabled("aoi") && (state.active || state.polygon.length)) {
+                window.__showWarzoneWidget?.("aoi");
+            } else {
+                activate();
+            }
             closeMobileMenu();
         });
     });
@@ -128,11 +128,7 @@ function unbindCanvasDrawing() {
 }
 
 function activate() {
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches
-        && state.enabled && state.polygon.length && !state.active) {
-        showPanel();
-        return;
-    }
+    window.__showWarzoneWidget?.("aoi");
     if (!isLayerEnabled("aoi")) {
         setLayer("aoi", true);
         if (state.active) return;
@@ -206,7 +202,6 @@ function activateEnabledAoi() {
     bindCanvasDrawing();
     bindFocusInputPriority();
     bindModalVisibility();
-    showPanel();
     applyDataSourceVisibility();
     state.active = true;
     syncAoiCameraInputPriority();
@@ -221,10 +216,6 @@ function activateEnabledAoi() {
     document.body.classList.add("is-aoi-lens-active");
     setButtonState(true);
     setPanelBody("tpl-wz-aoi-draw");
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches
-        && !state.panel?.classList.contains("is-collapsed")) {
-        state.panel?.querySelector("[data-panel-collapse]")?.click();
-    }
 }
 
 function clearAoi({ keepPanel = true } = {}) {
@@ -245,31 +236,23 @@ function clearAoi({ keepPanel = true } = {}) {
     document.body.classList.remove("is-aoi-lens-active", "is-aoi-drawing");
     setButtonState(false);
     state.viewer?.scene?.requestRender?.();
-    if (keepPanel) {
-        showPanel();
-        setPanelBody("tpl-wz-aoi-cleared");
-    }
+    if (keepPanel) setPanelBody("tpl-wz-aoi-cleared");
 }
 
 function close() {
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches
-        && !state.active && !state.drawing && !state.editing) {
-        hidePanel();
-        return;
-    }
     if (isLayerEnabled("aoi")) {
         setLayer("aoi", false);
+    } else {
+        closeEnabledAoi();
     }
-    closeEnabledAoi();
 }
 
 function closeEnabledAoi() {
     state.enabled = false;
     unbindCanvasDrawing();
     unbindAoiVisibility();
-    state.panelObserver?.disconnect();
     clearAoi({ keepPanel: false });
-    hidePanel();
+    setPanelBody("tpl-wz-aoi-cleared");
 }
 
 function setEnabled(enabled) {
@@ -409,6 +392,7 @@ function onCanvasClick(event) {
 
 function onKeyDown(event) {
     if (event.key !== "Escape") return;
+    if (event.target?.closest?.(".wz-widget-manager")) return;
     if (!state.active && !state.polygon.length) return;
     event.preventDefault();
     event.stopPropagation();
@@ -434,7 +418,6 @@ function bindModalVisibility() {
     if (state.visibilityBound) return;
     state.visibilityBound = true;
     document.addEventListener("wz:ui-modal-visibility", handleAoiModalVisibility);
-    document.addEventListener("fullscreenchange", scheduleAoiPanelRestore, true);
 }
 
 
@@ -442,26 +425,14 @@ function handleAoiModalVisibility(event) {
     if (String(event?.detail?.modalId || "") !== "wz-about-modal") return;
     state.hiddenForModal = Boolean(event?.detail?.isOpen);
     applyDataSourceVisibility();
-    if (!state.hiddenForModal) scheduleAoiPanelRestore();
-}
-
-function scheduleAoiPanelRestore() {
-    window.clearTimeout(state.restoreTimer);
-    state.restoreTimer = window.setTimeout(() => {
-        state.restoreTimer = 0;
-        if (state.enabled) restorePanelVisibilityIfNeeded();
-    }, 120);
 }
 
 function unbindAoiVisibility() {
     document.removeEventListener("wz:asset-focus-changed", syncAoiFocusState);
     document.removeEventListener("wz:aircraft-track-selected", syncAoiFocusState);
     document.removeEventListener("wz:ui-modal-visibility", handleAoiModalVisibility);
-    document.removeEventListener("fullscreenchange", scheduleAoiPanelRestore, true);
     state.focusInputBound = false;
     state.visibilityBound = false;
-    window.clearTimeout(state.restoreTimer);
-    state.restoreTimer = 0;
 }
 
 function applyDataSourceVisibility() {
@@ -469,23 +440,6 @@ function applyDataSourceVisibility() {
     setDataSourceActive(state.viewer, state.dataSource, state.enabled);
     state.dataSource.show = state.enabled && !state.hiddenForModal;
     state.viewer?.scene?.requestRender?.();
-}
-
-function shouldKeepPanelVisible() {
-    return Boolean(
-        !state.hiddenForModal &&
-        state.panel &&
-        (state.active || state.drawing || state.editing || state.polygon.length)
-    );
-}
-
-function restorePanelVisibilityIfNeeded() {
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches) return;
-    if (!shouldKeepPanelVisible()) return;
-    if (state.panel.classList.contains("wz-is-hidden")) {
-        state.panel.classList.remove("wz-is-hidden");
-        syncToolbarAvailability();
-    }
 }
 
 function consumePointerEvent(event) {
@@ -662,7 +616,6 @@ async function renderSummary(polygon) {
     const generation = ++state.scanGeneration;
     const regionId = getActiveRegion()?.id;
     const lens = getActiveLens();
-    showPanel();
     setPanelBody("tpl-wz-aoi-scanning");
     const summary = await buildSummary(polygon, generation);
     if (generation !== state.scanGeneration || regionId !== getActiveRegion()?.id || lens !== getActiveLens()) return null;
@@ -1043,33 +996,8 @@ function ensurePanel() {
     state.panelBody = panel.querySelector("#wz-aoi-panel-body");
     state.clearButton = panel.querySelector("[data-aoi-clear]");
     state.closeButton = panel.querySelector("[data-aoi-close]");
-    if (!state.panelObserver && typeof MutationObserver === "function") {
-        state.panelObserver = new MutationObserver(() => {
-            restorePanelVisibilityIfNeeded();
-        });
-    }
-    if (state.enabled) state.panelObserver?.observe(panel, { attributes: true, attributeFilter: ["class"] });
     return panel;
 }
-
-function showPanel() {
-    ensurePanel();
-    const mobile = window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches;
-    const wasCollapsed = state.panel?.classList.contains("is-collapsed");
-    if (!mobile || !window.__showWarzoneWidget?.("aoi")) {
-        state.panel?.classList.remove("wz-is-hidden");
-    } else if (wasCollapsed) {
-        state.panel?.querySelector("[data-panel-collapse]")?.click();
-    }
-    syncToolbarAvailability();
-    restorePanelVisibilityIfNeeded();
-}
-
-function hidePanel() {
-    state.panel?.classList.add("wz-is-hidden");
-    syncToolbarAvailability();
-}
-
 function setPanelBody(view) {
     if (!state.panelBody) return;
     state.panelBody.replaceChildren(typeof view === "string" ? cloneComponentFragment(view) : view);
@@ -1085,15 +1013,6 @@ function setButtonState(active) {
         if (!button) return;
         button.classList.toggle("is-active", Boolean(active));
         button.setAttribute("aria-pressed", active ? "true" : "false");
-    });
-}
-
-function syncToolbarAvailability() {
-    const panelVisible = state.panel && !state.panel.classList.contains("wz-is-hidden");
-    [state.desktopButton, state.mobileButton].forEach((button) => {
-        if (!button) return;
-        button.classList.toggle("wz-dock--gone", Boolean(panelVisible));
-        button.setAttribute("aria-hidden", panelVisible ? "true" : "false");
     });
 }
 

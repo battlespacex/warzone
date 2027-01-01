@@ -209,6 +209,7 @@ const WIDGET_FEATURE_PATHS = {
     cyber: "widgets.cyber",
     airspace: "widgets.airspace",
     aoi: "widgets.aoiScan",
+    gnss: "widgets.gnssLegend",
 };
 
 const DOCK_WIDGET_FEATURE_PATHS = {

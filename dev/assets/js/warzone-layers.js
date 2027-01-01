@@ -45,7 +45,6 @@ const LAYER_DEFS = ALL_LAYER_DEFS.filter((layer) => {
 const PANEL_LAYER_DEFS = LAYER_DEFS.filter((layer) => layer.panelHidden !== true);
 
 const STORAGE_KEY = "wz_layer_state";
-const WZ_WIDGET_KEY = "wz_widget_visibility";
 const WZ_LAYER_LAYOUT_VERSION_KEY = "wz_layer_layout_version";
 const WZ_LAYER_LAYOUT_VERSION = "2026-07-map-layers-pane";
 export const DASHBOARD_DEFAULT_LAYER_STATE = Object.freeze({
@@ -800,27 +799,6 @@ function activateDerivedLayerWithDependencies(targetId = "", missingLayers = [],
     return getEffectiveLayerState(targetId);
 }
 
-function syncUiOnlyLayerToWidget(layerId, enabled) {
-    try {
-        const widget = document.querySelector(`[data-widget-id="${layerId}"]`);
-        // Respect user-close state when a uiOnly layer is enabled.
-        // Only force-hide the widget when the layer itself is disabled.
-        if (widget && !enabled) widget.classList.add("wz-is-hidden");
-
-        const saved = JSON.parse(localStorage.getItem(WZ_WIDGET_KEY) || "{}");
-        if (widget) {
-            saved[layerId] = !widget.classList.contains("wz-is-hidden");
-        } else if (!enabled) {
-            saved[layerId] = false;
-        }
-        localStorage.setItem(WZ_WIDGET_KEY, JSON.stringify(saved));
-
-        window.__syncWarzoneDock?.();
-    } catch {
-        // Non-fatal
-    }
-}
-
 export function onLayerChange(cb) {
     __callbacks.push(cb);
     return () => { const index = __callbacks.indexOf(cb); if (index >= 0) __callbacks.splice(index, 1); };
@@ -829,17 +807,6 @@ export function onLayerChange(cb) {
 function notifyChange(id, val, changedIds = null) {
     enforceBasemapBorders(__layerState, id);
     __layerStateGeneration += 1;
-    if (id === "*") {
-        LAYER_DEFS.filter((l) => l.uiOnly && (!changedIds || changedIds.includes(l.id))).forEach((l) => {
-            syncUiOnlyLayerToWidget(l.id, getEffectiveLayerState(l.id));
-        });
-    } else {
-        const layerDef = getLayerDef(id);
-        if (layerDef?.uiOnly) {
-            syncUiOnlyLayerToWidget(id, getEffectiveLayerState(id));
-        }
-    }
-
     const container = document.getElementById("wz-layer-panel");
     if (container) {
         if (id === "*") {

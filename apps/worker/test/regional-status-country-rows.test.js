@@ -93,6 +93,12 @@ test('identical status reports preserve disclosure DOM and expired reports are r
   assert.ok(report);
   for (let i = 0; i < 100; i++) c.renderStatusFeedRows(container, "cyber", rows);
   assert.equal(container.querySelector(".wz-status-details"), report);
+  report.querySelector("details").open = true;
+  container.scrollTop = 61;
+  c.__statusFeedItemsCache[0].summary = "Updated text";
+  c.renderStatusFeedRows(container, "cyber", rows);
+  assert.equal(container.querySelector(".wz-status-details details").open, true);
+  assert.equal(container.scrollTop, 61);
   c.__statusFeedItemsCache = [];
   c.renderStatusFeedRows(container, "cyber", rows);
   assert.equal(container.querySelector(".wz-status-details"), null);

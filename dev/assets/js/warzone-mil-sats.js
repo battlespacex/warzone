@@ -1,5 +1,6 @@
 // File Path: /assets/js/warzone-mil-sats.js
 import { cloneComponentTemplate, componentField } from "./warzone-component-templates.js";
+import { widgetPresentation } from "./warzone-widget-presentation.js";
 import * as Cesium from "cesium";
 import { groundPriority, readRenderPriority } from "./warzone-render-priority.js";
 import { json2satrec } from "../../../node_modules/satellite.js/dist/io.js";
@@ -1046,42 +1047,6 @@ function hideHoverCard() {
     if (state.hoverCard) state.hoverCard.hidden = true;
 }
 
-function getOrbitalWidget() {
-    return document.querySelector('[data-widget-id="orbital"]');
-}
-
-function showOrbitalWidget({ expand = false } = {}) {
-    const widget = getOrbitalWidget();
-    if (!widget) return;
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches
-        && window.__showWarzoneWidget?.("orbital")) return;
-    widget.classList.remove("wz-is-hidden");
-    if (expand) {
-        widget.classList.remove("is-collapsed");
-        const content = widget.querySelector(".panel-content");
-        const collapseBtn = widget.querySelector("[data-panel-collapse]");
-        const icon = collapseBtn?.querySelector("span");
-        if (collapseBtn) collapseBtn.setAttribute("aria-expanded", "true");
-        if (icon) {
-            icon.classList.remove("stratops-ico-close-1");
-            icon.classList.add("stratops-ico-top-1");
-        }
-        if (content) {
-            content.hidden = false;
-            content.style.height = "";
-            content.style.opacity = "";
-        }
-    }
-    window.__syncWarzoneDock?.();
-}
-
-function hideOrbitalWidget() {
-    const widget = getOrbitalWidget();
-    if (!widget) return;
-    widget.classList.add("wz-is-hidden");
-    window.__syncWarzoneDock?.();
-}
-
 function showHoverCard(record, movement) {
 
     const card = ensureHoverCard();
@@ -1260,7 +1225,6 @@ function showFocusCard(record) {
     if (note) {
         note.textContent = "Position is propagated from public orbital elements and is not a direct sensor detection. Classification, mission, and operational status may be incomplete or inferred.";
     }
-    showOrbitalWidget({ expand: !window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches });
     card.hidden = false;
     if (card.dataset.satelliteId === record.id) return;
     card.dataset.satelliteId = record.id;
@@ -1473,7 +1437,7 @@ function ensureControls() {
         });
     });
     const details = controls.querySelector(".wz-orbital-widget__details");
-    details.querySelector(".wz-orbital-widget__details-close").addEventListener("click", () => selectSatellite("", { flyOut: true }));
+    details.querySelector(".wz-orbital-widget__details-close").addEventListener("click", unfocusWarzoneMilSats);
     panel.replaceChildren(controls);
     state.controls = controls;
     state.focusCard = details;
@@ -1514,14 +1478,15 @@ function buildOptions(records, getter) {
 }
 
 function updateControlsOptions() {
+    if (widgetPresentation.get("orbital") !== "expanded") {
+        state.controlsDirty = false;
+        return;
+    }
     if (orbitalInputBusy()) { state.controlsDirty = true; return; }
     state.controlsDirty = false;
     orbitalMetrics().widgetRefreshes++;
     const controls = ensureControls();
     if (!controls) return;
-    if (!window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches) {
-        showOrbitalWidget({ expand: state.enabled });
-    }
     setStatusText(state.loading
         ? "Loading"
         : `${state.visibleRecords.length}/${state.records.length} public orbital estimates`);
@@ -1972,13 +1937,6 @@ function commitSatelliteSelection(id = "", options = {}) {
         return false;
     }
 
-    if (window.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches) {
-        const widget = getOrbitalWidget();
-        if (widget && !widget.classList.contains("is-collapsed")) {
-            widget.querySelector("[data-panel-collapse]")?.click();
-        }
-    }
-
     const mouseHint = focusController.startMouseHint(viewer, () => state.focusCard);
     // Smoothly approach the satellite in a slightly angled 3D view.
     viewer.flyTo(selectedEntity, {
@@ -2082,7 +2040,6 @@ function cleanupLayer() {
     state.hoverGuide = null;
     state.focusCard = null;
     state.controls = null;
-    hideOrbitalWidget();
     state.viewer?.scene?.requestRender?.();
 }
 
@@ -2132,7 +2089,6 @@ export function setWarzoneMilSatsEnabled(enabled) {
     state.enabled = true;
     bindOrbitalPerformance();
     installSatelliteFocusTasks();
-    showOrbitalWidget({ expand: true });
     ensureControls();
     ensureHandler();
     if (state.records.length) updateVisibleRecords();
@@ -2198,11 +2154,18 @@ export function clearWarzoneMilSatsSelection() {
     return selectSatellite("", { flyOut: false });
 }
 
+export function unfocusWarzoneMilSats() {
+    return selectSatellite("", { flyOut: true });
+}
+
 export function initWarzoneMilSats(viewer) {
     if (viewer && state.viewer === viewer) return;
     mergeConfig();
     if (!state.modelStyleListenersBound) {
         state.modelStyleListenersBound = true;
+        widgetPresentation.subscribe((id, mode) => {
+            if (id === "orbital" && mode === "expanded" && state.enabled) updateControlsOptions();
+        });
         const refresh = () => {
             if (!state.enabled) { invalidateOperationalSatelliteStyles(); return; }
             if (state.modelStyleFrame) return;

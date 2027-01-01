@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {createWidgetPresentation} from '../../../dev/assets/js/warzone-widget-presentation.js';
 
 const essential=fs.readFileSync(new URL('../../../dev/assets/js/essential.js',import.meta.url),'utf8');
 const bootstrap=essential.slice(essential.indexOf('const __noticeBootstraps ='),essential.indexOf('export function attachWarzoneAppViewer'));
@@ -12,7 +13,8 @@ function harness(){
         document:{addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}},
         setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id)});
     vm.runInContext(bootstrap.replace('export function','function'),c);
-    const options={ready:()=>ready,load:()=>{loads++;return new Promise(resolve=>{finish=resolve;});}};
+    const presentation=createWidgetPresentation();
+    const options={presentation,ready:()=>ready,load:()=>{loads++;return new Promise(resolve=>{finish=resolve;});}};
     return {c,viewer,options,enabled,listeners,events,moves,timers,setReady(value){ready=value;},get loads(){return loads;},get inits(){return inits;},get lastOptions(){return lastOptions;},
         init(){c.initDeferredNoticeLayers(viewer,options);},emit(){for(const fn of listeners)fn('*');},event(name){events.get(name)?.();},tick(){const copy=[...timers.values()];timers.clear();for(const fn of copy)fn();},
         async finish(){finish({initNoticeLayers(_viewer,options){inits++;lastOptions=options;}});await new Promise(resolve=>setImmediate(resolve));}};
@@ -23,11 +25,15 @@ test('disabled notice startup and region events perform no imports or initializa
     assert.doesNotMatch(essential,/^import .*warzone-notices/m);
 });
 
-test('first group enable opens the notice widget while restored startup flags remain silent',async()=>{
+test('enabling or restoring notice layers leaves the notice widget closed',async()=>{
     const group=harness();group.setReady(true);group.init();group.enabled.add('aviation-notam');group.enabled.add('naval-warnings');group.emit();group.tick();await group.finish();
-    assert.equal(group.inits,1);assert.equal(group.lastOptions.showOnInit,true);
+    assert.equal(group.inits,1);assert.equal(group.lastOptions.presentation.get('notices'),'closed');
     const restored=harness();restored.enabled.add('aviation-notam');restored.setReady(true);restored.init();restored.tick();await restored.finish();
-    assert.equal(restored.lastOptions.showOnInit,false);
+    assert.equal(restored.lastOptions.presentation.get('notices'),'closed');
+});
+test('an explicit widget open loads the optional interface with every notice layer still disabled',async()=>{
+    const h=harness();h.setReady(true);h.init();h.options.presentation.set('notices','expanded');h.tick();await h.finish();
+    assert.equal(h.inits,1);assert.equal(h.enabled.size,0);assert.equal(h.lastOptions.presentation.get('notices'),'expanded');
 });
 test('optional import starts after entry and camera settlement, deduplicates events and never blocks caller',async()=>{
     const h=harness();h.enabled.add('aviation-notam');h.init();h.tick();assert.equal(h.loads,0);

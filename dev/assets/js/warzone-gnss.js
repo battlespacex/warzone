@@ -316,29 +316,17 @@ function setLegendVisible(visible, {
 } = {}) {
     const legend = getLegendElement();
     if (!legend) return;
-    legend.hidden = !visible;
     const demoTag = getLegendDemoElement();
     if (demoTag) {
         demoTag.hidden = !visible || demoMode !== true;
     }
     const statusEl = getLegendStatusElement();
     if (statusEl) {
-        statusEl.hidden = !visible || !statusText;
-        statusEl.textContent = statusText || "";
+        statusEl.hidden = visible && !statusText;
+        statusEl.textContent = visible ? statusText : "GNSS interference layer is off";
         statusEl.dataset.tone = statusTone || "live";
     }
-    if (!visible) {
-        legend.classList.remove("is-collapsed");
-        const collapseBtn = legend.querySelector("[data-panel-collapse]");
-        if (collapseBtn) {
-            collapseBtn.setAttribute("aria-expanded", "true");
-        }
-        const content = legend.querySelector(".panel-content");
-        if (content) {
-            content.style.height = "";
-            content.style.opacity = "";
-        }
-    }
+
 }
 
 function buildLegendStatus({

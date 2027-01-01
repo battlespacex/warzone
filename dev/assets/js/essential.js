@@ -1,4 +1,5 @@
 import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
+import { widgetPresentation } from "./warzone-widget-presentation.js";
 import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
 import { mergeMapSnapshot } from "../../../apps/shared/map-event-pages.js";
@@ -396,7 +397,7 @@ let __intelWireRelativeTimeInterval = null;
 let __intelWireDetailModalBound = false;
 let __intelWireDetailModalLastFocusedElement = null;
 let __intelWireLastViewModel = null;
-let __intelWirePanelObserver = null;
+let __intelWirePresentationBound = false;
 let __intelWirePanelActive = false;
 let __intelWireRenderPending = false;
 const __intelWireCountryLabelCache = new WeakMap();
@@ -1957,6 +1958,7 @@ function isIntelWirePanelActive() {
     const panel = document.querySelector('[data-widget-id="feed"]');
     return Boolean(
         panel &&
+        !panel.hidden && !panel.inert &&
         !panel.classList.contains("wz-is-hidden") &&
         !panel.classList.contains("is-collapsed") &&
         !isDocumentHidden()
@@ -2117,21 +2119,8 @@ function shouldEnableMilSatsLayer() {
 function hasEnabledGlobeEventLayer() {
     return GLOBE_EVENT_LAYER_IDS.some((id) => isLayerEnabled(id));
 }
-function syncOrbitalWidgetVisibilityForLayer() {
-    const enabled = shouldEnableMilSatsLayer();
-    const widget = document.querySelector('[data-widget-id="orbital"]');
-    if (!widget || enabled) return;
-    widget.classList.add("wz-is-hidden");
-    try {
-        const saved = JSON.parse(localStorage.getItem("wz_widget_visibility") || "{}");
-        saved.orbital = false;
-        localStorage.setItem("wz_widget_visibility", JSON.stringify(saved));
-    } catch { }
-    window.__syncWarzoneDock?.();
-}
 function syncIdleSceneState({ syncOrbital = true } = {}) {
     if (syncOrbital) {
-        syncOrbitalWidgetVisibilityForLayer();
         void setWarzoneMilSatsEnabledDeferred(shouldEnableMilSatsLayer());
     }
     if (isStratOpsFeatureEnabled("system.eventPolling")) {
@@ -5967,7 +5956,7 @@ function clampNumber(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 function positionExpandedFeedPanel(feedPanel) {
-    if (!feedPanel) return;
+    if (!feedPanel || feedPanel.inert) return;
     if (!feedPanel.classList.contains("is-feed-expanded")) {
         feedPanel.style.removeProperty("width");
         return;
@@ -6003,9 +5992,11 @@ function runFeedPanelAction(action) {
 }
 function bindIntelWirePanelLifecycle() {
     const feedPanel = document.querySelector('[data-widget-id="feed"]');
-    if (!feedPanel || __intelWirePanelObserver) return;
+    if (!feedPanel || __intelWirePresentationBound) return;
+    __intelWirePresentationBound = true;
     __intelWirePanelActive = isIntelWirePanelActive();
-    __intelWirePanelObserver = new MutationObserver(() => {
+    widgetPresentation.subscribe((id) => {
+        if (id !== "feed") return;
         const isActive = isIntelWirePanelActive();
         if (isActive === __intelWirePanelActive) return;
         __intelWirePanelActive = isActive;
@@ -6013,13 +6004,17 @@ function bindIntelWirePanelLifecycle() {
             feedPanel.querySelectorAll(".wz-feed-item").forEach((card) => stopIntelWireCardMedia(card));
             return;
         }
+        requestAnimationFrame(() => {
+            if (!isIntelWirePanelActive()) return;
+            positionExpandedFeedPanel(feedPanel);
+            rerenderVisibleIntelWireMediaCards();
+        });
         refreshIntelWireRelativeTimes(document.getElementById("live-feed-list"));
         if (__intelWireRenderPending || !feedPanel.querySelector(".wz-feed-item")) {
             __lastFeedSignature = null;
             requestAnimationFrame(renderCurrentIntelWireView);
         }
     });
-    __intelWirePanelObserver.observe(feedPanel, { attributes: true, attributeFilter: ["class"] });
 }
 function syncIntelWireFilterControls(viewModel = buildIntelWireViewModel()) {
     const countrySelect = document.getElementById("wz-feed-filter-country");
@@ -6064,6 +6059,15 @@ function bindFeedControls() {
     const expandBtn = document.getElementById("wz-feed-expand");
     const feedPanel = document.querySelector('[data-widget-id="feed"]');
     const feedList = document.getElementById("live-feed-list");
+    function syncFeedSize(expanded) {
+        feedPanel?.classList.toggle("is-feed-expanded", expanded);
+        positionExpandedFeedPanel(feedPanel);
+        if (!expandBtn) return;
+        expandBtn.setAttribute("aria-pressed", String(expanded));
+        expandBtn.setAttribute("aria-label", expanded ? "Shrink intel wire widget" : "Expand intel wire widget");
+        expandBtn.title = expanded ? "Shrink widget" : "Expand widget";
+    }
+    syncFeedSize(widgetPresentation.isMaximized("feed"));
     loadMoreBtn?.addEventListener("click", () => {
         runFeedPanelAction(() => {
             __feedVisibleCount += FEED_LOAD_MORE_COUNT;
@@ -6071,12 +6075,9 @@ function bindFeedControls() {
         });
     });
     expandBtn?.addEventListener("click", () => {
-        const expanded = !feedPanel?.classList.contains("is-feed-expanded");
-        feedPanel?.classList.toggle("is-feed-expanded", expanded);
-        positionExpandedFeedPanel(feedPanel);
-        expandBtn.setAttribute("aria-pressed", String(expanded));
-        expandBtn.setAttribute("aria-label", expanded ? "Shrink intel wire widget" : "Expand intel wire widget");
-        expandBtn.title = expanded ? "Shrink widget" : "Expand widget";
+        const expanded = !widgetPresentation.isMaximized("feed");
+        widgetPresentation.setMaximized("feed", expanded);
+        syncFeedSize(expanded);
         requestAnimationFrame(() => {
             rerenderVisibleIntelWireMediaCards();
             syncVisibleIntelWireReadFullControls();
@@ -6450,6 +6451,7 @@ function renderStatusFeedRows(container, domain, summaryRows = null) {
         try { const url = new URL(item.source_url); if (["https:", "http:"].includes(url.protocol)) link = url.href; } catch { /* Keep the report without a link. */ }
         const published = new Date(item.published_at || "");
         return {
+            key: String(item.id || item.source_url || [item.source_name, item.title, item.published_at].join("|")),
             stale, label, link, title: item.title ?? "",
             caption: domain === "cyber" ? (item.country ? countryNameFromCode(item.country) || item.country : "Geographic attribution unavailable") + " · " + label : "",
             attribution: [item.source_name, item.published_at, item.coverage].join(" | ") + (stale ? " | Last retrieved " + item.fetched_at : ""),
@@ -6461,12 +6463,23 @@ function renderStatusFeedRows(container, domain, summaryRows = null) {
     });
     const signature = JSON.stringify([summaryRows, reports]);
     if (summaryRows !== null && container.__wzStatusMarkup === signature && container.firstElementChild) return reports.length > 0;
-    const summary = summaryRows === null ? null : createCountryStatusSummary(summaryRows);
+    const summary = summaryRows?.length ? createCountryStatusSummary(summaryRows) : null;
     const details = reports.length ? cloneComponentTemplate("tpl-wz-status-reports") : null;
     if (details) details.append(...reports.map(createStatusReport));
-    // Reuse the existing disclosures and scroll position when their data is unchanged.
-    if (summary) {
-        container.replaceChildren(...(details ? [summary, details] : [summary]));
+    if (summaryRows !== null) {
+        const open = new Set([...container.querySelectorAll("[data-status-report-key]")].filter(node => node.querySelector("details").open).map(node => node.dataset.statusReportKey));
+        const scroller = container.closest?.(".panel-content") || container;
+        const scrollTop = scroller.scrollTop;
+        const children = [summary, details].filter(Boolean);
+        if (!children.length) {
+            const empty = cloneComponentTemplate("tpl-wz-status-coverage-empty");
+            const message = componentField(empty, "message");
+            message.textContent = message.dataset[domain + "Message"];
+            children.push(empty);
+        }
+        for (const card of details?.children || []) card.querySelector("details").open = open.has(card.dataset.statusReportKey);
+        container.replaceChildren(...children);
+        scroller.scrollTop = scrollTop;
         container.__wzStatusMarkup = signature;
     } else if (details) container.append(details);
     return reports.length > 0;
@@ -6475,6 +6488,7 @@ function renderStatusFeedRows(container, domain, summaryRows = null) {
 function createStatusReport(report) {
     const card = cloneComponentTemplate("tpl-wz-status-report");
     card.title = report.attribution;
+    card.dataset.statusReportKey = report.key;
     const heading = card.querySelector(".wz-status-report__head strong");
     if (report.caption) heading.append(document.createTextNode(" " + report.title));
     else {
@@ -6517,7 +6531,7 @@ function createCountryStatusSummary(rows) {
 
 function renderCountryStatus(events, domain, limit) {
     const container = document.getElementById(domain + "-status-list");
-    if (!container) return;
+    if (!container || container.closest?.(".warzone-widget")?.inert) return;
     installCountryStatusTooltip(container);
     const enabled = isLayerEnabled(domain);
     container.hidden = !enabled;
@@ -6527,15 +6541,6 @@ function renderCountryStatus(events, domain, limit) {
         return;
     }
     const rows = rankCountryRows(events, domain, limit);
-    if (!rows.length) {
-        container.replaceChildren();
-        if (renderStatusFeedRows(container, domain)) return;
-        const empty = cloneComponentTemplate("tpl-wz-status-coverage-empty");
-        const message = componentField(empty, "message");
-        message.textContent = message.dataset[domain + "Message"];
-        container.append(empty);
-        return;
-    }
     renderStatusFeedRows(container, domain, rows.map(row => ({
         label: row.label,
         status: String(row.status || "unknown").toLowerCase(),
@@ -8692,6 +8697,7 @@ function renderAircraftMovementsWidget() {
     syncTrackerSubtypeOptions(subtypeSelect, getAircraftSubtypeOptions(categoryItems), __aircraftWidgetSubtypeFilter, formatAircraftSubtypeLabel);
     syncAircraftCountryFilterControls(activeCountryItems);
     syncAircraftGlobeVisibilityFilter();
+    if (container.closest?.('[data-widget-id="aircraft"]')?.inert) return;
     const existingCards = [...container.querySelectorAll(".wz-aircraft-item")];
     const existingCardMap = new Map(
         existingCards.map((card) => [String(card.dataset.trackKey || ""), card])
@@ -9132,19 +9138,39 @@ function bindAircraftMovementsWidget() {
         if (aircraftWidgetEnabled) requestAircraftMovementsWidgetRender();
         if (navalWidgetEnabled) requestNavalWidgetRender();
     });
-    document.addEventListener("wz:aircraft-track-selected", (event) => {
+    document.addEventListener("wz:aircraft-track-selected", () => {
         syncFocusAwareBackgroundLoops();
         if (isAircraftFocusModeActive()) {
             window.__warzoneViewer?.__warzone?.clearAlertHighlight?.();
         }
-        if (event.detail?.trackKey) window.__showWarzoneWidget?.("aircraft");
         if (aircraftWidgetEnabled) requestAircraftMovementsWidgetRender();
         if (navalWidgetEnabled) requestNavalWidgetRender();
     });
     document.addEventListener("wz:naval-track-selected", (event) => {
-        if (event.detail?.trackKey) window.__showWarzoneWidget?.("naval");
         void showFocusedNavalHistoryPath(String(event.detail?.trackKey || ""));
         if (navalWidgetEnabled) requestNavalWidgetRender();
+    });
+    document.addEventListener("wz:widget-unfocus", (event) => {
+        const id = event.detail?.widgetId;
+        const { assetType: type, assetId } = getAssetFocusController().getState();
+        if (id === "aircraft" && type === "aircraft") clearLiveTrackSelection({ duration: 0.95, focusFlyOut: true });
+        if (id === "naval" && type === "naval") clearNavalSelection();
+        if (id === "orbital" && type === "satellite") {
+            void __warzoneMilSatsModulePromise?.then(module => {
+                const current = getAssetFocusController().getState();
+                if (current.assetType === "satellite" && current.assetId === assetId) module?.unfocusWarzoneMilSats?.();
+            });
+        }
+    });
+    widgetPresentation.subscribe((id, mode) => {
+        if (mode !== "expanded") return;
+        if (id === "aircraft" && aircraftWidgetEnabled) requestAircraftMovementsWidgetRender(0);
+        if (id === "naval" && navalWidgetEnabled) requestNavalWidgetRender(0);
+        if (id === "cyber" || id === "airspace") {
+            const events = getWidgetStatusEvents(applyOperationalScopeFilters(__eventsCache));
+            if (id === "cyber") renderCyberStatus(events);
+            else renderAirspaceStatus(events);
+        }
     });
     document.addEventListener("wz:asset-focus-changed", (event) => {
         const detail = event?.detail || {};
@@ -9678,21 +9704,47 @@ function initDeferredNavalIntelligence(viewer){
 export function initDeferredNoticeLayers(viewer, {
     load = () => import(/* webpackChunkName: "warzone-notices" */ './warzone-notices.js'),
     ready = () => document.body.classList.contains('is-app-active') && !isRegionTransitionInFlight(),
+    presentation = widgetPresentation,
 } = {}) {
     if (!viewer || __noticeBootstraps.has(viewer)) return;
-    let pending=null,module=null,timer=0,failed=false,disposed=false,requestedOpen=false;
-    const ids=['aviation-notam','airspace-tfr','naval-warnings','military-exercises'];
-    let previousNoticeKey=ids.filter(isLayerEnabled).join(',');
-    const active=()=>ids.some(isLayerEnabled);
-    const detach=()=>{clearTimeout(timer);timer=0;unsubscribe();document.removeEventListener('wz:app-entered',schedule);document.removeEventListener('wz:region-camera-settled',schedule);removeMoveEnd?.();};
-    const initialize=()=>{
-        timer=0;if(disposed||failed||!active()||!ready())return;
-        if(module){module.initNoticeLayers(viewer,{bindFloatingPanel,canRefresh:ready,showOnInit:requestedOpen});detach();return;}
-        if(pending)return;
-        pending=load().then(result=>{module=result;pending=null;initialize();}).catch(error=>{pending=null;failed=true;console.warn('Optional notices unavailable:',error?.name||'Error');});
+    let pending = null, module = null, timer = 0, failed = false, disposed = false;
+    const ids = ['aviation-notam', 'airspace-tfr', 'naval-warnings', 'military-exercises'];
+    const active = () => ids.some(isLayerEnabled);
+    const needed = () => active() || presentation.get("notices") === "expanded";
+    const detach = () => {
+        clearTimeout(timer);
+        timer = 0;
+        unsubscribe();
+        unsubscribePresentation();
+        document.removeEventListener('wz:app-entered', schedule);
+        document.removeEventListener('wz:region-camera-settled', schedule);
+        removeMoveEnd?.();
     };
-    function schedule(){if(disposed||failed||timer||!active()||!ready())return;timer=setTimeout(initialize,0);}
-    const unsubscribe=onLayerChange(id=>{if(id==='*'||ids.includes(id)){const next=ids.filter(isLayerEnabled).join(',');const changed=next!==previousNoticeKey;previousNoticeKey=next;if(!active()){clearTimeout(timer);timer=0;}else{if(changed||(id!=='*'&&isLayerEnabled(id)))requestedOpen=true;failed=false;schedule();}}});
+    function initialize() {
+        timer = 0;
+        if (disposed || failed || !needed() || !ready()) return;
+        if (module) {
+            module.initNoticeLayers(viewer, { bindFloatingPanel, canRefresh: ready, presentation });
+            detach();
+        } else if (!pending) {
+            pending = load().then(result => { module = result; pending = null; initialize(); }).catch(error => {
+                pending = null;
+                failed = true;
+                console.warn("Optional notices unavailable:", error?.name || "Error");
+            });
+        }
+    }
+    function schedule() {
+        if (!disposed && !failed && !timer && needed() && ready()) timer = setTimeout(initialize, 0);
+    }
+    const unsubscribe = onLayerChange(id => {
+        if (id !== "*" && !ids.includes(id)) return;
+        if (!needed()) { clearTimeout(timer); timer = 0; }
+        else { failed = false; schedule(); }
+    });
+    const unsubscribePresentation = presentation.subscribe((id, mode) => {
+        if (id === "notices" && mode === "expanded") { failed = false; schedule(); }
+    });
     document.addEventListener('wz:app-entered',schedule);
     document.addEventListener('wz:region-camera-settled',schedule);
     const removeMoveEnd=viewer.camera?.moveEnd?.addEventListener?.(schedule);
@@ -10162,7 +10214,6 @@ async function initializeWarzoneAppOnce() {
                 return;
             }
             if (layerChanged("orbital-assets")) {
-                syncOrbitalWidgetVisibilityForLayer();
                 void setWarzoneMilSatsEnabledDeferred(shouldEnableMilSatsLayer());
                 if (id === "orbital-assets") {
                     window.__warzoneViewer?.scene?.requestRender?.();
@@ -10806,6 +10857,7 @@ export function bindFloatingPanel(panel, options = {}) {
             dragFrame = requestAnimationFrame(applyPanelPosition);
         }
         function stopDrag() {
+            const completedDrag = dragging;
             dragging = false;
             if (dragFrame) {
                 cancelAnimationFrame(dragFrame);
@@ -10814,6 +10866,9 @@ export function bindFloatingPanel(panel, options = {}) {
             }
             if (activePointerId !== null) {
                 try { head.releasePointerCapture(activePointerId); } catch { }
+            }
+            if (completedDrag && panel.dataset.widgetId) {
+                widgetPresentation.savePosition(panel.dataset.widgetId, { left: pendingLeft, top: pendingTop });
             }
             activePointerId = null;
             dragParentRect = null;
@@ -10870,7 +10925,7 @@ export function bindFloatingPanel(panel, options = {}) {
         };
         head.addEventListener("pointerdown", onPointerDown);
         const onResize = () => {
-            if (!options.fixed) return;
+            if (!options.fixed || panel.inert) return;
             const rect=panel.getBoundingClientRect();
             pendingLeft=Math.max(0,Math.min(rect.left,window.innerWidth-panel.offsetWidth));
             pendingTop=Math.max(0,Math.min(rect.top,window.innerHeight-panel.offsetHeight));

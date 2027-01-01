@@ -4020,6 +4020,7 @@ export function renderNavalTrackerWidget(options = {}) {
     const container = document.getElementById("wz-naval-panel-list");
     if (!container) return;
     purgeInvalidNavalContacts();
+    if (container.closest?.('[data-widget-id="naval"]')?.inert) return;
 
     const vessels = Array.isArray(options?.vessels)
         ? options.vessels

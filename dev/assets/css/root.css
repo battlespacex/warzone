@@ -135,6 +135,8 @@
     --wz-hud-inline-margin: 2.5rem;
     --wz-hud-header-clearance: 12rem;
     --wz-hud-dock-clearance: 8rem;
+    --wz-widget-manager-width: 36rem;
+    --wz-widget-manager-gap: 0.75rem;
     --wz-popup-viewport-inset: 8px;
     --wz-event-viewport-inset: 16px;
     --wz-popup-available-height: calc(100dvh - 2 * var(--wz-popup-viewport-inset));
@@ -2711,6 +2713,7 @@
     --z-panel-notices: 520; /* Notice list widget, not individual NOTAM detail popup */
     --z-widget-floating-mobile: 530; /* Widget floating mobile */
     --z-widget-map-layers: 550; /* Widget map layers */
+    --z-widget-front: var(--z-widget-map-layers);
     --z-widget-dev-panel: 560; /* Widget dev panel */
     --z-widget-formation-launcher: 570; /* Widget formation launcher */
     --z-widget-formation-tuner: 580; /* Widget formation tuner */

@@ -1,4 +1,5 @@
 import {installNoticeTemplates} from './notice-template-dom.js';
+import {createWidgetPresentation} from '../../../dev/assets/js/warzone-widget-presentation.js';
 import * as RealCesium from 'cesium';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,15 +20,22 @@ const styleDefaults=new Map([...stylesheet.matchAll(/(--wz-(?:notam|notice)-[\w-
 function harness(fetchImpl){
     const enabled=new Set(),layerListeners=new Set(),regionListeners=new Set(),timers=new Map(),frames=new Map(),events=new Map(),sources=[],panels=[],handlers=[];let seq=0,flights=0;
     const focus={assetId:''};
-    class Element{constructor(tag){this.tag=tag;this.children=[];this.style={};this.selectors=new Map();}set innerHTML(value){this.children=[];this.selectors.clear();}setAttribute(){}getContext(){return this.context||=( {fillRect(){this.fill=this.fillStyle;},beginPath(){},moveTo(){},lineTo(){},stroke(){}} );}append(...children){this.children.push(...children);}remove(){const index=panels.indexOf(this);if(index>=0)panels.splice(index,1);}querySelector(selector){if(selector==='.wz-notice-controls'){const body=this.selectors.get('.wz-widget-body')||this,controls=body.children.find(el=>el.className==='wz-notice-controls');if(controls)return controls;}if(!this.selectors.has(selector))this.selectors.set(selector,new Element(selector));return this.selectors.get(selector);}}
+    const widgetPresentation=createWidgetPresentation();
+    widgetPresentation.set('notices','expanded');
+    class Element{constructor(tag){this.tag=tag;this.children=[];this.style={};this.selectors=new Map();this.listeners=new Map();this.dataset={};this.className='';}
+        addEventListener(name, fn){this.listeners.set(name,fn);}
+        removeEventListener(name){this.listeners.delete(name);}
+        hasAttribute(name){return this.getAttribute?.(name)!=null;}
+        get classList(){return {toggle:(name,enabled)=>{const names=new Set(this.className.split(' ').filter(Boolean)); if(enabled)names.add(name);else names.delete(name);this.className=[...names].join(' ');}};}
+        set innerHTML(value){this.children=[];this.selectors.clear();}setAttribute(){}getContext(){return this.context||=( {fillRect(){this.fill=this.fillStyle;},beginPath(){},moveTo(){},lineTo(){},stroke(){}} );}append(...children){this.children.push(...children);}remove(){const index=panels.indexOf(this);if(index>=0)panels.splice(index,1);}querySelector(selector){if(selector==='.wz-notice-controls'){const body=this.selectors.get('.wz-widget-body')||this,controls=body.children.find(el=>el.className==='wz-notice-controls');if(controls)return controls;}if(!this.selectors.has(selector))this.selectors.set(selector,new Element(selector));return this.selectors.get(selector);}}
     class Handler{constructor(){handlers.push(this);}setInputAction(fn,type){if(type===1)this.hover=fn;else this.click=fn;}destroy(){const index=handlers.indexOf(this);if(index>=0)handlers.splice(index,1);}}
     const restores=[];
     const viewer={camera:{positionWC:new Cartesian3(7e6,1,2),directionWC:new Cartesian3(-1,0,0),upWC:new Cartesian3(0,0,1),cancelFlight(){},flyToBoundingSphere(){flights++;},flyTo(view){restores.push(view);}},dataSources:{async add(s){sources.push(s);return s;},remove(s){const index=sources.indexOf(s);if(index>=0)sources.splice(index,1);}},scene:{canvas:{},requestRender(){},pick:()=>({id:sources[0]?.entities.values[0]})},flyTo(){flights++;}};
-    const context=vm.createContext({Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
+    const context=vm.createContext({widgetPresentation,Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
         NOTICE_LAYERS,matchesNoticeLayers,correlateObservation,noticeGeometryParts,noticeGeometryPoints,noticeStatus,nextNoticeBoundary,noticeGeometryClassification,getAllLiveTrackSnapshots:()=>[],getAllNavalSnapshots:()=>[],
         onLayerChange(fn){layerListeners.add(fn);return ()=>layerListeners.delete(fn);},onRegionChange(fn){regionListeners.add(fn);return ()=>regionListeners.delete(fn);},
         isLayerEnabled:id=>enabled.has(id),getActiveRegion:()=>({bounds:{minLat:20,maxLat:30,minLon:60,maxLon:70}}),getAssetFocusController:()=>({getState:()=>focus}),
-        window:{__stratopsConfig:{apiBase:'https://staging.example.org'}},document:{createElement:tag=>new Element(tag),body:{append:el=>panels.push(el)},addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}},navigator:{clipboard:{writeText(){}}},
+        window:{__stratopsConfig:{apiBase:'https://staging.example.org'}},document:{createElement:tag=>new Element(tag),body:{append:el=>el.id==='warzone-notice-popup'?panels.unshift(el):panels.push(el)},addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}},navigator:{clipboard:{writeText(){}}},
         setTimeout(fn,delay){fn.delay=delay;timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id),requestAnimationFrame(fn){frames.set(++seq,fn);return seq;},cancelAnimationFrame:id=>frames.delete(id),
         performance,URLSearchParams,AbortController,fetch:fetchImpl});
     installNoticeTemplates(context);
@@ -40,7 +48,7 @@ function harness(fetchImpl){
             return {getPropertyValue:resolve};
         };} });
  vm.runInContext(source.replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,''),context);
-    return {context,enabled,viewer,sources,get panels(){return panels.filter(el=>el.style.opacity!=='0');},handlers,timers,frames,events,focus,restores,layerListeners,regionListeners,get flights(){return flights;},sync(){for(const fn of layerListeners)fn('*');},tick(){const current=[...timers];timers.clear();for(const [,fn]of current)fn();},async settle(){await new Promise(resolve=>setImmediate(resolve));while(frames.size){const current=[...frames];frames.clear();for(const [,fn]of current)fn();}}};
+    return {context,enabled,viewer,sources,get panels(){return panels.filter(el=>el.style.opacity!=='0');},handlers,timers,frames,events,focus,restores,layerListeners,regionListeners,widgetPresentation,get flights(){return flights;},sync(){for(const fn of layerListeners)fn('*');},tick(){const current=[...timers];timers.clear();for(const [,fn]of current)fn();},async settle(){await new Promise(resolve=>setImmediate(resolve));while(frames.size){const current=[...frames];frames.clear();for(const [,fn]of current)fn();}}};
 }
 function openMore(h){h.panels[0].querySelector('.wz-widget-body').children.find(el=>el.className==='wz-notice-actions').children.find(el=>el.getAttribute('data-action')==='more').onclick();}
 
@@ -174,14 +182,33 @@ test('derived circles show automatically, approximate circles are dashed, and al
 });
 test('restored unconfigured notices stay silent and do not refetch on region entry; explicit user opening remains available',async()=>{
     let calls=0;const h=harness(async()=>{calls++;return {ok:true,json:async()=>({state:'unconfigured',notices:[]})};});
-    h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer,{showOnInit:false});await h.settle();assert.equal(calls,1);assert.equal(h.panels.length,0);assert.equal(h.sources.length,0);
+    h.enabled.add('aviation-notam');h.widgetPresentation.set('notices','closed');h.context.initNoticeLayers(h.viewer);await h.settle();assert.equal(calls,1);assert.equal(h.panels.length,0);assert.equal(h.sources.length,0);
     for(let i=0;i<20;i++){for(const fn of h.regionListeners)fn();h.tick();await h.settle();}assert.equal(calls,1);assert.equal(h.timers.size,0);
-    for(const fn of h.layerListeners)fn('aviation-notam');await h.settle();assert.equal(calls,2);assert.equal(h.panels.length,1);assert.equal(h.panels[0].querySelector('h3').textContent,'No permitted provider configured');
+    for(const fn of h.layerListeners)fn('aviation-notam');await h.settle();assert.equal(calls,2);assert.equal(h.panels.length,0);h.widgetPresentation.set('notices','expanded');assert.equal(h.panels.length,1);assert.equal(h.panels[0].querySelector('h3').textContent,'No permitted provider configured');
     h.context.disposeNoticeLayers();assert.equal(h.panels.length,0);assert.equal(h.events.size,0);
 });
 test('closing a notice widget survives ordinary refreshes without stopping its valid overlays',async()=>{
     const h=harness(async()=>({ok:true,json:async()=>({notices:[n],total:1})}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
-    h.panels[0].querySelector('button').onclick();assert.equal(h.panels.length,0);h.tick();await h.settle();assert.equal(h.panels.length,0);assert.equal(h.sources[0].entities.values.length,1);h.context.disposeNoticeLayers();
+    const list=h.panels[0], close=list.querySelector('[data-widget-close]');
+    list.listeners.get('click')({target:{closest:()=>close}});assert.equal(list.inert,true);
+    h.tick();await h.settle();assert.equal(h.panels[0],list);assert.equal(list.inert,true);
+    assert.equal(h.sources[0].entities.values.length,1);h.context.disposeNoticeLayers();
+});
+test('minimizing the notice list leaves its detail open and restoring retains the filter and scroll',async()=>{
+    const h=harness(async()=>({ok:true,json:async()=>({notices:[n],total:1})}));
+    h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
+    const main=h.panels[0],status=main.querySelector('[data-action="status"]');
+    status.value='all';status.onchange();await h.settle();
+    const body=main.querySelector('.wz-widget-body');body.scrollTop=93;
+    h.handlers[0].click({position:{}});const detail=h.panels[0];
+    h.widgetPresentation.set('notices','minimized');
+    h.tick();await h.settle();
+    assert.equal(main.inert,true);assert.equal(h.panels[0],detail);
+    detail.querySelector('[data-action="close"]').onclick();
+    assert.equal(h.panels[0],main);assert.equal(main.inert,true);
+    h.widgetPresentation.set('notices','expanded');
+    assert.equal(main.inert,false);assert.equal(main.querySelector('[data-action="status"]').value,'all');
+    assert.equal(body.scrollTop,93);h.context.disposeNoticeLayers();
 });
 test('region notice work waits for camera settlement and cancels deferred callbacks on disable',async()=>{
     let ready=true,calls=0;const h=harness(async()=>{calls++;return {ok:true,json:async()=>({notices:[n]})};});
@@ -196,9 +223,11 @@ test('metadata refresh preserves notice geometry, drag binding, collapsed widget
     let row=n,binds=0;const h=harness(async()=>({ok:true,json:async()=>({notices:[row],total:1})}));h.enabled.add('aviation-notam');
     h.context.initNoticeLayers(h.viewer,{bindFloatingPanel:()=>{binds++;}});await h.settle();
     const entity=h.sources[0].entities.values[0],panel=h.panels[0],before=binds;
-    panel.querySelector('[data-action="collapse"]').onclick();
+    const minimize=panel.querySelector('[data-panel-collapse]');
+    panel.listeners.get('click')({target:{closest:()=>minimize}});
     row={...n,metadata:{lastUpdated:'new timestamp'},rawText:'Updated original notice'};h.tick();await h.settle();
-    assert.equal(h.sources[0].entities.values[0],entity);assert.equal(h.panels[0],panel);assert.equal(binds,before);assert.equal(panel.querySelector('.wz-widget-body').hidden,true);
+    assert.equal(h.sources[0].entities.values[0],entity);assert.equal(h.panels[0],panel);assert.equal(binds,before);assert.equal(panel.inert,true);
+    h.widgetPresentation.set('notices','expanded');
     const cards=panel.querySelector('.wz-widget-body').children.find(el=>el.className==='wz-notice-cards');cards.children[0].children.find(el=>el.textContent==='View notice').onclick();
     assert.ok(h.panels[0].querySelector('ul').children.some(el=>el.children.some(child=>child.textContent==='Updated original notice')));
     h.context.disposeNoticeLayers();
@@ -217,18 +246,18 @@ test('notice owner reuses viewer, bounds requests, prevents duplicate init and c
     const unrelated={name:'existing tracker data'};h.sources.push(unrelated);h.context.initNoticeLayers(h.viewer);h.context.initNoticeLayers(h.viewer);
     assert.equal(calls,0);assert.equal(h.layerListeners.size,1);
     for(let i=0;i<25;i++){h.enabled.add('aviation-notam');h.sync();await h.settle();assert.equal(h.sources.length,2);assert.equal(h.handlers.length,1);assert.equal(h.timers.size,1);assert.equal(h.panels.length,1);
-        h.enabled.clear();h.sync();await h.settle();assert.deepEqual(h.sources,[unrelated]);assert.equal(h.handlers.length,0);assert.equal(h.timers.size,0);assert.equal(h.panels.length,0);assert.equal(h.frames.size,0);}
+        h.enabled.clear();h.sync();await h.settle();assert.deepEqual(h.sources,[unrelated]);assert.equal(h.handlers.length,0);assert.equal(h.timers.size,0);assert.equal(h.panels.length,1);assert.equal(h.panels[0].querySelector('h3').textContent,'Published Notices');assert.equal(h.frames.size,0);}
     h.context.disposeNoticeLayers();assert.equal(h.layerListeners.size,0);assert.equal(h.regionListeners.size,0);assert.equal(h.flights,0);
 });
 test('stale fetch completion after disable cannot restore resources',async()=>{
     let finish;const h=harness(()=>new Promise(resolve=>{finish=resolve;}));h.context.initNoticeLayers(h.viewer);h.enabled.add('aviation-notam');h.sync();h.enabled.clear();h.sync();
-    finish({ok:true,json:async()=>({notices:[n]})});await h.settle();assert.equal(h.sources.length,0);assert.equal(h.handlers.length,0);assert.equal(h.panels.length,0);h.context.disposeNoticeLayers();
+    finish({ok:true,json:async()=>({notices:[n]})});await h.settle();assert.equal(h.sources.length,0);assert.equal(h.handlers.length,0);assert.equal(h.panels.length,1);h.context.disposeNoticeLayers();
 });
 test('unconfigured/empty/error states contain no fabricated notice fields and use the drag binder',async()=>{
     for(const [payload,status,title]of [[{state:'unconfigured',notices:[]},200,'No permitted provider configured'],[{state:'ready',notices:[]},200,'No notices in selected area'],[{},403,'Notice access denied'],[{},503,'Provider temporarily unavailable']]){
         let binds=0,disposals=0;const h=harness(async()=>({ok:status===200,status,json:async()=>payload}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer,{bindFloatingPanel:()=>{binds++;return ()=>disposals++;}});await h.settle();
         assert.equal(h.panels[0].querySelector('h3').textContent,title);assert.equal(h.panels[0].querySelector('ul').children.length,0);assert.ok(binds>=1);
-        const collapse=h.panels[0].querySelector('[data-action="collapse"]');collapse.onclick();assert.equal(h.panels[0].querySelector('.wz-widget-body').hidden,true);collapse.onclick();assert.equal(h.panels[0].querySelector('.wz-widget-body').hidden,false);
+        const list=h.panels[0], collapse=list.querySelector('[data-panel-collapse]');list.listeners.get('click')({target:{closest:()=>collapse}});assert.equal(list.inert,true);h.widgetPresentation.set('notices','expanded');assert.equal(list.inert,false);
         assert.ok(parseFloat(h.panels[0].style.left)>320,'default placement clears a left-side Map Layers panel');
         h.context.disposeNoticeLayers();assert.equal(disposals,binds);assert.equal(h.panels.length,0);
     }
@@ -299,10 +328,10 @@ test('notice popup persists outside and on Escape; releases owned handlers',asyn
     const h=harness(async()=>({ok:true,json:async()=>({notices:[n]})}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
     h.handlers[0].click({position:{x:20,y:20}});assert.match(h.panels[0].className,/wz-notice-preview/);
     const panel=h.panels[0];panel.contains=target=>target===panel;
-    h.events.get('pointerdown')({type:'pointerdown',target:panel});assert.equal(h.panels.length,1);
-    h.events.get('pointerdown')({type:'pointerdown',target:{}});assert.equal(h.panels.length,1);assert.notEqual(h.panels[0].className,'wz-notice-popup');
-    h.handlers[0].click({position:{}});h.events.get('keydown')({type:'keydown',key:'Enter'});assert.equal(h.panels.length,1);
-    h.events.get('keydown')({type:'keydown',key:'Escape'});assert.equal(h.panels.length,1);assert.notEqual(h.panels[0].className,'wz-notice-popup');
+    h.events.get('pointerdown')({type:'pointerdown',target:panel});assert.equal(h.panels.length,2);
+    h.events.get('pointerdown')({type:'pointerdown',target:{}});assert.equal(h.panels.length,2);assert.notEqual(h.panels[0].className,'wz-notice-popup');
+    h.handlers[0].click({position:{}});h.events.get('keydown')({type:'keydown',key:'Enter'});assert.equal(h.panels.length,2);
+    h.events.get('keydown')({type:'keydown',key:'Escape'});assert.equal(h.panels.length,2);assert.notEqual(h.panels[0].className,'wz-notice-popup');
     h.context.disposeNoticeLayers();assert.equal(h.events.size,0);assert.equal(h.handlers.length,0);assert.equal(h.sources.length,0);
 });
 
@@ -317,13 +346,13 @@ test('duplicate layer notifications share one pending request and a mid-drag res
     h.context.disposeNoticeLayers();assert.equal(h.events.size,0);assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
 });
 
-test('notice child/group toggles preserve the shared widget and reopen it after all OFF',async()=>{
+test('notice category toggles preserve the shared list and close only an ineligible detail',async()=>{
     const naval={...n,id:'naval:1',noticeType:'navarea'};
     const h=harness(async()=>({ok:true,json:async()=>({notices:[n,naval]})}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
     h.handlers[0].click({position:{}});h.events.get('pointerdown')({type:'pointerdown',target:{}});
-    h.enabled.add('naval-warnings');h.sync();await h.settle();assert.equal(h.panels.length,1);assert.equal(h.sources[0].entities.values.length,2);
+    h.enabled.add('naval-warnings');h.sync();await h.settle();assert.equal(h.panels.length,2);assert.equal(h.sources[0].entities.values.length,2);
     h.enabled.delete('aviation-notam');h.sync();await h.settle();assert.equal(h.panels.length,1);assert.deepEqual(h.sources[0].entities.values.map(e=>e.id),['naval:1']);
-    h.enabled.clear();h.sync();assert.equal(h.panels.length,0);assert.equal(h.sources.length,0);
+    h.enabled.clear();h.sync();assert.equal(h.panels.length,1);assert.equal(h.sources.length,0);
     h.enabled.add('aviation-notam');h.enabled.add('naval-warnings');h.sync();await h.settle();assert.equal(h.panels.length,1);assert.equal(h.sources[0].entities.values.length,2);
     h.context.disposeNoticeLayers();assert.equal(h.events.size,0);assert.equal(h.frames.size,0);
 });
@@ -469,7 +498,7 @@ test('unchanged camera skips popup layout while ResizeObserver invalidates it an
 test('selected NOTAM connector follows its projected anchor, fades toward preview, reuses one SVG and cleans up',async()=>{
  const h=anchoredHarness(async()=>({ok:true,json:async()=>({notices:[{...n,geometry:{type:'Point',coordinates:[65,24]}}]})}));
  const css=new Map([['--wz-notam-connector-color','#00ff00']]);h.context.getComputedStyle=()=>({getPropertyValue:key=>css.get(key)||''});
- h.context.document.createElementNS=(_ns,tag)=>{const el=h.context.document.createElement(tag);el.classList={add:name=>{el.className=name;}};return el;};
+ h.context.document.createElementNS=(_ns,tag)=>{const el=h.context.document.createElement(tag);Object.defineProperty(el,'classList',{value:{add:name=>{el.className=name;}}});return el;};
  h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();
  h.handlers[0].click({position:{x:400,y:300}});const popup=h.position();
  const svg=h.panels.find(el=>el.className==='wz-notice-preview-leader'),line=svg.querySelector('line');
@@ -491,7 +520,7 @@ test('anchored selection retains the main DOM, binds no popup drag, follows came
  for(const point of [{x:-10,y:300},{x:1600,y:300},{x:400,y:-20},{x:400,y:1000},null]){
   let binds=0;const h=anchoredHarness(async()=>({ok:true,json:async()=>({notices:[n]})}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer,{bindFloatingPanel:()=>{binds++;}});await h.settle();
   const main=h.panels[0],before=binds;main.querySelector('.wz-widget-body').scrollTop=123;h.handlers[0].click({position:{x:400,y:300}});const popup=h.position();
-  assert.equal(binds,before);assert.equal(main.style.opacity,'0');assert.equal(popup.id,'warzone-notice-popup');assert.equal(popup.querySelector('[data-action="collapse"]'),null);assert.ok(popup.querySelector('[data-action="close"]'));assert.equal(h.render.numberOfListeners,1);
+  assert.equal(binds,before);assert.equal(main.inert,false);assert.equal(popup.id,'warzone-notice-popup');assert.equal(popup.querySelector('[data-action="collapse"]'),null);assert.ok(popup.querySelector('[data-action="close"]'));assert.equal(h.render.numberOfListeners,1);
   h.setPoint({x:500,y:400});h.render.raiseEvent();assert.equal(popup.style.left,'145px');assert.equal(popup.style.top,'290px');assert.equal(h.panels[0],popup);
   if(point)h.setPoint(point);else h.hideAnchor();h.render.raiseEvent();assert.equal(h.panels[0],main);assert.equal(main.querySelector('.wz-widget-body').scrollTop,123);assert.equal(h.render.numberOfListeners,0);
   h.context.disposeNoticeLayers();assert.equal(h.panels.length,0);
@@ -500,7 +529,7 @@ test('anchored selection retains the main DOM, binds no popup drag, follows came
 test('selected record survives updates, primitive replacement and disappearance; X restores the same widget',async()=>{
  let rows=[n];const h=anchoredHarness(async()=>({ok:true,json:async()=>({notices:rows,total:rows.length})}));h.enabled.add('aviation-notam');h.context.initNoticeLayers(h.viewer);await h.settle();const main=h.panels[0];
  h.handlers[0].click({position:{x:400,y:300}});const popup=h.position();openMore(h);
- rows=[{...n,rawText:'Updated selected notice',geometry:{type:'Point',coordinates:[65,24]}}];h.tick();await h.settle();assert.equal(h.panels[0],popup);assert.equal(main.style.opacity,'0');
+ rows=[{...n,rawText:'Updated selected notice',geometry:{type:'Point',coordinates:[65,24]}}];h.tick();await h.settle();assert.equal(h.panels[0],popup);assert.equal(main.inert,false);
  assert.ok(popup.querySelector('ul').children.some(el=>el.children.some(child=>child.textContent==='Updated selected notice')));assert.equal(h.render.numberOfListeners,1);
  rows=[];h.tick();await h.settle();assert.equal(h.panels[0],popup);assert.equal(h.sources[0].entities.values.length,0);h.render.raiseEvent();assert.equal(h.panels[0],popup);
  popup.querySelector('button').onclick();assert.equal(h.panels[0],main);assert.equal(h.render.numberOfListeners,0);h.context.disposeNoticeLayers();

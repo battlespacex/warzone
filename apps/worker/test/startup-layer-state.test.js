@@ -65,7 +65,9 @@ test("startup initialization runs once per module lifetime and does not reset an
 test("boot establishes default layers before widgets and the operational application initialize", () => {
   const boot = readFileSync(new URL("../../../dev/assets/js/warzone-boot.js", import.meta.url), "utf8");
   const entry = readFileSync(new URL("../../../dev/assets/js/index.js", import.meta.url), "utf8");
-  assert.ok(boot.indexOf("restoreLayerStateForStartup();") < boot.indexOf("    loadWidgetState();"));
+  const restoreLayers = boot.indexOf("restoreLayerStateForStartup();");
+  const bindWidgets = boot.indexOf("const returnFocus = bindWidgetManager(");
+  assert.ok(restoreLayers >= 0 && restoreLayers < bindWidgets);
   assert.ok(entry.indexOf('import "./warzone-boot.js"') < entry.indexOf('document.addEventListener("DOMContentLoaded", async'));
   assert.doesNotMatch(source.slice(source.indexOf("export function restoreLayerStateForStartup"),
     source.indexOf("export function resetLayerStateForFreshLoad")), /signOut|fetch\(|removeItem|\.clear\(/);

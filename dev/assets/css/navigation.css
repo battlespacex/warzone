@@ -239,6 +239,97 @@ body.is-app-active .wz-dock {
     display: none;
 }
 
+.wz-dock:has(.wz-widget-manager) {
+    display: flex;
+    align-items: center;
+    gap: var(--wz-widget-manager-gap);
+    pointer-events: none;
+}
+
+.wz-dock :is(button, .wz-widget-manager__panel, .wz-widget-focus-status, .wz-widget-aoi-status) {
+    pointer-events: auto;
+}
+
+.wz-widget-manager__panel,
+.wz-widget-dock-status {
+    position: absolute;
+    bottom: calc(100% + var(--wz-widget-manager-gap));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(var(--wz-widget-manager-width), calc(100vw - 2rem));
+}
+
+.wz-widget-manager__panel {
+    z-index: 1;
+    max-height: min(60vh, calc(100dvh - var(--wz-hud-dock-clearance)));
+    overflow: auto;
+    background: var(--color-bg-header, #171b24);
+    border: 1px solid currentColor;
+    box-shadow: 0 .5rem 2rem #0009;
+}
+
+.wz-widget-manager__panel .panel-head,
+.wz-widget-manager__actions,
+.wz-widget-focus-status,
+.wz-widget-aoi-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wz-widget-manager-gap);
+    padding: var(--wz-widget-manager-gap);
+}
+
+.wz-widget-manager__panel .panel-head {
+    justify-content: space-between;
+}
+
+.wz-widget-manager__list {
+    list-style: none;
+    padding: 0 var(--wz-widget-manager-gap);
+}
+
+.wz-widget-manager__list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--wz-widget-manager-gap);
+    padding-block: var(--wz-widget-manager-gap);
+    border-top: 1px solid #ffffff30;
+}
+
+.wz-widget-manager__list [data-managed-mode] {
+    display: block;
+}
+
+.wz-widget-manager__layers {
+    grid-column: 1 / -1;
+    list-style: none;
+    padding: 0;
+}
+
+.wz-widget-manager__layers li {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--wz-widget-manager-gap);
+}
+
+.wz-widget-focus-status,
+.wz-widget-aoi-status {
+    width: fit-content;
+    max-width: 100%;
+    margin: var(--wz-widget-manager-gap) auto 0;
+    background: var(--color-bg-header, #171b24);
+}
+
+:is(.wz-widget-manager, .wz-widget-dock-status) [hidden] {
+    display: none;
+}
+
+:is(.wz-widget-manager, .wz-widget-dock-status) button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
 .wz-dock__mobile-actions,
 .wz-mobile-dock-backdrop,
 .wz-mobile-dock-menu {

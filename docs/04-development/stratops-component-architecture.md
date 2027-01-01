@@ -108,3 +108,49 @@ Phase 2 source changes are in `dev/pages/index.html`, the `map-details.html`, `p
 
 The selected regression suite passed 169 of 192 checks. The failure list contains the 22 Phase 1 baseline failures and the status-feed fallback check that also failed intermittently during Phase 1. The targeted hierarchy and popup suite passed all five checks. Windows denied the browser renderer access, so interactive stacking, globe hit testing and visual parity still require browser verification.
 
+## Phase 3 widget presentation
+
+The dock’s Widgets control opens the manager defined in `dev/partials/nav.html`. The manager displays each widget’s presentation mode and separately reports the enabled state of its map layers. Bring forward selects an expanded widget in the existing widget stack. Restore and Open activate the widget and move keyboard focus to it. Minimize all uses the same transition as the individual header buttons. Reset positions clears saved drag coordinates and reapplies the original placement.
+
+| Widget | Existing layer or shared surface |
+| --- | --- |
+| Aircraft Tracker, Naval Tracker and Orbital Satellite Intel | `aircraft`, `naval` and `orbital-assets`. The compact dock status restores the associated widget or invokes its existing Unfocus action. |
+| Cyber Status and Airspace Status | `cyber` and `airspace`. Source reports retain surviving open disclosures and scroll position when refreshed. |
+| GNSS Interference | `gnss`. The legend retains the hexagon checkbox, severity filter and observation period. |
+| AOI Intelligence | `aoi`. Clear AOI and Exit AOI are explicit actions. The dock provides them while the widget is dismissed, and Escape retains its existing drawing behavior. |
+| Strike Counter and Theater Intelligence, Escalation Meter | Existing aggregate panels. Their display continues to follow the operational scope. |
+| Intel Wire | The existing feed and article reader. Country and time filters, pagination and expanded item controls stay with the feed. |
+| Map Layers | The existing slide-out pane. Its transition still syncs the globe viewport. |
+| Published Notices | A shared list for Aviation NOTAM, Airspace/TFR, Naval Warnings and Military Exercise Areas. Its map-anchored detail has an independent mount and lifetime. |
+
+`warzone-widget-presentation.js` owns `expanded`, `minimized` and `closed`. It reads the legacy dock and pane preferences and stores the new modes, drag positions and Intel Wire size in `wz_widget_presentation`. A fresh compact layout starts with widgets closed. Saved preferences take precedence, and position clamping for the current viewport leaves the saved drag coordinates intact. The presentation record contains UI preferences only. Existing feature flags and the app entry gate still control access to their surfaces.
+
+Register an ordinary panel with `data-widget-id` and keep its feature classes. `data-panel-collapse` minimizes the panel, and `data-widget-close` closes it. Map Layers connects its existing `data-map-layers-close` button through the same controller. Minimized and closed panels remain mounted and inert. `.wz-widget--front` uses the existing upper widget priority in `root.css`, below the navigation and modal bands. `warzone-widget-manager.js` binds the editable manager, independent layer indicators and compact focus controls.
+
+Layer changes, region changes, resize and provider refreshes keep the stored mode. Tracker rows, orbital filters, status reports and Intel Wire defer hidden DOM work where their existing lifecycle permits. Map rendering, source refresh and notification work continue on their existing schedules. Published Notices keeps the list shell and selected filters across dismissal. Restoring the list displays its latest available content, and the detail popup can be closed independently. The injected `minimizeOnFocus` policy provides a future layout hook and defaults to keeping the user’s current presentation.
+
+### Phase 3 changed files
+
+| Area | Files |
+| --- | --- |
+| Shared presentation | `warzone-widget-presentation.js`, `warzone-widget-manager.js`, `warzone-boot.js`, `essential.js`, `stratops-feature-config.js` |
+| Feature controllers | `warzone-aoi-lens.js`, `warzone-gnss.js`, `warzone-layers.js`, `warzone-live-naval.js`, `warzone-mil-sats.js`, `warzone-notices.js` |
+| Editable partials | `nav.html`, `widgets.html`, `notice-templates.html` |
+| Styles | `root.css`, `navigation.css`, `warzone-components.css` |
+| Regression coverage | `stratops-widget-presentation.test.js`, `component-template-fixture.js`, `geospatial-notice-lifecycle.test.js`, `intel-wire-refresh.test.js`, `notices-dragging.test.js`, `optional-notice-startup.test.js`, `regional-status-country-rows.test.js`, `startup-layer-state.test.js` |
+
+### Phase 3 integration points
+
+- `createWidgetPresentation` owns registration, rendering, placement, persistence and the `minimizeAll` action. `bindWidgetManager` connects the store to the dock, focus actions and layer indications. The DOM-ready handler in `warzone-boot.js` registers the static panels and adapts Map Layers through `bindMapLayersPane` and `setMapLayersPaneOpen`.
+- `essential.js` integrates the store in `bindAircraftMovementsWidget`, `renderAircraftMovementsWidget`, `renderCountryStatus`, `renderStatusFeedRows`, `createStatusReport`, `bindIntelWirePanelLifecycle`, `isIntelWirePanelActive`, `bindFeedControls`, `positionExpandedFeedPanel`, `initDeferredNoticeLayers` and `bindFloatingPanel`. `syncIdleSceneState` and the existing layer listener keep Orbital layer updates independent.
+- `notifyChange` in `warzone-layers.js` publishes layer changes. `setLegendVisible` in `warzone-gnss.js` updates the demo tag and dataset status. `renderNavalTrackerWidget` defers hidden card rendering after its existing data cleanup. Orbital uses `initWarzoneMilSats`, `updateControlsOptions`, `ensureControls` and `unfocusWarzoneMilSats` for the presentation and focus integration.
+- `initWarzoneAoiLens`, `activate`, `activateEnabledAoi`, `clearAoi`, `close`, `closeEnabledAoi`, `onKeyDown` and `renderSummary` keep AOI actions and scan output independent of dismissal. `initNoticeLayers` registers the list through `mountList`, renders it through `showList` and `showState`, and uses `mountPopup` and `dismissDetails` for the separate detail lifecycle.
+
+### Phase 3 verification
+
+The isolated production build and compiled-page HTTP smoke passed after the final compact-startup and dock icon changes. The compiled page contained all twelve manager entries, the configured dock icon and unique IDs. The generated widget, navigation and notice partials matched their sources byte for byte.
+
+The final regression run passed 149 of 169 checks. It reproduced the failures from the comparable Phase 2 run, which passed 143 of 162 checks, and the intermittent status-feed fallback failure that was also reproduced separately on Phase 2. The focused checks exercised migrated and saved modes, compact startup, resize, independent layer indicators, minimize, restore, close, stacking order, filters and scroll, AOI, and the Intel Wire and notice detail lifecycles. A supplemental DOM check exercised opening the manager, Escape, keyboard focus transfer, and delegation to the existing Aircraft, Naval and Orbital Unfocus actions.
+
+Windows denied Playwright permission to launch Chrome. Live globe hit testing, focus and camera transitions, visual stacking, touch interaction and authenticated onboarding still require browser verification.
+

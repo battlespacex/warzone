@@ -8772,6 +8772,36 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-naval-focus-panel { z-index: var(--z-popup-naval); }
 .wz-naval-country__menu { z-index: var(--z-menu-naval-country); }
 #warzone-notice-panel { z-index: var(--z-panel-notices); }
+
+.warzone-ui-layer :is(.warzone-panel, #warzone-notice-panel).wz-widget--front {
+    z-index: var(--z-widget-front);
+}
+
+.warzone-ui-layer [data-widget-presentation]:is([inert], .wz-is-hidden),
+.warzone-ui-layer [data-widget-presentation]:is([inert], .wz-is-hidden) * {
+    pointer-events: none !important;
+}
+
+.warzone-ui-layer [data-widget-presentation]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.wz-map-layers-pane__head .panel-actions {
+    margin-inline-start: auto;
+}
+
+.warzone-widget--orbital .wz-orbital-mobile-close[data-widget-close] {
+    display: inline-flex;
+}
+
+.wz-orbital-widget__layer-off {
+    margin: var(--wz-widget-manager-gap);
+}
+
+#wz-orbital-panel:not(:empty) + .wz-orbital-widget__layer-off {
+    display: none;
+}
 #wz-intro-modal { --modal-stack-z: var(--z-modal-entry); }
 #wz-login-modal { --modal-stack-z: var(--z-modal-authentication); }
 #wz-region-modal { --modal-stack-z: var(--z-modal-region); }

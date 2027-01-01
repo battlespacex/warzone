@@ -95,6 +95,18 @@ class FixtureNode {
     }
 
     removeAttribute(name) { delete this.attributes[name]; delete this[name]; }
+    hasAttribute(name) { return this.getAttribute(name) !== null; }
+    closest(selector) {
+        const selectors = selector.split(",").map(value => value.trim());
+        for (let node = this; node; node = node.parentNode) {
+            if (selectors.some(value => matches(node, value))) return node;
+        }
+        return null;
+    }
+    contains(node) {
+        for (let current = node; current; current = current.parentNode) if (current === this) return true;
+        return false;
+    }
     appendChild(node) { this.append(node); return node; }
     removeChild(node) { if (node.parentNode === this) node.remove(); return node; }
     append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
@@ -122,6 +134,7 @@ class FixtureNode {
         this.parentNode = null;
     }
     addEventListener(type, listener) { this.listeners.set(type, listener); }
+    removeEventListener(type, listener) { if (this.listeners.get(type) === listener) this.listeners.delete(type); }
     getBoundingClientRect() { return { width: 200, height: 140 }; }
     querySelectorAll(selector) {
         const chain = selector.split(/ (?![^\[]*\])/);
@@ -157,9 +170,10 @@ function toFixtureNode(node) {
     return fixture;
 }
 
-export function createComponentDocument() {
+export function createComponentDocument(html = "") {
     const templates = new Map([...readComponentTemplates("component-templates"), ...readComponentTemplates("notice-templates")]);
     const body = new FixtureNode("body");
+    body.append(...parseDocument(html).children.filter(node => node.type === "tag").map(toFixtureNode));
     return {
         body,
         createElement: tag => new FixtureNode(tag),

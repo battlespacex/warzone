@@ -2,6 +2,7 @@ import { cloneNoticeTemplate, noticeField, noticeAction, setNoticeButtonLabel } 
 import * as Cesium from 'cesium';
 import { groundPriority, readRenderPriority } from './warzone-render-priority.js';
 import { onLayerChange, isLayerEnabled } from './warzone-layers.js';
+import { widgetPresentation } from './warzone-widget-presentation.js';
 import { NOTICE_LAYERS, correlateObservation, matchesNoticeLayers, noticeGeometryParts, noticeGeometryPoints, noticeStatus, nextNoticeBoundary, noticeGeometryClassification } from '../../../apps/shared/geospatial-notices.js';
 import { getAllLiveTrackSnapshots } from './warzone-live-airforce.js';
 import { getAllNavalSnapshots } from './warzone-live-naval.js';
@@ -18,19 +19,19 @@ export function placeNoticePreview(x, y, width, height, bounds, gap, obstacles =
         top: y - gap - height >= bounds.top ? y - gap - height : y + gap + height <= bounds.bottom ? y + gap : top
     };
 }
-export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () => true, showOnInit = true, loadCapture = () => import(/* webpackChunkName: "warzone-notice-capture" */ './warzone-notice-capture.js') } = {}) {
+export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () => true, presentation = widgetPresentation, loadCapture = () => import(/* webpackChunkName: "warzone-notice-capture" */ './warzone-notice-capture.js') } = {}) {
     if (!viewer || owner?.viewer === viewer) return; owner?.dispose();
     let source = null, handler = null, timer = null, controller = null, panel = null, selected = null, generation = 0, frame = 0;
     const records = new Map();
     let pageRecords = [];
     const renderKeys = new Map();
     let panelKey = '', retryFailures = 0, scopePending = false, scopeTimer = 0, requestKey = '', pointerHeld = false, wheelActive = false, wheelTimer = 0, scenePending = null;
-    let widgetRequested = showOnInit;
+    let listPanel = null, listKey = '', listView = null;
+    let unregisterList = null, disposeListDrag = null;
     let terminalState = false;
-    let disposeDrag = null, noticePosition = null;
     let noticeFocus = null, focusButton = null;
     let previewMode = false, previewLeader = null, previewTimer = 0, expiryTimer = 0, captureSequence = 0, cancelCapture = null;
-    let mainWidget = null, removePopupTracking = null, popupLayout = '', edgeArmed = false, popupOffset = { x: 16, y: -18 }, popupView = null, popupMeasure = '', popupSize = '', lastAnchor = null;
+    let removePopupTracking = null, popupLayout = '', edgeArmed = false, popupOffset = { x: 16, y: -18 }, popupView = null, popupMeasure = '', popupSize = '', lastAnchor = null;
     let popupSide = null, popupTopOffset = null;
     const fading = new Map();
     const markerImages = new Map();
@@ -70,6 +71,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function unfocusNotice({ restore = true } = {}) {
         const previous = noticeFocus; noticeFocus = null;
         if (focusButton) setNoticeButtonLabel(focusButton, focusButton.getAttribute('data-focus-label'));
+        if (previous) syncListUnfocus();
         if (!restore || !previous || viewer.trackedEntity || getAssetFocusController().getState().assetId) return;
         viewer.camera.cancelFlight?.();
         viewer.camera.flyTo({ destination: previous.view.position, orientation: { direction: previous.view.direction, up: previous.view.up }, endTransform: Cesium.Matrix4.IDENTITY, duration: 1 });
@@ -87,6 +89,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         noticeFocus = { id: n.id, view };
         camera.cancelFlight?.(); camera.flyToBoundingSphere(sphere, { duration: 1 });
         if (focusButton) setNoticeButtonLabel(focusButton, focusButton.getAttribute('data-unfocus-label'));
+        syncListUnfocus();
     }
     // Cached presentation tokens: never parse CSS inside the render loop.
     function readStyle() {
@@ -225,7 +228,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function compactPreview(n, entity, position) {
         if (!n) return; const key = 'preview:' + JSON.stringify([n.id, n.title, n.activityType, n.region, n.fir, currentStatus(n), n.effectiveUntil]);
         if (previewMode && panel && panelKey === key) { selected.notice = n; selected.signature = JSON.stringify(n); return; }
-        widgetRequested = true; mountPanel(n.title || n.sourceId, true); panelKey = key; detailOpen = true; previewMode = true; selectAnchor(n); panel.className = 'wz-popup wz-notice-popup wz-notice-preview';
+        mountPopup(n.title || n.sourceId); panelKey = key; detailOpen = true; previewMode = true; selectAnchor(n); panel.className = 'wz-popup wz-notice-popup wz-notice-preview';
         const body = panel.querySelector('.wz-widget-body'); body.querySelector('ul').hidden = true;
         const view = cloneNoticeTemplate('preview');
         noticeField(view, 'category').textContent = n.activityType || n.noticeType;
@@ -249,7 +252,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             if (['live', 'active', 'upcoming'].includes(viewStatus) && ['expired', 'cancelled', 'superseded'].includes(status)) { if (noticeFocus?.id === id) unfocusNotice(); removeNoticeEntities(id); records.delete(id); renderKeys.delete(id); changed = true; continue; }
             next = Math.min(next, nextNoticeBoundary(n));
         }
-        if (changed) { pageRecords = pageRecords.filter(n => records.has(n.id)); panelKey = ''; if (!detailOpen) showList(); viewer.scene.requestRender(); }
+        if (changed) { pageRecords = pageRecords.filter(n => records.has(n.id)); listKey = ''; showList(); viewer.scene.requestRender(); }
         if (Number.isFinite(next)) expiryTimer = setTimeout(scheduleExpiry, Math.min(2147483647, Math.max(1, next - Date.now() + 1)));
     }
     let viewStatus = 'live', militaryOnly = false, offset = 0, total = 0;
@@ -264,19 +267,22 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function close(fade = true) {
         popupResize?.disconnect(); popupResize = null;
         restoreHighlight();
-        removePopupTracking?.(); removePopupTracking = null; disposeDrag?.(); disposeDrag = null;
+        removePopupTracking?.(); removePopupTracking = null;
         removePanel(panel, fade && detailOpen && active()); panel = null;
-        if (mainWidget) { mainWidget.disposeDrag?.(); mainWidget.panel.remove(); mainWidget = null; }
         selected = null; focusButton = null; detailOpen = false; previewMode = false; previewLeader?.remove(); previewLeader = null; panelKey = ''; popupLayout = ''; edgeArmed = false;
     }
     function dismissDetails() {
-        const saved = mainWidget; mainWidget = null; close();
-        if (saved && active() && widgetRequested) {
-            panel = saved.panel; panelKey = saved.key; disposeDrag = saved.disposeDrag; panel.inert = false; panel.style.opacity = '1'; panel.style.pointerEvents = ''; panel.setAttribute('aria-hidden', 'false');
-            const controls = panel.querySelector('.wz-notice-controls'), unfocus = noticeAction(controls, 'unfocus');
-            if (noticeFocus && !unfocus) { const button = cloneNoticeTemplate('unfocus'); button.onclick = () => { unfocusNotice(); button.remove(); }; controls.append(button); } else if (!noticeFocus) unfocus?.remove();
-        }
-        else { saved?.disposeDrag?.(); saved?.panel.remove(); if (widgetRequested && active()) showList(); }
+        close();
+        syncListUnfocus();
+    }
+    function syncListUnfocus() {
+        const controls = listPanel?.querySelector('.wz-notice-controls');
+        if (!controls) return;
+        const unfocus = noticeAction(controls, 'unfocus');
+        if (noticeFocus && !unfocus) controls.append(cloneNoticeTemplate('unfocus'));
+        const button = noticeAction(controls, 'unfocus');
+        if (noticeFocus && button) button.onclick = () => unfocusNotice();
+        else button?.remove();
     }
     function restoreHighlight() { const entity = selected?.entity; if (entity?.billboard) entity.billboard.scale = 1; if (entity?.polyline) entity.polyline.material = entity.__noticeColor || style.line; if (entity?.ellipse) entity.ellipse.outlineColor = style.line; }
     function selectAnchor(n) {
@@ -332,31 +338,69 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (compact) compactPreview(next, entity); else details(next, entity);
         body.scrollTop = scroll; if (!compact) body.querySelector('details').open = expanded;
     }
-    function mountPanel(title, popup = false) {
-        if (popup && detailOpen && panel) {
+    function mountPopup(title) {
+        if (panel) {
             panel.querySelector('.wz-widget-body').replaceChildren(...cloneNoticeTemplate('body').children);
-            panel.querySelector('h3').textContent = title; return;
+        } else {
+            panel = cloneNoticeTemplate('panel');
+            panel.id = 'warzone-notice-popup';
+            panel.className = 'wz-popup';
+            noticeAction(panel, 'close').onclick = dismissDetails;
+            for (const type of ['pointerdown', 'click', 'dblclick', 'wheel']) {
+                panel.addEventListener?.(type, event => event.stopPropagation());
+            }
+            document.body.append(panel);
+            positionDefaultPanel(panel);
         }
-        if (popup && panel) { mainWidget = { panel, key: panelKey, disposeDrag }; panel.inert = true; panel.style.opacity = '0'; panel.style.pointerEvents = 'none'; panel.setAttribute('aria-hidden', 'true'); disposeDrag = null; panel = null; }
-        else if (!popup) close();
-        panel = cloneNoticeTemplate('panel'); panel.id = popup ? 'warzone-notice-popup' : 'warzone-notice-panel';
-        if (popup) panel.className = 'wz-popup';
-        noticeAction(panel, 'close').onclick = () => { if (detailOpen) dismissDetails(); else { widgetRequested = false; close(); } }; panel.querySelector('h3').textContent = title;
-        panel.setAttribute('tabindex', '-1'); document.body.append(panel);
-        const width = panel.offsetWidth || 448, height = panel.offsetHeight || 260;
-        const maxLeft = Math.max(0, (window.innerWidth || 1024) - width), maxTop = Math.max(0, (window.innerHeight || 768) - height);
-        panel.style.left = Math.max(0, Math.min(noticePosition?.left ?? maxLeft - 16, maxLeft)) + 'px';
-        panel.style.top = Math.max(0, Math.min(noticePosition?.top ?? 100, maxTop)) + 'px';
-        if (popup) { for (const type of ['pointerdown', 'click', 'dblclick', 'wheel']) panel.addEventListener?.(type, event => event.stopPropagation()); return; }
-        disposeDrag = bindFloatingPanel?.(panel, { headerSelector: '.wz-widget-header', fixed: true, onPosition: position => { noticePosition = position; } });
-        const collapse = cloneNoticeTemplate('collapse');
-        collapse.onclick = () => { const body = panel?.querySelector('.wz-widget-body'); if (body) { body.hidden = !body.hidden; collapse.setAttribute('aria-expanded', String(!body.hidden)); collapse.setAttribute('aria-label', collapse.getAttribute(body.hidden ? 'data-expand-label' : 'data-collapse-label')); } };
-        panel.querySelector('.wz-widget-header-actions').append(collapse);
+        panel.querySelector('h3').textContent = title;
     }
-    function showState(title, message) { if (!widgetRequested || detailOpen) return; const key = title + '|' + message; if (panel && panelKey === key) return; mountPanel(title); panelKey = key; panel.querySelector('ul').hidden = true; const p = cloneNoticeTemplate('state'); p.textContent = message; panel.querySelector('.wz-widget-body').append(p); }
+    function positionDefaultPanel(element) {
+        const maxLeft = Math.max(0, (window.innerWidth || 1024) - (element.offsetWidth || 448));
+        const maxTop = Math.max(0, (window.innerHeight || 768) - (element.offsetHeight || 260));
+        element.style.left = Math.max(0, maxLeft - 16) + 'px';
+        element.style.top = Math.min(100, maxTop) + 'px';
+        element.style.right = '';
+        element.style.bottom = '';
+    }
+    function mountList(title) {
+        if (!listPanel) {
+            listPanel = cloneNoticeTemplate('panel');
+            listPanel.id = 'warzone-notice-panel';
+            listPanel.dataset.widgetId = 'notices';
+            listPanel.setAttribute('role', 'region');
+            listPanel.setAttribute('aria-label', 'Published Notices');
+            const closeButton = noticeAction(listPanel, 'close');
+            closeButton.setAttribute('data-widget-close', '');
+            closeButton.setAttribute('aria-label', 'Close Published Notices');
+            listPanel.querySelector('.wz-widget-header-actions').append(cloneNoticeTemplate('collapse'));
+            const host = document.querySelector?.('.warzone-ui-layer') || document.body;
+            host.append(listPanel);
+            unregisterList = presentation.register('notices', listPanel, {
+                defaultPosition: () => positionDefaultPanel(listPanel),
+                returnFocus: () => document.querySelector?.('[data-widget-manager-toggle]')?.focus(),
+            });
+            disposeListDrag = bindFloatingPanel?.(listPanel, { headerSelector: '.wz-widget-header', fixed: true });
+        } else {
+            listPanel.querySelector('.wz-widget-body').replaceChildren(...cloneNoticeTemplate('body').children);
+        }
+        listPanel.querySelector('h3').textContent = title;
+        return listPanel.querySelector('.wz-widget-body');
+    }
+    function showState(title, message) {
+        listView = { title, message };
+        if (presentation.get('notices') !== 'expanded') return;
+        const key = title + '|' + message;
+        if (listPanel && listKey === key) return;
+        const body = mountList(title);
+        listKey = key;
+        body.querySelector('ul').hidden = true;
+        const status = cloneNoticeTemplate('state');
+        status.textContent = message;
+        body.append(status);
+    }
     function details(n, entity, position) {
         if (panel) { panel.style.minWidth = ''; panel.style.maxWidth = ''; panel.style.maxHeight = ''; }
-        if (!n?.id) return; widgetRequested = true; mountPanel(n.title || n.sourceId, true); detailOpen = true; previewMode = false; panel.className = 'wz-popup wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
+        if (!n?.id) return; mountPopup(n.title || n.sourceId); detailOpen = true; previewMode = false; panel.className = 'wz-popup wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
 
         const body = panel.querySelector('.wz-widget-body'), view = cloneNoticeTemplate('popup');
         body.querySelector('ul').remove();
@@ -432,16 +476,18 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     let noticeFeedState = null;
 
     function showList(message = 'Published notices') {
-        if (!widgetRequested || detailOpen) return;
+        listView = { message };
+        if (presentation.get('notices') !== 'expanded') return;
         const key = JSON.stringify([message, viewStatus, militaryOnly, offset, total, noticeFeedState, pageRecords.map(n => n.id), [...records.values()].map(n => [n.id, n.sourceId, n.status, Boolean(n.geometry)])]);
-        if (panel && panelKey === key) return;
+        if (listPanel && listKey === key) return;
         const heading = message === 'Published notices' && pageRecords.length
             ? `${pageRecords.length}${total > pageRecords.length ? ' of ' + total : ''} Notices`
             : message;
 
-        mountPanel(heading);
-        panelKey = key;
-        const body = panel.querySelector('.wz-widget-body'); body.querySelector('ul').hidden = true;
+        const scroll = listPanel?.querySelector('.wz-widget-body').scrollTop || 0;
+        const body = mountList(heading);
+        listKey = key;
+        body.querySelector('ul').hidden = true;
         const view = cloneNoticeTemplate('list'), geometrySummary = noticeField(view, 'summary');
         const feedStatus = noticeField(view, 'feed-status');
         const feedBadge = noticeField(view, 'feed-badge');
@@ -463,7 +509,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         }
         geometrySummary.textContent = `Area notices: ${[...records.values()].filter(n => ['Polygon', 'MultiPolygon'].includes(n.geometry?.type) || n.metadata?.radiusSource === 'published' || n.metadata?.corridorWidthMeters).length} · Location-only notices: ${[...records.values()].filter(n => n.geometry?.type === 'Point' && n.metadata?.radiusSource !== 'published').length}`;
         const controls = view.querySelector('.wz-notice-controls'), cards = view.querySelector('.wz-notice-cards'); body.append(...view.children);
-        if (noticeFocus) { const unfocus = noticeAction(controls, 'unfocus'); unfocus.onclick = () => { unfocusNotice(); panelKey = ''; showList(); }; } else noticeAction(controls, 'unfocus').remove();
+        syncListUnfocus();
         const status = noticeAction(controls, 'status'); status.value = viewStatus;
         status.onchange = () => { viewStatus = status.value; offset = 0; void refresh(); };
         const coverage = noticeAction(controls, 'coverage'); setNoticeButtonLabel(coverage, coverage.getAttribute(militaryOnly ? 'data-military-label' : 'data-all-label')); coverage.onclick = () => { militaryOnly = !militaryOnly; offset = 0; void refresh(); };
@@ -487,6 +533,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             const button = noticeAction(card, 'view'); button.onclick = () => details(records.get(n.id) || n, source?.entities.getById(n.id));
             cards.append(card);
         }
+        body.scrollTop = scroll;
     }
     function clear() { pageRecords = []; clearNoticeHover(); markerImages.clear(); for (const [element, animation] of fading) { animation.cancel(); element.remove(); } fading.clear(); ++captureSequence; cancelCapture?.(); cancelCapture = null; clearTimeout(previewTimer); previewTimer = 0; clearTimeout(expiryTimer); expiryTimer = 0; entityIds.clear(); unfocusNotice(); generation++; controller?.abort(); controller = null; requestKey = ''; scenePending = null; clearTimeout(wheelTimer); wheelTimer = 0; wheelActive = false; if (frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = null; clearTimeout(scopeTimer); scopeTimer = 0; scopePending = false; handler?.destroy(); handler = null; close(false); if (source) { viewer.dataSources.remove(source, true); viewer.scene.requestRender(); } source = null; records.clear(); renderKeys.clear(); }
     const interactionBusy = () => pointerHeld || wheelActive;
@@ -498,7 +545,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         clearTimeout(timer); timer = null; controller?.abort(); controller = new AbortController(); requestKey = key; const current = ++generation;
         let pollDelay = 60000;
         if (frame) cancelAnimationFrame(frame); frame = 0;
-        if (!source && !panel) showState('Loading notices', 'Retrieving published notices for the selected area.');
+        if (!source && !listView) showState('Loading notices', 'Retrieving published notices for the selected area.');
         try {
             const base = window.__stratopsConfig?.apiBase || ((typeof STRATOPS_API_BASE_URL === 'string' && STRATOPS_API_BASE_URL) || 'https://api.battlespacex.com');
             const response = await fetch(base.replace(/\/$/, '') + '/notices?' + query, { signal: controller.signal }); if (!response.ok) { const error = Error('Notice feed unavailable'); error.status = response.status; throw error; } const data = await response.json(); if (current !== generation) return;
@@ -536,13 +583,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
                     partial: Boolean(data.partial)
                 };
 
-                if (!selected) {
-                    if (!notices.length) {
-                        showList('No notices in selected area');
-                    } else {
-                        showList();
-                    }
-                }
+                showList(notices.length ? 'Published notices' : 'No notices in selected area');
                 scheduleExpiry();
             }; queueSceneWork(apply);
         } catch (error) { if (error.name !== 'AbortError' && current === generation) { terminalState = [401, 403, 404].includes(error.status); pollDelay = terminalState ? null : Math.min(300000, 60000 * 2 ** retryFailures++); showState([401, 403].includes(error.status) ? 'Notice access denied' : 'Provider temporarily unavailable', `Notice request failed${error.status ? ' (HTTP ' + error.status + ')' : ''}. Existing trackers remain independent.`); } }
@@ -553,15 +594,25 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             // Disabling one notice category must unload it immediately, even if the next request stalls.
             pageRecords = pageRecords.filter(matches);
             for (const [id, n] of records) if (!matches(n)) { if (noticeFocus?.id === id) unfocusNotice(); removeNoticeEntities(id); records.delete(id); renderKeys.delete(id); }
-            if (!panel && widgetRequested) showList('Loading notices');
+            if (!source && (!listView || listView.title === 'Published Notices')) {
+                showState('Loading notices', 'Retrieving published notices for the selected area.');
+            }
             viewer.scene.requestRender(); retryFailures = 0; void refresh();
-        } else clear();
+        } else {
+            clear();
+            showState('Published Notices', 'Enable a notice layer in Map Layers to view notices.');
+        }
     }
-    const unsubscribe = onLayerChange((id) => { if (id === '*' || NOTICE_LAYERS.includes(id)) { const next = NOTICE_LAYERS.filter(isLayerEnabled).join(','); if (next !== layerKey || (id !== '*' && isLayerEnabled(id))) { widgetRequested = active(); terminalState = false; layerKey = next; if (detailOpen && (!active() || !matches(selected.notice))) dismissDetails(); } sync(); } });
+    const unsubscribe = onLayerChange((id) => { if (id === '*' || NOTICE_LAYERS.includes(id)) { const next = NOTICE_LAYERS.filter(isLayerEnabled).join(','); if (next !== layerKey || (id !== '*' && isLayerEnabled(id))) { terminalState = false; layerKey = next; if (detailOpen && (!active() || !matches(selected.notice))) dismissDetails(); } sync(); } });
+    const unsubscribePresentation = presentation.subscribe((id, mode) => {
+        if (id !== 'notices' || mode !== 'expanded') return;
+        if (listView?.title) showState(listView.title, listView.message);
+        else showList(listView?.message);
+    });
     function resumeScope() { clearTimeout(scopeTimer); scopeTimer = 0; if (interactionBusy()) return; if (scenePending) queueSceneWork(scenePending); if (scopePending && active() && canRefresh()) { scopePending = false; void refresh(); } }
     const unsubscribeRegion = onRegionChange(() => { if (detailOpen) dismissDetails(); unfocusNotice({ restore: false }); if (!active() || terminalState) return; generation++; controller?.abort(); controller = null; scenePending = null; if (frame) cancelAnimationFrame(frame); frame = 0; clearTimeout(timer); timer = null; clearTimeout(scopeTimer); offset = 0; scopePending = true; scopeTimer = setTimeout(resumeScope, 0); });
     function dismiss(event) { if (event.type === 'pointerdown' && event.target === viewer.scene.canvas) pointerHeld = true; }
-    function yieldFocus() { if (viewer.trackedEntity || getAssetFocusController().getState().assetId) { const hadFocus = Boolean(noticeFocus); unfocusNotice({ restore: false }); if (hadFocus && !detailOpen && panel) { close(); showList(); } } }
+    function yieldFocus() { if (viewer.trackedEntity || getAssetFocusController().getState().assetId) unfocusNotice({ restore: false }); }
     function releasePointer() { pointerHeld = false; resumeScope(); }
     function wheel(event) { if (event.target !== viewer.scene.canvas || !active()) return; wheelActive = true; clearTimeout(wheelTimer); wheelTimer = setTimeout(() => { wheelTimer = 0; wheelActive = false; resumeScope(); }, 120); }
     function restyle() { const next = readStyle(); if (JSON.stringify(next) === JSON.stringify(style)) return; style = next; markerImages.clear(); popupView = null; popupMeasure = ""; for (const n of records.values()) { const entity = source?.entities.getById(n.id); if (!entity) continue; applyNoticeGraphics(n); renderKeys.set(n.id, renderKey(n)); } viewer.scene.requestRender(); }
@@ -585,6 +636,6 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     document.addEventListener('wz:notice-style-refresh', restyle);
     document.addEventListener('wz:region-camera-settled', resumeScope);
     const removeMoveEnd = viewer.camera?.moveEnd?.addEventListener?.(resumeScope);
-    owner = { viewer, dispose() { if (window.__stratopsNoticeDiagnostics === readDiagnostics) delete window.__stratopsNoticeDiagnostics; styleObserver?.disconnect(); if (styleFrame) cancelAnimationFrame(styleFrame); document.removeEventListener('load', stylesheetLoaded, true); clear(); unsubscribe?.(); unsubscribeRegion?.(); document.removeEventListener('pointerdown', dismiss); document.removeEventListener('wz:asset-focus-changed', yieldFocus); document.removeEventListener('pointerup', releasePointer); document.removeEventListener('pointercancel', releasePointer); document.removeEventListener('wheel', wheel); window.removeEventListener?.('blur', releasePointer); document.removeEventListener('keydown', dismiss); window.removeEventListener?.('resize', restyle); document.removeEventListener('wz:notice-style-refresh', restyle); document.removeEventListener('wz:region-camera-settled', resumeScope); removeMoveEnd?.(); } }; sync();
+    owner = { viewer, dispose() { if (window.__stratopsNoticeDiagnostics === readDiagnostics) delete window.__stratopsNoticeDiagnostics; styleObserver?.disconnect(); if (styleFrame) cancelAnimationFrame(styleFrame); document.removeEventListener('load', stylesheetLoaded, true); clear(); unregisterList?.(); disposeListDrag?.(); listPanel?.remove(); unsubscribePresentation(); unsubscribe?.(); unsubscribeRegion?.(); document.removeEventListener('pointerdown', dismiss); document.removeEventListener('wz:asset-focus-changed', yieldFocus); document.removeEventListener('pointerup', releasePointer); document.removeEventListener('pointercancel', releasePointer); document.removeEventListener('wheel', wheel); window.removeEventListener?.('blur', releasePointer); document.removeEventListener('keydown', dismiss); window.removeEventListener?.('resize', restyle); document.removeEventListener('wz:notice-style-refresh', restyle); document.removeEventListener('wz:region-camera-settled', resumeScope); removeMoveEnd?.(); } }; sync();
 }
 export function disposeNoticeLayers() { owner?.dispose(); owner = null; }

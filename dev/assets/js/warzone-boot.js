@@ -5,7 +5,9 @@ import {
     getStratOpsWidgetFeaturePath,
     isStratOpsFeatureEnabled,
 } from "./stratops-feature-config.js";
-import { restoreLayerStateForStartup } from "./warzone-layers.js";
+import { isLayerEnabled, onLayerChange, restoreLayerStateForStartup } from "./warzone-layers.js";
+import { widgetPresentation } from "./warzone-widget-presentation.js";
+import { bindWidgetManager } from "./warzone-widget-manager.js";
 
 let __siteLoaderHideTimer = 0;
 let __siteLoaderHardStopTimer = 0;
@@ -193,23 +195,6 @@ window.SiteLoader = {
     },
 };
 document.addEventListener("DOMContentLoaded", () => {
-    const WZ_WIDGET_KEY = "wz_widget_visibility";
-    const WZ_LAYER_KEY = "wz_layer_state";
-    const WZ_WIDGET_LAYOUT_VERSION_KEY = "wz_widget_layout_version";
-    const WZ_WIDGET_LAYOUT_VERSION = "2026-04-airspace-default-open";
-    const UI_ONLY_WIDGET_IDS = new Set();
-    const DEFAULT_WIDGET_VISIBILITY = {
-        counter: true,
-        layers: true,
-        escalation: true,
-        aircraft: false,
-        naval: false,
-        orbital: false,
-        feed: false,
-        airspace: true,
-        cyber: true,
-        aoi: false,
-    };
     const MAP_LAYERS_PANE_ID = "wz-map-layers-pane";
     function getMapLayersPane() {
         return document.getElementById(MAP_LAYERS_PANE_ID);
@@ -281,46 +266,35 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.setAttribute("aria-controls", MAP_LAYERS_PANE_ID);
         });
     }
-    function setMapLayersPaneOpen(open = false) {
-        if (!getMapLayersPane()) return;
-        document.body.classList.toggle("is-map-layers-open", Boolean(open));
+    function setMapLayersPaneOpen(open) {
+        const changed = open !== isMapLayersOpen();
+        document.body.classList.toggle("is-map-layers-open", open);
         syncMapLayersPaneUi();
-        syncWidgetChrome();
-        requestMapLayersResizeBurst(480);
+        if (changed) requestMapLayersResizeBurst(480);
     }
-    const MAP_LAYERS_PREFERENCE_KEY = "wz_map_layers_open";
-    function saveMapLayersPanePreference(open) {
-        try { localStorage.setItem(MAP_LAYERS_PREFERENCE_KEY, String(Boolean(open))); } catch { }
-    }
-    function toggleMapLayersPane() {
-        const open = !isMapLayersOpen();
-        setMapLayersPaneOpen(open);
-        saveMapLayersPanePreference(open);
-    }
-    function bindMapLayersPane() {
+    function bindMapLayersPane(returnFocus) {
         const pane = getMapLayersPane();
-        if (!pane || pane.dataset.paneBound === "true") return;
-        pane.dataset.paneBound = "true";
-        pane.querySelector("[data-map-layers-close]")?.addEventListener("click", () => {
-            setMapLayersPaneOpen(false);
-            saveMapLayersPanePreference(false);
+        if (!pane) return;
+        widgetPresentation.register("layers", pane, {
+            blocked: () => !document.body.classList.contains("is-app-active") || !isDockWidgetFeatureEnabled("layers"),
+            renderVisibility: setMapLayersPaneOpen,
+            returnFocus,
+        });
+        document.addEventListener("wz:app-entered", () => {
+            widgetPresentation.render("layers");
+            syncWidgetChrome();
         });
         document.addEventListener("keydown", (event) => {
-            if (event.key !== "Escape" || !isMapLayersOpen()) return;
-            const active = document.activeElement;
-            if (!active || !pane.contains(active)) return;
+            if (event.key !== "Escape" || !isMapLayersOpen() || !pane.contains(document.activeElement)) return;
             event.preventDefault();
-            setMapLayersPaneOpen(false);
-            saveMapLayersPanePreference(false);
+            widgetPresentation.set("layers", "closed");
+            returnFocus();
         });
         const globeEl = document.getElementById("warzone-globe");
         if (globeEl && typeof ResizeObserver === "function") {
-            const observer = new ResizeObserver(() => {
-                requestMapLayersResizeBurst(180);
-            });
+            const observer = new ResizeObserver(() => requestMapLayersResizeBurst(180));
             observer.observe(globeEl);
         }
-        syncMapLayersPaneUi();
     }
     function isMobileLayout() {
         return window.matchMedia("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches;
@@ -333,18 +307,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const path = getStratOpsDockWidgetFeaturePath(widgetId);
         return !path || isStratOpsFeatureEnabled(path);
     }
-    function getSavedLayerState() {
-        try {
-            return JSON.parse(localStorage.getItem(WZ_LAYER_KEY) || "{}");
-        } catch {
-            return {};
-        }
-    }
-    function isUiOnlyWidgetLayerEnabled(widgetId = "") {
-        if (!isWidgetFeatureEnabled(widgetId) || !isDockWidgetFeatureEnabled(widgetId)) return false;
-        if (!UI_ONLY_WIDGET_IDS.has(widgetId)) return true;
-        const layerState = getSavedLayerState();
-        return layerState[widgetId] !== false;
+    function isWidgetAvailable(widgetId) {
+        return isWidgetFeatureEnabled(widgetId) && isDockWidgetFeatureEnabled(widgetId);
     }
     function bindTabs(selector, panelSelector, attrName, panelAttrName) {
         const tabs = [...document.querySelectorAll(selector)];
@@ -906,42 +870,8 @@ document.addEventListener("DOMContentLoaded", () => {
             setMobileDockMenuOpen(false);
         }
     });
-    function getBackdrop() {
-        return document.getElementById("wz-widget-backdrop");
-    }
-    function updateBackdrop() {
-        if (!isMobileLayout()) return;
-        const backdrop = getBackdrop();
-        if (!backdrop) return;
-        const anyVisible = Array.from(document.querySelectorAll(".warzone-widget[data-widget-id]"))
-            .some((widget) => !widget.classList.contains("wz-is-hidden") && !widget.classList.contains("is-collapsed"));
-        backdrop.hidden = !anyVisible;
-    }
     function isWidgetVisible(widget) {
-        return !widget.classList.contains("wz-is-hidden");
-    }
-    function showWidget(widget) {
-        const content = widget.querySelector(".panel-content");
-        const collapseBtn = widget.querySelector("[data-panel-collapse]");
-        const icon = collapseBtn?.querySelector("span");
-        widget.classList.remove("is-collapsed");
-        if (collapseBtn) collapseBtn.setAttribute("aria-expanded", "true");
-        if (icon) {
-            icon.classList.remove("stratops-ico-close-1");
-            icon.classList.add("stratops-ico-top-1");
-        }
-        if (content) {
-            content.style.height = "";
-            content.style.opacity = "";
-            content.hidden = false;
-        }
-        if (isMobileLayout()) {
-            document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((node) => {
-                if (node !== widget) node.classList.add("wz-is-hidden");
-            });
-        }
-        widget.classList.remove("wz-is-hidden");
-        updateBackdrop();
+        return widgetPresentation.get(widget.dataset.widgetId) === "expanded";
     }
     function setWidgetHeaderControlsDisabled(widget, disabled = false) {
         widget?.querySelectorAll("[data-panel-collapse], [data-widget-close]").forEach((btn) => {
@@ -969,50 +899,6 @@ document.addEventListener("DOMContentLoaded", () => {
         setWidgetHeaderControlsDisabled(widget, false);
         syncWidgetChrome();
     }
-    function hideWidget(widget) {
-        if (widget?.dataset?.widgetId === "aircraft" && widget.classList.contains("is-focus-locked")) return;
-        widget.classList.add("wz-is-hidden");
-        updateBackdrop();
-    }
-    function saveWidgetState() {
-        const state = {};
-        document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => {
-            const widgetId = String(widget.dataset.widgetId || "");
-            state[widgetId] = widgetId === "aoi" ? false : isWidgetVisible(widget);
-        });
-        try {
-            localStorage.setItem(WZ_WIDGET_KEY, JSON.stringify(state));
-        } catch { }
-    }
-    function loadWidgetState() {
-        applyStratOpsFeatureVisibility();
-        let saved = {};
-        let savedVersion = "";
-        try {
-            saved = JSON.parse(localStorage.getItem(WZ_WIDGET_KEY) || "{}");
-            savedVersion = String(localStorage.getItem(WZ_WIDGET_LAYOUT_VERSION_KEY) || "");
-        } catch { }
-        const shouldMigrateLayout = savedVersion !== WZ_WIDGET_LAYOUT_VERSION;
-        const effectiveState = { ...DEFAULT_WIDGET_VISIBILITY, ...(saved || {}) };
-        effectiveState.aoi = false;
-        if (shouldMigrateLayout) {
-            // Fill a missing Airspace preference without reopening a widget the user closed.
-            if (typeof saved?.airspace !== "boolean") effectiveState.airspace = true;
-            try {
-                localStorage.setItem(WZ_WIDGET_KEY, JSON.stringify(effectiveState));
-                localStorage.setItem(WZ_WIDGET_LAYOUT_VERSION_KEY, WZ_WIDGET_LAYOUT_VERSION);
-            } catch { }
-        }
-        const forceHiddenMobile = isMobileLayout();
-        document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => {
-            const id = widget.dataset.widgetId;
-            let visible = forceHiddenMobile ? false : (id in effectiveState ? effectiveState[id] : true);
-            if (!isUiOnlyWidgetLayerEnabled(id)) {
-                visible = false;
-            }
-            widget.classList.toggle("wz-is-hidden", !visible);
-        });
-    }
     function syncSeparator() {
         const sep = document.querySelector(".wz-dock__sep");
         if (!sep) return;
@@ -1035,7 +921,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 btn.setAttribute("aria-controls", MAP_LAYERS_PANE_ID);
                 return;
             }
-            const enabled = isUiOnlyWidgetLayerEnabled(widgetId);
+            const enabled = isWidgetAvailable(widgetId);
             const widget = document.querySelector(`.warzone-widget[data-widget-id="${widgetId}"]`);
             btn.hidden = !enabled || !widget;
             btn.classList.toggle("is-active", Boolean(enabled && widget && isWidgetVisible(widget)));
@@ -1055,7 +941,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 btn.setAttribute("aria-controls", MAP_LAYERS_PANE_ID);
                 return;
             }
-            if (!isUiOnlyWidgetLayerEnabled(id)) {
+            if (!isWidgetAvailable(id)) {
                 blurIfFocusInside(btn);
                 btn.classList.add("wz-dock--gone");
                 btn.setAttribute("aria-hidden", "true");
@@ -1072,7 +958,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 btn.setAttribute("aria-hidden", "false");
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
-                        btn.classList.remove("wz-dock--gone");
+                        if (!isWidgetVisible(widget)) btn.classList.remove("wz-dock--gone");
                     });
                 });
             } else if (!shouldBeGone) {
@@ -1084,7 +970,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function syncWidgetChrome() {
         syncDock();
-        updateBackdrop();
     }
     function bindUiInteractionIsolation() {
         const selectors = [
@@ -1114,79 +999,29 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
     window.__syncWarzoneDock = syncWidgetChrome;
-    window.__showWarzoneWidget = (widgetId = "") => {
-        const widget = document.querySelector(`.warzone-widget[data-widget-id="${String(widgetId)}"]`);
-        if (!widget || !isUiOnlyWidgetLayerEnabled(String(widgetId))) return false;
-        showWidget(widget);
-        saveWidgetState();
-        syncWidgetChrome();
-        return true;
-    };
-    getBackdrop()?.addEventListener("click", () => {
-        document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => hideWidget(widget));
-        saveWidgetState();
-        syncWidgetChrome();
-    });
+    window.__showWarzoneWidget = (id) => isWidgetAvailable(id) && widgetPresentation.set(id, "expanded");
     document.documentElement.classList.add("wz-no-transitions");
     applyStratOpsFeatureVisibility();
     restoreLayerStateForStartup();
-    loadWidgetState();
-    bindMapLayersPane();
-    document.addEventListener("wz:app-entered", () => {
-        if (!isMobileLayout() && isDockWidgetFeatureEnabled("layers")) {
-            let savedOpen = null;
-            try { savedOpen = localStorage.getItem(MAP_LAYERS_PREFERENCE_KEY); } catch { }
-            setMapLayersPaneOpen(savedOpen !== "false");
-        }
-    });
-    syncWidgetChrome();
-    const widgetObserver = new MutationObserver(() => {
-        syncWidgetChrome();
-    });
+    const returnFocus = bindWidgetManager({ presentation: widgetPresentation, isAvailable: isWidgetAvailable, isLayerEnabled, onLayerChange });
     document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => {
-        widgetObserver.observe(widget, {
-            attributes: true,
-            attributeFilter: ["class"],
-        });
+        const id = widget.dataset.widgetId;
+        widgetPresentation.register(id, widget, { blocked: () => !isWidgetFeatureEnabled(id), returnFocus });
     });
+    bindMapLayersPane(returnFocus);
+    widgetPresentation.subscribe(syncWidgetChrome);
+    syncWidgetChrome();
     requestAnimationFrame(() => {
         document.documentElement.classList.remove("wz-no-transitions");
         document.body.classList.remove("wz-no-transitions");
     });
     bindUiInteractionIsolation();
-    document.querySelectorAll("[data-widget-close]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
-            const widget = btn.closest(".warzone-widget");
-            if (!widget) return;
-            hideWidget(widget);
-            saveWidgetState();
-            syncWidgetChrome();
-        });
-    });
     document.querySelectorAll(".wz-dock__btn[data-dock-widget]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            if (btn.dataset.dockWidget === "layers") {
-                if (!isDockWidgetFeatureEnabled("layers")) return;
-                toggleMapLayersPane();
-                syncWidgetChrome();
-                return;
-            }
-            if (!isUiOnlyWidgetLayerEnabled(btn.dataset.dockWidget || "")) return;
-            const widget = document.querySelector(`.warzone-widget[data-widget-id="${btn.dataset.dockWidget}"]`);
-            if (!widget) return;
-            if (widget.dataset.widgetId === "aircraft" && widget.classList.contains("is-focus-locked")) {
-                showWidget(widget);
-                syncWidgetChrome();
-                return;
-            }
-            if (isWidgetVisible(widget)) {
-                hideWidget(widget);
-            } else {
-                showWidget(widget);
-            }
-            saveWidgetState();
-            syncWidgetChrome();
+            const id = btn.dataset.dockWidget;
+            if (!isWidgetAvailable(id)) return;
+            const open = widgetPresentation.get(id) === "expanded";
+            widgetPresentation.set(id, open ? "closed" : "expanded", { focus: !open });
         });
     });
     document.querySelectorAll("[data-dock-proxy]").forEach((btn) => {
@@ -1214,50 +1049,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     });
-    document.querySelectorAll("[data-panel-collapse]").forEach((btn) => {
-        const panel = btn.closest(".warzone-panel--floating");
-        if (!panel) return;
-        const content = panel.querySelector(".panel-content");
-        if (!content) return;
-        btn.addEventListener("click", () => {
-            if (btn.disabled || btn.getAttribute("aria-disabled") === "true") return;
-            const willCollapse = !panel.classList.contains("is-collapsed");
-            if (willCollapse) {
-                btn.setAttribute("aria-expanded", "false");
-                const startHeight = content.scrollHeight;
-                content.style.height = `${startHeight}px`;
-                content.style.opacity = "1";
-                content.offsetHeight;
-                panel.classList.add("is-collapsed");
-                content.style.height = "0px";
-                content.style.opacity = "0";
-            } else {
-                btn.setAttribute("aria-expanded", "true");
-                panel.classList.remove("is-collapsed");
-                content.style.height = "0px";
-                content.style.opacity = "0";
-                content.offsetHeight;
-                const endHeight = content.scrollHeight;
-                content.style.height = `${endHeight}px`;
-                content.style.opacity = "1";
-            }
-            updateBackdrop();
-        });
-        content.addEventListener("transitionend", (e) => {
-            if (e.propertyName !== "height") return;
-            if (panel.classList.contains("is-collapsed")) {
-                content.style.height = "0px";
-            } else {
-                content.style.height = "auto";
-            }
-        });
-    });
     document.addEventListener("wz:aircraft-focus-lock-changed", (event) => {
         setAircraftTrackerFocusLocked(Boolean(event?.detail?.enabled));
     });
     window.addEventListener("resize", () => {
-        loadWidgetState();
-        syncWidgetChrome();
+        widgetPresentation.reflowPositions();
     }, { passive: true });
 });
 }
