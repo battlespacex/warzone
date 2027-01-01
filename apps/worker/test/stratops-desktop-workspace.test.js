@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWidgetPresentation } from "../../../dev/assets/js/warzone-widget-presentation.js";
-import { createDesktopWorkspace, planDesktopWidgets, planTabletWidgets, popupPosition, tabletLayoutForViewport, workspaceBounds } from "../../../dev/assets/js/warzone-workspace-layout.js";
+import { createDesktopWorkspace, mobileLayoutForViewport, planDesktopWidgets, planTabletWidgets, popupPosition, tabletLayoutForViewport, workspaceBounds } from "../../../dev/assets/js/warzone-workspace-layout.js";
 
 const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -109,10 +109,115 @@ function workspaceFixture() {
         getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value),
     }) });
     const panel = size => Object.assign(element(box(0, 0, ...size)), { offsetParent: frame, offsetWidth: size[0], offsetHeight: size[1] });
-    return { viewport, doc, frame, dock, header, css, create, panel, frames, storage,
+    return { viewport, doc, frame, dock, header, css, create, panel, frames, storage, workspace,
         flush() { const callbacks = frames.splice(0); callbacks.forEach(fn => fn()); },
     };
 }
+
+test("all requested phone viewport pairs fit one primary widget with room for the globe and map details", () => {
+    const phones = [[320,568], [360,640], [360,780], [375,667], [375,812], [390,844], [393,852],
+        [400,800], [412,915], [414,896], [428,926], [430,932], [440,956], [480,960], [540,960]];
+    for (const [short, long] of phones) {
+        for (const [width, height] of [[short, long], [long, short]]) {
+            const layout = mobileLayoutForViewport(width, height, true);
+            assert.equal(layout, width < height ? "portrait" : "landscape");
+            assert.equal(mobileLayoutForViewport(width, height, false), layout, "keyboard and mouse viewports also fit");
+            const bounds = workspaceBounds(box(28, 56, width - 42, height - 69), {
+                headers: [box(28, 15, 60, 32)],
+                dock: box(28, height - 58, width - 42, 44),
+                gap: 8,
+            });
+            const panelWidth = layout === "portrait" ? bounds.right - bounds.left : Math.floor(width * .44);
+            const panelHeight = layout === "portrait" ? Math.floor(height * .52) : bounds.bottom - bounds.top;
+            const { positions, parked } = planTabletWidgets(bounds, [
+                widget("notices", panelWidth, panelHeight), widget("layers", panelWidth, panelHeight),
+                widget("feed", panelWidth, panelHeight),
+            ], "layers", layout, 8, false);
+            const panel = positions.get("layers");
+            assert.equal(positions.size, 1);
+            assert.deepEqual(parked, new Set(["notices", "feed"]));
+            assert.ok(within(panel, bounds));
+            if (layout === "portrait") {
+                assert.equal(panel.bottom, bounds.bottom);
+                assert.ok(panel.top > bounds.top);
+            } else {
+                assert.equal(panel.left, bounds.left);
+                assert.ok(bounds.right - panel.right > panel.width);
+            }
+            const popup = popupPosition(bounds, { x: width - 10, y: height - 12, width: 312, height: 220, gap: 8 }, [panel]);
+            assert.ok(within(popup, bounds), "mapped popups stay in the safe frame");
+        }
+    }
+    assert.equal(mobileLayoutForViewport(600, 960, true), null);
+    assert.equal(mobileLayoutForViewport(960, 600, true), null);
+    assert.equal(mobileLayoutForViewport(1060, 492, true), "landscape");
+    assert.equal(mobileLayoutForViewport(1060, 492, false), null);
+});
+
+test("phone rotation and keyboard reflow preserve temporary and persisted widget state", () => {
+    const h = workspaceFixture();
+    const visual = Object.assign(new EventTarget(), { scale: 1, height: 840, offsetTop: 0 });
+    Object.assign(h.viewport, { innerWidth: 1600, innerHeight: 840, visualViewport: visual });
+    const presentation = h.create();
+    presentation.bindWorkspace();
+    const feed = h.panel([270, 200]);
+    const layers = h.panel([270, 200]);
+    const selected = { filter: "naval", scrollTop: 92 };
+    feed.selection = selected;
+    presentation.register("feed", feed);
+    presentation.register("layers", layers, { fixed: true });
+    presentation.savePosition("feed", { left: 420, top: 140 });
+    presentation.set("layers", "expanded");
+    presentation.set("feed", "expanded");
+    h.flush();
+    const stored = h.storage.get("wz_widget_presentation");
+    const size = (width, height) => {
+        Object.assign(h.viewport, { innerWidth: width, innerHeight: height });
+        visual.height = height;
+        h.frame.rect = box(14, 54, width - 30, height - 112);
+        h.dock.rect = box(44, height - 52, width - 88, 44);
+        h.viewport.dispatchEvent(new Event("resize"));
+        h.flush();
+    };
+    size(390, 844);
+    assert.equal(h.doc.body.dataset.mobileLayout, "portrait");
+    assert.equal(layers.inert, true);
+    assert.equal(presentation.get("layers"), "expanded");
+    assert.equal(feed.inert, false);
+    assert.equal(h.frame.rect.top + parseFloat(feed.style.top) + feed.offsetHeight, h.workspace.getBounds().bottom);
+    size(844, 390);
+    assert.equal(h.doc.body.dataset.mobileLayout, "landscape");
+    assert.equal(feed.style.left, "0px");
+    assert.equal(h.frame.rect.top + parseFloat(feed.style.top), h.workspace.getBounds().top);
+    assert.equal(feed.selection, selected);
+    visual.height = 280;
+    visual.dispatchEvent(new Event("scroll"));
+    visual.dispatchEvent(new Event("resize"));
+    assert.equal(h.frames.length, 1);
+    h.flush();
+    assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "110px");
+    assert.equal(h.workspace.getBounds().bottom, 280);
+    visual.height = h.viewport.innerHeight;
+    visual.dispatchEvent(new Event("resize"));
+    h.flush();
+    assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "0px");
+    assert.equal(feed.selection, selected);
+    visual.height = 280;
+    visual.scale = 2;
+    visual.dispatchEvent(new Event("resize"));
+    h.flush();
+    assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "0px");
+    presentation.savePosition("feed", { left: 20, top: 30 });
+    assert.equal(h.storage.get("wz_widget_presentation"), stored);
+    size(768, 1024);
+    assert.equal(h.doc.body.dataset.mobileLayout, undefined);
+    assert.equal(h.doc.body.dataset.tabletLayout, "portrait");
+    size(1600, 840);
+    assert.equal(h.doc.body.dataset.tabletLayout, undefined);
+    assert.equal(feed.style.left, "420px");
+    assert.equal(feed.style.top, "140px");
+    assert.equal(h.storage.get("wz_widget_presentation"), stored);
+});
 
 test("resize and fullscreen schedule one layout, restore saved coordinates and retain presentation state", () => {
     const h = workspaceFixture();

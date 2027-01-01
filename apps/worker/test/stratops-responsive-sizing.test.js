@@ -193,3 +193,22 @@ test("tablet navigation traps Tab in the visible dialog controls and keeps overf
     assert.equal(focused, "last");
     assert.equal(prevented, 2);
 });
+
+test("phone navigation and reading reuse existing editable controls and the CSS safe area", () => {
+    const menu = read("partials/nav.html");
+    assert.match(menu, /data-widget-manager-toggle/);
+    assert.match(menu, /data-mobile-action="account" data-mobile-only/);
+    assert.match(menu, /data-mobile-action="settings" data-mobile-only\s+aria-controls="warzone-mobile-settings-panel"/);
+    assert.match(menu, /id="warzone-mobile-settings-panel" hidden role="dialog"/);
+    assert.match(menu, /data-focus-unfocus/);
+    assert.match(read("partials/component-templates.html"), /class="btn-secondary wz-intel-wire-mobile-back" data-mobile-only\s+data-intel-wire-modal-close>Back to Intel Wire/);
+    assert.match(read("partials/notice-templates.html"), /data-action="return-list" hidden>Back to notices/);
+    const rules = css("mediaqueries");
+    const landscape = declarations(rules, 'body[data-mobile-layout="landscape"]');
+    assert.match(landscape["--wz-compact-pane-width"], /44dvw/);
+    assert.match(landscape["--wz-compact-pane-height"], /--wz-desktop-panel-room/);
+    assert.equal(declarations(rules, "body[data-mobile-layout] .wz-mobile-region-trigger").left,
+        "calc(var(--wz-safe-left) + 6px)");
+    assert.match(declarations(rules, "body[data-mobile-layout] .wz-replay-playback-notice")["inset-block-end"],
+        /--wz-safe-bottom.*--wz-tablet-keyboard-gap/);
+});

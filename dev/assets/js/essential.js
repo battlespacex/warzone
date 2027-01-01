@@ -5634,7 +5634,7 @@ function ensureIntelWireDetailModal() {
             const activeModal = document.getElementById("wz-intel-wire-detail-modal");
             if (!activeModal || activeModal.hidden || !activeModal.classList.contains("is-visible")) return;
             if (event.key !== "Escape") {
-                if (event.key === "Tab" && desktopWorkspace.getTabletLayout()) containDialogTab(activeModal, event);
+                if (event.key === "Tab" && desktopWorkspace.getCompactLayout()) containDialogTab(activeModal, event);
                 return;
             }
             event.preventDefault();
@@ -5741,7 +5741,8 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     refreshIntelWireRelativeTimes(modal);
     requestAnimationFrame(() => {
         modal.classList.add("is-visible");
-        modal.querySelector(".wz-close-modal [data-intel-wire-modal-close]")?.focus?.({ preventScroll: true });
+        const back = desktopWorkspace.getMobileLayout() && modal.querySelector(".wz-intel-wire-mobile-back");
+        (back || modal.querySelector(".wz-close-modal [data-intel-wire-modal-close]"))?.focus?.({ preventScroll: true });
     });
 }
 function syncIntelWireReadFullControl(card, event = {}) {
@@ -5989,7 +5990,7 @@ function bindIntelWirePanelLifecycle() {
     if (!feedPanel || __intelWirePresentationBound) return;
     __intelWirePresentationBound = true;
     __intelWirePanelActive = isIntelWirePanelActive();
-    widgetPresentation.subscribe((id) => {
+    const syncVisibility = (id) => {
         if (id !== "feed") return;
         const isActive = isIntelWirePanelActive();
         if (isActive === __intelWirePanelActive) return;
@@ -6008,7 +6009,9 @@ function bindIntelWirePanelLifecycle() {
             __lastFeedSignature = null;
             requestAnimationFrame(renderCurrentIntelWireView);
         }
-    });
+    };
+    widgetPresentation.subscribe(syncVisibility);
+    widgetPresentation.subscribeVisibility(syncVisibility);
 }
 function syncIntelWireFilterControls(viewModel = buildIntelWireViewModel()) {
     const countrySelect = document.getElementById("wz-feed-filter-country");
@@ -10884,7 +10887,7 @@ export function bindFloatingPanel(panel, options = {}) {
         function onPointerMove(e) {
             if (!dragging) return;
             if (activePointerId !== null && e.pointerId !== activePointerId) return;
-            if (panel.dataset.widgetId && widgetPresentation.isTablet?.()) {
+            if (panel.dataset.widgetId && widgetPresentation.isCompact?.()) {
                 stopDrag(e);
                 return;
             }
@@ -10903,7 +10906,7 @@ export function bindFloatingPanel(panel, options = {}) {
         }
         const onPointerDown = (e) => {
             if (e.button !== 0) return;
-            if (panel.dataset.widgetId && widgetPresentation.isTablet?.()) return;
+            if (panel.dataset.widgetId && widgetPresentation.isCompact?.()) return;
             if (e.target.closest("button,a,input,select,textarea")) return;
             const parent = panel.offsetParent || panel.parentElement;
             if (!parent) return;

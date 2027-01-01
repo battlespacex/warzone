@@ -323,3 +323,35 @@ The declaration comparison matched 1,789 converted CSS declarations across four 
 
 For browser acceptance, use the existing loopback tablet preview and the desktop and tablet checklists above. Include mobile widths from 320px through 480px and their reversed viewport pairs. Compare text, icon hit areas, navigation, widget dragging and saved positions, popup and viewer bounds, internal scrolling, map markers and hotspot connectors. Repeat at Windows scaling from 100% through 200% and browser zoom from 80% through 200%. Verify the normal production device gate separately.
 
+## Phase 7 phone workspace
+
+Phone viewports previously used either the original compact control rules or the tablet allocator. The shared workspace now selects a phone presentation from CSS viewport dimensions and input capabilities. In portrait a width of 544px or less uses a bottom sheet. In landscape a height of 544px or less uses a side panel through 960px wide, or through 1100px wide when a coarse pointer is available. This includes touch devices with connected keyboards and mice. The tablet and desktop allocators continue beyond those ranges.
+
+One primary widget is visible on a phone. The manager can bring any expanded background widget forward and restore minimized or closed widgets. Temporary placement, layout changes and the virtual keyboard do not write desktop drag coordinates. Trackers continue to expose Unfocus and Restore from the dock. Layer switches and AOI actions continue using their existing handlers. The keyboard and browser toolbars update the existing workspace through the coalesced resize and visual-viewport listeners.
+
+The compact header keeps the logo, Region Selector, Zulu clock and status. The dock exposes Map Layers, the existing overflow and the widget manager. The same overflow provides My Account, Settings, Support, screenshots, fullscreen, reports and widget shortcuts. Map Settings uses the existing operational view selector. Account and Settings return keyboard focus through the existing dock controls.
+
+Map popup placement shares the usable viewport and its navigation obstacles. Full phone notices temporarily take over the reading space, and Back returns to the original list and scroll position when a detail was opened from that list. Map previews still use their existing anchors. Intel Wire uses single-column cards and a dedicated reader with Back and Close. The phone rules adapt imagery, reports, PDF controls, region cards and entry and account forms. Safe areas and keyboard limits are combined with the shared PX spacing and text tokens.
+
+### Phase 7 changed files and integration points
+
+| Files | Changes |
+| --- | --- |
+| `dev/assets/js/warzone-workspace-layout.js` | `mobileLayoutForViewport`, `createDesktopWorkspace` and `planTabletWidgets` add phone classification, viewport clamping and one-panel placement. |
+| `dev/assets/js/warzone-widget-presentation.js`, `dev/assets/js/warzone-widget-manager.js` | Compact placement and Focus minimization use the same presentation controller. Phone manager opening focuses its Close control. |
+| `dev/assets/js/warzone-boot.js`, `dev/assets/js/stratops-feature-config.js` | The existing menu connects account, map settings, reports and screenshot controls and respects the account feature flag. |
+| `dev/assets/js/essential.js`, `dev/assets/js/warzone-notices.js` | Reader focus and feed visibility handling, notice preview and full-detail transitions, and list restoration use the compact workspace. |
+| `dev/assets/css/mediaqueries.css`, `dev/assets/css/report-pdf-viewer.css` | Phone orientation rules, safe areas, scroll limits, touch targets and PDF toolbar sizing. |
+| `dev/partials/nav.html`, `dev/partials/header.html`, `dev/partials/component-templates.html` | Editable phone overflow actions, relocated Map Settings overlay and Intel Wire Back control. |
+| `apps/worker/test/stratops-desktop-workspace.test.js`, `apps/worker/test/stratops-responsive-sizing.test.js`, `apps/worker/test/geospatial-notice-lifecycle.test.js` | Phone matrix and rotation, keyboard and safe-area coverage, navigation structure, production gate and notice Back behavior. |
+
+### Phase 7 verification and browser checklist
+
+The production build and compiled-page HTTP smoke passed. The REM regression passed before and after implementation with zero authored REM dimensions. The comparable suite passed 150 of 167 and the anchored-detail suite passed 47 of 51, with the same failures as the post-migration baseline. The focused suite passed 46 of 50, with the same four baseline failures. The three notice Back cases passed separately. Layout calculations cover all 15 requested phone pairs and their reversals. The previous migration's Windows Chromium launch failed at `spawn EPERM`; Phase 7 did not repeat the blocked launch. Interactive and physical-device acceptance remains open.
+
+1. Start the [existing loopback preview](#local-preview) with `STRATOPS_DEV_TABLET_PREVIEW=1` and `npm.cmd run dev:app`. Test 320 × 568, 390 × 844, 480 × 960 and 540 × 960 and their reversals on iOS Safari and Android Chrome. Include browser toolbar expansion and collapse, landscape cutouts and a foldable viewport change. Verify the phone production entry gate in a separately served production build.
+2. Use Region Selector, Map Settings, My Account, Support, Capture Shot, Fullscreen and Reports. Tab through the overflow and manager, use Escape, and check visible focus and return focus. Test the lowest available keyboard height with a form, an Intel Wire filter and a tracker search.
+3. Expand, minimize, restore and close widgets. Focus aircraft, naval and orbital assets and exercise Unfocus and Restore. Rotate with filters, a selected item, an enabled layer, and an in-progress or completed AOI. Confirm that scrolling the panel does not draw or pan the globe and that desktop drag positions return on a large viewport.
+4. Open each map popup near an edge, then read a long notice, an Intel Wire article, satellite imagery and a PDF. Check that clipping, scroll, zoom, return focus, source links and attribution remain usable. Return from notices and articles to the same filters, loaded items and scroll position.
+5. Repeat entry, acknowledgement, guest access, sign-in, registration, reset, verification and region selection while rotating and using the virtual keyboard. Check viewer and satellite lifecycle, camera continuity, and provider requests. Repeat the desktop and tablet checks on the same build before any release decision.
+

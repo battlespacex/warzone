@@ -138,7 +138,7 @@ const FEATURE_SELECTOR_MAP = {
     "header.regionSelector": "#wz-region-control, #wz-region-control-mobile, #wz-mobile-region-menu",
     "header.utcClock": "#wz-utc-clock",
     "header.defconBadge": "#wz-defcon-badge",
-    "header.login": "[data-mobile-action=\"login\"]",
+    "header.login": "[data-mobile-action=\"login\"], [data-mobile-action=\"account\"]",
     "header.support": "#wz-support-open, [data-mobile-action=\"support\"]",
     "header.captureShot": "#dock-capture-shot, #wz-mobile-capture-shot",
     "header.altitudeReadout": "#wz-altitude-readout",

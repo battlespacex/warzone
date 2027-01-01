@@ -32,7 +32,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     let terminalState = false;
     let noticeFocus = null, focusButton = null;
     let previewMode = false, previewLeader = null, previewTimer = 0, expiryTimer = 0, captureSequence = 0, cancelCapture = null;
-    let listTrigger = null;
+    let listTrigger = null, readerCover = false;
     let removePopupTracking = null, popupLayout = '', edgeArmed = false, popupOffset = { x: 16, y: -18 }, popupView = null, popupMeasure = '', popupSize = '', lastAnchor = null;
     let popupSide = null, popupTopOffset = null;
     const fading = new Map();
@@ -231,6 +231,10 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (!n) return; const key = 'preview:' + JSON.stringify([n.id, n.title, n.activityType, n.region, n.fir, currentStatus(n), n.effectiveUntil]);
         if (previewMode && panel && panelKey === key) { selected.notice = n; selected.signature = JSON.stringify(n); return; }
         mountPopup(n.title || n.sourceId); panelKey = key; detailOpen = true; previewMode = true; selectAnchor(n); panel.className = 'wz-popup wz-notice-popup wz-notice-preview';
+        listTrigger = null;
+        setReaderCover(false);
+        const back = noticeAction(panel, 'return-list');
+        if (back) back.hidden = true;
         const body = panel.querySelector('.wz-widget-body'); body.querySelector('ul').hidden = true;
         const view = cloneNoticeTemplate('preview');
         noticeField(view, 'category').textContent = n.activityType || n.noticeType;
@@ -272,11 +276,15 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         removePopupTracking?.(); removePopupTracking = null;
         removePanel(panel, fade && detailOpen && active()); panel = null;
         selected = null; focusButton = null; detailOpen = false; previewMode = false; previewLeader?.remove(); previewLeader = null; panelKey = ''; popupLayout = ''; edgeArmed = false;
-        if (listTrigger) {
-            listTrigger = null;
-            document.body.removeAttribute('data-tablet-notice-reader');
-            desktopWorkspace.schedule?.();
-        }
+        listTrigger = null;
+        setReaderCover(false);
+    }
+    function setReaderCover(covered) {
+        if (covered === readerCover) return;
+        readerCover = covered;
+        if (covered) document.body.setAttribute('data-tablet-notice-reader', '');
+        else document.body.removeAttribute('data-tablet-notice-reader');
+        desktopWorkspace.schedule?.();
     }
     function dismissDetails(restoreListFocus = false) {
         const trigger = listTrigger;
@@ -313,29 +321,30 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
     function positionPopup() {
         if (!detailOpen || !panel) return;
         if (previewMode && (!records.has(selected?.id) || !source?.entities.getById(selected?.id) || selected.entity?.show === false || source?.show === false)) { dismissDetails(); return; }
-        if (!selected?.world) { if (!positionTabletReader()) dismissDetails(); return; }
+        if (!selected?.world) { if (!positionCompactReader()) dismissDetails(); return; }
         const scene = viewer.scene, camera = viewer.camera;
         const measure = [panel.offsetWidth, panel.offsetHeight, scene.canvas.clientWidth, scene.canvas.clientHeight, window.innerWidth, window.innerHeight, desktopWorkspace.getVersion()].join('|');
         if (camera?.viewMatrix && popupView && Cesium.Matrix4.equals(camera.viewMatrix, popupView) && measure === popupMeasure) return;
         popupView = camera?.viewMatrix ? Cesium.Matrix4.clone(camera.viewMatrix) : null; popupMeasure = measure;
         if (camera?.positionWC && !new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84, camera.positionWC).isPointVisible(selected.world)) {
-            if (!positionTabletReader()) dismissDetails();
+            if (!positionCompactReader()) dismissDetails();
             return;
         }
         const point = Cesium.SceneTransforms.worldToWindowCoordinates(scene, selected.world);
         if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
-            if (!positionTabletReader()) dismissDetails();
+            if (!positionCompactReader()) dismissDetails();
             return;
         }
         positionNoticeAt(point);
     }
-    function positionTabletReader(point) {
-        if (previewMode || !desktopWorkspace.isConstrainedTablet?.()) return false;
+    function positionCompactReader(point) {
+        if (previewMode || !desktopWorkspace.isConstrainedLayout?.()) return false;
         const bounds = desktopWorkspace.getBounds();
         if (bounds) {
+            const phone = desktopWorkspace.getMobileLayout?.();
             panel.style.minWidth = '0';
             panel.style.maxWidth = `${bounds.right - bounds.left}px`;
-            panel.style.maxHeight = `min(64dvh, ${bounds.bottom - bounds.top}px)`;
+            panel.style.maxHeight = `min(${phone ? 80 : 64}dvh, ${bounds.bottom - bounds.top}px)`;
             panel.style.left = `${Math.max(bounds.left, (bounds.left + bounds.right - panel.offsetWidth) / 2)}px`;
             panel.style.top = `${Math.max(bounds.top, bounds.bottom - panel.offsetHeight)}px`;
             panel.style.right = 'auto';
@@ -353,10 +362,10 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             bottom: Math.min(window.innerHeight || 768, map.bottom ?? window.innerHeight ?? 768) - 11
         };
         if (x < mapBounds.left || x > mapBounds.right || y < mapBounds.top || y > mapBounds.bottom) {
-            if (!positionTabletReader()) dismissDetails();
+            if (!positionCompactReader()) dismissDetails();
             return;
         }
-        if (positionTabletReader(point)) return;
+        if (positionCompactReader(point)) return;
         const workspace = desktopWorkspace.getBounds();
         const available = workspace && {
             left: Math.max(mapBounds.left, workspace.left), top: Math.max(mapBounds.top, workspace.top),
@@ -423,7 +432,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             host.append(listPanel);
             unregisterList = presentation.register('notices', listPanel, {
                 fixed: true,
-                covered: () => Boolean(listTrigger && detailOpen && desktopWorkspace.isConstrainedTablet?.()),
+                covered: () => Boolean(listTrigger && detailOpen && desktopWorkspace.isConstrainedLayout?.()),
                 defaultPosition: () => positionDefaultPanel(listPanel),
                 returnFocus: () => document.querySelector?.('[data-widget-manager-toggle]')?.focus(),
             });
@@ -451,6 +460,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
         if (!n?.id) return; mountPopup(n.title || n.sourceId); detailOpen = true; previewMode = false; panel.className = 'wz-popup wz-notice-popup'; selectAnchor(n); if (entity?.polyline) entity.polyline.material = Cesium.Color.WHITE; if (entity?.ellipse) entity.ellipse.outlineColor = Cesium.Color.WHITE;
         const back = noticeAction(panel, 'return-list');
         if (back) back.hidden = !listTrigger;
+        setReaderCover(Boolean(listTrigger || desktopWorkspace.getMobileLayout?.()));
 
         const body = panel.querySelector('.wz-widget-body'), view = cloneNoticeTemplate('popup');
         body.querySelector('ul').remove();
@@ -581,11 +591,9 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
             status.className = `status-pill status-pill--${statusKey}`;
             const text = noticeField(card, 'summary'); text.textContent = [n.country, n.fir, n.activityType, ['Polygon', 'MultiPolygon'].includes(n.geometry?.type) ? 'Published area boundary' : ['LineString', 'MultiLineString'].includes(n.geometry?.type) ? (n.metadata?.corridorWidthMeters ? 'Published corridor' : 'Published route') : n.metadata?.radiusSource === 'published' ? 'Published circular area' : n.geometry?.type === 'Point' ? 'Location only; no valid published area boundary' : 'Location unavailable'].filter(Boolean).join(' · ');
             const button = noticeAction(card, 'view'); button.onclick = () => {
-                if (desktopWorkspace.getTabletLayout?.()) listTrigger = button;
+                if (desktopWorkspace.getCompactLayout?.()) listTrigger = button;
                 details(records.get(n.id) || n, source?.entities.getById(n.id));
                 if (listTrigger) {
-                    document.body.setAttribute('data-tablet-notice-reader', '');
-                    desktopWorkspace.schedule?.();
                     (noticeAction(panel, 'return-list') || noticeAction(panel, 'close'))?.focus({ preventScroll: true });
                 }
             };

@@ -212,14 +212,16 @@ test('minimizing the notice list leaves its detail open and restoring retains th
     assert.equal(main.inert,false);assert.equal(main.querySelector('[data-action="status"]').value,'all');
     assert.equal(body.scrollTop,93);h.context.disposeNoticeLayers();
 });
-test('tablet notice Back restores the original list, controls, focus and scroll', async () => {
+for (const viewport of ["tablet", "phone portrait", "phone landscape"]) test(`${viewport} notice Back restores the original list, controls, focus and scroll`, async () => {
     const h = harness(async () => ({ ok: true, json: async () => ({ notices: [n], total: 1 }) }));
     const readerState = new Set();
     const document = h.context.document;
     document.body.setAttribute = name => readerState.add(name);
     document.body.removeAttribute = name => readerState.delete(name);
     h.context.desktopWorkspace = {
-        getTabletLayout: () => "portrait", isConstrainedTablet: () => true,
+        getCompactLayout: () => viewport === "phone landscape" ? "landscape" : "portrait",
+        getMobileLayout: () => viewport === "tablet" ? null : viewport.split(" ")[1],
+        isConstrainedLayout: () => true,
         getBounds: () => ({ left: 24, top: 100, right: 744, bottom: 900 }),
         schedule: () => h.widgetPresentation.reflowPositions(),
     };
@@ -255,6 +257,15 @@ test('tablet notice Back restores the original list, controls, focus and scroll'
     h.panels[0].querySelector('[data-action="return-list"]').onclick();
     assert.equal(list.inert, true);
     assert.equal(h.widgetPresentation.get('notices'), 'closed');
+    if (viewport !== "tablet") {
+        h.handlers[0].click({ position: {} });
+        assert.equal(readerState.has('data-tablet-notice-reader'), false, 'the compact map preview leaves room for widgets');
+        h.panels[0].querySelector('[data-action="more"]').onclick();
+        assert.equal(readerState.has('data-tablet-notice-reader'), true, 'full map details use the same phone reading space');
+        h.panels[0].querySelector('[data-action="close"]').onclick();
+        assert.equal(readerState.has('data-tablet-notice-reader'), false);
+        assert.equal(h.widgetPresentation.get('notices'), 'closed');
+    }
     h.context.disposeNoticeLayers();
 });
 test('region notice work waits for camera settlement and cancels deferred callbacks on disable',async()=>{

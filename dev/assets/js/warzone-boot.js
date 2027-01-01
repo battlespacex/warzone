@@ -270,7 +270,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const changed = open !== isMapLayersOpen();
         document.body.classList.toggle("is-map-layers-open", open);
         syncMapLayersPaneUi();
-        if (changed && !widgetPresentation.isTablet()) requestMapLayersResizeBurst(480);
+        if (changed && !widgetPresentation.isCompact()) requestMapLayersResizeBurst(480);
     }
     function bindMapLayersPane(returnFocus) {
         const pane = getMapLayersPane();
@@ -298,7 +298,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
     function isMobileLayout() {
-        return window.matchMedia("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches;
+        return widgetPresentation.isMobile() ||
+            window.matchMedia("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches;
     }
     function isWidgetFeatureEnabled(widgetId = "") {
         const path = getStratOpsWidgetFeaturePath(widgetId);
@@ -845,6 +846,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const mobileDockMenuOpen = document.getElementById("wz-mobile-dock-menu-open");
     const mobileDockMenuClose = document.getElementById("wz-mobile-dock-menu-close");
     const mobileDockBackdrop = document.getElementById("wz-mobile-dock-backdrop");
+    const mobileSettings = document.getElementById("warzone-mobile-settings-panel");
+    const mobileSettingsClose = document.getElementById("warzone-mobile-settings-close");
+    function setMobileSettingsOpen(open) {
+        if (!mobileSettings || mobileSettings.hidden === !open) return;
+        const returnFocus = !open && mobileSettings.contains(document.activeElement);
+        mobileSettings.hidden = !open;
+        mobileSettings.classList.toggle("is-open", open);
+        mobileDockBackdrop?.classList.toggle("is-open", open);
+        if (open) mobileSettingsClose?.focus();
+        else if (returnFocus) mobileDockMenuOpen?.focus();
+    }
     function setMobileDockMenuOpen(open = false) {
         const isOpen = Boolean(open) && isMobileLayout();
         mobileDockMenu?.classList.toggle("is-open", isOpen);
@@ -864,15 +876,30 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     mobileDockMenuOpen?.addEventListener("click", () => setMobileDockMenuOpen(true));
     mobileDockMenuClose?.addEventListener("click", () => setMobileDockMenuOpen(false));
-    mobileDockBackdrop?.addEventListener("click", () => setMobileDockMenuOpen(false));
+    mobileDockBackdrop?.addEventListener("click", () => {
+        if (mobileSettings && !mobileSettings.hidden) setMobileSettingsOpen(false);
+        else setMobileDockMenuOpen(false);
+    });
+    mobileSettingsClose?.addEventListener("click", () => setMobileSettingsOpen(false));
+    document.getElementById("warzone-mobile-settings-apply")?.addEventListener("click", () => setMobileSettingsOpen(false));
     window.addEventListener("resize", () => {
         if (!isMobileLayout()) setMobileDockMenuOpen(false);
+        if (!widgetPresentation.isMobile()) setMobileSettingsOpen(false);
     }, { passive: true });
     document.addEventListener("keydown", (event) => {
+        if (mobileSettings && !mobileSettings.hidden) {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                setMobileSettingsOpen(false);
+            } else {
+                containDialogTab(mobileSettings, event);
+            }
+            return;
+        }
         if (!mobileDockMenu?.classList.contains("is-open")) return;
         if (event.key === "Escape") {
             setMobileDockMenuOpen(false);
-        } else if (widgetPresentation.isTablet()) {
+        } else if (widgetPresentation.isCompact()) {
             containDialogTab(mobileDockMenu, event);
         }
     });
@@ -984,6 +1011,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ".wz-modal-box",
             ".wz-dock",
             ".wz-mobile-dock-menu",
+            ".warzone-mobile-settings-panel",
             ".warzone-alert",
             "#wz-event-popup",
             "#wz-siren-stack",
@@ -1052,6 +1080,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("wz-region-nav-mobile")?.click();
             } else if (action === "login") {
                 window.__openLoginModal?.();
+            } else if (action === "account" && isStratOpsFeatureEnabled("header.login")) {
+                window.__openStratOpsAccount?.(mobileDockMenuOpen);
+            } else if (action === "settings" && widgetPresentation.isMobile()) {
+                setMobileSettingsOpen(true);
             } else if (action === "support") {
                 window.__openSupportModal?.();
             } else if (action === "fullscreen" && isStratOpsFeatureEnabled("dock.fullscreen")) {
@@ -1059,6 +1091,9 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     });
+    for (const id of ["wz-mobile-reports", "wz-mobile-capture-shot"]) {
+        document.getElementById(id)?.addEventListener("click", () => setMobileDockMenuOpen(false));
+    }
     document.addEventListener("wz:aircraft-focus-lock-changed", (event) => {
         setAircraftTrackerFocusLocked(Boolean(event?.detail?.enabled));
     });

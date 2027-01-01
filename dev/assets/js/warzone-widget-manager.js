@@ -30,6 +30,7 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
         dialog.hidden = !open;
         trigger.setAttribute("aria-expanded", String(open));
         if (restoreFocus) trigger.focus();
+        else if (open && presentation.isMobile()) dialog.querySelector("[data-widget-manager-close]")?.focus();
     }
 
     function render() {

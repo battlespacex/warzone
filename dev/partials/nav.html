@@ -322,9 +322,40 @@
         <button class="wz-mobile-dock-menu__item" type="button" data-mobile-action="login">
             <span class="static-icon stratops-ico-profile-1" aria-hidden="true"></span><span>Sign In</span>
         </button>
+        <button class="wz-mobile-dock-menu__item" type="button" data-mobile-action="account" data-mobile-only>
+            <span class="static-icon stratops-ico-profile-1" aria-hidden="true"></span><span>My Account</span>
+        </button>
+        <button class="wz-mobile-dock-menu__item" type="button" data-mobile-action="settings" data-mobile-only
+                aria-controls="warzone-mobile-settings-panel" aria-haspopup="dialog">
+            <span class="static-icon stratops-ico-more-1" aria-hidden="true"></span><span>Map Settings</span>
+        </button>
         <button class="wz-mobile-dock-menu__item" type="button" data-mobile-action="support">
             <span class="static-icon stratops-ico-like-1" aria-hidden="true"></span><span>Support StratOps</span>
         </button>
+    </div>
+</aside>
+<aside class="warzone-mobile-settings-panel" id="warzone-mobile-settings-panel" hidden role="dialog"
+       aria-modal="true" aria-labelledby="warzone-mobile-settings-title">
+    <div class="warzone-mobile-settings-panel__head">
+        <h2 id="warzone-mobile-settings-title">Map Settings</h2>
+        <button class="warzone-mobile-settings-panel__close" id="warzone-mobile-settings-close"
+                type="button" aria-label="Close map settings">
+            <span class="static-icon stratops-ico-close-1" aria-hidden="true"></span>
+        </button>
+    </div>
+    <div class="warzone-mobile-settings-panel__body">
+        <div class="wz-selector">
+            <label for="wz-lens-nav-mobile" class="sr-only">Select operational view</label>
+            <select class="wz--dropdown" id="wz-lens-nav-mobile">
+                <option value="live">Current Ongoing Conflicts</option>
+                <option value="standoff">Long-Standing Standoffs</option>
+                <option value="flashpoint">Global Flashpoints</option>
+                <option value="all">All Events</option>
+            </select>
+        </div>
+    </div>
+    <div class="warzone-mobile-settings-panel__footer">
+        <button class="btn-primary" id="warzone-mobile-settings-apply" type="button">Done</button>
     </div>
 </aside>
 

@@ -128,7 +128,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
         if (!get(id) || !panel) return () => {};
         panels.set(id, { panel, ...options });
         const raise = () => {
-            if (!workspace?.getTabletLayout?.()) bringToFront(id);
+            if (!workspace?.getCompactLayout?.()) bringToFront(id);
         };
         const onClick = (event) => {
             const button = event.target.closest("[data-panel-collapse], [data-widget-close], [data-map-layers-close]");
@@ -158,7 +158,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
     }
 
     function savePosition(id, position) {
-        if (workspace?.getTabletLayout?.() || !get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
+        if (workspace?.getCompactLayout?.() || !get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
         entries.get(id).position = { left: position.left, top: position.top };
         persist();
         workspace?.schedule();
@@ -204,7 +204,8 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
     return {
         get, set, register, render, bringToFront, savePosition, resetPositions, isVisible,
         isParked(id) { return parked.has(id); },
-        isTablet() { return Boolean(workspace?.getTabletLayout?.()); },
+        isCompact() { return Boolean(workspace?.getCompactLayout?.()); },
+        isMobile() { return Boolean(workspace?.getMobileLayout?.()); },
         reflowPositions,
         bindWorkspace(onBoundsChange) { workspace?.bind(reflowPositions, onBoundsChange); },
         getWorkspaceBounds() { return workspace?.getBounds(); },
@@ -240,6 +241,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 
 export const widgetPresentation = createWidgetPresentation({
     workspace: desktopWorkspace,
-    minimizeOnFocus: () => desktopWorkspace.isConstrainedTablet(),
-    startsCompact: () => globalThis.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)").matches === true,
+    minimizeOnFocus: () => desktopWorkspace.isConstrainedLayout(),
+    startsCompact: () => Boolean(desktopWorkspace.getMobileLayout()) ||
+        globalThis.matchMedia?.("(max-width: 1024px) and (orientation: portrait), (max-width: 768px)")?.matches === true,
 });

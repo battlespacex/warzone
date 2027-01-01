@@ -114,7 +114,13 @@ export function tabletLayoutForViewport(width, height, coarsePointer) {
     return coarsePointer ? "landscape" : null;
 }
 
-export function planTabletWidgets(bounds, widgets, front, layout, gap = 12) {
+export function mobileLayoutForViewport(width, height, coarsePointer) {
+    if (!(width > 0 && height > 0)) return null;
+    if (height >= width) return width <= 544 ? "portrait" : null;
+    return height <= 544 && (width <= 960 || coarsePointer && width <= 1100) ? "landscape" : null;
+}
+
+export function planTabletWidgets(bounds, widgets, front, layout, gap = 12, allowSecond = true) {
     const positions = new Map();
     const parked = new Set(widgets.map(widget => widget.id));
     const first = widgets.find(widget => widget.id === front) ?? widgets[0];
@@ -128,7 +134,7 @@ export function planTabletWidgets(bounds, widgets, front, layout, gap = 12) {
         parked.delete(widget.id);
     };
     place(first, landscape ? bounds.left : bounds.left + (room - first.width) / 2);
-    const second = landscape && widgets.find(widget => widget !== first &&
+    const second = allowSecond && landscape && widgets.find(widget => widget !== first &&
         room - first.width - widget.width - gap * 2 >= Math.max(200, room * 0.3));
     if (second) place(second, bounds.right - second.width);
     return { positions, parked };
@@ -150,31 +156,36 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
     let gap = 12;
     let navigation = [];
     let blockers = [];
-    let tabletPanels = new Map();
+    let compactPanels = new Map();
     let version = 0;
     let compactRegion;
     let coarseInput;
     let compactViewport;
     const laidOut = new WeakSet();
-    const tabletPlaced = new Set();
-    const getTabletLayout = () => {
+    const compactPlaced = new Set();
+    const hasCoarseInput = () => {
         coarseInput ??= host.matchMedia?.("(any-pointer: coarse)");
-        return tabletLayoutForViewport(host.innerWidth, host.innerHeight, coarseInput?.matches);
+        return coarseInput?.matches;
     };
-    const active = () => Boolean(frame && (getTabletLayout() || !compactViewport?.matches));
+    const getMobileLayout = () => mobileLayoutForViewport(host.innerWidth, host.innerHeight, hasCoarseInput());
+    const getTabletLayout = () => getMobileLayout() ? null
+        : tabletLayoutForViewport(host.innerWidth, host.innerHeight, hasCoarseInput());
+    const getCompactLayout = () => getMobileLayout() || getTabletLayout();
+    const active = () => Boolean(frame && (getCompactLayout() || !compactViewport?.matches));
     const isConstrainedTablet = () => {
         const layout = getTabletLayout();
         return layout === "portrait" || layout === "landscape" && (host.innerWidth < 900 || host.innerHeight < 500);
     };
+    const isConstrainedLayout = () => Boolean(getMobileLayout() || isConstrainedTablet());
 
     function clear(panel) {
-        tabletPlaced.delete(panel);
+        compactPlaced.delete(panel);
         if (!laidOut.delete(panel)) return;
         for (const property of ["left", "top", "right", "bottom"]) panel.style[property] = "";
         panel.style.removeProperty("--wz-position-height-limit");
     }
 
-    function tabletViewport(layout) {
+    function compactViewportBounds(layout) {
         const viewport = host.visualViewport;
         const top = layout && viewport?.scale === 1 ? Math.max(0, viewport.offsetTop) : 0;
         const height = layout && viewport?.scale === 1 ? Math.min(host.innerHeight - top, viewport.height) : host.innerHeight;
@@ -202,13 +213,18 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             frameRequest = 0;
             const previous = bounds;
             const previousNavigation = navigation;
-            const previousPanels = tabletPanels;
-            const layout = getTabletLayout();
-            const layoutChanged = doc.body.dataset.tabletLayout !== (layout || undefined);
-            if (layout) doc.body.dataset.tabletLayout = layout;
+            const previousPanels = compactPanels;
+            const phone = getMobileLayout();
+            const tablet = phone ? null : getTabletLayout();
+            const layout = phone || tablet;
+            const layoutChanged = doc.body.dataset.tabletLayout !== (tablet || undefined) ||
+                doc.body.dataset.mobileLayout !== (phone || undefined);
+            if (tablet) doc.body.dataset.tabletLayout = tablet;
             else delete doc.body.dataset.tabletLayout;
-            const visible = tabletViewport(layout);
-            if (!layout) for (const panel of tabletPlaced) clear(panel);
+            if (phone) doc.body.dataset.mobileLayout = phone;
+            else delete doc.body.dataset.mobileLayout;
+            const visible = compactViewportBounds(layout);
+            if (!layout) for (const panel of compactPlaced) clear(panel);
             const frameRect = active() && visibleRect(frame);
             gap = parseFloat(host.getComputedStyle(frame).getPropertyValue("--wz-workspace-gap")) || 12;
             const usableFrame = layout && frameRect ? {
@@ -219,7 +235,7 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             const statusRect = layout && visibleRect(status);
             const next = usableFrame && workspaceBounds(usableFrame, {
                 headers: [...headers, layout && compactRegion].map(visibleRect).filter(Boolean),
-                dock: (isConstrainedTablet() && statusRect) || dockRect, gap,
+                dock: ((phone === "portrait" || isConstrainedTablet()) && statusRect) || dockRect, gap,
             });
             bounds = next && next.bottom > next.top ? next : null;
             const layersRect = doc.body.classList.contains("is-map-layers-open") && visibleRect(layers);
@@ -244,14 +260,14 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
                 if (bounds) doc.body.dataset.desktopWorkspace = "ready";
                 else delete doc.body.dataset.desktopWorkspace;
             }
-            tabletPanels = new Map();
+            compactPanels = new Map();
             onLayout();
             const changed = layoutChanged || Boolean(previous) !== Boolean(bounds) ||
                 bounds && Object.keys(bounds).some(key => bounds[key] !== previous[key]) ||
                 navigation.length !== previousNavigation.length || navigation.some((rect, index) => {
                     const old = previousNavigation[index];
                     return old && ["left", "top", "right", "bottom"].some(key => rect[key] !== old[key]);
-                }) || previousPanels.size !== tabletPanels.size || [...tabletPanels].some(([id, rect]) => {
+                }) || previousPanels.size !== compactPanels.size || [...compactPanels].some(([id, rect]) => {
                     const old = previousPanels.get(id);
                     return !old || ["left", "top", "right", "bottom"].some(key => rect[key] !== old[key]);
                 });
@@ -266,7 +282,7 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             frame = doc.querySelector(".warzone-ui-layer");
             if (!frame) return;
             compactViewport = host.matchMedia?.(COMPACT_QUERY);
-            getTabletLayout();
+            hasCoarseInput();
             onLayout = reflow;
             onBoundsChange = boundsChanged;
             headers = [...doc.querySelectorAll(".warzone-region-bar, .warzone-actions, .warzone-logo")];
@@ -298,14 +314,18 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
         schedule,
         active,
         getTabletLayout,
+        getMobileLayout,
+        getCompactLayout,
         isConstrainedTablet,
+        isConstrainedLayout,
         getBounds() { return active() ? bounds : null; },
         getVersion() { return version; },
-        getPopupObstacles() { return active() ? [...navigation, ...tabletPanels.values()] : []; },
+        getPopupObstacles() { return active() ? [...navigation, ...compactPanels.values()] : []; },
         owns(panel) { return laidOut.has(panel); },
         clear,
         place(bindings, front) {
-            const layout = getTabletLayout();
+            const phone = getMobileLayout();
+            const layout = phone || getTabletLayout();
             if (!bounds) return layout ? { parked: new Set(bindings.filter(binding => binding.eligible).map(binding => binding.id)) } : false;
             const boxes = [];
             for (const { id, panel, position, fixed, eligible = !panel.inert } of bindings) {
@@ -318,27 +338,27 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
                     header: panel.querySelector(".panel-head, .wz-widget-header")?.offsetHeight || 40,
                     saved: rect || (position && { left: origin.left + position.left, top: origin.top + position.top }) });
             }
-            const readingNotice = layout && isConstrainedTablet() && doc.body.hasAttribute?.("data-tablet-notice-reader");
-            const tablet = readingNotice ? { positions: new Map(), parked: new Set(boxes.map(box => box.id)) }
+            const readingNotice = isConstrainedLayout() && doc.body.hasAttribute?.("data-tablet-notice-reader");
+            const compact = readingNotice ? { positions: new Map(), parked: new Set(boxes.map(box => box.id)) }
                 : layout && planTabletWidgets(bounds, boxes, front,
-                isConstrainedTablet() ? "portrait" : layout, gap);
-            const positions = tablet ? tablet.positions : planDesktopWidgets(bounds, boxes, blockers, gap);
-            if (tablet) tabletPanels = positions;
+                    !phone && isConstrainedTablet() ? "portrait" : layout, gap, !phone);
+            const positions = compact ? compact.positions : planDesktopWidgets(bounds, boxes, blockers, gap);
+            if (compact) compactPanels = positions;
             for (const { id, panel, origin, dragging, saved } of boxes) {
                 const rect = positions.get(id);
-                if (!rect || dragging && !tablet) continue;
+                if (!rect || dragging && !compact) continue;
                 laidOut.add(panel);
-                if (tablet) tabletPlaced.add(panel);
+                if (compact) compactPlaced.add(panel);
                 panel.style.left = `${rect.left - origin.left}px`;
                 panel.style.top = `${rect.top - origin.top}px`;
                 panel.style.right = "auto";
                 panel.style.bottom = "auto";
-                const height = !tablet && saved ? `${bounds.bottom - rect.top}px` : "";
+                const height = !compact && saved ? `${bounds.bottom - rect.top}px` : "";
                 if (panel.style.getPropertyValue("--wz-position-height-limit") !== height) {
                     panel.style.setProperty("--wz-position-height-limit", height);
                 }
             }
-            return tablet || true;
+            return compact || true;
         },
     };
 }

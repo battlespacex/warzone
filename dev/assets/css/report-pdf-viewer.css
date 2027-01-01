@@ -390,6 +390,28 @@ body.report-pdf-sidebar-closed .report-pdf-sidebar {
     }
 }
 
+@media (max-width: 544px), (max-height: 450px) and (any-pointer: coarse) {
+    .report-pdf-toolbar {
+        padding: 4px 6px;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+    }
+
+    .report-pdf-toolbar__group {
+        flex: 0 0 auto;
+    }
+
+    .report-pdf-toolbar :is(.report-pdf-control, input, select) {
+        min-block-size: var(--wz-touch-target-size);
+        min-inline-size: var(--wz-touch-target-size);
+    }
+
+    .report-pdf-toolbar :is(.report-pdf-control, input, select):focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+    }
+}
+
 @media print {
     .report-pdf-toolbar,
     .report-pdf-sidebar {
