@@ -1,5 +1,5 @@
 .stratops-newsletter {
-    margin-block: 2rem;
+    margin-block: var(--wz-size-20);
 }
 
 .stratops-newsletter a {
@@ -12,7 +12,7 @@
 
 .stratops-newsletter fieldset {
     display: grid;
-    gap: .75rem;
+    gap: calc(7.5px * var(--wz-ui-scale));
     min-inline-size: 0;
     margin: 0;
     padding: 0;

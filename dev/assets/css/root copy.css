@@ -1,15 +1,16 @@
 :root {
+    --wz-ui-scale: 1.6;
     /* StratOps decode and shared button hover */
-    --btn-corner-size: 0.9rem;
-    --btn-corner-width: 0.2rem;
-    --btn-corner-offset: 0.7rem;
+    --btn-corner-size: calc(9px * var(--wz-ui-scale));
+    --btn-corner-width: calc(2px * var(--wz-ui-scale));
+    --btn-corner-offset: calc(7px * var(--wz-ui-scale));
     --btn-corner-rest-inset: 0;
     --btn-corner-speed: 280ms;
     --btn-corner-ease: cubic-bezier(.2, .7, .2, 1);
     --btn-primary-corner-color: var(--color-text-heading);
     --btn-secondary-corner-color: var(--color-text-heading);
     --btn-decode-delay: 0ms;
-    --btn-hover-lift: 0.3rem;
+    --btn-hover-lift: calc(3px * var(--wz-ui-scale));
     --decode-duration: 700ms;
     --decode-delay: 200ms;
     --decode-speed: 35ms;
@@ -25,9 +26,9 @@
     --decode-glyph-color: currentColor;
     --decode-block-width: 0.65em;
     --decode-block-height: 0.8em;
-    --decode-block-radius: 0.2rem;
+    --decode-block-radius: calc(2px * var(--wz-ui-scale));
     --decode-block-color: #fff;
-    --decode-block-shadow: 0 0 .6rem rgba(255, 255, 255, .4);
+    --decode-block-shadow: 0 0 calc(6px * var(--wz-ui-scale)) rgba(255, 255, 255, .4);
     --decode-block-dark: 0.2;
     --decode-block-medium: 0.5;
     --decode-block-light: 1;
@@ -117,25 +118,25 @@
     --warzone-replay-demo-pulse-opacity: 0.65;
 
 
-    --warzone-reported-area-widget-width: 32rem;
-    --wz-satellite-hover-width: 34rem;
-    --wz-satellite-hover-details-padding: 1rem 1.5rem;
+    --warzone-reported-area-widget-width: calc(320px * var(--wz-ui-scale));
+    --wz-satellite-hover-width: calc(340px * var(--wz-ui-scale));
+    --wz-satellite-hover-details-padding: calc(10px * var(--wz-ui-scale)) calc(15px * var(--wz-ui-scale));
     --wz-satellite-hover-details-font: 400 var(--text-base) var(--heading-font), sans-serif;
-    --warzone-replay-notice-width: 34rem;
-    --warzone-replay-notice-bottom: 9rem;
-    --warzone-replay-context-image-height: 10rem;
-    --wz-satellite-hover-image-height: 18rem;
-    --wz-satellite-hover-header-padding-block: 1rem;
-    --wz-satellite-hover-credit-padding: 1rem 1.5rem;
-    --wz-satellite-hover-gap: 1rem;
+    --warzone-replay-notice-width: calc(340px * var(--wz-ui-scale));
+    --warzone-replay-notice-bottom: calc(90px * var(--wz-ui-scale));
+    --warzone-replay-context-image-height: calc(100px * var(--wz-ui-scale));
+    --wz-satellite-hover-image-height: calc(180px * var(--wz-ui-scale));
+    --wz-satellite-hover-header-padding-block: calc(10px * var(--wz-ui-scale));
+    --wz-satellite-hover-credit-padding: calc(10px * var(--wz-ui-scale)) calc(15px * var(--wz-ui-scale));
+    --wz-satellite-hover-gap: calc(10px * var(--wz-ui-scale));
     --wz-satellite-hover-fade: 180ms;
     --wz-satellite-hover-z: 1000;
     --warzone-replay-notice-font: 600 var(--text-base) var(--heading-font), sans-serif;
-    --warzone-replay-notice-padding: 1rem 1.5rem;
+    --warzone-replay-notice-padding: calc(10px * var(--wz-ui-scale)) calc(15px * var(--wz-ui-scale));
     --warzone-replay-notice-radius: 0;
     --warzone-replay-label-background: var(--color-bg-overlay);
     --warzone-replay-label-text: var(--color-text);
-    --warzone-replay-label-padding: 1rem;
+    --warzone-replay-label-padding: calc(10px * var(--wz-ui-scale));
     --warzone-replay-path-base-height: 2000;
 
     --warzone-replay-model-scale: var(--warzone-live-aircraft-model-scale);
@@ -258,34 +259,34 @@
     --text-font: "Oxanium", "Rajdhani", sans-serif;
     --font-mono: "JetBrains Mono", "Share Tech Mono", monospace;
     --font-icon: "stratops-icon-font", system-ui, sans-serif;
-    --text-xs: 1.05rem;
-    --text-sm: 1.15rem;
-    --text-base: 1.25rem;
-    --text-lg: 1.5rem;
-    --text-xl: 2.3rem;
-    --text-xxl: 3.2rem;
-    --text-xxxl: 4.5rem;
+    --text-xs: calc(10.5px * var(--wz-ui-scale));
+    --text-sm: calc(11.5px * var(--wz-ui-scale));
+    --text-base: calc(12.5px * var(--wz-ui-scale));
+    --text-lg: calc(15px * var(--wz-ui-scale));
+    --text-xl: calc(23px * var(--wz-ui-scale));
+    --text-xxl: calc(32px * var(--wz-ui-scale));
+    --text-xxxl: calc(45px * var(--wz-ui-scale));
     --text-heading-weight: 700;
     --text-base-weight: 500;
-    --item-spacing: 0.5rem;
+    --item-spacing: calc(5px * var(--wz-ui-scale));
 }
 
 /* #endregion =========== */
 
 /* #region =========== Icon Sizes =========== */
 :root {
-    --icon-xxl: 4.6rem;
-    --icon-xl: 3.6rem;
-    --icon-lg: 2.6rem;
-    --icon-md: 1.8rem;
-    --icon-sm: 1rem;
+    --icon-xxl: calc(46px * var(--wz-ui-scale));
+    --icon-xl: calc(36px * var(--wz-ui-scale));
+    --icon-lg: calc(26px * var(--wz-ui-scale));
+    --icon-md: calc(18px * var(--wz-ui-scale));
+    --icon-sm: calc(10px * var(--wz-ui-scale));
 }
 
 /* #endregion =========== */
 /* #region =========== Spacing & Layout =========== */
 :root {
-    --sec-width: calc(100% - 4rem);
-    --min-width: calc(100% - 4rem);
+    --sec-width: calc(100% - calc(40px * var(--wz-ui-scale)));
+    --min-width: calc(100% - calc(40px * var(--wz-ui-scale)));
     --max-width: 100%;
 }
 
@@ -299,19 +300,19 @@
 /* #endregion =========== */
 /* #region =========== Shadows =========== */
 :root {
-    --header-shadow: drop-shadow(0 0rem 2rem #0f1014e3);
-    --footer-shadow: drop-shadow(0 0rem 5rem #0f1014e3);
-    --widget-shadow: drop-shadow(0 0.5rem 1rem #0f1014e3);
+    --header-shadow: drop-shadow(0 0px calc(20px * var(--wz-ui-scale)) #0f1014e3);
+    --footer-shadow: drop-shadow(0 0px calc(50px * var(--wz-ui-scale)) #0f1014e3);
+    --widget-shadow: drop-shadow(0 calc(5px * var(--wz-ui-scale)) calc(10px * var(--wz-ui-scale)) #0f1014e3);
 }
 
 /* #endregion =========== */
 /* #region =========== Clip Paths =========== */
 :root {
-    --clippath-shape-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 0);
-    --clippath-shape-2: polygon(60% 1.5rem, calc(60% + 1.5rem) 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 1.5rem);
-    --clippath-shape-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 0);
-    --clippath-shape-4-cut: 1rem;
-    --clippath-shape-4: polygon(100% 0rem, 100% 0rem, calc(100% - 0rem) 0rem, calc(100% - 0rem) calc(100% - var(--clippath-shape-4-cut)), calc(100% - var(--clippath-shape-4-cut)) calc(100% - 0rem), 0rem calc(100% - 0rem), 0rem calc(0% + 0rem));
+    --clippath-shape-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - calc(20px * var(--wz-ui-scale))), calc(100% - calc(20px * var(--wz-ui-scale))) 100%, 0 100%, 0 0);
+    --clippath-shape-2: polygon(60% calc(15px * var(--wz-ui-scale)), calc(60% + calc(15px * var(--wz-ui-scale))) 0%, 100% 0, 100% calc(100% - calc(20px * var(--wz-ui-scale))), calc(100% - calc(20px * var(--wz-ui-scale))) 100%, 0 100%, 0 calc(15px * var(--wz-ui-scale)));
+    --clippath-shape-3: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - calc(10px * var(--wz-ui-scale))), calc(100% - calc(10px * var(--wz-ui-scale))) 100%, 0 100%, 0 0);
+    --clippath-shape-4-cut: calc(10px * var(--wz-ui-scale));
+    --clippath-shape-4: polygon(100% 0px, 100% 0px, calc(100% - 0px) 0px, calc(100% - 0px) calc(100% - var(--clippath-shape-4-cut)), calc(100% - var(--clippath-shape-4-cut)) calc(100% - 0px), 0px calc(100% - 0px), 0px calc(0% + 0px));
 }
 
 /* #endregion =========== */
@@ -347,16 +348,16 @@
 /* #endregion =========== */
 /* #region =========== Hotspot Outline =========== */
 :root {
-    --wzhs-radius-size: 20rem;
-    --wzhs-radius-max-size: 42rem;
-    --wzhs-radius-fit-padding: 9rem;
+    --wzhs-radius-size: calc(200px * var(--wz-ui-scale));
+    --wzhs-radius-max-size: calc(420px * var(--wz-ui-scale));
+    --wzhs-radius-fit-padding: calc(90px * var(--wz-ui-scale));
     --wzhs-radius-min-px: 72;
     --wzhs-radius-max-px: 920;
     --wzhs-radius-base-km: 170;
     --wzhs-radius-count-km: 18;
     --wzhs-radius-cluster-padding-px: 110;
     --wzhs-radius-split-fade-ms: 360ms;
-    --wzhs-radius-outline-width: 0.4rem;
+    --wzhs-radius-outline-width: calc(4px * var(--wz-ui-scale));
     --wzhs-radius-outline-color: var(--warzone-strike-color);
     --wzhs-radius-fill-color: var(--color-magenta-overlay);
     --wzhs-radius-zoom-scale-world: 0.58;
@@ -481,7 +482,7 @@
     --warzone-dev-satellite-trigger-highlight-color: var(--color-yellow-glow);
     --warzone-dev-satellite-trigger-highlight-size-px: 64;
     --warzone-dev-satellite-trigger-highlight-ms: 4200;
-    --warzone-satellite-imagery-viewer-width: 86rem;
+    --warzone-satellite-imagery-viewer-width: calc(860px * var(--wz-ui-scale));
     --warzone-satellite-imagery-viewer-max-height: 75vh;
     --warzone-orbital-symbol-size: 6;
     --warzone-orbital-symbol-hover-size: 9;
@@ -714,38 +715,38 @@
     --hotspot-zoom-regional-min-height: 5200000;
     --hotspot-zoom-local-stack-min-height: 2600000;
     --hotspot-zoom-locality-min-height: 620000;
-    --hotspot-stack-width: 32rem;
-    --hotspot-stack-width-small: 27rem;
-    --hotspot-stack-max-height: 54rem;
-    --hotspot-stack-font-size: 1.1rem;
-    --hotspot-stack-offset: 3.4rem;
-    --hotspot-stack-gap: 1rem;
+    --hotspot-stack-width: calc(320px * var(--wz-ui-scale));
+    --hotspot-stack-width-small: calc(270px * var(--wz-ui-scale));
+    --hotspot-stack-max-height: calc(540px * var(--wz-ui-scale));
+    --hotspot-stack-font-size: calc(11px * var(--wz-ui-scale));
+    --hotspot-stack-offset: calc(34px * var(--wz-ui-scale));
+    --hotspot-stack-gap: calc(10px * var(--wz-ui-scale));
     --hotspot-stack-border: rgba(24, 226, 219, 0.42);
     --hotspot-stack-line-color: rgba(143, 163, 184, 0.64);
-    --hotspot-stack-group-gap: 34rem;
-    --hotspot-stack-viewport-pad: 1.8rem;
-    --hotspot-stack-top-inset: 9.2rem;
-    --hotspot-stack-bottom-inset: 7.8rem;
-    --hotspot-stack-left-inset: 8rem;
-    --hotspot-stack-right-inset: 2.8rem;
-    --hotspot-stack-line-min-length: 2.4rem;
-    --hotspot-stack-side-hysteresis: 6.4rem;
+    --hotspot-stack-group-gap: calc(340px * var(--wz-ui-scale));
+    --hotspot-stack-viewport-pad: calc(18px * var(--wz-ui-scale));
+    --hotspot-stack-top-inset: calc(92px * var(--wz-ui-scale));
+    --hotspot-stack-bottom-inset: calc(78px * var(--wz-ui-scale));
+    --hotspot-stack-left-inset: calc(80px * var(--wz-ui-scale));
+    --hotspot-stack-right-inset: calc(28px * var(--wz-ui-scale));
+    --hotspot-stack-line-min-length: calc(24px * var(--wz-ui-scale));
+    --hotspot-stack-side-hysteresis: calc(64px * var(--wz-ui-scale));
     --hotspot-stack-selection-hysteresis: 0.55;
     --hotspot-stack-entry-limit: 6;
     --hotspot-stack-entry-limit-small: 4;
-    --hotspot-number-size: 3.6rem;
-    --hotspot-local-label-size: 1.2rem;
-    --hotspot-local-label-collision-gap: 1rem;
+    --hotspot-number-size: calc(36px * var(--wz-ui-scale));
+    --hotspot-local-label-size: calc(12px * var(--wz-ui-scale));
+    --hotspot-local-label-collision-gap: calc(10px * var(--wz-ui-scale));
     --hotspot-local-label-max-visible: 30;
     --hotspot-local-label-max-visible-small: 16;
     --event-marker-label-size: var(--text-sm);
-    --event-marker-label-letter-spacing: 0.1rem;
+    --event-marker-label-letter-spacing: calc(1px * var(--wz-ui-scale));
     --event-marker-label-offset-x: 32;
     --event-marker-label-font-weight: 600;
-    --event-marker-label-padding-x: 0.8rem;
-    --event-marker-label-padding-top: 0.8rem;
-    --event-marker-label-padding-bottom: 0.6rem;
-    --event-marker-label-cut-size: 1rem;
+    --event-marker-label-padding-x: calc(8px * var(--wz-ui-scale));
+    --event-marker-label-padding-top: calc(8px * var(--wz-ui-scale));
+    --event-marker-label-padding-bottom: calc(6px * var(--wz-ui-scale));
+    --event-marker-label-cut-size: calc(10px * var(--wz-ui-scale));
     --event-marker-label-collision-gap: 8;
     --event-marker-label-viewport-pad: 8;
     --event-marker-label-max-visible: 36;
@@ -1024,17 +1025,17 @@
     --warzone-cluster-text: var(--color-white);
     --warzone-cluster-border: rgba(255, 255, 255, 0);
     --warzone-cluster-shadow: 0 16px 34px rgba(0, 0, 0, 0.2);
-    --warzone-cluster-radius: 1rem;
-    --warzone-cluster-padding-y: 0.85rem;
-    --warzone-cluster-padding-x: 1rem;
-    --warzone-cluster-gap: 0.85rem;
-    --warzone-cluster-count-size: 2.1rem;
-    --warzone-cluster-title-size: 1rem;
-    --warzone-cluster-desc-size: 0.95rem;
-    --warzone-cluster-icon-size: 1.4rem;
-    --warzone-cluster-compact-min-width: 10rem;
-    --warzone-cluster-expanded-width: 19rem;
-    --warzone-cluster-expanded-min-height: 10rem;
+    --warzone-cluster-radius: calc(10px * var(--wz-ui-scale));
+    --warzone-cluster-padding-y: calc(8.5px * var(--wz-ui-scale));
+    --warzone-cluster-padding-x: calc(10px * var(--wz-ui-scale));
+    --warzone-cluster-gap: calc(8.5px * var(--wz-ui-scale));
+    --warzone-cluster-count-size: calc(21px * var(--wz-ui-scale));
+    --warzone-cluster-title-size: calc(10px * var(--wz-ui-scale));
+    --warzone-cluster-desc-size: calc(9.5px * var(--wz-ui-scale));
+    --warzone-cluster-icon-size: calc(14px * var(--wz-ui-scale));
+    --warzone-cluster-compact-min-width: calc(100px * var(--wz-ui-scale));
+    --warzone-cluster-expanded-width: calc(190px * var(--wz-ui-scale));
+    --warzone-cluster-expanded-min-height: calc(100px * var(--wz-ui-scale));
 }
 
 /* #endregion =========== */
@@ -1313,7 +1314,7 @@
     --focus-hint-opacity-max: .85;
     --focus-hint-icon-size: var(--icon-xxl);
     --focus-hint-arrow-size: var(--icon-md);
-    --focus-hint-gap: .5rem;
+    --focus-hint-gap: calc(5px * var(--wz-ui-scale));
     --focus-hint-color: var(--accent, var(--color-teal-glow));
     --warzone-live-aircraft-focus-camera-heading-offset: 180;
     --warzone-live-aircraft-focus-camera-max-heading-rate: 32;
@@ -3067,10 +3068,10 @@
     --wz-notice-marker-size: var(--wz-notam-marker-size);
     --wz-notice-show-radius: 0;
     /* 1 opts into approximate source radius circles. */
-    --wz-notice-panel-width: 34rem;
-    --wz-notice-popup-width: 32rem;
+    --wz-notice-panel-width: calc(340px * var(--wz-ui-scale));
+    --wz-notice-popup-width: calc(320px * var(--wz-ui-scale));
     --wz-notice-panel-max-height: 55vh;
-    --wz-cyber-icon-size: 1.8rem;
+    --wz-cyber-icon-size: calc(18px * var(--wz-ui-scale));
 }
 
 /* Tactical NOTAM previews and native-resolution screen captures. */
@@ -3080,8 +3081,8 @@
     --wz-notice-hatch-angle: 45;
     --wz-notice-preview-distance: 1800000;
     --wz-notice-preview-delay: 180;
-    --wz-notice-preview-min-width: 22rem;
-    --wz-notice-preview-max-width: 28rem;
+    --wz-notice-preview-min-width: calc(220px * var(--wz-ui-scale));
+    --wz-notice-preview-max-width: calc(280px * var(--wz-ui-scale));
     --wz-notice-label-distance: 500000;
     --wz-notice-label-size: 12;
     --wz-notice-capture-border-width: 2px;

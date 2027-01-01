@@ -28,13 +28,13 @@ test("event labels use clean UI typography while activity labels retain heading 
   const globeSource = await readFile(globeSourceUrl, "utf8");
 
   assert.match(rootCss, /--event-marker-label-size:\s*var\(--text-sm\)\s*;/);
-  assert.match(rootCss, /--event-marker-label-letter-spacing:\s*0\.1rem\s*;/);
+  assert.match(rootCss, /--event-marker-label-letter-spacing:\s*var\(--wz-size-1\)\s*;/);
   assert.match(rootCss, /--event-marker-label-font-weight:\s*600\s*;/);
-  assert.match(rootCss, /--event-marker-label-padding-x:\s*0\.8rem\s*;/);
-  assert.match(rootCss, /--event-marker-label-padding-top:\s*0\.8rem\s*;/);
-  assert.match(rootCss, /--event-marker-label-padding-bottom:\s*0\.6rem\s*;/);
-  assert.match(componentCss, /\.wzhs-cluster-label\s*\{[\s\S]*?font-family:\s*var\(--heading-font\)[\s\S]*?letter-spacing:\s*0\.2rem[\s\S]*?text-transform:\s*uppercase/);
-  assert.match(componentCss, /\.wzhs-activity-stack\s*\{[\s\S]*?font-family:\s*var\(--heading-font\)[\s\S]*?letter-spacing:\s*0\.2rem[\s\S]*?text-transform:\s*uppercase/);
+  assert.match(rootCss, /--event-marker-label-padding-x:\s*var\(--wz-size-8\)\s*;/);
+  assert.match(rootCss, /--event-marker-label-padding-top:\s*var\(--wz-size-8\)\s*;/);
+  assert.match(rootCss, /--event-marker-label-padding-bottom:\s*var\(--wz-size-6\)\s*;/);
+  assert.match(componentCss, /\.wzhs-cluster-label\s*\{[\s\S]*?font-family:\s*var\(--heading-font\)[\s\S]*?letter-spacing:\s*var\(--wz-size-2\)[\s\S]*?text-transform:\s*uppercase/);
+  assert.match(componentCss, /\.wzhs-activity-stack\s*\{[\s\S]*?font-family:\s*var\(--heading-font\)[\s\S]*?letter-spacing:\s*var\(--wz-size-2\)[\s\S]*?text-transform:\s*uppercase/);
   assert.match(globeSource, /formatEventMarkerLabelText\(text\)/);
   assert.match(globeSource, /stringVar\("--text-font"/);
   assert.match(globeSource, /Math\.max\(4, Math\.min\(6,/);

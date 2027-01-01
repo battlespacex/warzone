@@ -33,7 +33,7 @@ body.wz-report-capture-mode canvas {
     background: rgb(1 8 13 / 78%);
     color: #9fe8ff;
     font: 600 11px/1.2 Arial, sans-serif;
-    letter-spacing: .12em;
+    letter-spacing: 1.32px;
 }
 
 body.wz-report-capture-ready #wz-report-capture-status {
@@ -69,7 +69,7 @@ body.wz-report-capture-mode #warzone-cesium-credit-container .cesium-credit-ligh
 
 body.wz-report-capture-mode #warzone-cesium-credit-container .cesium-credit-lightbox ul {
     margin: 0;
-    padding: 0 0 0 1rem;
+    padding: 0 0 0 var(--wz-size-10);
     font: inherit;
 }
 

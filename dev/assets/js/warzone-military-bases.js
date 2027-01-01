@@ -405,7 +405,7 @@ function isScreenPointInViewport(screen) {
 function setBasePanelVisible(panel, visible) {
     if (!panel) return;
     panel.style.opacity = visible ? "1" : "0";
-    panel.style.transform = visible ? "translateY(0)" : "translateY(0.35rem)";
+    panel.style.transform = visible ? "translateY(0)" : "translateY(calc(3.5px * var(--wz-ui-scale)))";
     panel.style.pointerEvents = visible ? "auto" : "none";
 }
 

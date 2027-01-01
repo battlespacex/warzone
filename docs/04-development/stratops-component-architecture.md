@@ -167,7 +167,7 @@ Windows denied Playwright permission to launch Chrome. Live globe hit testing, f
 | Typography and spacing | Edit Component Typography and Dimensions in `root.css`. Panel titles, modal titles, detail headings, metadata and control labels use separate semantic sizes. Military Base, GNSS and NOTAM rows and satellite observation metadata share the metadata size and unitless leading. |
 | Tags, controls and scrollbars | Common tags use shared weight, minimum height, padding and clip shape, and can grow for long labels. Compact tags and semantic colors use feature variants. The root control tokens size standard and compact actions, inputs, toggle tracks, dock targets and scrollbars. |
 
-Use `rem` for typography and dimensions that should follow the text scale. Use unitless line heights, pixels for precise screen-space insets, the 44px coarse-input target and thin separators, and CSS viewport units for available space. Use `min()`, `max()` and `clamp()` to bound a preferred size. The previous viewport-specific root font profiles remain in place because globe and hotspot code read the computed root size. At a 16px browser default, the legacy rules use 61.5% up to 1920 CSS pixels, the browser default through the intermediate range, 73.5% from 2560px and 62.5% from 3440px. The two narrow phone bands retain their existing 62.5% rule. Shared bounds now constrain the effects of those size jumps on the interface. A future root-scale change requires browser comparison of the dependent map overlays and desktop views.
+Use pixels for fixed typography and interface dimensions. Use unitless line heights and CSS viewport units for available space, and use `min()`, `max()` and `clamp()` to bound a preferred size. The [pixel sizing standard](#pixel-sizing-standard) defines the current viewport profiles and the CSS values read by map overlays.
 
 ### Breakpoint reference
 
@@ -199,7 +199,7 @@ The CSS token arithmetic passed for all 47 requested viewport pairs and 30 model
 
 ## Phase 5 desktop workspace
 
-`warzone-workspace-layout.js` fits floating panels to the measured Phase 4 workspace and the visible header and bottom dock. Map Layers keeps its slide-out position and reserves its open footprint. The dock status controls are also reserved when shown. The allocator uses the actual widget width and height, so wider windows create room for placement and globe visibility. The desktop width limits in `root.css` preserve readable panels through the existing root font-size profiles.
+`warzone-workspace-layout.js` fits floating panels to the measured Phase 4 workspace and the visible header and bottom dock. Map Layers keeps its slide-out position and reserves its open footprint. The dock status controls are also reserved when shown. The allocator uses the actual widget width and height, so wider windows create room for placement and globe visibility. The desktop width limits in `root.css` use the pixel sizing profiles in `mediaqueries.css`.
 
 | Default area | Widgets |
 | --- | --- |
@@ -285,4 +285,41 @@ The production build and compiled-page HTTP smoke passed. The 20 focused checks 
 4. Filter and scroll Published Notices and Intel Wire, open a detail, then return. Check preserved filters, scroll, focus and attribution. Open imagery and Operational Reports, then rotate and confirm media controls, scrolling and close actions remain reachable.
 5. Exercise Capabilities, Rules of Engagement, guest entry, region selection, sign-in, registration, reset, account, About, Support and warnings. Open a virtual keyboard in both orientations and verify access to form fields and confirmation buttons. Confirm the same Cesium view, satellite initialization and camera state through entry and rotation, and check that data requests, loaders and event handlers do not duplicate.
 6. Return to a fine-pointer desktop viewport and confirm the saved floating positions return. Verify the normal production device gate in a separately served production build without changing feature flags.
+
+## Pixel sizing standard
+
+All first-party operational interface lengths that represent fixed dimensions must use CSS pixels. This applies to authored CSS, HTML templates and inline styles, JavaScript style assignments and all responsive overrides. Put shared typography, spacing and component sizes in `dev/assets/css/root.css`. Use the `--wz-size-*` tokens for common lengths that follow the viewport profile. A component-specific length may use a CSS pixel value with `--wz-ui-scale` when it follows that profile. Existing fixed precision values such as the 44px touch target, viewport insets and saved positions are already in CSS pixels. Retain viewport and percentage sizing, flexible grid tracks, ratios, unitless line heights, glyph-relative tracking and decode effects, and physical dimensions for printed reports.
+
+`dev/assets/css/mediaqueries.css` sets the following screen profiles in CSS viewport pixels.
+
+| Viewport width | `--wz-ui-scale` | Example using `--wz-size-10` |
+| --- | --- | --- |
+| Up to 1920px, except the phone bands below | .984 | 9.84px |
+| 360–414px and 415–440px | 1 | 10px |
+| Greater than 1920px and below 2560px | 1.6 | 16px |
+| 2560px through widths below 3440px | 1.176 | 11.76px |
+| 3440px and wider | 1 | 10px |
+
+The scale is an explicit multiplier on selected pixel lengths. It preserves the former sizes at the standard 16px browser default, including the intermediate desktop profile. Component height, width, orientation and input-capability rules continue to fit the available viewport. The poster and embedded PDF viewer retain their existing 10px profiles. The standalone report and error pages and responsive report template use direct pixels. Browser zoom changes the CSS viewport and stays under user control.
+
+Canvas drawing, hotspot placement, satellite hover previews and the corresponding tuner inputs read the same resolved CSS pixel values as their rendered components. The root stylesheet registers these custom properties as inherited lengths. The globe uses `cssPixelNumberVar` for event marker label sizing in `createEventMarkerTextBillboard`, and hotspots use `cssLengthToPx`. The Map Visualization Tuner reads computed lengths in `mountMapVisualizationTuner`. Military Base and alternate tracker style assignments use the same pixel profile.
+
+### Migration inventory
+
+The baseline search covered 202 first-party operational source files. It found 1,831 active declarations or assignments containing 2,130 root-relative dimensions, plus 50 occurrences in comments. The final recursive check found zero. The migration converted or updated sizing dependencies in 26 source files. The guard in `apps/worker/test/stratops-responsive-sizing.test.js` rejects root-relative dimensions and root-font conversion helpers across the operational source tree.
+
+| Directory | Files |
+| --- | --- |
+| `dev/assets/css/` | `root.css`, `root copy.css`, `mediaqueries.css`, `required.css`, `navigation.css`, `warzone-components.css`, `warzone-map.css`, `warzone-analytics.css`, `warzone-dev-panel.css`, `warzone-startup-tuner.css`, `stratops-account.css`, `stratops-audience.css`, `poster.css`, `report-capture.css`, `report-pdf-viewer.css` |
+| `dev/assets/js/` | `warzone-globe.js`, `warzone-hotspots.js`, `warzone-map-visualization-tuner.js`, `warzone-military-bases.js` |
+| `dev/assets/js/Alternative/` | `warzone-live-airforce.js`, `warzone-live-naval1.js`, `warzone-live-naval2.js` |
+| `dev/pages/` | `404.html`, `intro.html`, `report.html` |
+| `dev/reports/template/` | `reports.css` |
+| `apps/worker/test/` | `stratops-responsive-sizing.test.js`, `event-marker-visual-quality.test.js`, `intel-wire-performance.test.js`, `report-html-viewer.test.js` |
+
+### Migration verification
+
+The declaration comparison matched 1,789 converted CSS declarations across four pixel profiles. The comparable regression suite passed 150 of 167 checks and the anchored-detail suite passed 47 of 51. The focused selection passed 43 of 47, with the same four marker, PDF viewer, error-page and reports assertions failing on the unmodified Phase 6 checkout. The isolated production build and compiled-page HTTP smoke passed. A Chromium launch reached Windows `spawn EPERM` before loading the application.
+
+For browser acceptance, use the existing loopback tablet preview and the desktop and tablet checklists above. Include mobile widths from 320px through 480px and their reversed viewport pairs. Compare text, icon hit areas, navigation, widget dragging and saved positions, popup and viewer bounds, internal scrolling, map markers and hotspot connectors. Repeat at Windows scaling from 100% through 200% and browser zoom from 80% through 200%. Verify the normal production device gate separately.
 

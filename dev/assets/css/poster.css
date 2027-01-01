@@ -4,8 +4,8 @@
 
 
 .poster-generator-page {
-    --clippath-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 2rem), calc(100% - 2rem) 100%, 0 100%, 0 0);
-    --clippath-2: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 1rem), calc(100% - 1rem) 100%, 0 100%, 0 0);
+    --clippath-1: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%, 0 0);
+    --clippath-2: polygon(100% 0%, 0% 0%, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 0);
     --color-white: #eef0f5;
     --color-gray-poster: rgb(29 35 45);
     --color-teal: #0b787e;
@@ -22,14 +22,15 @@
         --color-border-gray: #3d4857cc;
     --color-gray-overlay: rgba(69, 80, 94, 0.4);
     --heading-font: "Chakra Petch", system-ui, Arial, sans-serif;
-    --text-xl: 2.4rem;
-    --text-sm: 1.2rem;
-    --text-lg: 1.6rem;
+    --text-xl: 24px;
+    --text-sm: 12px;
+    --text-lg: 16px;
 }
 
 html.poster-generator-document {
     scroll-behavior: smooth;
-    font-size: 62.5%;
+    --wz-ui-scale: 1;
+    font-size: 10px;
     -webkit-text-size-adjust: 100%;
     height: 100%;
     overflow: hidden;
@@ -69,20 +70,20 @@ body.poster-generator-page {
 .poster-generator-page .controls {
     height: 100vh;
     overflow-y: auto;
-    padding: 2rem;
+    padding: 20px;
 }
 
 .poster-generator-page .brand-header {
     display: flex;
     align-items: center;
-    gap: 1.5rem;
-    margin-bottom: 1.5rem;
+    gap: 15px;
+    margin-bottom: 15px;
 }
 
 .poster-generator-page .brand-mark {
     display: grid;
-    width: 4.4rem;
-    height: 4.4rem;
+    width: 44px;
+    height: 44px;
     place-items: center;
     color: #001315;
     background: var(--color-teal-glow);
@@ -95,13 +96,13 @@ body.poster-generator-page {
     font-size: var(--text-xl);
     text-transform: uppercase;
     font-family: var(--heading-font);
-    letter-spacing: .1rem;
+    letter-spacing: 1px;
     color: var(--color-text-heading);
     line-height: var(--text-xl);
 }
 
 .poster-generator-page .brand-header p {
-    margin: .5rem 0 0;
+    margin: 5px 0 0;
     color: var(--color-text-dim);
     font-size: var(--text-sm);
     text-transform: uppercase;
@@ -111,19 +112,19 @@ body.poster-generator-page {
 .poster-generator-page .toolbar {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: 10px;
+    margin-bottom: 10px;
 }
 
 .poster-generator-page details {
     overflow: hidden;
-    margin-bottom: 1rem;
+    margin-bottom: 10px;
     background: var(--color-bg-modal);
     clip-path: var(--clippath-1);
 }
 
 .poster-generator-page summary {
-    padding: 1rem;
+    padding: 10px;
     cursor: pointer;
     user-select: none;
     background: var(--color-bg-header);
@@ -132,22 +133,22 @@ body.poster-generator-page {
     font-family: var(--heading-font);
     color: var(--color-text-heading);
     text-transform: uppercase;
-    letter-spacing: .15rem;
+    letter-spacing: 1.5px;
 }
 
 .poster-generator-page .panel-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1rem;
-    padding: 1.5rem;
+    gap: 10px;
+    padding: 15px;
 }
 
 .poster-generator-page label {
     display: flex;
     flex-direction: column;
-    gap: .5rem;
+    gap: 5px;
     color: var(--color-text-dim);
-    font-size: 1.4rem;
+    font-size: 14px;
 }
 
 .poster-generator-page label.full,
@@ -160,8 +161,8 @@ body.poster-generator-page {
 .poster-generator-page input[type="number"],
 .poster-generator-page textarea {
     width: 100%;
-    padding: 1rem;
-    border: .2rem solid var(--color-border-gray);
+    padding: 10px;
+    border: 2px solid var(--color-border-gray);
     outline: none;
     color: var(--color-text);
     background: var(--color-bg-dark);
@@ -169,7 +170,7 @@ body.poster-generator-page {
 }
 
 .poster-generator-page textarea {
-    min-height: 7rem;
+    min-height: 70px;
     resize: vertical;
     line-height: 1.2;
 }
@@ -192,10 +193,10 @@ body.poster-generator-page {
     display: inline-block;
     vertical-align: middle;
     cursor: pointer;
-    width: 2rem;
-    height: 2rem;
+    width: 20px;
+    height: 20px;
     background-color: var(--color-bg-overlay);
-    border: .2rem solid var(--color-border-gray);
+    border: 2px solid var(--color-border-gray);
     border-radius: 0;
     box-sizing: border-box;
 }
@@ -208,8 +209,8 @@ body.poster-generator-page {
 .poster-generator-page .check-row {
     flex-direction: row;
     align-items: center;
-    gap: 1rem;
-    margin-top: .5rem;
+    gap: 10px;
+    margin-top: 5px;
 }
 
 .poster-generator-page .check-row input {
@@ -218,14 +219,14 @@ body.poster-generator-page {
 
 .poster-generator-page .btn {
     appearance: none;
-    padding: 1.2rem 1rem .8rem;
+    padding: 12px 10px 8px;
     border: 0;
     cursor: pointer;
-    font-size: 1.2rem;
+    font-size: 12px;
     font-weight: 800;
     text-align: center;
     text-transform: uppercase;
-    letter-spacing: .04rem;
+    letter-spacing: 0.4px;
     clip-path: var(--clippath-2);
 }
 
@@ -242,8 +243,8 @@ body.poster-generator-page {
 
 .poster-generator-page .btn.export {
     width: 100%;
-    max-width: 14rem;
-    min-height: 4rem;
+    max-width: 140px;
+    min-height: 40px;
     color: var(--color-white);
     background: var(--color-teal);
     clip-path: var(--clippath-2);
@@ -279,7 +280,7 @@ body.poster-generator-page {
 }
 
 .poster-generator-page .hint {
-    margin: 0 1.5rem 1.5rem;
+    margin: 0 15px 15px;
     color: var(--color-text-dim);
     font-size: var(--text-sm);
     line-height: 1.45;
@@ -292,12 +293,12 @@ body.poster-generator-page {
 .poster-generator-page .export-panel {
     position: sticky;
     display: grid;
-    gap: 1rem;
-    padding: 2rem;
-    bottom: -2rem;
-    width: calc(100% - -4rem);
-    margin: 0 -2rem;
-    border-top: .2rem solid var(--color-border-gray);
+    gap: 10px;
+    padding: 20px;
+    bottom: -20px;
+    width: calc(100% - -40px);
+    margin: 0 -20px;
+    border-top: 2px solid var(--color-border-gray);
     background: var(--color-gray-poster);
 }
 
@@ -307,7 +308,7 @@ body.poster-generator-page {
 
 .poster-generator-page .preview-area {
     display: grid;
-    grid-template-rows: 6rem 1fr;
+    grid-template-rows: 60px 1fr;
     min-width: 0;
     height: 100vh;
     overflow: hidden;
@@ -316,7 +317,7 @@ body.poster-generator-page {
 
 .poster-generator-page .preview-topbar {
     display: flex;
-    padding: 2rem;
+    padding: 20px;
     flex-direction: column;
     text-align: left;
     height: auto;
@@ -328,7 +329,7 @@ body.poster-generator-page {
     font-size: var(--text-xl);
     text-transform: uppercase;
     font-family: var(--heading-font);
-    letter-spacing: .1rem;
+    letter-spacing: 1px;
     color: var(--color-text-heading);
     line-height: var(--text-xl);
     text-align: center;
@@ -337,7 +338,7 @@ body.poster-generator-page {
 .poster-generator-page .preview-topbar span,
 .poster-generator-page .zoom-readout {
     display: block;
-    margin: .5rem 0 0;
+    margin: 5px 0 0;
     color: var(--color-text-dim);
     font-size: var(--text-sm);
     text-transform: uppercase;
@@ -349,7 +350,7 @@ body.poster-generator-page {
     display: grid;
     min-height: 0;
     overflow: auto;
-    padding: 2rem;
+    padding: 20px;
     place-items: center;
 }
 
@@ -361,7 +362,7 @@ body.poster-generator-page {
     max-height: calc(100vh - 102px);
     cursor: grab;
     background: #000;
-    box-shadow: 0 2rem 6rem rgba(0, 0, 0, 0.45);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 
 .poster-generator-page #posterCanvas.dragging {
@@ -395,12 +396,12 @@ body.poster-generator-page {
 }
 
 .poster-generator-page #creditPanel input[type="text"] {
-    min-height: 3rem;
+    min-height: 30px;
 }
 
 .poster-generator-page .font-library-status {
     color: var(--color-text-dim);
-    font-size: 1.2rem;
+    font-size: 12px;
     line-height: 1.4;
     font-style: italic;
     display: none;
@@ -417,24 +418,24 @@ body.poster-generator-page {
 
 .poster-generator-page .text-box-alignment {
     display: grid;
-    gap: .5rem;
+    gap: 5px;
 }
 
 .poster-generator-page .text-box-alignment-label {
     color: var(--color-text-dim);
-    font-size: 1.4rem;
+    font-size: 14px;
 }
 
 .poster-generator-page .text-box-alignment-buttons {
     display: grid;
-    grid-template-columns: repeat(3, 4rem);
-    gap: .6rem;
+    grid-template-columns: repeat(3, 40px);
+    gap: 6px;
 }
 
 .poster-generator-page .text-box-align-button {
     display: grid;
-    min-height: 3.4rem;
-    padding: .7rem;
+    min-height: 34px;
+    padding: 7px;
     place-items: center;
 }
 
@@ -446,22 +447,22 @@ body.poster-generator-page {
 .poster-generator-page .text-box-align-icon {
     position: relative;
     display: block;
-    width: 2.2rem;
-    height: 1.6rem;
-    border: .2rem solid currentColor;
+    width: 22px;
+    height: 16px;
+    border: 2px solid currentColor;
 }
 
 .poster-generator-page .text-box-align-icon::after {
     position: absolute;
-    top: .3rem;
-    width: .8rem;
-    height: .8rem;
+    top: 3px;
+    width: 8px;
+    height: 8px;
     content: "";
     background: currentColor;
 }
 
 .poster-generator-page .text-box-align-icon.is-left::after {
-    left: .3rem;
+    left: 3px;
 }
 
 .poster-generator-page .text-box-align-icon.is-center::after {
@@ -470,13 +471,13 @@ body.poster-generator-page {
 }
 
 .poster-generator-page .text-box-align-icon.is-right::after {
-    right: .3rem;
+    right: 3px;
 }
 
 .poster-generator-page .button-row {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 1rem;
+    gap: 10px;
 }
 
 .poster-generator-page .button-row .btn {
@@ -516,7 +517,7 @@ body.poster-generator-page {
         order: 1;
         min-width: 0;
         width: 100%;
-        padding: 2rem;
+        padding: 20px;
     }
 
     .poster-generator-page .preview-area {
@@ -546,7 +547,7 @@ body.poster-generator-page {
         width: 100%;
         max-width: none;
         margin: 0;
-        padding: 2rem;
+        padding: 20px;
     }
 }
 

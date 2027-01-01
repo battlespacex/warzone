@@ -271,7 +271,7 @@ export function mountMapVisualizationTuner(grid) {
                 slider.type = "range";
                 for (const control of [input, slider]) {
                     control.min = 0; control.max = def.max; control.step = def.step;
-                    control.value = current.endsWith("rem") ? parse(current) * parse(rootStyle.fontSize) : parse(current);
+                    control.value = parse(current);
                     control.setAttribute("aria-label", def.label);
                     control.addEventListener("input", () => {
                         if (!control.value || !control.validity.valid) return;

@@ -28,5 +28,5 @@ test("Intel Wire cards skip off-screen rendering while preserving layout size", 
   const css = await readSource("../../../dev/assets/css/warzone-components.css");
 
   assert.match(css, /\.wz-feed-list \.timeline-item \{[\s\S]*?content-visibility:\s*auto/);
-  assert.match(css, /\.wz-feed-list \.timeline-item \{[\s\S]*?contain-intrinsic-size:\s*auto 24rem/);
+  assert.match(css, /\.wz-feed-list \.timeline-item \{[\s\S]*?contain-intrinsic-size:\s*auto calc\(240px \* var\(--wz-ui-scale\)\)/);
 });

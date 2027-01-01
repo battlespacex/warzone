@@ -87,17 +87,8 @@ function areHotspotCardsEnabled() {
 function cssLengthToPx(name, fallbackPx) {
     const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     if (!raw) return fallbackPx;
-    const parsed = Number.parseFloat(raw);
-    if (!Number.isFinite(parsed)) return fallbackPx;
-    if (raw.endsWith("rem")) {
-        const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-        return parsed * rootPx;
-    }
-    if (raw.endsWith("em")) {
-        const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-        return parsed * rootPx;
-    }
-    return parsed;
+    const parsed = Number(raw.replace(/px$/i, ""));
+    return Number.isFinite(parsed) ? parsed : fallbackPx;
 }
 function clamp01(value) {
     return Math.max(0, Math.min(1, value));

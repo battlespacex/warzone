@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join, relative } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const require = createRequire(import.meta.url);
@@ -36,7 +38,7 @@ test("operational panels consume CSS viewport and safe-area bounds through the s
     assert.match(declarations(css("navigation"), ".wz-widget-manager__panel")["max-height"], /--wz-workspace-height/);
 });
 
-test("compact rules keep inline drag coordinates and preserve the map's root font profiles", () => {
+test("compact rules keep inline drag coordinates and shared pixel density profiles", () => {
     const media = css("mediaqueries");
     const tablet = "(max-width: 980px), (max-width: 1024px) and (orientation: portrait)";
     const origins = declarations(media, ".warzone-ui-layer .warzone-widget[data-widget-id]", tablet);
@@ -50,9 +52,75 @@ test("compact rules keep inline drag coordinates and preserve the map's root fon
             }
         }
     });
-    assert.equal(declarations(media, "html", "screen and (max-width: 1920px)")["font-size"], "61.5%");
-    assert.equal(declarations(media, "html", "screen and (min-width: 2560px)")["font-size"], "73.5%");
-    assert.equal(declarations(media, "html", "screen and (min-width: 3440px)")["font-size"], "62.5%");
+    assert.equal(declarations(media, ":root", "screen and (max-width: 1920px)")["--wz-ui-scale"], ".984");
+    assert.equal(declarations(media, ":root", "screen and (min-width: 2560px)")["--wz-ui-scale"], "1.176");
+    assert.equal(declarations(media, ":root", "screen and (min-width: 3440px)")["--wz-ui-scale"], "1");
+    media.walkRules("html", rule => assert.ok(!rule.nodes.some(node => node.prop === "font-size")));
+});
+
+test("first-party operational sources use pixel lengths rather than root-relative sizing", () => {
+    const directory = fileURLToPath(new URL("../../../dev/", import.meta.url));
+    const scopes = [directory];
+    const violations = [];
+    const remUnit = /(?:\b\d+(?:\.\d+)?|\.\d+|\})(?:rem)\b/i;
+    const remConversion = /(?:endsWith\(\s*["']rem["']|px\|rem\b|rootFontSize|getComputedStyle\(document\.documentElement\)\.fontSize)/;
+    while (scopes.length) {
+        const folder = scopes.pop();
+        for (const entry of readdirSync(folder, { withFileTypes: true })) {
+            const path = join(folder, entry.name);
+            if (entry.isDirectory()) {
+                if (path !== join(directory, "marketing")) scopes.push(path);
+            } else if (/\.(?:css|html|js|mjs|cjs|jsx|ts|tsx|svg|json|webmanifest)$/i.test(entry.name)) {
+                const lines = readFileSync(path, "utf8").split(/\r?\n/);
+                for (const [index, line] of lines.entries()) {
+                    if (remUnit.test(line) || remConversion.test(line)) violations.push(`${relative(directory, path)}:${index + 1}`);
+                }
+            }
+        }
+    }
+    assert.deepEqual(violations, []);
+});
+
+test("pixel sizing profiles cover desktop, tablet and phone widths in both orientations", () => {
+    const root = declarations(css("root"), ":root");
+    const media = css("mediaqueries");
+    const monitorWidths = [1024,1280,1280,1366,1440,1536,1600,1600,1600,1680,1920,1920,2560,2560,2560,3000,3400,3440,3840,3840,5120];
+    const tabletPairs = [[600,960],[768,1024],[800,1280],[810,1080],[820,1180],[834,1194],[900,1200],[1024,1366]];
+    const phonePairs = [[320,568],[360,640],[375,667],[390,844],[393,852],[412,915],[430,932],[480,960]];
+    const profiles = [
+        [width => width <= 1920, "screen and (max-width: 1920px)"],
+        [width => width >= 2560, "screen and (min-width: 2560px)"],
+        [width => width >= 3440, "screen and (min-width: 3440px)"],
+        [width => width >= 360 && width <= 440, "only screen and (min-width: 360px) and (max-width: 414px), only screen and (min-width: 415px) and (max-width: 440px)"],
+    ];
+    const scaleAt = width => profiles.reduce((scale, [applies, query]) => applies(width)
+        ? Number(declarations(media, ":root", query)["--wz-ui-scale"]) : scale, Number(root["--wz-ui-scale"]));
+    const pixels = (value, density) => {
+        const variable = /^var\((--[\w-]+)\)$/.exec(value);
+        if (variable) return pixels(root[variable[1]], density);
+        const length = /^calc\(([\d.]+)px \* var\(--wz-ui-scale\)\)$/.exec(value);
+        assert.ok(length, value);
+        return Number(length[1]) * density;
+    };
+    const widths = monitorWidths.concat([1921, 2400], ...tabletPairs, ...phonePairs);
+    for (const width of widths) {
+        const density = scaleAt(width);
+        const expected = width >= 3440 ? 1 : width >= 2560 ? 1.176 : width > 1920 ? 1.6
+            : width >= 360 && width <= 440 ? 1 : .984;
+        assert.equal(density, expected, `${width}px density`);
+        assert.ok(Math.abs(pixels(root["--text-base"], density) - 12.5 * expected) < .001);
+        assert.ok(Math.abs(pixels(root["--wz-widget-standard-width"], density) - 320 * expected) < .001);
+        assert.ok(Math.abs(pixels(root["--wz-modal-inset"], density) - 20 * expected) < .001);
+    }
+    const typedLengths = new Set();
+    css("root").walkAtRules("property", rule => {
+        if (rule.nodes.some(node => node.prop === "syntax" && node.value === '"<length>"')) typedLengths.add(rule.params);
+    });
+    for (const name of ["--text-base", "--event-marker-label-size", "--event-marker-label-padding-x",
+        "--hotspot-stack-width", "--hotspot-stack-offset", "--wz-satellite-hover-gap",
+        "--warzone-event-count-font-size", "--warzone-event-count-font-size-10plus", "--warzone-event-count-font-size-100plus"]) {
+        assert.ok(typedLengths.has(name), `${name} exposes resolved pixels to JS`);
+    }
 });
 
 test("Intel Wire preserves its anchor and clamps the CSS-sized panel without writing its width", () => {

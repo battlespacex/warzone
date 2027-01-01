@@ -4584,7 +4584,7 @@ function ensureLiveTrackOverlayRoot(viewer) {
     focusPanel.className = "wz-aircraft-focus-panel is-visible";
     focusPanel.style.left = "50%";
     focusPanel.style.top = "126px";
-    focusPanel.style.padding = "1rem";
+    focusPanel.style.padding = "calc(10px * var(--wz-ui-scale))";
     focusPanel.setAttribute("aria-label", "Focused aircraft map controls");
 
     const title = document.createElement("div");

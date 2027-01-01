@@ -2117,7 +2117,7 @@ function ensureNavalOverlayRoot(viewer) {
     focusPanel.className = "wz-aircraft-focus-panel is-visible";
     focusPanel.style.left = "50%";
     focusPanel.style.top = "126px";
-    focusPanel.style.padding = ".45rem";
+    focusPanel.style.padding = "calc(4.5px * var(--wz-ui-scale))";
     focusPanel.setAttribute("aria-label", "Focused naval map controls");
 
     const controls = document.createElement("div");

@@ -2167,18 +2167,6 @@ function cssPixelNumberVar(name, fallback) {
     const parsed = Number(String(raw).replace(/px$/i, "").trim());
     return Number.isFinite(parsed) ? parsed : fallback;
 }
-function cssLengthPixelVar(name, fallback) {
-    const raw = cssVar(name, `${fallback}px`).trim().toLowerCase();
-    const match = raw.match(/^(-?\d+(?:\.\d+)?)(px|rem)?$/);
-    if (!match) return fallback;
-    const value = Number(match[1]);
-    if (!Number.isFinite(value)) return fallback;
-    if (match[2] === "rem") {
-        const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-        return value * (Number.isFinite(rootFontSize) ? rootFontSize : 16);
-    }
-    return value;
-}
 function boolVar(name, fallback = false) {
     const value = cssVar(name, fallback ? "1" : "0").toLowerCase();
     return value === "1" || value === "true" || value === "yes";
@@ -3154,14 +3142,14 @@ function drawTrackedCanvasText(ctx, text, x, y, letterSpacing = 0) {
 function createEventMarkerTextBillboard(text = "Event") {
     const normalized = formatEventMarkerLabelText(text);
     const pixelRatio = Math.max(4, Math.min(6, (Number(window.devicePixelRatio) || 1) * 3));
-    const fontSize = Math.max(1, cssLengthPixelVar("--event-marker-label-size", 12));
-    const letterSpacing = Math.max(0, cssLengthPixelVar("--event-marker-label-letter-spacing", 1));
+    const fontSize = Math.max(1, cssPixelNumberVar("--event-marker-label-size", 12));
+    const letterSpacing = Math.max(0, cssPixelNumberVar("--event-marker-label-letter-spacing", 1));
     const fontWeight = Math.max(100, Math.min(900, numberVar("--event-marker-label-font-weight", 600)));
     const fontFamily = stringVar("--event-marker-label-font-family", stringVar("--text-font", "system-ui, Arial, sans-serif"));
-    const paddingX = Math.max(0, cssLengthPixelVar("--event-marker-label-padding-x", 8));
-    const paddingTop = Math.max(0, cssLengthPixelVar("--event-marker-label-padding-top", 8));
-    const paddingBottom = Math.max(0, cssLengthPixelVar("--event-marker-label-padding-bottom", 6));
-    const cutSize = Math.max(0, cssLengthPixelVar("--event-marker-label-cut-size", 10));
+    const paddingX = Math.max(0, cssPixelNumberVar("--event-marker-label-padding-x", 8));
+    const paddingTop = Math.max(0, cssPixelNumberVar("--event-marker-label-padding-top", 8));
+    const paddingBottom = Math.max(0, cssPixelNumberVar("--event-marker-label-padding-bottom", 6));
+    const cutSize = Math.max(0, cssPixelNumberVar("--event-marker-label-cut-size", 10));
     const backgroundColor = cssVar("--event-marker-label-background", cssVar("--color-bg-dark", "rgba(32,38,49,0.85)"));
     const labelOpacity = Cesium.Math.clamp(numberVar("--event-marker-label-background-opacity", 1), 0, 1);
     const background = labelOpacity === 1 ? backgroundColor : colorCssWithAlpha(backgroundColor,

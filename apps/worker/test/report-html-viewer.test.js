@@ -24,7 +24,7 @@ test("operational reports temporarily open the published PDF artifact behind a l
   assert.match(source, /isStratOpsFeatureEnabled\("reports\.htmlPreview", false\)/);
   assert.match(source, /api\.getOperationalReportViewerUrl\(report\)/);
   assert.match(source, /frame\.onload = \(\) => \{[\s\S]*?loader\.hidden = true;[\s\S]*?frame\.hidden = false/);
-  assert.match(components, /--wz-operational-report-loader-size:\s*26rem/);
+  assert.match(components, /--wz-operational-report-loader-size:\s*calc\(260px \* var\(--wz-ui-scale\)\)/);
   assert.match(components, /\.wz-operational-report-loader__gif\s*\{[\s\S]*?width:\s*var\(--wz-operational-report-loader-size\)/);
   assert.match(components, /\.wz-operational-report-loader\[hidden\][\s\S]*?display:\s*none !important/);
   assert.match(source, /frame\.src = frameUrl/);

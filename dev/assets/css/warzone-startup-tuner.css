@@ -3,10 +3,10 @@
 .wz-startup-tuner {
     position: fixed;
     z-index: var(--z-widget-startup-tuner, 40);
-    top: 1.2rem;
-    right: 1.2rem;
-    width: min(34rem, calc(100vw - 2.4rem));
-    max-height: calc(100vh - 2.4rem);
+    top: var(--wz-size-12);
+    right: var(--wz-size-12);
+    width: min(calc(340px * var(--wz-ui-scale)), calc(100vw - var(--wz-size-24)));
+    max-height: calc(100vh - var(--wz-size-24));
     overflow: auto;
     color: var(--color-white-slate);
     font-family: var(--text-font);
@@ -24,8 +24,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 1rem;
+    gap: var(--wz-size-10);
+    padding: var(--wz-size-10);
     border-bottom: 1px solid rgb(143 163 184 / 26%);
     background: rgb(15 22 33 / 98%);
     opacity: 0;
@@ -33,12 +33,12 @@
 
 .wz-startup-tuner__header>div {
     display: grid;
-    gap: 0.15rem;
+    gap: calc(1.5px * var(--wz-ui-scale));
 }
 
 .wz-startup-tuner__header strong {
     color: var(--color-white);
-    font-size: 1.25rem;
+    font-size: calc(12.5px * var(--wz-ui-scale));
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -46,7 +46,7 @@
 .wz-startup-tuner__header span,
 .wz-startup-tuner__status {
     color: var(--color-gray-glow);
-    font-size: 1rem;
+    font-size: var(--wz-size-10);
 }
 
 .wz-startup-tuner button,
@@ -58,14 +58,14 @@
 
 .wz-startup-tuner button,
 .wz-startup-tuner select {
-    min-height: 3rem;
+    min-height: var(--wz-size-30);
     border: 1px solid rgb(143 163 184 / 38%);
     background: rgb(35 45 58 / 92%);
     color: var(--color-white);
 }
 
 .wz-startup-tuner button {
-    padding: 0.55rem 0.8rem;
+    padding: calc(5.5px * var(--wz-ui-scale)) var(--wz-size-8);
     cursor: pointer;
 }
 
@@ -76,8 +76,8 @@
 
 .wz-startup-tuner__body {
     display: grid;
-    gap: 1rem;
-    padding: 1rem;
+    gap: var(--wz-size-10);
+    padding: var(--wz-size-10);
 }
 
 .wz-startup-tuner.is-collapsed .wz-startup-tuner__body {
@@ -88,43 +88,43 @@
 .wz-startup-tuner__actions {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.6rem;
+    gap: var(--wz-size-6);
 }
 
 .wz-startup-tuner__target {
     display: grid;
-    gap: 0.45rem;
+    gap: calc(4.5px * var(--wz-ui-scale));
     color: var(--color-white);
-    font-size: 1.05rem;
+    font-size: calc(10.5px * var(--wz-ui-scale));
 }
 
 .wz-startup-tuner__target select {
     width: 100%;
-    padding: 0.55rem 0.7rem;
+    padding: calc(5.5px * var(--wz-ui-scale)) var(--wz-size-7);
 }
 
 .wz-startup-tuner__fields {
     display: grid;
-    gap: 0.75rem;
+    gap: calc(7.5px * var(--wz-ui-scale));
 }
 
 .wz-startup-tuner__field {
     display: grid;
-    gap: 0.4rem;
-    padding-bottom: 0.75rem;
+    gap: calc(4px * var(--wz-ui-scale));
+    padding-bottom: calc(7.5px * var(--wz-ui-scale));
     border-bottom: 1px solid rgb(143 163 184 / 16%);
 }
 
 .wz-startup-tuner__field-label {
     color: var(--color-white-slate);
-    font-size: 1rem;
+    font-size: var(--wz-size-10);
 }
 
 .wz-startup-tuner__field-controls {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 8.8rem;
+    grid-template-columns: minmax(0, 1fr) calc(88px * var(--wz-ui-scale));
     align-items: center;
-    gap: 0.7rem;
+    gap: var(--wz-size-7);
 }
 
 .wz-startup-tuner__field input[type="range"] {
@@ -137,7 +137,7 @@
     border: 1px solid rgb(143 163 184 / 34%);
     background: rgb(17 25 37 / 94%);
     color: var(--color-white);
-    padding: 0.55rem 0.65rem;
+    padding: calc(5.5px * var(--wz-ui-scale)) calc(6.5px * var(--wz-ui-scale));
 }
 
 .wz-startup-tuner__output {
@@ -146,23 +146,23 @@
     border: 1px solid rgb(143 163 184 / 30%);
     background: rgb(5 9 15 / 96%);
     color: var(--color-teal-glow);
-    padding: 0.8rem;
+    padding: var(--wz-size-8);
     font-family: var(--font-mono);
-    font-size: 0.95rem;
+    font-size: calc(9.5px * var(--wz-ui-scale));
     line-height: 1.45;
 }
 
 .wz-startup-tuner__status {
-    min-height: 1.4rem;
+    min-height: calc(14px * var(--wz-ui-scale));
     margin: 0;
 }
 
 @media (max-width: 760px) {
     .wz-startup-tuner {
-        top: 0.8rem;
-        right: 0.8rem;
-        width: calc(100vw - 1.6rem);
-        max-height: calc(100vh - 1.6rem);
+        top: var(--wz-size-8);
+        right: var(--wz-size-8);
+        width: calc(100vw - var(--wz-size-16));
+        max-height: calc(100vh - var(--wz-size-16));
     }
 
     .wz-startup-tuner__pause-row,

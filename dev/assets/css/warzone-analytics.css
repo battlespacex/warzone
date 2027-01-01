@@ -2,16 +2,16 @@
 /* #region =========== GENERAL ANALYTICS =========== */
 .intel-page {
     display: grid;
-    gap: 2rem;
-    padding: 1rem 0;
+    gap: var(--wz-size-20);
+    padding: var(--wz-size-10) 0;
 }
 .intel-banner,
 .warning-banner {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 5.4rem;
-    border: 0.2rem solid rgba(255, 165, 0, 0.2);
+    min-height: calc(54px * var(--wz-ui-scale));
+    border: var(--wz-size-2) solid rgba(255, 165, 0, 0.2);
     background: rgba(255, 165, 0, 0.08);
     color: var(--color-accent);
     text-transform: uppercase;
@@ -40,30 +40,30 @@ UNUSED CANDIDATE END */
    reason: no references found outside defining CSS file(s) during static scan
 .page-subtitle {
 color: var(--color-text-dim);
-    max-width: 80rem;
+    max-width: calc(800px * var(--wz-ui-scale));
 }
 UNUSED CANDIDATE END */
 /* #endregion =========== */
 /* #region =========== INTEL CARD / ANALYTICS PANEL ========== */
 .intel-card,
 .analytics-panel {
-    border: 0.2rem solid var(--color-border-gray);
+    border: var(--wz-size-2) solid var(--color-border-gray);
     background: rgba(14, 17, 24, 0.82);
     box-shadow: var(--box-shadow);
-    padding: 1.6rem;
+    padding: var(--wz-size-16);
 }
 .intel-card__head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 2rem;
+    gap: var(--wz-size-20);
 }
     .intel-card__head h2 {
         font-size: var(--text-xl);
         line-height: 1;
     }
 .intel-meta {
-    margin-top: 1rem;
+    margin-top: var(--wz-size-10);
     color: var(--color-text-dim);
     font-size: var(--text-sm);
 }
@@ -71,14 +71,14 @@ UNUSED CANDIDATE END */
 /* #region =========== PERIOD TABS =========== */
 .period-tabs {
     display: flex;
-    gap: 0.8rem;
+    gap: var(--wz-size-8);
 }
 .period-tab {
-    border: 0.2rem solid rgba(255, 255, 255, 0.1);
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.1);
     background: rgba(255, 255, 255, 0.03);
     color: var(--color-text-heading);
-    min-height: 3.6rem;
-    padding: 0 1rem;
+    min-height: calc(36px * var(--wz-ui-scale));
+    padding: 0 var(--wz-size-10);
 }
     .period-tab.is-active {
         color: var(--color-accent);
@@ -89,7 +89,7 @@ UNUSED CANDIDATE END */
 /* #region =========== ANALYTICS GRID CARD =========== */
 .analytics-grid {
     display: grid;
-    gap: 1.6rem;
+    gap: var(--wz-size-16);
 }
 .analytics-grid--top {
     grid-template-columns: repeat(4, 1fr);
@@ -98,8 +98,8 @@ UNUSED CANDIDATE END */
     grid-template-columns: 1fr 1fr 1fr;
 }
 .analytics-card {
-    padding: 1.6rem;
-    border: 0.2rem solid var(--color-border-gray);
+    padding: var(--wz-size-16);
+    border: var(--wz-size-2) solid var(--color-border-gray);
     background: rgba(14, 17, 24, 0.82);
 }
     .analytics-card span {
@@ -110,7 +110,7 @@ UNUSED CANDIDATE END */
     }
     .analytics-card strong {
         display: block;
-        margin-top: 0.8rem;
+        margin-top: var(--wz-size-8);
         color: var(--color-text-heading);
         font-size: var(--text-xl);
         line-height: 1;
@@ -119,12 +119,12 @@ UNUSED CANDIDATE END */
 /* #region =========== RING STAT GRID (STRIKE SIDE BREAKDOWN) =========== */
 .ring-stat-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(calc(140px * var(--wz-ui-scale)), 1fr));
+    gap: var(--wz-size-10);
 }
 .ring-stat-card {
-    border: 0.2rem solid rgba(255, 255, 255, 0.08);
-    padding: 1.4rem;
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
+    padding: calc(14px * var(--wz-ui-scale));
     background: rgba(255, 255, 255, 0.02);
 }
     .ring-stat-card strong {
@@ -141,16 +141,16 @@ UNUSED CANDIDATE END */
 /* #region =========== BAR CHARTS =========== */
 .bars-list {
     display: grid;
-    gap: 0.9rem;
+    gap: calc(9px * var(--wz-ui-scale));
 }
 .bar-row {
     display: grid;
-    grid-template-columns: 20rem 1fr 5rem;
-    gap: 1rem;
+    grid-template-columns: calc(200px * var(--wz-ui-scale)) 1fr calc(50px * var(--wz-ui-scale));
+    gap: var(--wz-size-10);
     align-items: center;
 }
 .bar-track {
-    height: 1.5rem;
+    height: var(--wz-size-15);
     background: yellow;
     overflow: hidden;
 }
@@ -164,14 +164,14 @@ UNUSED CANDIDATE END */
 /* #region =========== TIMELINE =========== */
 /* .timeline-list {
     display: grid;
-    gap: 1rem;
+    gap: var(--wz-size-10);
 }
 .timeline-item {
     display: grid;
-    grid-template-columns: 20rem 1fr;
-    gap: 1.4rem;
-    padding: 1rem 0;
-    border-top: 0.2rem solid rgba(255, 255, 255, 0.06);
+    grid-template-columns: calc(200px * var(--wz-ui-scale)) 1fr;
+    gap: calc(14px * var(--wz-ui-scale));
+    padding: var(--wz-size-10) 0;
+    border-top: var(--wz-size-2) solid rgba(255, 255, 255, 0.06);
 }
     .timeline-item:first-child {
         border-top: 0;
@@ -183,53 +183,53 @@ UNUSED CANDIDATE END */
 .timeline-body strong {
     display: block;
     color: var(--color-text-heading);
-    margin-bottom: 0.4rem;
+    margin-bottom: calc(4px * var(--wz-ui-scale));
 } */
 /* #endregion =========== */
 /* #region =========== RECON / AIRSPACE VIEW =========== */
 .recon-region-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 1.2rem;
+    grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--wz-ui-scale)), 1fr));
+    gap: var(--wz-size-12);
 }
 .region-card {
-    border: 0.2rem solid rgba(255, 255, 255, 0.08);
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.03);
-    padding: 1.4rem;
+    padding: calc(14px * var(--wz-ui-scale));
 }
     .region-card h4 {
         font-size: var(--text-lg);
         line-height: 1;
-        margin-bottom: 0.6rem;
+        margin-bottom: var(--wz-size-6);
     }
 .recon-alert-list,
 .correlation-list,
 .killchain-list {
     display: grid;
-    gap: 1rem;
+    gap: var(--wz-size-10);
 }
 .recon-alert-row,
 .correlation-row {
-    border: 0.2rem solid rgba(255, 255, 255, 0.08);
-    padding: 1.2rem;
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
+    padding: var(--wz-size-12);
     background: rgba(255, 255, 255, 0.02);
 }
 /* #endregion =========== */
 /* #region =========== MILITARY - WEAPONS GRID =========== */
 .weapons-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(28rem, 1fr));
-    gap: 1.4rem;
+    grid-template-columns: repeat(auto-fit, minmax(calc(280px * var(--wz-ui-scale)), 1fr));
+    gap: calc(14px * var(--wz-ui-scale));
 }
 .weapon-card {
-    border: 0.2rem solid rgba(255, 255, 255, 0.08);
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.03);
-    padding: 1.6rem;
+    padding: var(--wz-size-16);
 }
 .weapon-card__top {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
+    gap: var(--wz-size-10);
     align-items: center;
 }
     .weapon-card__top h3 {
@@ -244,16 +244,16 @@ UNUSED CANDIDATE END */
 .weapon-badges {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
-    margin: 1rem 0;
+    gap: var(--wz-size-6);
+    margin: var(--wz-size-10) 0;
 }
 .weapon-tag {
     display: inline-flex;
     align-items: center;
     background: var(--color-bg-dark);
     color: #57b8ff;
-    padding: 0.5rem 1rem;
-    font-size: 1rem;
+    padding: var(--wz-size-5) var(--wz-size-10);
+    font-size: var(--wz-size-10);
     text-transform: uppercase;
 }
 /* #endregion =========== */
@@ -264,7 +264,7 @@ UNUSED CANDIDATE END */
    reason: no references found outside defining CSS file(s) during static scan
 .military-switcher {
 display: flex;
-    gap: 1rem;
+    gap: var(--wz-size-10);
 }
 UNUSED CANDIDATE END */
 /* UNUSED CANDIDATE START
@@ -281,8 +281,8 @@ UNUSED CANDIDATE END */
 /* #endregion =========== */
 /* #region =========== KILL-CHAIN CARD =========== */
 .killchain-card {
-    border: 0.2rem solid rgba(255, 255, 255, 0.08);
-    padding: 1.6rem;
+    border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
+    padding: var(--wz-size-16);
 }
 /* UNUSED CANDIDATE START
    selector: .killchain-card--iran
@@ -305,19 +305,19 @@ UNUSED CANDIDATE END */
 .killchain-head {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
+    gap: var(--wz-size-10);
     align-items: center;
-    margin-bottom: 1rem;
+    margin-bottom: var(--wz-size-10);
 }
 .killchain-flow {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-    margin-bottom: 1rem;
+    gap: var(--wz-size-10);
+    margin-bottom: var(--wz-size-10);
 }
     .killchain-flow > div {
-        border: 0.2rem solid rgba(255, 255, 255, 0.08);
-        padding: 1rem;
+        border: var(--wz-size-2) solid rgba(255, 255, 255, 0.08);
+        padding: var(--wz-size-10);
         text-align: center;
         background: rgba(255, 255, 255, 0.03);
     }
