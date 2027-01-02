@@ -23,9 +23,9 @@ function reportIdentity(event, time) {
         title && `title:${area}:${segment}:${title}:${day}`].filter(Boolean);
 }
 
-export function assessRegionalActivity(events, { mappedCount = 0, delivery = "loading", collection = "unknown",
+export function assessRegionalActivity(events, { mappedCount = 0, approximateMappedCount = null, delivery = "loading", collection = "unknown",
     retainedReports = null, reportSampleLimited = false, now = Date.now() } = {}) {
-    const counts = { relevant: 0, mapped: mappedCount, reported: 0, corroborated: 0, confirmed: 0,
+    const counts = { relevant: 0, mapped: mappedCount, approximateMapped: approximateMappedCount, reported: 0, corroborated: 0, confirmed: 0,
         high: 0, critical: 0, eligible: 0, publicationOnly: 0 };
     const excluded = { context: 0, telemetry: 0, outsideWindow: 0, missingTime: 0, duplicates: 0, disputed: 0 };
     const candidates = [];

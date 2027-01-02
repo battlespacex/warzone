@@ -134,7 +134,15 @@ test("the actual meter passes one assessment to the header and clears the previo
     assert.equal(level.textContent, "Loading");
     assert.equal(badge.dataset.level, "unavailable");
     assert.equal(values["escalation-label"], "Loading regional data");
+    assert.equal(values["escalation-score"], "Loading");
     assert.equal(breakdown.items[0].textContent, "Second region");
+    const limited = assessRegionalActivity([report("one")], { ...ready, mappedCount: 2, approximateMappedCount: 1 });
+    render(limited, { id: "two", label: "Second region" });
+    assert.equal(values["escalation-score"], "Limited evidence");
+    assert.equal(badge.dataset.level, "unavailable");
+    assert.ok(breakdown.items.some(item => item.textContent ===
+        "Map-eligible records: 2 (approximate areas or localities: 1, other point records: 1)"));
+    assert.ok(breakdown.items.every(item => !item.textContent.includes("?")));
 });
 
 test("tracker freshness uses observation timestamps and preserves naval delayed status", () => {

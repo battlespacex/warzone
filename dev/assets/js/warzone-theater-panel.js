@@ -120,7 +120,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours, asse
                 : usableSummary ? "No regional reports in this sample. Coverage is incomplete." : "";
     const reportStatus = [getReportCollectionMessage(), totalsStatus].filter(Boolean).join(" · ");
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
-    const assessmentNote = assessment ? `72-hour assessment: ${assessment.counts.reported} unique reported incidents, ${assessment.counts.eligible} eligible for scoring. Regional report totals include context and reports without a map location.` : "";
+    const assessmentNote = assessment ? `Escalation Meter: ${assessment.counts.reported} unique incidents in 72 hours, ${assessment.counts.eligible} eligible for scoring. Theater totals count articles in the selected period, including context and articles without a map location.` : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
         .sort((a, b) => b.score - a.score || b.reports - a.reports);

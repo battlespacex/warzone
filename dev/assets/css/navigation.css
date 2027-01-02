@@ -148,6 +148,11 @@ body.is-app-active .warzone-region-bar.is-region-prompt-visible {
     right: var(--wz-size-20);
 }
 
+body:not([data-mobile-layout], [data-tablet-layout]) .warzone-actions > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
 .warzone-actions ul {
     display: flex;
     align-items: center;
@@ -228,6 +233,12 @@ body.is-app-active .wz-dock {
 
 .wz-dock__desktop-actions {
     scrollbar-width: none;
+}
+
+.wz-dock__desktop-actions > .wz-dock__btn:not([hidden], .wz-dock--gone),
+body:not([data-mobile-layout], [data-tablet-layout]) .wz-widget-manager > .wz-dock__btn:not([hidden]) {
+    display: grid;
+    place-items: center;
 }
 
 .wz-dock__desktop-actions::-webkit-scrollbar {

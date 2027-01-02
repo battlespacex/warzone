@@ -1935,6 +1935,10 @@ const debouncedRenderRaw = debounce(() => {
     });
     const assessment = assessRegionalActivity(regionalEvents, {
         mappedCount: scopedEvents.length,
+        approximateMappedCount: scopedEvents.filter(event => {
+            const { precision } = readEventLocation(event);
+            return precision === "LOCAL" || precision === "REGIONAL";
+        }).length,
         delivery: __regionalEventFeed.state,
         collection: getReportCollectionState(),
         ...getTheaterReportCoverage(region),
@@ -6596,18 +6600,28 @@ function renderEscalation(assessment, region) {
     const { score, state, label, counts, excluded } = assessment;
     const meter = document.getElementById("escalation-score")?.closest?.(".escalation-meter");
     if (meter) meter.dataset.assessment = score === null ? state : score < 45 ? "low" : "scored";
-    setText("escalation-score", score ?? "?");
+    const stateHeading = {
+        loading: "Loading", limited: "Limited evidence", partial: "Partial coverage", stale: "Stale data",
+        unavailable: "Unavailable",
+    };
+    setText("escalation-score", score ?? stateHeading[state] ?? "Unavailable");
     setText("escalation-label", label);
     updateDefcon(assessment);
     const list = document.getElementById("escalation-breakdown");
     if (!list) return;
     const scope = region?.id === "global" ? "Global summary" : region?.label;
+    const statistics = [
+        `Regional cache: ${counts.relevant} relevant reports before deduplication`,
+        `Map-eligible records: ${counts.mapped}${counts.approximateMapped == null ? "" :
+            ` (approximate areas or localities: ${counts.approximateMapped}, other point records: ${counts.mapped - counts.approximateMapped})`}`,
+        `72-hour incidents: ${counts.reported} unique, ${counts.corroborated} corroborated, ${counts.confirmed} confirmed`,
+        `Evidence: ${counts.eligible} eligible for scoring, ${counts.publicationOnly} with publication time only`,
+        `Report severity before deduplication: ${counts.high} high, ${counts.critical} critical`,
+        "Theater Intelligence counts retained articles in its selected period.",
+    ];
     const evidence = [
         scope,
-        state !== "loading" && `${counts.relevant} relevant reports in the regional cache ? ${counts.mapped} mapped records`,
-        state !== "loading" && `${counts.reported} unique reported incidents ? ${counts.corroborated} corroborated ? ${counts.confirmed} confirmed`,
-        state !== "loading" && `${counts.high} high and ${counts.critical} critical severity reports before incident deduplication`,
-        state !== "loading" && `${counts.eligible} score-eligible incidents ? ${counts.publicationOnly} with publication time only`,
+        ...(state === "loading" ? [] : statistics),
         assessment.collection === "unknown" && state !== "loading" && "Source collection coverage is unverified.",
         excluded.duplicates && `${excluded.duplicates} duplicate reports counted once by incident`,
         excluded.context && `${excluded.context} context or non-incident records excluded`,

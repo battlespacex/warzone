@@ -869,8 +869,7 @@
         height: auto;
     }
 
-    .warzone-region-bar,
-    .warzone-actions {
+    .warzone-region-bar {
         max-width: var(--wz-desktop-header-wing);
     }
 
@@ -885,25 +884,13 @@
         white-space: nowrap;
     }
 
-    .warzone-actions {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-
-    .warzone-status-bar {
-        flex-wrap: wrap;
-        justify-content: flex-end;
-    }
-
     .wz-dock:has(.wz-widget-manager) {
-        align-items: flex-end;
         max-width: min(var(--wz-workspace-width), calc(var(--wz-viewport-width) - var(--wz-dock-tooltip-width) - var(--wz-safe-left) - var(--wz-safe-right)));
     }
 
     .wz-dock__desktop-actions {
         flex-wrap: wrap;
         justify-content: center;
-        row-gap: var(--wz-size-8);
         overflow: visible;
     }
 

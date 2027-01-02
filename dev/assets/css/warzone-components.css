@@ -4887,8 +4887,7 @@ UNUSED CANDIDATE END */
 /* #endregion =========== */
 /* #region =========== WIDGET - ESCALATION =========== */
 .escalation-box {
-    padding: var(--wz-size-15);
-    gap: var(--wz-size-15);
+    gap: var(--wz-size-10);
     display: flex;
     flex-direction: column;
 }
@@ -4904,9 +4903,10 @@ UNUSED CANDIDATE END */
 }
 
 .escalation-meter .static-icon {
-    height: calc(45px * var(--wz-ui-scale));
-    width: calc(45px * var(--wz-ui-scale));
-    font-size: var(--icon-xxl);
+    flex: 0 0 auto;
+    height: var(--wz-size-30);
+    width: var(--wz-size-30);
+    font-size: var(--icon-lg);
     color: var(--color-magenta-glow);
 }
 
@@ -4918,21 +4918,21 @@ UNUSED CANDIDATE END */
     color: var(--color-text);
 }
 
-.escalation-meter:is([data-assessment="unavailable"], [data-assessment="limited"], [data-assessment="loading"], [data-assessment="partial"], [data-assessment="stale"]) #escalation-score {
-    font-size: inherit;
+.escalation-status {
+    min-inline-size: 0;
 }
 
-.escalation-meter small {
+.escalation-status :is(h3, p) {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+#escalation-label {
     color: var(--color-text);
-    font-weight: 500;
-    font-family: var(--heading-font);
-    letter-spacing: var(--wz-size-2);
-    padding: var(--wz-size-10) var(--wz-size-15);
-    background: var(--color-bg-row);
+    font-size: var(--wz-supporting-text-size);
 }
 
 .escalation-list {
-    margin: 0;
     margin: 0;
 }
 
