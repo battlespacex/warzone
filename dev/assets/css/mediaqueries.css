@@ -1255,6 +1255,7 @@ body[data-mobile-layout] .warzone-actions {
 }
 
 body[data-mobile-layout] .warzone-status-bar {
+    min-inline-size: 0;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 2px 7px;
@@ -1263,6 +1264,17 @@ body[data-mobile-layout] .warzone-status-bar {
 body[data-mobile-layout] :is(.wz-utc-clock, .wz-defcon):not([hidden]) {
     display: flex;
     font-size: var(--wz-supporting-text-size);
+}
+
+body[data-mobile-layout] .wz-defcon {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    min-block-size: calc(32px * var(--wz-ui-scale));
+    flex-wrap: wrap;
+    gap: 0 var(--wz-size-5);
+    overflow-wrap: anywhere;
 }
 
 body[data-mobile-layout] :is(.warzone-actions > button, .wz-dock__mobile-actions [data-dock-proxy]:not([data-dock-proxy="layers"]),

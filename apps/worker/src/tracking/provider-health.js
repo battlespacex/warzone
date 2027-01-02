@@ -28,6 +28,9 @@ function initialState(enabled, now = Date.now()) {
         last_failure_at: null,
         consecutive_failures: 0,
         last_status_code: null,
+        last_failure_reason: null,
+        last_observation_count: null,
+        latest_observation_at: null,
         next_retry_at: enabled ? iso(now) : null,
     };
 }
@@ -72,7 +75,7 @@ export function recordProviderAttempt(domain, id, enabled = true, now = Date.now
     return next;
 }
 
-export function recordProviderSuccess(domain, id, itemCount, { now = Date.now(), logger = console } = {}) {
+export function recordProviderSuccess(domain, id, itemCount, { now = Date.now(), logger = console, latestObservation = 0 } = {}) {
     const previous = getProviderHealth(domain, id, true, now);
     const status = Number(itemCount) > 0
         ? PROVIDER_HEALTH_STATES.HEALTHY
@@ -83,6 +86,8 @@ export function recordProviderSuccess(domain, id, itemCount, { now = Date.now(),
         last_success_at: iso(now),
         consecutive_failures: 0,
         last_status_code: 200,
+        last_observation_count: itemCount,
+        latest_observation_at: latestObservation > 0 ? iso(Math.max(latestObservation, Date.parse(previous.latest_observation_at) || 0)) : previous.latest_observation_at,
         next_retry_at: null,
     };
     healthByProvider.set(key(domain, id), next);
@@ -126,6 +131,8 @@ export function recordProviderFailure(domain, id, error, { now = Date.now(), log
         last_failure_at: iso(now),
         consecutive_failures: failures,
         last_status_code: statusCode,
+        last_failure_reason: statusCode === 401 || statusCode === 403 ? "access_denied"
+            : statusCode === 429 ? "rate_limit" : statusCode ? "http" : error?.code === "INVALID_OBSERVATIONS" ? "invalid_response" : "collection_failure",
         next_retry_at: iso(now + delayMs),
     };
     healthByProvider.set(key(domain, id), next);
@@ -158,8 +165,19 @@ export async function runConfiguredProviders(domain, providers, { logger = conso
     const settled = await Promise.allSettled(runnable.map(async (provider) => {
         try {
             const result = await provider.fetchObservations();
-            const observations = Array.isArray(result) ? result : (result?.observations || []);
-            recordProviderSuccess(domain, provider.id, observations.length, { logger, now });
+            const observations = Array.isArray(result) ? result : result?.observations;
+            if (!Array.isArray(observations)) throw Object.assign(new Error("Invalid provider observations"), { code: "INVALID_OBSERVATIONS" });
+            if (result?.diagnostics?.reconnect_backoff === true) {
+                const health = getProviderHealth(domain, provider.id, true, now);
+                healthByProvider.set(key(domain, provider.id), { ...health, status: PROVIDER_HEALTH_STATES.BACKOFF });
+                return { provider, observations, diagnostics: result.diagnostics };
+            }
+            const latestObservation = observations.reduce((latest, row) => {
+                const value = row?.observedAt || row?.observed_at;
+                const time = typeof value === "number" ? (value < 1e11 ? value * 1000 : value) : Date.parse(value || "");
+                return Number.isFinite(time) ? Math.max(latest, time) : latest;
+            }, 0);
+            recordProviderSuccess(domain, provider.id, observations.length, { logger, now, latestObservation });
             return { provider, observations, diagnostics: result?.diagnostics || null };
         } catch (error) {
             recordProviderFailure(domain, provider.id, error, { logger, now });
@@ -193,10 +211,14 @@ export function providerPipelineSnapshot(domain, providers, details = {}, now = 
     return providers.map(provider => {
         const health = getProviderHealth(domain, provider.id, provider.enabled !== false, now);
         const diagnostics = details[provider.id] || {};
+        const observationTime = Date.parse(health.latest_observation_at || "");
+        const freshness = Number.isFinite(observationTime)
+            ? now - observationTime > (domain === "adsb" ? 8 : 15) * 60_000 ? "stale" : "recent"
+            : "unknown";
         const counters = ["fetched", "normalized", "valid", "received", "position", "static", "unique_mmsi", "matches", "records", "quota_remaining", "calls_this_month"];
         return { id: provider.id, enabled: provider.enabled !== false, disabled_reason: provider.enabled === false ? provider.disabledReason || "DISABLED_BY_CONFIG" : null,
             scope: scopes[provider.id] || "provider/account/endpoint dependent; unverified",
-            enrichment_only: provider.enrichmentOnly === true, ...health,
+            enrichment_only: provider.enrichmentOnly === true, ...health, freshness,
             ...Object.fromEntries(counters.filter(key => Number.isFinite(diagnostics[key])).map(key => [key, diagnostics[key]])) };
     });
 }

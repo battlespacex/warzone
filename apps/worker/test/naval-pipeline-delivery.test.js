@@ -8,12 +8,15 @@ import { resetProviderHealth } from '../src/tracking/provider-health.js';
 import { toPublicMapEvent } from '../../api/src/public-event-normalizer.js';
 import { getNavalContactStatus, matchesNavalContactStatus } from '../../shared/naval-contact-lifecycle.js';
 import { navalProviderDiagnostics, canReadNavalDiagnostics } from '../src/naval-diagnostics.js';
+import { civilianObservationLayer } from '../../shared/civilian-map-observations.js';
+import { getIncidentClassification, incidentWeaponType } from '../../shared/incident-classification.js';
 
 const source=fs.readFileSync(new URL('../../../dev/assets/js/warzone-layers.js',import.meta.url),'utf8');
 const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});
 function router(){
  const state={naval:true,strikes:false,aircraft:true};
- const ctx=vm.createContext({getEffectiveLayerState:id=>state[id]===true,getLayerDef:id=>({id})});
+ const ctx=vm.createContext({civilianObservationLayer,getIncidentClassification,incidentWeaponType,
+  getEffectiveLayerState:id=>state[id]===true,getLayerDef:id=>({id})});
  for(const node of ast.body){
   if(node.type==='VariableDeclaration'&&node.declarations.some(d=>['NAVAL_LAYER_SUBTYPES','AIRCRAFT_LAYER_SUBTYPES'].includes(d.id.name)))vm.runInContext(source.slice(node.start,node.end),ctx);
   const fn=node.type==='ExportNamedDeclaration'?node.declaration:node;

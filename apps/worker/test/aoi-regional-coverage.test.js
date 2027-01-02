@@ -53,7 +53,7 @@ test("Activity Areas still receive reports with no kinetic marker layer enabled"
 
 test("aircraft reads distinguish a malformed response, HTTP outage and an honest zero", async () => {
   let response;
-  const c = vm.createContext({ API_BASE: "/api", fetch: async () => response,
+  const c = vm.createContext({ API_BASE: "/api", AIRCRAFT_HISTORY_LIMIT: 1000, fetch: async () => response,
     boundedAircraftRequest: (operation) => operation(undefined) });
   const start = adapter.indexOf("    async getAircraftTracks(");
   const end = adapter.indexOf("    async lookupAircraft(", start);
@@ -63,5 +63,9 @@ test("aircraft reads distinguish a malformed response, HTTP outage and an honest
   response = { ok: false, status: 503 };
   assert.equal((await c.api.getAircraftTracks()).error.status, 503);
   response = { ok: true, json: async () => ({ tracks: [] }) };
-  assert.equal((await c.api.getAircraftTracks()).error, null);
+  const empty = await c.api.getAircraftTracks();
+  assert.equal(empty.error, null);
+  assert.equal(empty.limited, false);
+  response = { ok: true, json: async () => ({ tracks: Array.from({ length: 1000 }, () => ({})) }) };
+  assert.equal((await c.api.getAircraftTracks()).limited, true);
 });

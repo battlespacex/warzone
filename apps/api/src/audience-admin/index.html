@@ -28,6 +28,15 @@
     <section id="sources" hidden aria-label="Source diagnostics">
       <p id="source-totals"></p>
       <p id="source-snapshot"></p>
+      <details>
+        <summary>Aircraft and naval provider health</summary>
+        <p id="tracker-source-cycles" role="status"></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Tracker</th><th>Provider</th><th>Status</th><th>Last attempt</th><th>Last success</th>
+            <th>Last failure</th><th>Access</th><th>Rate limiting</th><th>Last result</th><th>Observation freshness</th><th>Coverage</th></tr></thead>
+          <tbody id="tracker-source-rows"></tbody>
+        </table></div>
+      </details>
       <div class="controls" id="source-management" hidden>
         <div class="controls toolbar-group" role="group" aria-label="Source management">
         <button type="button" id="source-add">Add Source</button>

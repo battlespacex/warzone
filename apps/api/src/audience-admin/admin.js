@@ -859,8 +859,34 @@ async function setSelectedSources(operation, records) {
     notify("Source configuration saved.", "success");
 }
 
+function renderTrackerSources(trackers) {
+    const body = $("tracker-source-rows");
+    body.replaceChildren();
+    const summaries = [];
+    for (const [domain, label] of [["aircraft", "Aircraft"], ["naval", "Naval"]]) {
+        const tracker = trackers?.[domain];
+        if (!tracker) { summaries.push(`${label} diagnostics unavailable`); continue; }
+        const cycle = tracker.cycle;
+        const cycleInfo = !cycle ? "Awaiting collection" : cycle.failed ? `Cycle failed ${timestamp(cycle.completedAt)}`
+            : `Cycle ${timestamp(cycle.completedAt)} · ${cycle.raw ?? "—"} received · ${cycle.accepted ?? "—"} eligible · ${cycle.delivered ?? "—"} track rows written`;
+        summaries.push(`${label} ${tracker.enabled ? "enabled" : "disabled"} · ${cycleInfo}`);
+        for (const provider of tracker.providers) {
+            const row = add(body, "tr");
+            for (const value of [label, provider.id,
+                [provider.status.toLowerCase(), provider.disabledReason?.toLowerCase().replaceAll("_", " ")].filter(Boolean).join(" · "),
+                timestamp(provider.lastAttemptAt), timestamp(provider.lastSuccessAt),
+                [provider.lastFailureReason?.replaceAll("_", " "), provider.lastFailureAt && timestamp(provider.lastFailureAt)].filter(Boolean).join(" · ") || "—",
+                provider.auth, provider.rateLimited ? `Rate limited · retry ${timestamp(provider.nextRetryAt)}` : "—",
+                provider.observations === 0 ? "Successful empty response" : provider.observations,
+                `${provider.freshness} · ${timestamp(provider.latestObservationAt)}`, provider.scope]) cell(row, value);
+        }
+    }
+    $("tracker-source-cycles").textContent = summaries.join(" | ");
+}
+
 function renderSourceSummary(data) {
     sourceSummary = data;
+    renderTrackerSources(data.trackers);
     updateSourceSelectionButtons();
     $("source-management").hidden = !Number.isSafeInteger(data.revision);
     $("source-review-count").parentElement.hidden = Number.isSafeInteger(data.revision);

@@ -512,7 +512,6 @@ async function refreshPublicAirTracks(options = {}) {
             __failureCount = 0;
             __nextRetryAt = 0;
             __lastFailureHttpStatus = 0;
-            setFeedStatus("active");
             const seenThisPass = new Set();
             for (const record of records) {
                 const normalized = normalizeAirplanesLiveRecord(record);
@@ -563,6 +562,7 @@ async function refreshPublicAirTracks(options = {}) {
                 logAircraftTrack(merged);
                 __activeTrackKeys.add(merged.track_key);
             }
+            setFeedStatus(seenThisPass.size ? "active" : "empty");
             for (const trackKey of Array.from(__activeTrackKeys)) {
                 if (seenThisPass.has(trackKey)) continue;
                 const relatedCanonical = Array.from(__canonicalTrackStore.values()).find((track) => track.track_key === trackKey);

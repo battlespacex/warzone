@@ -18,6 +18,38 @@ const label = (value) => typeof value === "string" && /^[\p{L}\p{N} ._&()/'’-]
     !value.includes("//") ? value : null;
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const date = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+const trackerStates = new Set(["DISABLED", "HEALTHY", "DEGRADED", "BACKOFF", "UNAVAILABLE"]);
+const trackerFailureReasons = new Set(["access_denied", "rate_limit", "http", "invalid_response", "collection_failure"]);
+const trackerDisabledReasons = new Set(["DISABLED_BY_CONFIG", "INVALID_ACCESS_CONFIGURATION", "MISSING_CREDENTIALS"]);
+const trackerScopes = new Set(["receiver-dependent worldwide", "static identity only; no positions",
+    "identity enrichment; no guaranteed live coverage", "configured subscription bounding boxes", "Finnish/Baltic receiver coverage",
+    "Norwegian public AIS coverage", "Norwegian maritime coverage"]);
+
+export function sanitizeTrackerDiagnostics(snapshot) {
+    if (!snapshot) return null;
+    return Object.fromEntries(["aircraft", "naval"].flatMap((domain) => {
+        const tracker = snapshot[domain];
+        if (typeof tracker?.enabled !== "boolean" || !Array.isArray(tracker.providers)) return [];
+        const cycle = tracker.last_cycle;
+        const providers = tracker.providers.slice(0, 32).flatMap((entry) => {
+            if (typeof entry?.id !== "string" || !/^[a-z0-9_-]{1,32}$/.test(entry.id) || !trackerStates.has(entry.status)) return [];
+            const http = entry.last_status_code;
+            const disabledReason = trackerDisabledReasons.has(entry.disabled_reason) ? entry.disabled_reason : null;
+            return [{ id: entry.id, enabled: entry.enabled === true, status: entry.status, disabledReason,
+                scope: trackerScopes.has(entry.scope) ? entry.scope : "Coverage depends on the provider and authorized account",
+                lastAttemptAt: date(entry.last_attempt_at), lastSuccessAt: date(entry.last_success_at),
+                lastFailureAt: date(entry.last_failure_at), nextRetryAt: date(entry.next_retry_at),
+                lastFailureReason: trackerFailureReasons.has(entry.last_failure_reason) ? entry.last_failure_reason : null,
+                auth: disabledReason === "MISSING_CREDENTIALS" ? "Missing credentials" : [401, 403].includes(http) ? "Access denied"
+                    : http === 200 ? "Last collection accepted" : "Unverified",
+                rateLimited: http === 429, observations: count(entry.last_observation_count),
+                latestObservationAt: date(entry.latest_observation_at),
+                freshness: ["recent", "stale"].includes(entry.freshness) ? entry.freshness : "unknown" }];
+        });
+        return [[domain, { enabled: tracker.enabled, providers, cycle: cycle ? { completedAt: date(cycle.completed_at),
+            failed: cycle.failed === true, raw: count(cycle.raw), accepted: count(cycle.accepted), delivered: count(cycle.upserted_tracks) } : null }]];
+    }));
+}
 function publicSourceEndpoint(value) {
     try {
         const url = new URL(value);
@@ -284,6 +316,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         return { asOf, inventory: workerInventory ? "worker" : registry ? "database_registry" : "unavailable",
             inventoryLimited: combined.length !== sources.length || Boolean(managed && !registry),
             healthAvailable: Boolean(worker?.service?.sourceHealth),
+            trackers: sanitizeTrackerDiagnostics(worker?.trackers),
             reportsAvailable: Boolean(reports), reportsLimited: reports?.length === REPORT_LIMIT,
             totals: workerInventory || registry ? totals : null, availability, coverage: [...coverage.values()], sources,
             reviewedCandidates: managed ? [] : reviewedCandidates,

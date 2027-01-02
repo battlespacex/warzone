@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import vm from "node:vm";
 import { createRequire } from "node:module";
+import { classifyEventDomain, getReportRecencyTime } from "../../../dev/assets/js/warzone-event-cluster-model.js";
+import { isReportedConflictMapEvent } from "../../shared/map-event-policy.js";
 import { createComponentDocument, installComponentBindings, readComponentTemplates } from "./component-template-fixture.js";
 
 const scripts = new URL("../../../dev/assets/js/", import.meta.url);
@@ -58,12 +60,21 @@ test("map details and the report gate have independent roots and the widget area
 test("event popup templates bind content, retain gallery and replay controls, and clear stale details", () => {
     const document = createComponentDocument();
     const image = { previewUrl: "/preview.png", fullUrl: "/full.png", alt: "Observation" };
-    const reports = [{ title: "<strong>Provider text</strong>", severity: "high", satellite_available: true }];
+    const publishedAt = "2026-08-08T12:00:00.000Z";
+    const reports = [{
+        title: "<strong>Provider text</strong>", severity: "high", satellite_available: true,
+        activity_domain: "air_activity", report_type: "news",
+        metadata: { timeline: { timestamp_basis: "source_publication", published_at: publishedAt } },
+    }];
     const replayActions = [];
     const context = vm.createContext({
         document,
         getEventPopupMedia: detail => ({ images: detail.images || [], imageCaption: "Current view" }),
         getPopupRelatedItems: () => reports,
+        classifyEventDomain,
+        getReportRecencyTime,
+        isReportedConflictMapEvent,
+        formatTime: value => value,
         getPlatformSeverityClass: value => value,
         getPlatformSeverityLabel: value => value,
         sanitizeEventPopupText: (value, fallback) => value || fallback,
@@ -98,6 +109,11 @@ test("event popup templates bind content, retain gallery and replay controls, an
     assert.equal(row.querySelector(".wz-event-popup-related__headline").textContent, reports[0].title);
     assert.equal(row.querySelector("strong"), null);
     assert.deepEqual(replayActions, [[row.nextSibling, reports[0]]]);
+    assert.equal(row.querySelector('[data-field="activity"]'), null);
+    assert.equal(row.querySelector('[data-field="time"]').textContent, `Published ${publishedAt}`);
+
+    context.renderEventPopupRelatedEvents(host);
+    assert.equal(host.querySelector('[data-field="activity"]').textContent, "air activity");
     reports.length = 0;
     context.renderEventPopupRelatedEvents(host);
     assert.equal(host.hidden, true);

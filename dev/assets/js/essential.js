@@ -17,10 +17,12 @@ import { aircraftTelemetryNumber, getAircraftTelemetry, renderAircraftTelemetry 
 import { createTrackUpdateQueue, instrumentRealtimeCallback, installRealtimeSocketDiagnostics, recordRealtimeChannelError, recordRealtimeWork, measureRealtimeStage } from "./warzone-realtime-performance.js";
 import { initSmoothHomeAnchors } from "./home-anchors.js";
 import { supabase, api } from "./supabase.js";
-import { aircraftFeedPresentation } from "./warzone-aircraft-feed-state.js";
+import { aircraftFeedPresentation, aircraftObservationTime, isCurrentAircraftObservation, trackerDeliveryIssue } from "./warzone-aircraft-feed-state.js";
 import { mountObservationControls, closeObservationControls } from './warzone-observation-controls.js';
 import { getNavalContactStatus, matchesNavalContactStatus } from "../../../apps/shared/naval-contact-lifecycle.js";
 import { updateNewsTicker, updateDefcon } from "./warzone-ui.js";
+import { assessRegionalActivity } from "./warzone-regional-assessment.js";
+import { classifyEventDomain, getReportRecencyTime } from "./warzone-event-cluster-model.js";
 import { createWarzoneHotspotLayer } from "./warzone-hotspots.js";
 import { showSirenAlert, sirenAlertFromEvent, isSirenEvent } from "./warzone-siren-alert.js";
 import { initMilitaryTracks, isMilitaryTrackEvent } from "./warzone-military-tracks.js";
@@ -31,7 +33,7 @@ import { renderSweepers, clearSweepers, getSweeperDiagnostics } from "./warzone-
 import { renderGnssInterferenceLayer, clearGnssInterferenceLayer, getGnssDiagnostics } from "./warzone-gnss.js";
 import { resolveEventTheater, getTheaterById } from "./warzone-theaters.js";
 import { theaterMatchesRegion } from "./warzone-theaters.js";
-import { getReportCollectionMessage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
+import { getReportCollectionState, getReportCollectionMessage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -235,6 +237,7 @@ let __aircraftGlobeFilterSignature = "";
 const __manualAircraftSearch = { identifier: "", trackKey: "", reused: false, timer: 0, controller: null, generation: 0 };
 const __focusedAircraftTrailHistory = { trackKey: "", controller: null, generation: 0, bound: false };
 let __aircraftHistoryCache = [];
+let __aircraftHistoryLimited = false;
 
 function syncWidgetLayerToggleState(layerId = "*") {
     const selector = layerId && layerId !== "*"
@@ -337,7 +340,7 @@ let __aircraftSubtypeOptionsKey = "";
 let __widgetLoadingState = new Map();
 let __navalWidgetRenderTimer = 0;
 let __navalInitialRequestPending = false;
-let __navalRegionReadError = "";
+let __navalRegionReadError = null;
 const __trackerPerfState = { aircraft: null, naval: null };
 function markTrackerPerf(kind, stage, details = null) {
     if (kind === "aircraft" && !isDevInspectionEnvironment()) return;
@@ -1920,14 +1923,23 @@ const debouncedRenderUI = debounce((events) => {
 // Stored as a closure so it always reads the live cache at call time.
 const debouncedRenderRaw = debounce(() => {
     const region = getActiveRegion();
-    const scopedEvents = applyOperationalScopeFilters(__eventsCache || []);
-    refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary(), refreshHotspotActivityStatus);
-    const signature = `${region?.id}:${__regionalEventFeed.state}:${makeWidgetRenderSignature(scopedEvents, true)}`;
+    const regionalEvents = applyScopeFilters(__eventsCache);
+    const scopedEvents = regionalEvents.filter(isOperationalMapEvent);
+    refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary(), () => {
+        refreshHotspotActivityStatus();
+        debouncedRenderRaw();
+    });
+    const assessment = assessRegionalActivity(regionalEvents, {
+        mappedCount: scopedEvents.length,
+        delivery: __regionalEventFeed.state,
+        collection: getReportCollectionState(),
+    });
+    const signature = JSON.stringify([makeWidgetRenderSignature(scopedEvents), assessment]);
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
-    updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region);
+    updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region, assessment);
     renderStrikeCounters(scopedEvents);
-    renderEscalation(scopedEvents, region);
+    renderEscalation(assessment, region);
     renderSummary(scopedEvents);
 }, 800);
 function getRegionalEventFeedMessage() {
@@ -1941,18 +1953,21 @@ function getRegionalEventFeedMessage() {
     }
 }
 let independentSatelliteObservations = [];
-function recordRegionalEventRead(state, meta) {
+function recordRegionalEventRead(state, meta, error) {
     __regionalEventFeed.state = state;
     if (state === "ready" || state === "partial") {
+        __navalRegionReadError = null;
         __regionalEventFeed.lastSuccessAt = meta?.loadedAt || new Date().toISOString();
         if (Array.isArray(meta?.satelliteObservations)) {
             independentSatelliteObservations = meta.satelliteObservations;
             window.__warzoneViewer?.__warzone?.setIndependentSatelliteObservations?.(independentSatelliteObservations);
         }
     } else if (state === "stale" || state === "unavailable" || state === "failed") {
+        __navalRegionReadError = trackerDeliveryIssue(error || new Error(), "Naval");
         __regionalEventFeed.lastFailureAt = new Date().toISOString();
     }
     updateHotspotActivityStatus(getRegionalEventFeedMessage());
+    if (isLayerEnabled("naval")) requestNavalWidgetRender(0);
     debouncedRenderRaw();
 }
 function isIntelWirePanelActive() {
@@ -2746,6 +2761,7 @@ function getRelatedTokenOverlapScore(parentTokens, itemTokens) {
 }
 function getPopupRelatedItems(detail = {}) {
     if (detail.civilianObservation) return Array.isArray(detail.clusterEvents) ? detail.clusterEvents : [];
+    if (detail.clusterCount > 1 && Array.isArray(detail.clusterEvents)) return detail.clusterEvents;
     const currentId = String(detail.id || "").trim();
     const parentText = [
         detail.displayTitle || detail.title || "",
@@ -2842,9 +2858,15 @@ function renderEventPopupRelatedEvents(host, detail = {}) {
         const locationEl = componentField(row, "location");
         locationEl.textContent = detail.civilianObservation ? [source, location].filter(Boolean).join(" · ") : location;
         if (!locationEl.textContent) locationEl.classList.remove("wz-event-popup-related__meta");
-        const time = String(item?.occurred_at || "").trim();
+        const reportTime = getReportRecencyTime(item);
+        const time = Number.isFinite(reportTime) ? new Date(reportTime).toISOString() : "";
+        const publishedOnly = isReportedConflictMapEvent(item) && item.metadata?.timeline?.timestamp_basis !== "source_occurrence";
+        const activity = detail.civilianObservation ? "" : (item.activity_domain || classifyEventDomain(item)).replaceAll("_", " ");
+        const activityEl = componentField(row, "activity");
+        if (activity) activityEl.textContent = activity;
+        else activityEl.remove();
         const timeEl = componentField(row, "time");
-        if (time) timeEl.textContent = formatTime(time);
+        if (time) timeEl.textContent = (publishedOnly ? "Published " : "") + formatTime(time);
         else timeEl.remove();
         if (item?.satellite_available !== true && !normalizeSatelliteContextForPopup(item?.satellite_context || null)) {
             row.querySelector(".wz-event-popup-related__sat").remove();
@@ -3700,16 +3722,21 @@ function requestNavalWidgetRender(delay = NAVAL_WIDGET_RENDER_THROTTLE_MS) {
         const noContactsMessage = __navalWidgetSubtypeFilter !== "all"
             ? `No ${formatNavalSubtypeLabel(__navalWidgetSubtypeFilter)} contacts in selected region`
             : regionVessels.length ? "No AIS contacts match the selected contact-state filters"
-                : "No AIS observations in the selected region";
+                : "No AIS observations returned for the selected region. Coverage depends on available receivers and reporting vessels.";
+        const navalEnabled = isNavalTrackingFeatureEnabled() && isLayerEnabled("naval");
+        const lastRead = __regionalEventFeed.lastSuccessAt ? ` Last regional data read ${new Date(__regionalEventFeed.lastSuccessAt).toLocaleString()}.` : "";
+        const dataStatus = __navalRegionReadError?.message || (__regionalEventFeed.state === "partial" ? "Naval observation coverage is incomplete." : "");
+        const latestObservation = regionVessels.reduce((latest, vessel) => Math.max(latest, Number(vessel.last_seen_at) || 0), 0);
+        const stale = latestObservation > 0 && getNavalContactStatus(latestObservation) !== "LIVE";
+        const staleMessage = stale ? `No current AIS observations. Latest retained observation ${new Date(latestObservation).toLocaleString()}.` : "";
         renderNavalTrackerWidget({
             vessels: statusVessels,
             visibleCount: LIVE_NAVAL_WIDGET_MAX_ITEMS * __navalWidgetPage,
             pageSize: LIVE_NAVAL_WIDGET_MAX_ITEMS,
-            emptyMessage: __navalHistoryMessage || (__navalInitialRequestPending
-                ? "Loading naval tracks…"
-                : __navalRegionReadError || (["partial", "stale"].includes(__regionalEventFeed.state)
-                    ? "Naval observation coverage is incomplete."
-                    : noContactsMessage)),
+            emptyMessage: !navalEnabled ? "Naval layer is off" : __navalHistoryMessage || (__navalInitialRequestPending
+                ? "Loading naval observations…"
+                : (dataStatus || staleMessage || noContactsMessage) + lastRead),
+            showFeedStatus: navalEnabled && Boolean(dataStatus || staleMessage),
         });
         if (statusVessels.length) markTrackerPerf("naval", "first tracker row rendered");
     }, getLiveWidgetRenderDelay(delay));
@@ -3731,7 +3758,7 @@ function syncNavalSignals(events = []) {
         .map((event) => {
             const key = String(getNavalTrackKey(event) || "").trim();
             if (!key) return "";
-            const seenTs = Date.parse(event.updated_at || event.occurred_at || "") || 0;
+            const seenTs = Date.parse(event.metadata?.observed_at || event.occurred_at || event.updated_at || "") || 0;
             const lat = Number(event.lat);
             const lon = Number(event.lon);
             const latKey = Number.isFinite(lat) ? lat.toFixed(3) : "x";
@@ -3791,7 +3818,7 @@ function normalizeEvent(event = {}) {
         impact_label: event.impact_label || event.location_label || eventLocation.event_place || eventLocation.event_city || eventLocation.event_region || eventLocation.event_country || "",
         occurred_at: report
             ? (reportTime === null ? null : new Date(reportTime).toISOString())
-            : (event.occurred_at || (civilian ? null : new Date().toISOString()))
+            : (event.occurred_at || (civilian || event.report_type === "signal" ? null : new Date().toISOString()))
     };
     const placement = resolveDisplayCoordinates(base);
     const normalized = {
@@ -6555,62 +6582,35 @@ function renderCyberStatus(events) {
 function renderAirspaceStatus(events) {
     renderCountryStatus(events, "airspace", 10);
 }
-function renderEscalation(events, region) {
-    events = events.filter((event) => {
-        if (event.report_type === "signal") return false;
-        if (!isReportedConflictMapEvent(event)) return true;
-        const state = event.metadata?.event_quality?.corroboration_state;
-        return event.metadata?.timeline?.timestamp_basis === "source_occurrence" &&
-            (state === "CONFIRMED" || state === "CORROBORATED");
-    });
-    const critical = events.filter((e) => e.severity === "critical").length;
-    const high = events.filter((e) => e.severity === "high").length;
-    const alerts = events.filter((e) => e.category === "alert").length;
-    const strikes = events.filter((e) => e.category === "strike").length;
-    const military = events.filter((e) => e.category === "military").length;
-    const recon = events.filter((e) => e.category === "recon").length;
-    const closedAirspace = events.filter((e) => e.airspace_status === "closed").length;
-    const rawScore =
-        critical * 12 +
-        high * 6 +
-        alerts * 5 +
-        strikes * 4 +
-        military * 3 +
-        recon * 2 +
-        closedAirspace * 8;
-    const score = Math.min(200, rawScore);
-    const incomplete = __regionalEventFeed.state !== "ready";
-    let label = score === 0 ? "No scored activity" : "Moderate";
-    if (score >= 160) label = "Extreme";
-    else if (score >= 120) label = "Critical";
-    else if (score >= 80) label = "High";
-    else if (score >= 45) label = "Elevated";
-    const insufficient = incomplete || !events.length;
-    const reason = getRegionalEventFeedMessage() || "Insufficient eligible intelligence";
+function renderEscalation(assessment, region) {
+    const { score, state, label, counts, excluded } = assessment;
     const meter = document.getElementById("escalation-score")?.closest?.(".escalation-meter");
-    if (meter) meter.dataset.assessment = insufficient ? "unavailable" : score < 45 ? "low" : "scored";
-    setText("escalation-score", insufficient ? "Unavailable" : score);
-    setText("escalation-label", insufficient ? reason : label);
-    updateDefcon(insufficient ? null : score, insufficient ? reason : label);
+    if (meter) meter.dataset.assessment = score === null ? state : score < 45 ? "low" : "scored";
+    setText("escalation-score", score ?? "?");
+    setText("escalation-label", label);
+    updateDefcon(assessment);
     const list = document.getElementById("escalation-breakdown");
     if (!list) return;
     const scope = region?.id === "global" ? "Global summary" : region?.label;
-    if (insufficient) {
-        list.textContent = scope || "";
-        return;
-    }
-    list.innerHTML = `
-        <li>${critical} critical incidents</li>
-        <li>${high} high severity incidents</li>
-        <li>${alerts} active alerts / sirens</li>
-        <li>${closedAirspace} airspace closures</li>
-        <li>${events.length} total incidents in window</li>
-    `;
-    if (scope) {
-        const status = document.createElement("li");
-        status.textContent = scope;
-        list.prepend(status);
-    }
+    const evidence = [
+        scope,
+        state !== "loading" && `${counts.relevant} relevant reports in the regional cache ? ${counts.mapped} mapped records`,
+        state !== "loading" && `${counts.reported} unique reported incidents ? ${counts.corroborated} corroborated ? ${counts.confirmed} confirmed`,
+        state !== "loading" && `${counts.high} high and ${counts.critical} critical severity reports before incident deduplication`,
+        state !== "loading" && `${counts.eligible} score-eligible incidents ? ${counts.publicationOnly} with publication time only`,
+        assessment.collection === "unknown" && state !== "loading" && "Source collection coverage is unverified.",
+        excluded.duplicates && `${excluded.duplicates} duplicate reports counted once by incident`,
+        excluded.context && `${excluded.context} context or non-incident records excluded`,
+        excluded.telemetry && `${excluded.telemetry} telemetry records excluded`,
+        excluded.missingTime && `${excluded.missingTime} reports without usable timestamps excluded`,
+        excluded.outsideWindow && `${excluded.outsideWindow} reports outside the 72-hour assessment window excluded`,
+        excluded.disputed && `${excluded.disputed} disputed reports excluded`,
+    ].filter(Boolean);
+    list.replaceChildren(...evidence.map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+    }));
 }
 function getLensLabel(lens) {
     switch (lens) {
@@ -7148,6 +7148,7 @@ function formatAircraftSpeed(speedKts = 0) {
     return `${Math.round(value)} kt`;
 }
 function formatAircraftLastSeen(lastSeenAt = 0) {
+    if (!(Number(lastSeenAt) > 0)) return "Observation time unavailable";
     const deltaMs = Date.now() - Number(lastSeenAt || 0);
     if (!Number.isFinite(deltaMs) || deltaMs < 0) return "Now";
     if (deltaMs < 15000) return "Now";
@@ -7155,6 +7156,7 @@ function formatAircraftLastSeen(lastSeenAt = 0) {
     return `${Math.max(1, Math.round(deltaMs / 60000))}m ago`;
 }
 function formatAircraftEndedAt(endedAt = 0) {
+    if (!(Number(endedAt) > 0)) return "Observation time unavailable";
     const deltaMs = Date.now() - Number(endedAt || 0);
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return "Ended";
     if (deltaMs < 60000) return `Ended ${Math.max(1, Math.round(deltaMs / 1000))}s ago`;
@@ -7569,7 +7571,7 @@ function syncLiveAircraftFromHistoryRows(rows = __aircraftHistoryCache) {
             markTrackerPerf("aircraft", "first valid military track");
             const entity = upsertLiveTrack({
                 ...row,
-                updated_at: row.updated_at || row.occurred_at || new Date(Number(row.last_seen_at || Date.now())).toISOString(),
+                updated_at: row.updated_at,
             });
             if (entity) markTrackerPerf("aircraft", "first Cesium entity ready");
             __seededAircraftTrackKeys.add(String(row.track_key));
@@ -7595,15 +7597,9 @@ function normalizeAircraftHistoryRow(row = {}) {
         ...row,
         subcategory: subtype,
     });
-    const lastSeenAt = new Date(
-        row.last_seen_at ||
-        row.updated_at ||
-        row.created_at ||
-        row.occurred_at ||
-        Date.now()
-    ).getTime();
+    const lastSeenAt = aircraftObservationTime(row);
     const status = String(row.status || "active").toLowerCase();
-    const active = status !== "ended" && (Date.now() - lastSeenAt) <= AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS;
+    const active = status !== "ended" && isCurrentAircraftObservation(lastSeenAt, AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS);
     const endedAt = row.ended_at
         ? new Date(row.ended_at).getTime()
         : (active ? 0 : lastSeenAt);
@@ -7626,11 +7622,11 @@ function normalizeAircraftHistoryRow(row = {}) {
         heading_deg: aircraftTelemetryNumber(row.heading_deg ?? metadata.heading),
         active,
         ended_at: endedAt,
-        last_seen_at: Number.isFinite(lastSeenAt) ? lastSeenAt : Date.now(),
-        occurred_at: row.occurred_at || row.updated_at || row.created_at || row.last_seen_at || new Date().toISOString(),
+        last_seen_at: Number.isFinite(lastSeenAt) ? lastSeenAt : null,
+        occurred_at: Number.isFinite(lastSeenAt) ? new Date(lastSeenAt).toISOString() : null,
         metadata,
         __source: "tracks-db",
-        updated_at: row.updated_at || null,
+        updated_at: Number.isFinite(lastSeenAt) ? new Date(lastSeenAt).toISOString() : null,
     };
 }
 function normalizeAircraftHistoryRowsProgressively(rows = [], { signal } = {}) {
@@ -7641,11 +7637,9 @@ function normalizeAircraftHistoryRowsProgressively(rows = [], { signal } = {}) {
     const likelyLive = [];
     const remaining = [];
     sourceRows.forEach((row) => {
-        const lastSeenAt = new Date(
-            row?.last_seen_at || row?.updated_at || row?.created_at || row?.occurred_at || 0
-        ).getTime();
+        const lastSeenAt = aircraftObservationTime(row || {});
         const active = String(row?.status || "active").toLowerCase() !== "ended" &&
-            Number.isFinite(lastSeenAt) && (Date.now() - lastSeenAt) <= AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS;
+            isCurrentAircraftObservation(lastSeenAt, AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS);
         const inRegion = isPointInsideRegion(Number(row?.lat), Number(row?.lon), activeRegion);
         (active && inRegion ? likelyLive : remaining).push(row);
     });
@@ -7717,7 +7711,7 @@ async function refreshAircraftHistoryCache(force = false) {
     const controller = new AbortController();
     __aircraftHistoryController = controller;
     __aircraftHistoryLoadingPromise = api.getAircraftTracks({ signal: controller.signal })
-        .then(async ({ data, error }) => {
+        .then(async ({ data, error, limited }) => {
             if (controller.signal.aborted || __aircraftHistoryController !== controller || !isLayerEnabled("aircraft")) return __aircraftHistoryCache;
             markTrackerPerf("aircraft", "response received", {
                 requestAndParseMs: Math.round(performance.now() - requestStartedAt),
@@ -7731,6 +7725,7 @@ async function refreshAircraftHistoryCache(force = false) {
                 return __aircraftHistoryCache;
             }
             __aircraftHistoryFetchError = null;
+            __aircraftHistoryLimited = limited === true;
             const normalizeStartedAt = performance.now();
             const normalized = await normalizeAircraftHistoryRowsProgressively(data, { signal: controller.signal });
             if (controller.signal.aborted || __aircraftHistoryController !== controller || !isLayerEnabled("aircraft")) return __aircraftHistoryCache;
@@ -8447,7 +8442,10 @@ function getAircraftWidgetItems() {
         .filter((track) => !track.__realtimeRenderPending ||
             window.__warzoneViewer?.entities?.getById?.(`track-${track.track_key}`));
     const recentCutoff = Date.now() - AIRCRAFT_RECENT_WINDOW_MS;
-    const historySourceItems = (__aircraftHistoryCache || []).filter((track) => {
+    const currentTime = Date.now();
+    const historySourceItems = (__aircraftHistoryCache || []).map((track) => track.active &&
+        !isCurrentAircraftObservation(track.last_seen_at, AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS, currentTime)
+        ? { ...track, active: false, ended_at: track.last_seen_at } : track).filter((track) => {
         if (__aircraftWidgetFilter === "active") return track.active;
         if (__aircraftWidgetFilter === "recent") {
             return track.active || Number(track.last_seen_at || 0) >= recentCutoff;
@@ -8527,13 +8525,19 @@ function getAircraftWidgetItems() {
         selection.track_key
     ).slice(0, LIVE_AIRCRAFT_WIDGET_MAX_ITEMS * __aircraftWidgetPage);
     const historicalAvailable = !items.length && (__aircraftHistoryCache || []).some((track) =>
-        !track.active && isAircraftTrackSubtype(resolveAircraftSubtype(track)) &&
+        (!track.active || !isCurrentAircraftObservation(track.last_seen_at, AIRCRAFT_HISTORY_ACTIVE_WINDOW_MS, currentTime)) &&
+        isAircraftTrackSubtype(resolveAircraftSubtype(track)) &&
         !shouldExcludeFromMilitaryAircraftTracker(track) && resolveAircraftSubtype(track) !== "trainer" &&
         isTrackerItemVisibleInScope(track, __aircraftWidgetScopeFilter));
+    const fallback = window.__stratopsConfig?.enablePublicAirFallback === true ? getPublicAirFeedStatus() : null;
+    const backoff = !items.length && fallback?.state === "backoff" && !__aircraftHistoryLastLoadedAt;
     const feed = aircraftFeedPresentation({
         loading: Boolean(__aircraftHistoryLoadingPromise || __aircraftHistorySeeding),
         error: __aircraftHistoryFetchError,
-        backoff: !items.length && window.__stratopsConfig?.enablePublicAirFallback === true && getPublicAirFeedStatus().state === "backoff",
+        backoff,
+        providerHttpStatus: backoff && !__aircraftHistoryFetchError ? fallback.httpStatus : 0,
+        limited: __aircraftHistoryLimited,
+        lastReadAt: __aircraftHistoryLastLoadedAt,
         count: items.length, historicalAvailable,
         delayed: items.length > 0 && items.every((track) => !track.active),
         emptyMessage: __aircraftWidgetSubtypeFilter !== "all"
@@ -9127,7 +9131,7 @@ function bindAircraftMovementsWidget() {
         if (!aircraftWidgetEnabled) return;
         if (event?.detail?.state !== "active" && isAircraftTrackingFeatureEnabled()) {
             syncLiveAircraftFromHistoryRows(__aircraftHistoryCache);
-            refreshAircraftHistoryCache(true).catch(() => { });
+            if (event?.detail?.state !== "empty") refreshAircraftHistoryCache(true).catch(() => { });
         }
         requestAircraftMovementsWidgetRender(0);
     });
@@ -9848,22 +9852,19 @@ async function initializeWarzoneAppOnce() {
             const { data, error, meta } = await readInitialRegionMapEvents();
             markStartupPerformance("stratops-map-events-request-end");
             if (error) {
-                recordRegionalEventRead("unavailable");
-                __navalRegionReadError = "Naval observations could not be loaded. The regional data service is unavailable.";
+                recordRegionalEventRead("unavailable", null, error);
                 logEventsApiError("Supabase events error:", error);
                 if (isEventsApiRestrictedError(error)) {
                     __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
                 }
             } else {
                 recordRegionalEventRead(meta?.partial ? "partial" : "ready", meta);
-                __navalRegionReadError = "";
                 events = Array.isArray(data) ? data.map((row) => normalizeEvent(row)).filter(Boolean) : [];
                 __eventsApiRestrictedUntil = 0;
             }
             markStartupPerformance("stratops-map-events-parse-complete");
         } catch (err) {
-            recordRegionalEventRead("failed");
-            __navalRegionReadError = "Naval observations could not be loaded. Check the connection.";
+            recordRegionalEventRead("failed", null, err);
             if (!isRequestAbortError(err)) {
                 logEventsApiError("Initial events fetch failed:", err);
                 __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
@@ -9940,9 +9941,10 @@ async function initializeWarzoneAppOnce() {
                 __regionReloadController = null;
                 __viewportFetchSeq += 1;
                 __regionalEventFeed = { state: "loading", lastSuccessAt: null, lastFailureAt: null };
+                renderEscalation(assessRegionalActivity([]), getActiveRegion());
                 window.__warzoneAoiLens?.invalidateRegionalResults?.();
                 debouncedRenderRaw();
-                __navalRegionReadError = "";
+                __navalRegionReadError = null;
                 __navalInitialRequestPending = isNavalTrackingFeatureEnabled() && isLayerEnabled("naval");
                 window.__warzoneViewer?.__warzone?.setRaisedRegionVisible?.(
                     isLayerEnabled("region-plate"),
@@ -9967,6 +9969,8 @@ async function initializeWarzoneAppOnce() {
                 syncNavalGlobeVisibilityFilter();
                 __aircraftHistoryCache = [];
                 __aircraftHistoryLastLoadedAt = 0;
+                __aircraftHistoryLimited = false;
+                __aircraftHistoryFetchError = null;
                 __aircraftSubtypeOptionsKey = "";
                 __seededAircraftTrackKeys = new Set();
                 stopPublicAirIngestion();
@@ -10004,13 +10008,11 @@ async function initializeWarzoneAppOnce() {
                         if (reloadSeq !== __regionReloadSeq) return;
                         if (String(getActiveRegion?.()?.id || "") !== requestedRegionId) return;
                         if (error) {
-                            recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable");
-                            __navalRegionReadError = "Naval observations could not be loaded. The regional data service is unavailable.";
+                            recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable", null, error);
                             logEventsApiError("Region refresh events error:", error);
                             return;
                         }
                         recordRegionalEventRead(meta?.partial ? "partial" : "ready", meta);
-                        __navalRegionReadError = "";
                         const freshEvents = Array.isArray(data)
                             ? data.map((row) => normalizeEvent(row)).filter(Boolean)
                             : [];
@@ -10038,8 +10040,7 @@ async function initializeWarzoneAppOnce() {
                         if (reloadSeq !== __regionReloadSeq) return;
                         if (String(getActiveRegion?.()?.id || "") !== requestedRegionId) return;
                         if (isRequestAbortError(err) && !regionSignal.aborted) return;
-                        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed");
-                        __navalRegionReadError = "Naval observations could not be loaded. Check the connection.";
+                        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed", null, err);
                         console.error("Region refresh events failed:", err);
                     })
                     .finally(() => {
@@ -10415,7 +10416,7 @@ async function pollLatestEvents(options = {}) {
         const { data, error } = await api.getEventsSince(since, { signal });
         if (requestSeq !== __pollRequestSeq || regionSeq !== __regionReloadSeq || isDocumentHidden()) return;
         if (error) {
-            recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable");
+            recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable", null, error);
             logEventsApiError("Polling latest events error:", error);
             if (isEventsApiRestrictedError(error)) {
                 __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
@@ -10454,7 +10455,7 @@ async function pollLatestEvents(options = {}) {
                         }
                     }
                 } else {
-                    recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable");
+                    recordRegionalEventRead(__eventsCache.length ? "stale" : "unavailable", null, fullError);
                     logEventsApiError("Polling full refresh error:", fullError);
                     if (isEventsApiRestrictedError(fullError)) {
                         __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
@@ -10490,7 +10491,7 @@ async function pollLatestEvents(options = {}) {
     } catch (err) {
         if (requestSeq !== __pollRequestSeq || regionSeq !== __regionReloadSeq || isDocumentHidden()) return;
         if (isRequestAbortError(err) && !signal.aborted) return;
-        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed");
+        recordRegionalEventRead(__eventsCache.length ? "stale" : "failed", null, err);
         logEventsApiError("Polling latest events failed:", err);
         __eventsApiRestrictedUntil = Date.now() + EVENTS_API_RESTRICTED_BACKOFF_MS;
     } finally {

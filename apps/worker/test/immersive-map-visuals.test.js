@@ -83,19 +83,14 @@ test("synthetic aircraft trail retains its material, positions and focused geome
     assert.equal(runtime.getOrCreateTrackTrailEntity(viewer, "test", { allowed: false }), null);
 });
 
-test("heat styling reuses the cluster pulse budget and excludes civilian and parent-ring graphics", () => {
+test("activity clusters leave pulse rendering to the hotspot overlay in immersive mode", () => {
     const globe = readFileSync(new URL("../../../dev/assets/js/warzone-globe.js", import.meta.url), "utf8");
-    const start = globe.indexOf("function isImmersiveEventHeat(");
+    const start = globe.indexOf("function createEventMarkerPulseEntity(");
     const end = parseExpressionAt(globe, start, { ecmaVersion: "latest" }).end;
-    const enabled = runInNewContext(globe.slice(start, end) + "\nisImmersiveEventHeat", {
-        immersiveMapEnabled: () => true, getEventClusterCount: event => event.cluster_count,
-    });
-    const cluster = { cluster_count: 3, pulse_eligible: true };
-    assert.equal(enabled(cluster), true);
-    assert.equal(enabled({ ...cluster, pulse_eligible: false }), false);
-    assert.equal(enabled({ ...cluster, _civilianObservation: true }), false);
-    assert.equal(enabled({ ...cluster, _isClusterParentRing: true }), false);
-    assert.equal(enabled({ ...cluster, cluster_count: 1 }), false);
+    const create = runInNewContext(globe.slice(start, end) + "\ncreateEventMarkerPulseEntity", {});
+    assert.equal(create({ cluster_count: 3 }, { enabled: true }), null);
+    assert.equal(create({ cluster_count: 1 }, { enabled: false }), null);
+    assert.doesNotMatch(globe, /function isImmersiveEventHeat/);
 });
 
 test("selection cue follows the existing entity at bounded cadence and cleans up on unlock", t => {

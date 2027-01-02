@@ -230,29 +230,16 @@ function startAltitudeReadout() {
 }
 
 // ── DEFCON — auto-calculated from escalation score ─────────────────────────────
-// Score 0-200 maps to DEFCON 5-1
-// Called from essential.js after renderEscalation
-export function updateDefcon(escalationScore, assessment = "") {
+// Header and meter use the same regional assessment and level.
+export function updateDefcon({ score, level, state, label }) {
     const badge = document.getElementById("wz-defcon-badge");
     const levelEl = document.getElementById("wz-defcon-level");
     if (!badge || !levelEl) return;
-    if (!Number.isFinite(escalationScore)) {
-        levelEl.textContent = "Unavailable";
-        badge.dataset.level = "unavailable";
-        badge.title = `StratOps assessment unavailable${assessment ? `: ${assessment}` : ""}. Independent of official DEFCON.`;
-        return;
-    }
-
-    let level = 5;
-    if (escalationScore >= 180) level = 1;
-    else if (escalationScore >= 140) level = 2;
-    else if (escalationScore >= 100) level = 3;
-    else if (escalationScore >= 60) level = 4;
-    else level = 5;
-
-    levelEl.textContent = String(level);
-    badge.dataset.level = String(level);
-    badge.title = `StratOps assessment: level ${level}, score ${escalationScore}. Independent of official DEFCON.`;
+    const stateLabel = { loading: "Loading", limited: "Limited", partial: "Partial", stale: "Stale", unavailable: "Unavailable" };
+    levelEl.textContent = level === null ? stateLabel[state] || "Unavailable" : String(level);
+    badge.dataset.level = level === null ? "unavailable" : String(level);
+    badge.dataset.assessment = state;
+    badge.title = `Independent StratOps regional assessment. ${label}.${score === null ? "" : ` Score ${score}.`}`;
 }
 
 // Manual override — call window.setDefcon(3) from dev panel anytime

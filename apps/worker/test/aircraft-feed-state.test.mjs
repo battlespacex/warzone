@@ -34,7 +34,8 @@ test('successful result survives and request timer/listener are removed', async 
 for (const [input, expected] of [
     [{ loading: true }, 'loading'], [{}, 'empty'], [{ historicalAvailable: true }, 'historical'],
     [{ count: 2, delayed: true }, 'delayed'], [{ count: 2 }, 'available'],
-    [{ error: { status: 403 } }, 'unavailable'], [{ error: { status: 429 } }, 'unavailable'],
+    [{ error: { status: 403 } }, 'authentication-error'], [{ error: { status: 429 } }, 'rate-limited'],
+    [{ limited: true }, 'limited'],
     [{ error: { status: 503 } }, 'unavailable'], [{ backoff: true }, 'unavailable'],
     [{ error: { code: 'AIRCRAFT_TIMEOUT' } }, 'connection-failure'],
     [{ error: new TypeError('Failed to fetch') }, 'connection-failure'],
@@ -74,7 +75,7 @@ function refreshHarness(operation) {
     const end = essential.indexOf('function startAircraftLiveSync(', start);
     const context = vm.createContext({ AbortController, Date, performance, console: { error() {} }, api: { getAircraftTracks: operation },
         __aircraftHistoryCache: [], __aircraftHistoryLoadingPromise: null, __aircraftHistoryController: null,
-        __aircraftHistoryFetchError: null, __aircraftHistoryLastLoadedAt: 0, renders: 0, syncs: 0,
+        __aircraftHistoryFetchError: null, __aircraftHistoryLastLoadedAt: 0, __aircraftHistoryLimited: false, renders: 0, syncs: 0,
         AIRCRAFT_HISTORY_REFRESH_MS: 180000, AIRCRAFT_HISTORY_CACHE_MAX_ROWS: 1200,
         isDocumentHidden: () => false, isAircraftTrackingFeatureEnabled: () => true, isLayerEnabled: () => true,
         markTrackerPerf() {}, normalizeAircraftHistoryRowsProgressively: async rows => rows,
@@ -142,9 +143,10 @@ test('naval history keeps its authenticated request and aborts a stalled respons
     let markReading;
     const reading = new Promise(resolve => { markReading = resolve; });
     const api = vm.runInNewContext('({' + apiSource.slice(start, end) + '})', {
-        URLSearchParams, API_BASE: 'https://example.invalid',
+        URLSearchParams, API_BASE: 'https://example.invalid', MEMBER_HISTORY_API_BASE: 'https://members.example.invalid',
         AbortSignal: { timeout(ms) { assert.equal(ms, 20000); return deadline.signal; }, any: AbortSignal.any },
-        fetch: async (_url, options) => {
+        fetch: async (url, options) => {
+            assert.match(url, /^https:\/\/members\.example\.invalid\/events\/naval\/history\?/);
             request = options;
             return { ok: true, json: () => new Promise((_, reject) => {
                 options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });

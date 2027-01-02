@@ -546,32 +546,47 @@
     line-height: var(--wz-metadata-leading);
 }
 
-.wzhs-radius--pulse-strong .wzhs-radius__ring {
-    animation: wzhs-hotspot-pulse var(--hotspot-pulse-css-duration) ease-in-out infinite;
+.wzhs-radius--pulse-strong {
+    --wzhs-pulse-scale: var(--hotspot-pulse-strong-scale);
+    --wzhs-pulse-opacity: var(--hotspot-pulse-strong-alpha);
+    --wzhs-pulse-duration: calc(var(--hotspot-pulse-css-duration) * var(--hotspot-pulse-strong-duration-scale));
 }
 
-.wzhs-radius--pulse-subtle .wzhs-radius__ring {
-    animation: wzhs-hotspot-pulse var(--hotspot-pulse-subtle-css-duration) ease-in-out infinite;
+.wzhs-radius--pulse-subtle {
+    --wzhs-pulse-scale: var(--hotspot-pulse-subtle-scale);
+    --wzhs-pulse-opacity: var(--hotspot-pulse-subtle-alpha);
+    --wzhs-pulse-duration: var(--hotspot-pulse-css-duration);
+}
+
+.wzhs-radius:is(.wzhs-radius--pulse-strong, .wzhs-radius--pulse-subtle):not(.wzhs-radius--split-hidden, .wzhs-radius--leaving)::after {
+    --wzhs-pulse-size: min(var(--hotspot-pulse-size), calc(var(--hotspot-pulse-max-size) / (1 + var(--wzhs-pulse-scale))));
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: var(--wzhs-pulse-size);
+    height: var(--wzhs-pulse-size);
+    box-sizing: border-box;
+    border: var(--hotspot-pulse-thickness) solid var(--wzhs-radius-color);
+    border-radius: 50%;
+    animation: wzhs-hotspot-pulse var(--wzhs-pulse-duration) ease-out infinite;
 }
 
 @keyframes wzhs-hotspot-pulse {
-
-    0%,
-    100% {
+    from {
         transform: scale(1);
+        opacity: calc(var(--hotspot-pulse-opacity) * var(--wzhs-pulse-opacity));
     }
-
-    50% {
-        transform: scale(var(--wzhs-activity-pulse-scale));
-        opacity: var(--wzhs-activity-pulse-opacity);
+    to {
+        transform: scale(calc(1 + var(--wzhs-pulse-scale)));
+        opacity: 0;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
 
-    .wzhs-radius--pulse-strong .wzhs-radius__ring,
-    .wzhs-radius--pulse-subtle .wzhs-radius__ring {
-        animation: none;
+    .wzhs-radius:is(.wzhs-radius--pulse-strong, .wzhs-radius--pulse-subtle)::after {
+        display: none;
     }
 }
 
@@ -4899,11 +4914,11 @@ UNUSED CANDIDATE END */
     color: var(--criticality-level-lo-cl);
 }
 
-.escalation-meter[data-assessment="unavailable"] .static-icon {
+.escalation-meter:is([data-assessment="unavailable"], [data-assessment="limited"], [data-assessment="loading"], [data-assessment="partial"], [data-assessment="stale"]) .static-icon {
     color: var(--color-text);
 }
 
-.escalation-meter[data-assessment="unavailable"] #escalation-score {
+.escalation-meter:is([data-assessment="unavailable"], [data-assessment="limited"], [data-assessment="loading"], [data-assessment="partial"], [data-assessment="stale"]) #escalation-score {
     font-size: inherit;
 }
 

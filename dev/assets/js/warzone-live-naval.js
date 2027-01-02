@@ -4073,7 +4073,7 @@ export function renderNavalTrackerWidget(options = {}) {
             existingCardMap.delete(key);
         }
     });
-    ensureNavalWidgetEmptyState(container, visibleVessels.length > 0, emptyMessage);
+    ensureNavalWidgetEmptyState(container, visibleVessels.length > 0 && !options.showFeedStatus, emptyMessage);
     const cardsInOrder = [];
     visibleVessels.forEach((vessel) => {
         const vesselKey = String(vessel.track_key || "");

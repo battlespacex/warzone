@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
     getProviderHealth,
     PROVIDER_HEALTH_STATES,
+    providerPipelineSnapshot,
     recordProviderFailure,
     resetProviderHealth,
     runConfiguredProviders,
@@ -12,6 +13,28 @@ import { createAircraftProviders } from "../src/tracking/aircraft/registry.js";
 import { createNavalProviders } from "../src/tracking/naval/registry.js";
 
 const quietLogger = { log() {}, warn() {} };
+
+test("provider diagnostics distinguish successful empty, reconnect backoff, rate limit and invalid payload", async () => {
+    resetProviderHealth();
+    const now = Date.parse("2026-08-08T12:00:00Z");
+    const providers = [
+        { id: "empty", fetchObservations: async () => [] },
+        { id: "backoff", fetchObservations: async () => ({ observations: [], diagnostics: { reconnect_backoff: true } }) },
+        { id: "limited", fetchObservations: async () => { throw Object.assign(new Error("hidden"), { status: 429 }); } },
+        { id: "invalid", fetchObservations: async () => ({ error: "invalid" }) },
+        { id: "stale", fetchObservations: async () => [{ observed_at: "2026-08-08T11:00:00Z" }] },
+    ];
+    await runConfiguredProviders("ais", providers, { logger: quietLogger, now });
+    const [empty, backoff, limited, invalid, stale] = providerPipelineSnapshot("ais", providers, {}, now);
+    assert.equal(empty.last_observation_count, 0);
+    assert.equal(empty.last_success_at, new Date(now).toISOString());
+    assert.equal(backoff.status, "BACKOFF");
+    assert.equal(backoff.last_success_at, null);
+    assert.equal(limited.last_failure_reason, "rate_limit");
+    assert.equal(invalid.last_failure_reason, "invalid_response");
+    assert.equal(invalid.last_success_at, null);
+    assert.equal(stale.freshness, "stale");
+});
 
 test("blocked aircraft provider enters BACKOFF while another provider succeeds", async () => {
     resetProviderHealth();

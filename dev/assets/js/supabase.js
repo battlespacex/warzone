@@ -193,7 +193,7 @@ async function readJsonResponse(res, label = "API") {
     const contentType = String(res.headers.get("content-type") || "").toLowerCase();
     const text = await res.text();
     if (!res.ok) {
-        throw new Error(`${label} failed (${res.status})`);
+        throw Object.assign(new Error(`${label} failed (${res.status})`), { status: res.status });
     }
     if (!contentType.includes("application/json")) {
         const preview = text.slice(0, 80).replace(/\s+/g, " ").trim();
@@ -673,7 +673,7 @@ export const api = {
                 if (!error && !Array.isArray(data)) {
                     return { data: [], error: new Error("Invalid aircraft observation response") };
                 }
-                return { data: data || [], error };
+                return { data: data || [], error, limited: data?.length >= AIRCRAFT_HISTORY_LIMIT };
             }
             try {
                 const res = await fetch(`${API_BASE}/events/aircraft`, { signal: requestSignal });
@@ -682,7 +682,7 @@ export const api = {
                 }
                 const json = await res.json();
                 if (!Array.isArray(json?.tracks)) throw new Error("Invalid aircraft observation response");
-                return { data: json.tracks, error: null };
+                return { data: json.tracks, error: null, limited: json.tracks.length >= AIRCRAFT_HISTORY_LIMIT };
             } catch (error) {
                 return { data: [], error };
             }
