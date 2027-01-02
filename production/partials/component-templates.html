@@ -717,3 +717,29 @@
         <img alt="" loading="lazy" decoding="async">
     </a>
 </template>
+<template id="tpl-wz-research-view">
+    <section class="wz-research-view" aria-label="Historical research data">
+        <label>Indicator <select class="wz--dropdown" data-field="indicator"></select></label>
+        <fieldset data-field="comparison">
+            <legend>Compare economies</legend>
+            <label>First economy <select class="wz--dropdown" data-field="first"></select></label>
+            <label>Second economy <select class="wz--dropdown" data-field="second"></select></label>
+        </fieldset>
+        <p data-field="status" role="status"></p>
+        <p data-field="note"></p>
+        <p><a data-field="publisher" target="_blank" rel="noopener noreferrer"></a>
+            <a data-field="terms" target="_blank" rel="noopener noreferrer">Reuse terms</a></p>
+        <table data-field="table" hidden>
+            <caption>Annual historical observations</caption>
+            <thead><tr><th scope="col">Year</th><th scope="col" data-field="name-first"></th>
+                <th scope="col" data-field="name-second"></th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </section>
+</template>
+
+<template id="tpl-wz-research-year">
+    <tr><th scope="row" data-field="year"></th>
+        <td data-field="first"><meter aria-hidden="true"></meter><span></span></td>
+        <td data-field="second"><meter aria-hidden="true"></meter><span></span></td></tr>
+</template>
