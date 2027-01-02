@@ -1,6 +1,6 @@
 # Historical research and source recovery
 
-Theater Intelligence and Operational Reports can show annual research observations from 2015–2024. The browser reads a cached API snapshot when the research section is opened. The worker collects only when the one-shot research command is run. Source data never enter the incident, live map, alert, or replay tables. These indicators provide historical context and have no effect on escalation scores.
+Operational Reports can show annual research observations from 2015–2024. The browser reads a cached API snapshot when the research section is opened. The worker collects only when the one-shot research command is run. Source data never enter the incident, live map, alert, or replay tables. These indicators provide historical context and have no effect on escalation scores.
 
 | Integration | Measures and bounds | Access and reuse |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ SIPRI military spending and arms transfers have commercial reuse restrictions, i
 1. Apply [the additive SQL migration](supabase-research-snapshots.sql) through the approved migration process. It adds service-role-only snapshot storage and an atomic refresh claim. Existing data require no backfill.
 2. Release the reviewed backend and StratOps app from the same approved revision. Run the existing release preflight with `scripts/release-stratops.ps1 -Backend -App -ExpectedCommit <approved-sha> -DryRun`. The API, worker and operational frontend need the change.
 3. On the existing worker host, with the approved Supabase service-role configuration loaded, run `npm run research:once --prefix apps/worker` from the released repository root. Use the existing production worker environment selection. The command exits nonzero if a provider or storage operation fails. Successful snapshots are refreshed at most every 30 days, with a 24-hour retry floor.
-4. Check Historical research in Sources, Theater Intelligence and Operational Reports. Confirm collection timestamps, counts, attribution and missing observations before reporting production availability.
+4. Check the historical research data in Operational Reports and the source diagnostics in Sources. Confirm collection timestamps, counts, attribution and missing observations before reporting production availability.
 
 ## Changed files
 
