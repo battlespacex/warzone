@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { SOURCE_REJECTION_LABELS } from "../../shared/source-coverage-metrics.js";
+import { readResearchSnapshots } from "./research-snapshots.js";
 import { getReportRegionCountries } from "../../shared/regional-intelligence.js";
 import { COLLECTION_FAILURE_STAGES, safeCollectionFailureMessage } from "../../shared/collection-failure-details.js";
 import { collectionHold, publicSourceUrl, readManagedSourceRegistry, SOURCE_LIMIT, sourceKey, sourceUrlKey } from "../../shared/managed-source-registry.js";
@@ -104,8 +105,15 @@ async function readRows(query) {
 
 function sourceRows(inventory, worker, reports, now) {
     const windows = [24, 48, 72];
-    const sharedIds = new Set(inventory.filter(source => source.job === "conflict")
-        .map(source => label(source.articleSourceId)).filter(Boolean));
+    const sharedIds = new Set();
+    const seenPublishers = new Set();
+    for (const source of inventory) {
+        if (source.job !== "conflict") continue;
+        const articleId = label(source.articleSourceId) || label(source.id);
+        if (!articleId) continue;
+        if (source.sharedArticleId || seenPublishers.has(articleId)) sharedIds.add(articleId);
+        seenPublishers.add(articleId);
+    }
     const complete = hours => reports && (reports.length < REPORT_LIMIT ||
         Date.parse(reports.at(-1).published_at) <= now - hours * HOUR);
     const bySource = new Map();
@@ -248,7 +256,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         const now = clock();
         const asOf = new Date(now).toISOString();
         const attempt = (fn) => Promise.resolve().then(fn).catch(() => null);
-        const [worker, reports, usage, managed] = await Promise.all([
+        const [worker, reports, usage, managed, research] = await Promise.all([
             attempt(() => readWorkerSnapshot(port, fetchImpl)),
             attempt(() => readRows(db.from("conflict_feed_items").select("source_id,published_at")
                 .eq("is_conflict_relevant", true)
@@ -258,6 +266,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
                 .select("catalog_requests_attempted,process_requests_attempted,estimated_processing_units")
                 .eq("utc_date", asOf.slice(0, 10)).limit(1))),
             attempt(() => readManagedSourceRegistry(db)),
+            attempt(() => readResearchSnapshots(db, { now })),
         ]);
         const workerInventory = Array.isArray(worker?.sourceInventory);
         const registry = workerInventory && !managed ? null : await attempt(() => readRows(db.from("source_registry")
@@ -270,6 +279,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
         const sources = sourceRows(combined, worker, reports, now);
         if (managed) for (const row of sources) {
             row.registryStatus = row.permission === "restricted" ? "Permission restricted" :
+                row.availability === "approval required" ? "Permission unconfirmed" :
                 row.configured === false ? "Credentials required" :
                 row.availability === "failed" || row.availability === "cooldown" || row.validationStatus === "Connection failed" ? "Connection failed" :
                 row.enabled ? row.productivity === "healthy without retained reports" ? "Healthy without retained reports" : "Active" :
@@ -321,6 +331,7 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             reportsAvailable: Boolean(reports), reportsLimited: reports?.length === REPORT_LIMIT,
             totals: workerInventory || registry ? totals : null, availability, coverage: [...coverage.values()], sources,
             reviewedCandidates: managed ? [] : reviewedCandidates,
+            research,
             ...(managed && { revision: managed.revision, updatedAt: managed.updatedAt, sync: worker?.sourceRegistrySync || null }),
             productivity72h: {
                 complete: complete72h,

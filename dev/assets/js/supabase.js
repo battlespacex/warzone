@@ -328,6 +328,12 @@ export const api = {
         if (!res.ok) throw new Error("Regional report summary unavailable");
         return res.json();
     },
+    async getHistoricalResearch() {
+        const response = await fetch(INTEL_FEED_API_BASE + "/events/historical-research", {
+            signal: AbortSignal.timeout(8000),
+        });
+        return readJsonResponse(response, "Historical research");
+    },
     async getIntelFeedItems() {
         const res = await fetch(`${INTEL_FEED_API_BASE}/events/intel-feed?limit=${INTEL_FEED_LIMIT}`);
         const json = await readJsonResponse(res, "Intel feed fetch");

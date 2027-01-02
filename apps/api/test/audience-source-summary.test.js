@@ -119,7 +119,7 @@ test("source summary joins bounded cached records without exposing diagnostic pa
         assert.equal(options.redirect, "error");
         return Response.json({
             sourceInventory: [{ id: "publisher", publisher: "Publisher", job: "conflict", scope: "Africa", enabled: true,
-                url: "https://example.test/private", type: "rss" },
+                url: "https://example.test/private", type: "rss", articleSourceId: "publisher" },
             { id: "disabled", publisher: "Disabled", job: "general", enabled: false,
                 disabledReason: "Publisher approval required." }],
             service: { sourceHealth: { conflict: [{ provider: "publisher", outcome: "empty", observedAt: "2026-12-21T11:00:00Z",

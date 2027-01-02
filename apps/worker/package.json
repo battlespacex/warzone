@@ -8,6 +8,7 @@
     "start": "node src/index.js",
     "copernicus:once": "node src/copernicus-once.js",
     "reports:once": "node src/reporting-once.js",
+    "research:once": "node src/research-once.js",
     "reports:capture": "node src/reporting-capture-once.js",
     "reports:render": "node src/reporting-render-once.js",
     "reports:pdf": "node src/reporting-pdf-once.js",

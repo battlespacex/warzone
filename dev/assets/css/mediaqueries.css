@@ -895,10 +895,12 @@
     }
 
     .wz-dock__label {
-        max-width: var(--wz-dock-tooltip-width);
-        white-space: normal;
+        width: max-content;
+        max-width: none;
+        white-space: nowrap;
         text-align: center;
-        overflow-wrap: anywhere;
+        overflow-wrap: normal;
+        word-break: normal
     }
 
     .wz-widget-manager__panel>.panel-head {

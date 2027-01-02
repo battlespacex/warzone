@@ -8105,6 +8105,45 @@ body:not(.is-operational-report-open) .warzone-view {
     overflow: hidden;
 }
 
+.wz-operational-reports .wz-research-disclosure {
+    flex-shrink: 0;
+    max-block-size: 42dvh;
+    overflow-y: auto;
+    padding: var(--wz-size-10);
+}
+
+.wz-research-view {
+    display: grid;
+    gap: var(--wz-size-10);
+    padding-block: var(--wz-size-10);
+}
+
+.wz-research-view fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.wz-research-view select,
+.wz-research-view table {
+    max-inline-size: 100%;
+}
+
+.wz-research-view :is(th, td) {
+    padding: var(--wz-size-5);
+    text-align: start;
+}
+
+.wz-research-view meter {
+    display: block;
+    inline-size: min(100%, 150px);
+}
+
+.wz-research-view meter[hidden] {
+    display: none;
+}
+
 .wz-operational-report-viewer {
     position: relative;
     flex: 1 1 auto;

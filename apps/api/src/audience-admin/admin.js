@@ -891,6 +891,22 @@ function renderSourceSummary(data) {
     $("source-management").hidden = !Number.isSafeInteger(data.revision);
     $("source-review-count").parentElement.hidden = Number.isSafeInteger(data.revision);
     const { totals, quota, conflictCycle, productivity72h } = data;
+    const research = $("research-source-status");
+    research.replaceChildren();
+    if (!Array.isArray(data.research)) add(research, "li").textContent = "Historical source status unavailable.";
+    for (const dataset of data.research || []) {
+        const row = add(research, "li");
+        const sourceLink = add(row, "a");
+        sourceLink.href = dataset.terms;
+        sourceLink.textContent = dataset.name;
+        const counts = [["Collected", dataset.stats.fetched], ["Retained", dataset.stats.retained],
+            ["Rejected", dataset.stats.rejected], ["Missing values", dataset.stats.missing],
+            ["Duplicates", dataset.stats.duplicates], ["Outside historical window", dataset.stats.outsideWindow]]
+            .filter(([, value]) => value != null).map(([label, value]) => `${label} ${value}`);
+        row.append(" ", [dataset.license, dataset.outcome, dataset.reason?.replaceAll("_", " "),
+            dataset.stale ? "Stale snapshot" : null, `Last attempt ${timestamp(dataset.attemptedAt)}`,
+            `Last successful collection ${timestamp(dataset.collectedAt)}`, ...counts].filter(Boolean).join(" · "));
+    }
     $("source-totals").textContent = totals ? `Publishers ${totals.publishers ?? "—"} · Pipelines ${totals.pipelines ?? "—"} · Configured feeds ${totals.configured} · Enabled ${totals.enabled} · Disabled ${totals.disabled} · Healthy feeds ${data.healthAvailable ? totals.healthy : "unavailable"}`
         : "Source inventory unavailable.";
     $("source-snapshot").textContent = [`Snapshot ${timestamp(data.asOf)}`,

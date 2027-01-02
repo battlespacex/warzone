@@ -34,6 +34,7 @@ import { renderGnssInterferenceLayer, clearGnssInterferenceLayer, getGnssDiagnos
 import { resolveEventTheater, getTheaterById } from "./warzone-theaters.js";
 import { theaterMatchesRegion } from "./warzone-theaters.js";
 import { getReportCollectionState, getReportCollectionMessage, getTheaterReportCoverage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
+import { bindResearchViews } from "./warzone-research-view.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -12666,7 +12667,7 @@ function handleOperationalReportKeydown(event) {
         return;
     }
     const focusable = Array.from(modal.querySelectorAll(
-        'button:not([disabled]), select:not([disabled]), iframe:not([hidden]), [href], [tabindex]:not([tabindex="-1"])'
+        'button:not([disabled]), select:not([disabled]), iframe:not([hidden]), summary, [href], [tabindex]:not([tabindex="-1"])'
     )).filter((node) => !node.hidden);
     if (!focusable.length) return;
     const first = focusable[0];
@@ -13210,6 +13211,7 @@ export function schedulePostEntryActions(viewer) {
     }
     if (isStratOpsFeatureEnabled("reports.operationalReports") && isStratOpsFeatureEnabled("dock.reports")) {
         initOperationalReportsModal();
+        bindResearchViews(() => api.getHistoricalResearch());
     }
     if (isStratOpsFeatureEnabled("system.adaptivePerformanceGuard") && isStratOpsFeatureEnabled("alerts.performanceWarning")) {
         scheduleAdaptivePerformanceGuard(viewer);

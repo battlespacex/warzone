@@ -2105,9 +2105,11 @@ async function processUcdpFeed(feed) {
     try {
         // Token is required since April 2025 — stored in .env.production as UCDP_ACCESS_TOKEN
         // Header name per UCDP docs: x-ucdp-access-token
-        const token = process.env.UCDP_ACCESS_TOKEN || "";
+        const token = process.env.UCDP_ACCESS_TOKEN?.trim();
         if (!token) {
-            console.warn("[UCDP] UCDP_ACCESS_TOKEN not set — requests will likely return 401. Add it to .env.production");
+            return { ok: false, error: Object.assign(new Error("UCDP access token is not configured"), {
+                code: "SOURCE_NOT_CONFIGURED",
+            }) };
         }
         // Build URL from feed config — sources.json already points to v25.1
         // Add pagesize=100 if not already in URL, and support pagination
