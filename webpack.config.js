@@ -163,16 +163,18 @@ module.exports = (env, argv) => {
                 cacheDirectory: cacheRoot,
                 name: "development",
                 compression: false,
-                buildDependencies: { config: [__filename, path.join(ROOT_DIR, "package.json"),
-                    path.join(ROOT_DIR, "scripts/dev-environment.cjs"), path.join(ROOT_DIR, "scripts/webpack-startup-timing.cjs"),
-                    path.join(ROOT_DIR, "package-lock.json"), ...(fs.existsSync(envPath) ? [envPath] : [])] },
+                buildDependencies: {
+                    config: [__filename, path.join(ROOT_DIR, "package.json"),
+                        path.join(ROOT_DIR, "scripts/dev-environment.cjs"), path.join(ROOT_DIR, "scripts/webpack-startup-timing.cjs"),
+                        path.join(ROOT_DIR, "package-lock.json"), ...(fs.existsSync(envPath) ? [envPath] : [])]
+                },
             },
             watchOptions: { ...developmentEnvironment.watchOptions, ignored: watchIgnored },
         } : {}),
 
         entry: {
             main: isDev ? [path.resolve(DEV_DIR, "assets/js/warzone-development-entry.js"),
-                path.resolve(DEV_DIR, "assets/js/index.js")] : path.resolve(DEV_DIR, "assets/js/index.js"),
+            path.resolve(DEV_DIR, "assets/js/index.js")] : path.resolve(DEV_DIR, "assets/js/index.js"),
             reportCapture: path.resolve(DEV_DIR, "assets/js/report-capture.js"),
             reportPdfViewer: path.resolve(DEV_DIR, "assets/js/report-pdf-viewer.js"),
             ...(isDev ? { intro: path.resolve(DEV_DIR, "assets/js/warzone-intro.js") } : {}),
@@ -531,13 +533,17 @@ module.exports = (env, argv) => {
         ],
 
         optimization: {
-            ...(isDev ? { moduleIds: "deterministic", chunkIds: "deterministic",
+            ...(isDev ? {
+                moduleIds: "deterministic", chunkIds: "deterministic",
                 usedExports: true,
-                splitChunks: { chunks: "all", cacheGroups: {
-                    // A fixed name merges lazy Viewer dependencies into the initial
-                    // Cesium utility chunk. Preserve distinct dependency groups.
-                    cesium: { test: /[\\/]node_modules[\\/](?:@cesium|cesium)[\\/]/, name: false, priority: 30, reuseExistingChunk: true },
-                } } } : {}),
+                splitChunks: {
+                    chunks: "all", cacheGroups: {
+                        // A fixed name merges lazy Viewer dependencies into the initial
+                        // Cesium utility chunk. Preserve distinct dependency groups.
+                        cesium: { test: /[\\/]node_modules[\\/](?:@cesium|cesium)[\\/]/, name: false, priority: 30, reuseExistingChunk: true },
+                    }
+                }
+            } : {}),
             minimize: !isDev,
             minimizer: isDev ? [] : [
                 new TerserPlugin(cesiumAssets.CESIUM_MINIMIZER_OPTIONS.javascript),
@@ -558,11 +564,13 @@ module.exports = (env, argv) => {
                             "ms process uptime (compilation readiness is logged separately)");
                     },
 
-                    open: {
-                        target: ["http://localhost:4173/"],
-                        app: { name: "chrome" },
-                    },
+                    // open: {
+                    //     target: ["http://localhost:4173/"],
+                    //     app: { name: "chrome" },
+                    // },
 
+                    open: false,
+                    
                     client: {
                         logging: "none",
                         overlay: true,
@@ -938,8 +946,10 @@ module.exports = (env, argv) => {
                                     ? await getRollingGpsInterferenceSnapshot(date)
                                     : await getGpsInterferenceSnapshot(date);
                                 res.set("Cache-Control", "no-store");
-                                if (!snapshot) return res.json({ cells: [], sourceMode: "unavailable", sourceHealth: "unavailable",
-                                    liveAvailable: false, message: "GNSS provider is unavailable; an empty map does not establish no interference." });
+                                if (!snapshot) return res.json({
+                                    cells: [], sourceMode: "unavailable", sourceHealth: "unavailable",
+                                    liveAvailable: false, message: "GNSS provider is unavailable; an empty map does not establish no interference."
+                                });
                                 const raster = req.query.format === "raster";
                                 const selected = selectGpsInterferenceRegion(snapshot, { bounds, limit, includeAll: raster });
                                 return res.json(raster ? await (await localGnssRasterModule).gnssRasterStore.publish(selected) : selected);
