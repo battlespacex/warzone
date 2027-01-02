@@ -287,6 +287,47 @@ test("dragging a desktop panel does not move its existing peers when the new pos
     assert.equal(feed.style.top, originalFeed.top);
 });
 
+test("phone Layers keeps its CSS position and only its visible rectangle obstructs map popups", () => {
+    const h = workspaceFixture();
+    const layers = h.panel([320, 654]);
+    const feed = h.panel([320, 250]);
+    const querySelector = h.doc.querySelector;
+    h.doc.querySelector = selector => selector === "#wz-map-layers-pane" ? layers : querySelector(selector);
+    let layersOpen = false;
+    h.doc.body.classList.contains = name => name === "is-map-layers-open" && layersOpen;
+    const presentation = h.create();
+    presentation.bindWorkspace();
+    presentation.register("layers", layers, { fixed: true, renderVisibility: visible => { layersOpen = visible; } });
+    presentation.register("feed", feed);
+    Object.assign(h.viewport, { innerWidth: 768, innerHeight: 1024 });
+    h.frame.rect = box(24, 90, 720, 800);
+    h.dock.rect = box(80, 940, 608, 48);
+    presentation.set("layers", "expanded");
+    h.flush();
+    assert.ok(h.workspace.owns(layers));
+    assert.match(layers.style.top, /px$/);
+
+    Object.assign(h.viewport, { innerWidth: 390, innerHeight: 844 });
+    h.frame.rect = box(35, 90, 320, 654);
+    layers.rect = box(35, 90, 320, 654);
+    h.viewport.dispatchEvent(new Event("resize"));
+    h.flush();
+    assert.equal(layers.style.left, "");
+    assert.equal(layers.style.top, "");
+    assert.equal(h.workspace.owns(layers), false);
+    assert.deepEqual(h.workspace.getPopupObstacles().filter(rect => rect.width === 320), [layers.rect]);
+
+    presentation.set("feed", "expanded");
+    h.flush();
+    assert.equal(layers.inert, true);
+    assert.equal(presentation.get("layers"), "expanded");
+    assert.ok(!h.workspace.getPopupObstacles().includes(layers.rect));
+    presentation.set("feed", "minimized");
+    h.flush();
+    assert.equal(layers.inert, false);
+    assert.ok(h.workspace.getPopupObstacles().includes(layers.rect));
+});
+
 test("each requested tablet viewport fits its panels and leaves central globe space", () => {
     const viewports = [[600, 960], [768, 1024], [800, 1280], [810, 1080], [820, 1180], [834, 1194], [900, 1200], [1024, 1366]];
     for (const [short, long] of viewports) {

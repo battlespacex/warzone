@@ -359,14 +359,14 @@ The production build and compiled-page HTTP smoke passed. The REM regression pas
 
 The fixed phone dock previously placed general navigation in the bottom attribution area. The phone layout now keeps More and the widget manager in the header and uses the existing Map Layers and Reset controls on the middle-right. The bottom dock appears only for minimized widgets. All twelve managed widgets have an editable icon in the existing navigation template. Restore uses the presentation controller, including for widgets without a layer switch. A single phone Unfocus control dispatches the existing per-feature action. The asset information cards retain their existing Unlock controls.
 
-The phone widget frame reserves at least 35px at each side and 100px at the bottom, including protection for safe areas and the visual viewport. Ordinary widgets and compact details are capped at 40% of the visible height. The compact headers target 34px while keeping expanded hit areas on their existing actions. The bottom band keeps branding, provider attribution and altitude separate and places minimized icons above them. The Region Selector and full readers keep their own modal limits. Desktop defaults stay at their current positions when a peer is dragged, and viewport changes can still recalculate the workspace.
+The phone widget frame reserves at least 35px at each side and 100px at the bottom, including protection for safe areas and the visual viewport. Ordinary widgets are capped at 40% of the visible height. The compact headers target 34px while keeping expanded hit areas on their existing actions. The bottom band keeps branding, provider attribution and altitude separate and places minimized icons above them. The Region Selector and full readers keep their own modal limits. Desktop defaults stay at their current positions when a peer is dragged, and viewport changes can still recalculate the workspace.
 
 ### Centralized controls
 
 | Group | Root variables |
 | --- | --- |
 | Widget frame | `--wz-mobile-widget-inset` (35px), `--wz-mobile-widget-bottom-clearance` (100px), `--wz-mobile-widget-max-height` (.4) |
-| Header and scroll | `--wz-mobile-widget-header-height` (34px), `--wz-mobile-widget-header-padding`, `--wz-mobile-widget-content-padding`, `--wz-mobile-widget-content-gap`, `--wz-mobile-scrollbar-width` |
+| Header and scroll | `--wz-mobile-widget-header-height` (34px), `--wz-mobile-widget-header-padding`, `--wz-phone-surface-padding` (10px), `--wz-mobile-widget-content-gap`, `--wz-mobile-scrollbar-width` |
 | Rail and footer | `--wz-mobile-utility-inset`, `--wz-mobile-utility-position`, `--wz-mobile-utility-icon-size`, `--wz-mobile-utility-target`, `--wz-mobile-utility-gap`, `--wz-mobile-attribution-height`, `--wz-mobile-minimized-gap` |
 | Visual model sizing | `--aircraft-responsive-scale`, `--naval-responsive-scale`, `--satellite-responsive-scale` |
 
@@ -401,4 +401,22 @@ The production build and compiled-page HTTP smoke passed. The source guard found
 2. Minimize and restore multiple widgets, including a widget without a map-layer switch. Then restore the last icon. Check that the dock disappears, attribution and altitude stay legible, and Map Layers and Reset remain available above the map.
 3. Focus and exit an aircraft, vessel and satellite. Use the compact Unfocus control and the existing Unlock controls. Check the Region Selector and long aircraft and vessel titles, metadata, and row actions in both orientations.
 4. Compare near, far and focused models at 1920 × 1080, a compact laptop size, tablet in both orientations, phone in both orientations, and an ultrawide size. Adjust one category at a time and verify the other categories and pre-entry satellites keep their sizes. Repeat resize and rotation and check that the camera state and entities remain continuous. Drag a desktop widget past its peers and verify they stay put.
+
+## Phase 8 final corrections and acceptance
+
+Edit phone spacing and size limits in `dev/assets/css/root.css` and the phone surface rules in `dev/assets/css/mediaqueries.css`. Ordinary widgets use the 35px side margins, 100px bottom clearance and the 40% visible-height cap. Dialogs, detail popups and Map Layers use separate height limits. Details can use up to 80dvh within the measured workspace. Entry dialogs use up to 85dvh, with scrollable content and a scrollable shell on very short viewports. Applicable content and footers use 10px padding. Compact widget headers use the same inset horizontally to keep their existing height.
+
+On phones, CSS positions Map Layers. The presentation controller continues to decide which widget is visible or parked. The workspace measures the visible Layers rectangle for popup placement after presentation updates and clears its old inline coordinates when entering phone layout. Tablet and desktop placement still use the workspace planner. Existing editable partials, feature-specific parent classes, model sizing profiles and device access gates remain the integration points.
+
+The production build and compiled-page HTTP smoke passed. All 41 focused checks and all three compact notice Back cases passed. The broader run passed 249 of 280 cases. Its 31 failures reproduced on the Phase 8 starting revision, and two starting failures in the sizing checks now pass. The operational source scan found zero REM dimensions. Windows browser automation was unavailable, so zoom, display scaling, rendered component fit and end-to-end entry remain browser acceptance checks.
+
+### Manual browser acceptance
+
+Use the [opted-in loopback preview](#local-preview) for compact layouts.
+
+1. Check a short laptop window, 1920 × 1080 desktop, 3440 × 1440 ultrawide, 768 × 1024 tablet and 320 × 568 and 390 × 844 phones. Rotate the tablet and phones. Check the 544px and 600px portrait boundaries, 125% and 200% browser zoom, and 125% and 150% Windows display scaling.
+2. Complete entry, acknowledgement, sign-in and region selection, including a phone with the virtual keyboard open. Watch for viewer or satellite reinitialization, duplicate requests, camera resets, a returning loader or Region Selector height animation.
+3. Open every widget and exercise navigation, Map Layers, Reset, the widget manager and an empty and populated minimized dock. Verify attribution and branding clearance, keyboard and touch access, desktop drag independence, position restoration after resize, and that hidden widgets leave globe input available. Confirm refresh keeps closed widgets closed while their enabled layers continue to render.
+4. Exercise Focus, Unfocus and Unlock for tracking widgets. Open map details, a long notice, Intel Wire, imagery and a PDF. Verify scrolling and edge placement, then return to the same filters, loaded items and scroll position. Compare near and far aircraft, vessels and satellites across the viewport matrix.
+5. Serve the production output locally and confirm the existing phone access gate with the same devices. Use a local build for this check.
 

@@ -26,8 +26,6 @@
     --wz-mobile-widget-bottom-clearance: 100px;
     --wz-mobile-widget-max-height: .4; /* 40% of the visible viewport */
     --wz-mobile-widget-header-height: 34px;
-    --wz-mobile-widget-header-padding: 0 8px 0 10px;
-    --wz-mobile-widget-content-padding: 8px 10px;
     --wz-mobile-widget-content-gap: 6px;
     --wz-mobile-scrollbar-width: 4px;
     --wz-mobile-utility-inset: 10px;
@@ -37,6 +35,19 @@
     --wz-mobile-utility-gap: 10px;
     --wz-mobile-attribution-height: 48px;
     --wz-mobile-minimized-gap: 4px;
+}
+
+/* Phone dialogs, detail popups and the expanded Layers panel. */
+:root {
+    --wz-phone-surface-inset: var(--wz-mobile-widget-inset);
+    --wz-phone-surface-padding: 10px;
+    --wz-mobile-widget-header-padding: 0 var(--wz-phone-surface-padding);
+    --wz-phone-dialog-block-inset: 20px;
+    --wz-phone-dialog-height-limit: 85dvh;
+    --wz-phone-detail-height-limit: 80dvh;
+    --wz-phone-layers-top: 90px;
+    --wz-phone-layers-bottom: 100px;
+    --wz-phone-layers-landscape-width: 360px;
 }
 
 /* These lengths cross into canvas drawing, screen-space placement or developer controls.

@@ -237,6 +237,7 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             else delete doc.body.dataset.mobileLayout;
             const visible = compactViewportBounds(layout);
             if (!layout) for (const panel of compactPlaced) clear(panel);
+            if (phone && layers && laidOut.has(layers)) clear(layers);
             const frameRect = active() && visibleRect(frame);
             const frameStyle = host.getComputedStyle(frame);
             gap = parseFloat(frameStyle.getPropertyValue("--wz-workspace-gap")) || 12;
@@ -256,13 +257,13 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
                 pinnedPeers.clear();
                 desktopPositions.clear();
             }
-            const layersRect = doc.body.classList.contains("is-map-layers-open") && visibleRect(layers);
+            const layersRect = !phone && doc.body.classList.contains("is-map-layers-open") && visibleRect(layers);
             const layersLeft = layersRect && (parseFloat(host.getComputedStyle(layers).left) || 0);
             const layersFootprint = layersRect && {
                 left: layersLeft, right: layersLeft + layersRect.width, top: layersRect.top, bottom: layersRect.bottom,
                 width: layersRect.width, height: layersRect.height,
             };
-            blockers = bounds ? [layout ? visibleRect(layers) : layersFootprint, visibleRect(status)].filter(Boolean) : [];
+            blockers = bounds ? [tablet ? visibleRect(layers) : layersFootprint, visibleRect(status)].filter(Boolean) : [];
             navigation = bounds ? [...blockers, visibleRect(manager),
                 ...(phone ? [visibleRect(minimizedDock), ...mobileUtilities.map(visibleRect)] : [])].filter(Boolean) : [];
             const height = bounds ? `${bounds.bottom - bounds.top}px` : "";
@@ -281,6 +282,10 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             }
             compactPanels = new Map();
             onLayout();
+            if (phone && bounds && doc.body.classList.contains("is-map-layers-open")) {
+                const rect = visibleRect(layers);
+                if (rect) navigation.push(rect);
+            }
             const changed = layoutChanged || Boolean(previous) !== Boolean(bounds) ||
                 bounds && Object.keys(bounds).some(key => bounds[key] !== previous[key]) ||
                 navigation.length !== previousNavigation.length || navigation.some((rect, index) => {
@@ -323,7 +328,7 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             doc.addEventListener("fullscreenchange", schedule);
             doc.addEventListener("wz:app-entered", schedule);
             // The HUD's entry transform and the Layers slide can change bounds without resizing an element.
-            for (const node of [...headers, dock].filter(Boolean)) {
+            for (const node of [...headers, dock, layers].filter(Boolean)) {
                 node.addEventListener("transitionend", event => {
                     if (event.target === node && event.propertyName === "transform") schedule();
                 });
@@ -373,9 +378,13 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
                 : layout && planTabletWidgets(bounds, boxes, front,
                     !phone && isConstrainedTablet() ? "portrait" : layout, gap, !phone);
             const positions = compact ? compact.positions : planDesktopWidgets(bounds, boxes, blockers, gap);
-            if (compact) compactPanels = positions;
+            if (compact) compactPanels = phone
+                ? new Map([...positions].filter(([id]) => id !== "layers"))
+                : positions;
             else desktopPositions = new Map(boxes.flatMap(({ id, panel }) => positions.has(id) ? [[panel, positions.get(id)]] : []));
             for (const { id, panel, origin, dragging, saved } of boxes) {
+                // Phone Layers participates in parking, with its position owned by CSS.
+                if (phone && id === "layers") continue;
                 const rect = positions.get(id);
                 if (!rect || dragging && !compact) continue;
                 laidOut.add(panel);

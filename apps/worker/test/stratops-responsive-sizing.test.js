@@ -14,7 +14,8 @@ const css = name => postcss.parse(read(`assets/css/${name}.css`));
 function declarations(sheet, selector, query) {
     const result = {};
     sheet.walkRules(rule => {
-        if (rule.selector !== selector || (rule.parent.name === "media" ? rule.parent.params : undefined) !== query) return;
+        const media = rule.parent.name === "media" ? rule.parent.params.replace(/\s+/g, " ") : undefined;
+        if (rule.selector !== selector || media !== query) return;
         for (const node of rule.nodes) if (node.type === "decl") result[node.prop] = node.value;
     });
     return result;
@@ -91,7 +92,7 @@ test("pixel sizing profiles cover desktop, tablet and phone widths in both orien
         [width => width <= 1920, "screen and (max-width: 1920px)"],
         [width => width >= 2560, "screen and (min-width: 2560px)"],
         [width => width >= 3440, "screen and (min-width: 3440px)"],
-        [width => width >= 360 && width <= 440, "only screen and (min-width: 360px) and (max-width: 414px), only screen and (min-width: 415px) and (max-width: 440px)"],
+        [width => width >= 360 && width <= 440, "only screen and (min-width: 360px) and (max-width: 440px)"],
     ];
     const scaleAt = width => profiles.reduce((scale, [applies, query]) => applies(width)
         ? Number(declarations(media, ":root", query)["--wz-ui-scale"]) : scale, Number(root["--wz-ui-scale"]));
@@ -102,7 +103,7 @@ test("pixel sizing profiles cover desktop, tablet and phone widths in both orien
         assert.ok(length, value);
         return Number(length[1]) * density;
     };
-    const widths = monitorWidths.concat([1921, 2400], ...tabletPairs, ...phonePairs);
+    const widths = monitorWidths.concat([414.5, 1921, 2400], ...tabletPairs, ...phonePairs);
     for (const width of widths) {
         const density = scaleAt(width);
         const expected = width >= 3440 ? 1 : width >= 2560 ? 1.176 : width > 1920 ? 1.6
@@ -218,4 +219,19 @@ test("phone navigation and reading reuse existing editable controls and the CSS 
         "calc(var(--wz-safe-left) + 6px)");
     assert.match(declarations(rules, "body[data-mobile-layout] .wz-replay-playback-notice")["inset-block-end"],
         /--wz-mobile-widget-bottom-clearance.*--wz-safe-bottom.*--wz-tablet-keyboard-gap/);
+});
+
+test("phone popup rules leave the 40 percent cap on ordinary widgets", () => {
+    const rules = css("mediaqueries");
+    const root = declarations(css("root"), ":root");
+    assert.equal(root["--wz-phone-surface-padding"], "10px");
+    assert.equal(root["--wz-phone-detail-height-limit"], "80dvh");
+    const detailRules = "body[data-mobile-layout] :is(.wz-popup, .wz-event-popup, #warzone-notice-popup)";
+    assert.match(declarations(rules, detailRules)["--wz-popup-available-height"], /--wz-phone-detail-height-limit/);
+    rules.walkRules(rule => {
+        if (!rule.selector.includes("[data-mobile-layout]") || !rule.selector.includes(".wz-event-popup")) return;
+        for (const node of rule.nodes) {
+            if (node.type === "decl") assert.doesNotMatch(node.value, /--wz-compact-pane-height/, rule.selector);
+        }
+    });
 });
