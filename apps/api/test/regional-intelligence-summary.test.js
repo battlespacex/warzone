@@ -3,10 +3,12 @@ import test from "node:test";
 import { createRegionalIntelligenceSummary, summarizeRegionalIntelligence } from "../src/regional-intelligence-summary.js";
 import { getReportScopes } from "../../shared/regional-intelligence.js";
 import { INCIDENT_GEOGRAPHY_POLICY } from "../../shared/event-location-policy.js";
+import { toPublicIntelWireItem } from "../src/intel-source-sanitizer.js";
 
 const NOW = Date.parse("2026-12-13T18:00:00Z");
 const row = (title, country, hours = 1, options = {}) => ({
-    title, country, published_at: new Date(NOW - hours * 3600_000).toISOString(), ...options,
+    title, country, incident_policy: INCIDENT_GEOGRAPHY_POLICY,
+    published_at: new Date(NOW - hours * 3600_000).toISOString(), ...options,
 });
 
 test("regional counts separate strategic subjects, country-level reports and unassigned incidents", () => {
@@ -17,7 +19,8 @@ test("regional counts separate strategic subjects, country-level reports and una
         row("PLA patrol off Taiwan", "Taiwan", 2),
         row("Myanmar insurgents attacked a convoy", "Myanmar", 3),
         row("Clashes near Baidoa", "Somalia", 4),
-        row("Border airspace incident in Poland", "Poland", 5, { lat: 52, lon: 21 }),
+        row("Historical emergency exercise in Poland", "Poland", 5,
+            { lat: 52, lon: 21, location_level: "city", location_method: "text_city" }),
         row("Airstrike in Yemen", "Yemen", 7),
         row("Attack reported; India comments", null, 8),
         row("Outdated attack in Pakistan", "Pakistan", 72),
@@ -35,9 +38,36 @@ test("regional counts separate strategic subjects, country-level reports and una
     assert.equal(totals[72].southeast_asia.reports, 1);
     assert.equal(totals[72].africa.reports, 1);
     assert.equal(totals[72].europe.countryLevel, 0);
+    assert.equal(totals[72].europe.approximateLocality, 1);
     assert.equal(totals[72].middle_east.countryLevel, 1);
     assert.equal(totals[72].global.unresolved, 1);
     assert.deepEqual(getReportScopes({ title: "An Indian outlet reports a clash in Pakistan", publisher_country: "India" }).scopes, []);
+});
+
+test("reviewed broad reporting remains visible and stored fallback points do not upgrade precision", () => {
+    const regional = row("A historical report of regional service disruption", null, 1, {
+        id: "regional", region: "Central Asia",
+        summary: "Several authorities published statements with neither an identified town nor a specific location.",
+        raw: { _event_location: { policy_version: INCIDENT_GEOGRAPHY_POLICY, level: "unresolved" } },
+    });
+    const rows = [regional, { ...regional, id: "syndicated" },
+        row("Historical report from Poland without finer detail", "Poland", 2,
+            { id: "centroid", lat: 52, lon: 21, location_level: "country", location_method: "country_centroid" }),
+        row("Legacy article tagged with a publisher region", null, 3,
+            { id: "legacy", incident_policy: null, region: "Central Asia" })];
+    const counts = summarizeRegionalIntelligence(rows, NOW)[24];
+    assert.equal(counts.central_asia.reports, 1);
+    assert.equal(counts.central_asia.regionLevel, 1);
+    assert.equal(counts.central_asia.syndicatedCopies, 1);
+    assert.equal(counts.europe.countryLevel, 1);
+    assert.equal(counts.europe.verifiedLocation, 0);
+    assert.equal(counts.global.unresolved, 1);
+    const item = toPublicIntelWireItem(regional);
+    assert.equal(item.region, "Central Asia");
+    assert.equal(item.location_level, "administrative");
+    assert.equal(item.country, null);
+    assert.equal(item.lat, undefined);
+    assert.equal(item.location_bounds, null);
 });
 
 test("shared cache coalesces requests and storage failure is unavailable, not a zero count", async () => {

@@ -1,5 +1,6 @@
 import { isProcurementHeadline, isReportedConflictMapEvent } from "../../../apps/shared/map-event-policy.js";
 import { CONFLICT_RETENTION_MS } from "../../../apps/shared/conflict-retention.js";
+import { syndicatedHeadlineKey } from "../../../apps/shared/source-quality-policy.js";
 import { isStrategicIntelligence, summarizeIntelligenceTopic } from "../../../apps/shared/regional-intelligence.js";
 import { getReportRecencyTime } from "./warzone-event-cluster-model.js";
 
@@ -14,13 +15,16 @@ function reportIdentity(event, time) {
     const area = String(event.country_code || event.event_country || event.country || "").trim().toLowerCase();
     const segment = metadata.incident_segment || "";
     const day = new Date(time).toISOString().slice(0, 10);
+    const syndicated = isReportedConflictMapEvent(event) ? syndicatedHeadlineKey(event) : null;
     return [event.id && `id:${event.id}`, event.dedupe_key && `dedupe:${event.dedupe_key}`,
         metadata.incident_correlation && `incident:${area}:${metadata.incident_correlation}`,
+        syndicated && `edition:${area}:${segment}:${syndicated}`,
         !isReportedConflictMapEvent(event) && metadata.event_quality?.event_fingerprint && `fingerprint:${metadata.event_quality.event_fingerprint}`,
         title && `title:${area}:${segment}:${title}:${day}`].filter(Boolean);
 }
 
-export function assessRegionalActivity(events, { mappedCount = 0, delivery = "loading", collection = "unknown", now = Date.now() } = {}) {
+export function assessRegionalActivity(events, { mappedCount = 0, delivery = "loading", collection = "unknown",
+    retainedReports = null, reportSampleLimited = false, now = Date.now() } = {}) {
     const counts = { relevant: 0, mapped: mappedCount, reported: 0, corroborated: 0, confirmed: 0,
         high: 0, critical: 0, eligible: 0, publicationOnly: 0 };
     const excluded = { context: 0, telemetry: 0, outsideWindow: 0, missingTime: 0, duplicates: 0, disputed: 0 };
@@ -91,11 +95,12 @@ export function assessRegionalActivity(events, { mappedCount = 0, delivery = "lo
     else if (delivery === "stale" || collection === "delayed") [state, label] = ["stale", "Assessment data is stale"];
     else if (delivery === "partial" || collection === "partial") [state, label] = ["partial", "Partial regional intelligence coverage"];
     else if (collection === "unavailable") [state, label] = ["unavailable", "Conflict collection unavailable"];
+    else if (!counts.reported && retainedReports > 0) [state, label] = ["limited", "Regional reports available, no qualifying incident evidence"];
     else if (!counts.eligible && counts.reported) {
         state = "limited";
         label = counts.confirmed || counts.corroborated ? "Corroborated reporting, limited incident timing"
             : [...groups].some((group) => group.points >= 10) || counts.reported >= 3 ? "Significant reported activity, limited corroboration" : "Reported activity, limited corroboration";
-    } else if (!counts.eligible && (collection !== "available" || excluded.missingTime || excluded.disputed)) {
+    } else if (!counts.eligible && (collection !== "available" || reportSampleLimited || excluded.missingTime || excluded.disputed)) {
         [state, label] = ["limited", "Insufficient regional intelligence coverage"];
     } else {
         score = Math.min(200, rawScore);

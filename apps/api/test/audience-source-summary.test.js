@@ -126,7 +126,12 @@ test("source summary joins bounded cached records without exposing diagnostic pa
                 lastSuccessAt: "2026-12-21T11:00:00Z", lastFailureAt: "2026-12-21T10:00:00Z", lastFailure: "timeout",
                 windows: { 24: 2, 48: 4, 72: 5 }, rejections: { tactical: 1, privateDiagnostic: 8 },
                 invalidItems: 0, relevanceRejected: 2, error: "sensitive provider error" }] },
-            jobs: { conflict: { coverage: { duplicateReports: 3 } } } },
+            jobs: { conflict: { coverage: { duplicateReports: 3, storedByScope: {
+                africa: { processed: 4, verifiedLocation: 0, approximateLocality: 1, countryLevel: 2,
+                    regionLevel: 1, subjectContext: 0, unresolved: 0, privateNote: "sensitive provider error" },
+                "unrecognized scope": { processed: 5, verifiedLocation: 5 },
+                south_asia: { processed: 7, coordinates: 7 },
+            } } } } },
         });
     } });
     const [first, second] = await Promise.all([summary(db), summary(db)]);
@@ -144,6 +149,8 @@ test("source summary joins bounded cached records without exposing diagnostic pa
     assert.equal(first.sources[1].reports72h, null);
     assert.equal(first.sources[1].disabledReason, "Publisher approval required.");
     assert.equal(first.conflictCycle.duplicateReports, 3);
+    assert.deepEqual(first.conflictCycle.locationScopes, [{ scope: "africa", processed: 4, verifiedLocation: 0,
+        approximateLocality: 1, countryLevel: 2, regionLevel: 1, subjectContext: 0, unresolved: 0 }]);
     assert.equal(first.quota.processRequests, 4);
     assert.doesNotMatch(JSON.stringify(first), /example\.test\/private|sensitive provider error/);
     assert.deepEqual(db.calls.filter(([, method]) => method === "limit").map(([, , limit]) => limit), [1000, 1]);

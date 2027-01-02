@@ -38,6 +38,12 @@ export function getReportCollectionMessage() {
 export function getReportCollectionState() {
     return reportSummaryFailed ? (reportSummary ? "delayed" : "unknown") : reportSummary?.collectionState || "unknown";
 }
+export function getTheaterReportCoverage(region) {
+    const totals = reportSummary?.periods?.[72];
+    if (!totals || reportSummaryFailed) return {};
+    return { retainedReports: totals[region?.id || "global"]?.reports ?? 0,
+        reportSampleLimited: reportSummary.limited === true };
+}
 export function initTheaterPanel() {
     containerEl = document.getElementById("wz-theater-panel");
     if (!containerEl) return;
@@ -100,13 +106,18 @@ function render(stats, availabilityMessage, region, historicalCount, hours, asse
         ? (reportSummaryFailed ? "Stale report summary: " : "") + (reportSummary.limited ? "Latest report sample: " : "")
             + totals.reports + " regional reports"
             + (totals?.strategic ? " · " + totals.strategic + " strategic" : "")
+            + (totals?.verifiedLocation ? " · " + totals.verifiedLocation + " with verified locations" : "")
+            + (totals?.approximateLocality ? " · " + totals.approximateLocality + " with approximate localities" : "")
             + (totals?.countryLevel ? " · " + totals.countryLevel + " country-level" : "")
             + (totals?.regionLevel ? " · " + totals.regionLevel + " region-level" : "")
             + (totals?.subjectContext ? " · " + totals.subjectContext + " strategic context without an incident location" : "")
             + (totals?.unresolved ? " · " + totals.unresolved + " with unresolved incident location" : "")
+            + (totals?.syndicatedCopies ? " · " + totals.syndicatedCopies + " syndicated copies grouped" : "")
             + (Number.isFinite(latestPublished) ? " · Latest publication " + new Date(latestPublished).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "")
         : reportSummaryFailed ? "Regional report totals unavailable."
-            : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
+            : usableSummary && !reportSummary.limited && getReportCollectionState() === "available"
+                ? "No retained reports in this region and period."
+                : usableSummary ? "No regional reports in this sample. Coverage is incomplete." : "";
     const reportStatus = [getReportCollectionMessage(), totalsStatus].filter(Boolean).join(" · ");
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
     const assessmentNote = assessment ? `72-hour assessment: ${assessment.counts.reported} unique reported incidents, ${assessment.counts.eligible} eligible for scoring. Regional report totals include context and reports without a map location.` : "";

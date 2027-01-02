@@ -1,17 +1,19 @@
 import { CONFLICT_RETENTION_MS } from "../../shared/conflict-retention.js";
-import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
-import { classifyCyberRelevance, filterCyberReport } from "../../shared/cyber-relevance.js";
-import { isReviewedIncidentGeography } from "../../shared/event-location-policy.js";
+import { getStoredReportCoverage, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { filterCyberReport } from "../../shared/cyber-relevance.js";
+import { syndicatedHeadlineKey } from "../../shared/source-quality-policy.js";
 
 const CAP = 1000;
 const CACHE_MS = 5 * 60_000;
 const ERROR_RETRY_MS = 30_000;
-const emptyCounts = () => ({ reports: 0, strategic: 0, countryLevel: 0, regionLevel: 0, subjectContext: 0, unresolved: 0, latestPublishedAt: null });
+const emptyCounts = () => ({ reports: 0, syndicatedCopies: 0, strategic: 0, verifiedLocation: 0, approximateLocality: 0,
+    countryLevel: 0, regionLevel: 0, subjectContext: 0, unresolved: 0, latestPublishedAt: null });
 
 export function summarizeRegionalIntelligence(rows, now) {
     const periods = { 24: { global: emptyCounts() }, 48: { global: emptyCounts() }, 72: { global: emptyCounts() } };
     const seenIds = new Set();
     const seenTitles = new Map();
+    const syndicated = new Set();
     for (const candidate of rows) {
         const row = filterCyberReport(candidate);
         if (!row) continue;
@@ -29,27 +31,26 @@ export function summarizeRegionalIntelligence(rows, now) {
             if (Math.abs(time - (seenTitles.get(key) ?? Infinity)) <= 12 * 3600_000) continue;
             seenTitles.set(key, time);
         }
-        const { scopes, basis } = !row.country && (classifyCyberRelevance(row).cyber || Object.hasOwn(row, 'incident_policy'))
-            ? { scopes: [], basis: 'unresolved' } : getReportScopes(row);
+        const { scopes, bucket } = getStoredReportCoverage(row);
+        const headline = syndicatedHeadlineKey(row);
+        const edition = headline && JSON.stringify([row.country || null, row.region || null, scopes, bucket, headline]);
+        const copy = edition && syndicated.has(edition);
+        if (edition) syndicated.add(edition);
         const publishedAt = new Date(time).toISOString();
         const topic = summarizeIntelligenceTopic(row.title);
         const strategic = isStrategicIntelligence(topic) || isStrategicIntelligence(row.category);
-        const coordinates = row.lat != null && row.lon != null && (Number(row.lat) !== 0 || Number(row.lon) !== 0)
-            && Math.abs(Number(row.lat)) <= 90 && Math.abs(Number(row.lon)) <= 180;
         for (const hours of [24, 48, 72]) {
             if (time <= now - hours * 3600_000) continue;
             for (const scope of ["global", ...scopes]) {
                 const counts = periods[hours][scope] ||= emptyCounts();
+                if (copy) {
+                    counts.syndicatedCopies++;
+                    continue;
+                }
                 counts.reports++;
                 if (!counts.latestPublishedAt || publishedAt > counts.latestPublishedAt) counts.latestPublishedAt = publishedAt;
                 if (strategic) counts.strategic++;
-                if (!coordinates) {
-                    if (basis === "country" && row.location_level !== "administrative") counts.countryLevel++;
-                    else if (basis === "country" && row.location_level === "administrative") counts.regionLevel++;
-                    else if (basis === "region") counts.regionLevel++;
-                    else if (basis === "subject") counts.subjectContext++;
-                    else counts.unresolved++;
-                }
+                counts[bucket]++;
             }
         }
     }
@@ -87,7 +88,7 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
                 inFlight ||= (async () => {
                     const db = getSupabase();
                     const { data, error } = await db.from("conflict_feed_items")
-                        .select("id,title,summary,country,region,published_at,fetched_at,category,lat,lon,location_level:raw->_event_location->>level,incident_policy:raw->>_incident_geography_policy")
+                        .select("id,title,summary,country,region,published_at,fetched_at,category,lat,lon,location_level:raw->_event_location->>level,location_method:raw->_event_location->>method,incident_policy:raw->>_incident_geography_policy")
                         .eq("is_conflict_relevant", true)
                         .gt("published_at", new Date(now - CONFLICT_RETENTION_MS).toISOString())
                         .lte("published_at", new Date(now).toISOString())
@@ -100,8 +101,7 @@ export function createRegionalIntelligenceSummary({ getSupabase, clock = Date.no
                     cached = { asOf: new Date(now).toISOString(), limited: data.length >= CAP,
                         collectionState: await readCollectionState(db, now),
                         latestStoredFetchAt: latestCollection ? new Date(latestCollection).toISOString() : null,
-                        periods: summarizeRegionalIntelligence(data.map(row => isReviewedIncidentGeography(row.incident_policy) || classifyCyberRelevance(row).verdict === 'relevant'
-                            ? row : { ...row, country: null, region: null, lat: null, lon: null }), now) };
+                        periods: summarizeRegionalIntelligence(data, now) };
                     expiresAt = now + CACHE_MS;
                 })().catch((error) => {
                     retryAfter = clock() + ERROR_RETRY_MS;

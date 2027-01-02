@@ -14,6 +14,14 @@ The conflict promoter previously required a mappable point. Several general work
 
 The resolution order is explicit incident location, city, administrative area, country, then unresolved. The global offline lookup accepts documented aliases and transliterations, and uses country and subdivision qualifiers to disambiguate names. Uncertain names can stay unresolved. Incident countries are assigned to the existing regional scopes independently of map eligibility. See [the data sources, coverage and refresh procedure](../../apps/worker/data/INTELLIGENCE-GEOGRAPHY.md).
 
+## Interpreting regional coverage
+
+The public summary and Sources dashboard distinguish a verified incident location, an approximate locality, a regional or country-level report, subject context and unresolved geography. A stored coordinate pair alone cannot upgrade a report. A reviewed region-only report can contribute to its regional total and display a region in Intel Wire without receiving a country or point. Legacy geography can stay unresolved until it has been reviewed.
+
+Theater Intelligence counts retained articles in its selected window. Matching syndicated editions with the same publication timestamp, substantive text and geographic scope are grouped once in the summary. This grouping does not increase the independent source count. The Escalation Meter evaluates qualifying incident evidence in its existing 72-hour window. Retained articles without qualifying incident evidence produce a limited assessment. A capped sample cannot establish that a region is empty.
+
+Sources shows collection freshness, failures and rejection reasons alongside the last completed cycle's geographic breakdown. These are counts from the existing collection cycle. A report can belong to several regional scopes, so the scope totals should not be added together. An empty result describes the authorized sources and time window that StratOps could measure. Publisher restrictions, skipped or delayed fetches, rejected content, the 1,000-row summary limit and reports without supported locations all constrain coverage. Social media graphics are not input to the geography or evidence pipeline.
+
 Positive offline resolutions are saved with a content key and dataset version on conflict reports. Event metadata stores the chosen level, method, source reference and any eligible area bounds. The existing conflict-worker cycle reviews a bounded batch of 24 per pass for active reports, older retained reports, authorized legacy raw evidence and events with no point. A completed review is stamped for that dataset version. Transient database errors defer the affected reconciliation stage with exponential backoff capped at six hours. When a current report becomes mappable, promotion updates the linked event in place. Historical reports retain their original dates and existing visibility window. Recovery can only use evidence still in storage.
 
 ## Implementation references

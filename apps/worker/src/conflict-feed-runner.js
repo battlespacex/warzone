@@ -12,7 +12,7 @@ import { earliestConflictDate, CONFLICT_RETENTION_MS } from "../../shared/confli
 import { readConflictBackfill, maintainConflictRetention } from "./conflict-retention.js";
 import { createConflictBacklogCache } from "./conflict-backlog-cache.js";
 import { describeCollectionOperation } from "./collection-diagnostics.js";
-import { getReportScopes, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
+import { getStoredReportCoverage, isStrategicIntelligence, summarizeIntelligenceTopic } from "../../shared/regional-intelligence.js";
 import { getIntelligenceGeographyVersion } from "./offline-intelligence-geography.js";
 
 const backlogCaches = new WeakMap();
@@ -370,13 +370,13 @@ async function runConflictFeedSync(options = {}) {
     const retention = await maintainConflictRetention(db, logger);
     const storedByScope = {};
     for (const item of writeResult.items || []) {
-      const report = getReportScopes(item);
+      if (!item.is_conflict_relevant) continue;
+      const report = getStoredReportCoverage(item);
       for (const scope of ["global", ...report.scopes]) {
-        const counts = storedByScope[scope] ||= { processed: 0, coordinates: 0, countryLevel: 0, unresolved: 0 };
+        const counts = storedByScope[scope] ||= { processed: 0, verifiedLocation: 0, approximateLocality: 0,
+          countryLevel: 0, regionLevel: 0, subjectContext: 0, unresolved: 0 };
         counts.processed++;
-        if (item.lat != null && item.lon != null) counts.coordinates++;
-        else if (report.basis === "country") counts.countryLevel++;
-        else if (report.basis === "unresolved") counts.unresolved++;
+        counts[report.bucket]++;
       }
     }
     const failedStages = [

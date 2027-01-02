@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { SOURCE_REJECTION_LABELS } from "../../shared/source-coverage-metrics.js";
+import { getReportRegionCountries } from "../../shared/regional-intelligence.js";
 import { COLLECTION_FAILURE_STAGES, safeCollectionFailureMessage } from "../../shared/collection-failure-details.js";
 import { collectionHold, publicSourceUrl, readManagedSourceRegistry, SOURCE_LIMIT, sourceKey, sourceUrlKey } from "../../shared/managed-source-registry.js";
 
@@ -332,6 +333,12 @@ export function createAudienceSourceSummary({ port = process.env.STRATOPS_ADMIN_
             conflictCycle: cycle ? { at: date(worker.service.jobs.conflict.completedAt),
                 fetched: count(cycle.fetched), acceptedAfterDeduplication: count(cycle.acceptedAfterDeduplication),
                 duplicateReports: count(cycle.duplicateReports),
+                locationScopes: Object.entries(cycle.storedByScope || {}).flatMap(([scope, values]) =>
+                    (scope === "global" || getReportRegionCountries(scope).size > 0) &&
+                    count(values?.verifiedLocation) != null ? [{
+                        scope, ...Object.fromEntries(["processed", "verifiedLocation", "approximateLocality", "countryLevel",
+                            "regionLevel", "subjectContext", "unresolved"].map(field => [field, count(values[field])])),
+                    }] : []),
                 breakdown: cycle.rejectionBreakdown ? {
                     feedDuplicates: count(cycle.rejectionBreakdown.feedDuplicates),
                     crossFeedDuplicates: count(cycle.rejectionBreakdown.crossFeedDuplicates),

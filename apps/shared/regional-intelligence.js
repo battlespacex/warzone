@@ -1,4 +1,6 @@
 import { listLocalCountries, lookupLocalCountry } from "./country-reference.js";
+import { hasTrustedMapCoordinates, isReviewedIncidentGeography } from "./event-location-policy.js";
+import { classifyCyberRelevance } from "./cyber-relevance.js";
 
 // These scopes describe countries covered by the existing Theatre selector.
 // A subject match is used only for regional summaries and never for coordinates.
@@ -61,7 +63,7 @@ const subjectPattern = new RegExp("\\b(?:" + [...byAlias.keys()].sort((a, b) => 
     .map(escapePattern).join("|") + ")\\b", "gi");
 
 export function getReportRegionCountries(scope) {
-    return new Set(scopes[scope]?.split(" ") || []);
+    return new Set(Object.hasOwn(scopes, scope) ? scopes[scope].split(" ") : []);
 }
 
 const summaryCategories = [
@@ -97,4 +99,31 @@ export function getReportScopes({ country, region, title, summary, category } = 
         .filter((match) => !/^[- ]made\b/i.test(text.slice(match.index + match[0].length)))
         .flatMap(([alias]) => scopeByCountry.get(byAlias.get(alias.toLowerCase())) || []);
     return { scopes: [...new Set(matched)], basis: matched.length ? "subject" : "unresolved" };
+}
+
+// The stored article's resolution is evidence about the reported place. A
+// legacy coordinate pair alone is insufficient to upgrade that resolution.
+export function getStoredReportCoverage(report = {}) {
+    const location = report.raw?._event_location || {};
+    const policy = report.incident_policy ?? report.raw?._incident_geography_policy ?? location.policy_version;
+    const reviewed = isReviewedIncidentGeography(policy);
+    const countrySupported = reviewed || classifyCyberRelevance(report).verdict === "relevant";
+    const level = report.location_level || location.level;
+    const scope = getReportScopes({
+        ...report,
+        country: countrySupported ? report.country : null,
+        region: reviewed ? report.region : null,
+    });
+    if (scope.basis === "country") {
+        const precision = reviewed && (level === "exact" ? "EXACT" : level === "city" ? "LOCAL" : null);
+        const hasPoint = precision && hasTrustedMapCoordinates({
+            ...report, report_type: "news", location_precision: precision,
+            location_method: report.location_method || location.method,
+        });
+        const bucket = hasPoint ? (level === "exact" ? "verifiedLocation" : "approximateLocality")
+            : level === "administrative" ? "regionLevel" : "countryLevel";
+        return { ...scope, bucket };
+    }
+    return { ...scope, bucket: scope.basis === "region" ? "regionLevel" :
+        scope.basis === "subject" ? "subjectContext" : "unresolved" };
 }

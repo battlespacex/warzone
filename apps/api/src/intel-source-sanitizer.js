@@ -1,4 +1,5 @@
 import { getPublicEventQuality, retainSyndicationKey } from "./public-event-quality.js";
+import { getStoredReportCoverage } from "../../shared/regional-intelligence.js";
 import { classifyCyberRelevance } from "../../shared/cyber-relevance.js";
 import { isReviewedIncidentGeography, cleanStructuredPlace, getReportedAreaBounds, getReportedGeography, hasTrustedMapCoordinates } from "../../shared/event-location-policy.js";
 import { isConsistentReportCountry } from "../../shared/report-country-geometry.js";
@@ -1639,8 +1640,10 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         item.category === 'cyber' && classifyCyberRelevance(item).verdict === 'relevant';
     const country = !approvedGeography || inconsistent || !countryEvidence || (!geo.authoritative && item.raw?._geography_unverified)
         ? "" : geo.country || "";
-    const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : "";
-    const level = !country ? "unresolved" : incidentLocation.level === "city" ? "city" :
+    const regionalContext = !country && approvedGeography && !inconsistent &&
+        getStoredReportCoverage(item).basis === "region" ? cleanStructuredPlace(item.region) : null;
+    const region = country ? cleanStructuredPlace(incidentLocation.region) || "" : regionalContext || "";
+    const level = !country ? (region ? "administrative" : "unresolved") : incidentLocation.level === "city" ? "city" :
         incidentLocation.level === "administrative" ? "administrative" : incidentLocation.level === "exact" ? "exact" : "country";
     const hasLocationConfidence = Boolean(country && incidentLocation.precision === "LOCAL" &&
         /^text_(?:near_)?(?:city|capital|locality|town)$/i.test(incidentLocation.method || "") &&
@@ -1675,7 +1678,7 @@ function toPublicIntelWireItem(item = {}, options = {}) {
         fetched_at: item.fetched_at || null,
         region: stripNonEnglishText(region, "") || null,
         country: stripNonEnglishText(country, "") || null,
-        location_precision: level === "city" ? "LOCAL" : level === "exact" ? "EXACT" : country ? "REGIONAL" : null,
+        location_precision: level === "city" ? "LOCAL" : level === "exact" ? "EXACT" : country || region ? "REGIONAL" : null,
         location_level: level,
         location_method: country ? incidentLocation.method || null : null,
         ...(hasPlayableLocation && { lat: incidentLocation.latitude, lon: incidentLocation.longitude,

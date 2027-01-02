@@ -33,7 +33,7 @@ import { renderSweepers, clearSweepers, getSweeperDiagnostics } from "./warzone-
 import { renderGnssInterferenceLayer, clearGnssInterferenceLayer, getGnssDiagnostics } from "./warzone-gnss.js";
 import { resolveEventTheater, getTheaterById } from "./warzone-theaters.js";
 import { theaterMatchesRegion } from "./warzone-theaters.js";
-import { getReportCollectionState, getReportCollectionMessage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
+import { getReportCollectionState, getReportCollectionMessage, getTheaterReportCoverage, refreshTheaterReportSummary, updateTheaterPanel } from "./warzone-theater-panel.js";
 import {
     getPlatformCategoryClass,
     getPlatformCategoryLabel,
@@ -1651,7 +1651,10 @@ function normalizeIntelWireCountryFilterValue(country = "") {
     return normalized;
 }
 function getIntelWireCountryLabel(event = {}) {
-    if (event.location_level === "unresolved") return "Unresolved location";
+    if (event.location_level === "unresolved" ||
+        (event.report_type === "intel_wire" && event.location_level === "administrative" && !event.country)) {
+        return "Unresolved location";
+    }
     const cacheVersion = [
         event.updated_at,
         event.country,
@@ -1927,14 +1930,16 @@ const debouncedRenderRaw = debounce(() => {
     const scopedEvents = regionalEvents.filter(isOperationalMapEvent);
     refreshTheaterReportSummary(() => api.getRegionalIntelligenceSummary(), () => {
         refreshHotspotActivityStatus();
+        __lastRawWidgetSignature = "";
         debouncedRenderRaw();
     });
     const assessment = assessRegionalActivity(regionalEvents, {
         mappedCount: scopedEvents.length,
         delivery: __regionalEventFeed.state,
         collection: getReportCollectionState(),
+        ...getTheaterReportCoverage(region),
     });
-    const signature = JSON.stringify([makeWidgetRenderSignature(scopedEvents), assessment]);
+    const signature = JSON.stringify([region?.id, makeWidgetRenderSignature(scopedEvents), assessment]);
     if (signature === __lastRawWidgetSignature) return;
     __lastRawWidgetSignature = signature;
     updateTheaterPanel(scopedEvents, getRegionalEventFeedMessage(), region, assessment);
@@ -5716,8 +5721,9 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     const severityLabel = getPlatformSeverityLabel(event.severity || "", "Medium");
     const verificationState = getIntelWireVerificationState(event);
     const location = sanitizeEventPopupText(compactEventPlaceLabel(event), "");
+    const broadLocation = ["country", "administrative"].includes(event.location_level);
     const fallbackTitle = location
-        ? `${toUiLabel(categoryClass, "Activity")} report near ${location}`
+        ? `${toUiLabel(categoryClass, "Activity")} report ${broadLocation ? "in" : "near"} ${location}`
         : `${toUiLabel(categoryClass, "Activity")} report`;
     const modalSummary = stripIntelWirePrivateSourceEcho(
         sanitizeIntelWireSummary(event.display_summary || event.summary || event.full_content || event.content || ""),
@@ -5742,7 +5748,11 @@ function openIntelWireDetailModal(event = {}, trigger = null) {
     const sourceMeta = componentField(meta, "source");
     if (sourceName) sourceMeta.textContent = sourceName;
     else sourceMeta.remove();
-    if (location && event.location_precision === "REGIONAL") componentField(meta, "area").textContent = location;
+    if (location && event.location_precision === "REGIONAL") {
+        const resolution = event.location_level === "country" ? " (country-level)" :
+            event.location_level === "administrative" ? " (approximate region)" : "";
+        componentField(meta, "area").textContent = location + resolution;
+    }
     else componentField(meta, "reported-area").remove();
     const confidence = componentField(meta, "confidence");
     if (confidenceText) confidence.textContent = confidenceText;

@@ -11,6 +11,15 @@ import { getNavalContactStatus, matchesNavalContactStatus } from "../../shared/n
 const now = Date.parse("2026-08-08T12:00:00Z");
 const at = (minutes) => new Date(now - minutes * 60_000).toISOString();
 const ready = { now, delivery: "ready", collection: "available" };
+
+test("retained articles and a capped summary cannot become an empty incident assessment", () => {
+    assert.equal(assessRegionalActivity([], { ...ready, retainedReports: 0 }).state, "empty");
+    for (const options of [{ retainedReports: 12 }, { retainedReports: 0, reportSampleLimited: true }]) {
+        const result = assessRegionalActivity([], { ...ready, ...options });
+        assert.equal(result.state, "limited");
+        assert.equal(result.level, null);
+    }
+});
 function report(id, { title = `Strike report ${id}`, state, minutes = 10, known = false, ...rest } = {}) {
     return { id, title, report_type: "news", category: "strike", severity: "high", lat: 32, lon: 45,
         location_precision: "EXACT", country: "Fixture region", ...rest,

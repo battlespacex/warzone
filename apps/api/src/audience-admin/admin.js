@@ -906,6 +906,13 @@ function renderSourceSummary(data) {
     $("source-deduplication").textContent = [
         productivity72h?.complete ? `72h retained: ${productivity72h.retainedReports} reports across ${productivity72h.retainedSourceIds} source IDs · ${productivity72h.productiveEnabledFeeds} productive feeds · ${productivity72h.healthyEnabledFeedsWithZeroReports} healthy feeds with zero retained reports (${productivity72h.independentlyMeasuredEnabledFeeds} independently measured enabled feeds)` : "Complete 72h productivity unavailable.",
         conflictCycle ? `Conflict cycle ${timestamp(conflictCycle.at)} · Fetched ${conflictCycle.fetched ?? "unavailable"} · Duplicate reports ${conflictCycle.duplicateReports ?? "unavailable"} · Accepted after deduplication ${conflictCycle.acceptedAfterDeduplication ?? "unavailable"}` : "Conflict cycle totals unavailable.",
+        ...((conflictCycle?.locationScopes || []).map(row => {
+            const scope = row.scope.replaceAll("_", " ");
+            const levels = [["Verified location", row.verifiedLocation], ["Approximate locality", row.approximateLocality],
+                ["Country level", row.countryLevel], ["Regional level", row.regionLevel], ["Subject context", row.subjectContext],
+                ["Unresolved", row.unresolved]].filter(([, value]) => value != null);
+            return `${scope} (reports processed in this cycle): ${levels.map(([label, value]) => `${label} ${value}`).join(", ")}`;
+        })),
         conflictCycle?.breakdown ? [
             `Within-feed duplicates ${conflictCycle.breakdown.feedDuplicates ?? "unavailable"}`,
             `Cross-feed duplicate URLs ${conflictCycle.breakdown.crossFeedDuplicates ?? "unavailable"}`,
