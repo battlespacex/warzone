@@ -9765,7 +9765,7 @@ export function initDeferredNoticeLayers(viewer, {
             pending = load().then(result => { module = result; pending = null; initialize(); }).catch(error => {
                 pending = null;
                 failed = true;
-                showModuleStatus("Published Notices could not load. Select Open next to an enabled notice layer to retry.");
+                showModuleStatus("Published Notices could not load. Toggle a notice layer off and on to retry.");
                 console.warn("Optional notices unavailable:", error?.name || "Error");
             });
         }

@@ -153,12 +153,13 @@ test("widget dock restores shared widgets and preserves independently enabled la
     assert.equal(layers.has("aviation-notam"), true);
 });
 
-test("each Map Layers feature opens on explicit activation and can reopen independently", async () => {
+test("Map Layers uses the original rows and only explicit toggles open or hide feature widgets", async () => {
     const source = read("assets/js/warzone-layers.js");
     const template = createComponentDocument(read("partials/component-templates.html"));
     const rowTemplate = template.getElementById("tpl-wz-layer-row").content;
-    assert.ok(rowTemplate.querySelector("[data-open-layer-widget]"));
-    assert.equal(rowTemplate.querySelector("[data-layer]").querySelector("[data-open-layer-widget]"), null);
+    assert.equal(rowTemplate.firstElementChild, rowTemplate.querySelector("[data-layer]"));
+    assert.ok(rowTemplate.querySelector(".wz-layer-toggle"));
+    assert.equal(rowTemplate.querySelector("button"), null);
     const enabled = new Set();
     const presentation = createWidgetPresentation({ getStorage: () => storage() });
     const opens = [];
@@ -176,31 +177,29 @@ test("each Map Layers feature opens on explicit activation and can reopen indepe
         buildSingleToggleState: () => ({}), getTrackerIncompatibleActiveLayerIds: () => [],
         shouldWarnForLayerTransition: () => false,
         updateBulkToggleState() {}, isPremiumLayer: () => false,
-        syncLayerItemState: (item, id) => { item.nextElementSibling.hidden = !enabled.has(id); },
-        syncAllLayerItemStates: item => { item.nextElementSibling.hidden = !enabled.has(item.dataset.layer); },
+        syncLayerItemState() {}, syncAllLayerItemStates() {}, notifyChange() {},
+        document: { getElementById: () => ({}) },
+        widgetPresentation: presentation,
         window: { __showWarzoneWidget: (id, options) => {
-            assert.equal(options.focus, true);
-            opens.push(id);
+            opens.push({ id, focus: options.focus });
             presentation.set(id, "expanded");
         } },
     });
     vm.runInContext(source.slice(source.indexOf("const LAYER_WIDGETS ="), source.indexOf("const ALL_LAYER_DEFS =")), context);
-    installFunctions(context, source, ["bindLayerItem"]);
+    installFunctions(context, source, ["syncToggledLayerWidgets", "bindLayerItem", "refreshLayerAccessUi"]);
     const mappings = vm.runInContext("LAYER_WIDGETS", context);
     assert.deepEqual(Object.keys(mappings), [
         "aircraft", "naval", "orbital-assets", "airspace", "cyber", "gnss", "aoi",
         "aviation-notam", "airspace-tfr", "naval-warnings", "military-exercises",
     ]);
-    for (const [layer, [widget]] of Object.entries(mappings)) {
+    const items = new Map();
+    for (const [layer, widget] of Object.entries(mappings)) {
         presentation.set(widget, "closed");
-        const button = {
-            hidden: true, dataset: { openLayerWidget: widget }, listeners: new Map(),
-            addEventListener(type, fn) { this.listeners.set(type, fn); },
-        };
         const item = {
-            dataset: { layer }, nextElementSibling: button, listeners: new Map(),
+            dataset: { layer }, listeners: new Map(),
             addEventListener(type, fn) { this.listeners.set(type, fn); },
         };
+        items.set(layer, item);
         context.bindLayerItem(item, item);
         if (layer === "aircraft") {
             await item.listeners.get("click")();
@@ -210,18 +209,56 @@ test("each Map Layers feature opens on explicit activation and can reopen indepe
         }
         await item.listeners.get("click")();
         assert.equal(presentation.get(widget), "expanded", layer);
+        assert.deepEqual(opens.at(-1), { id: widget, focus: true });
         presentation.set(widget, "closed");
         assert.ok(enabled.has(layer));
-        button.listeners.get("click")();
+        context.refreshLayerAccessUi();
+        assert.equal(presentation.get(widget), "closed", "background refresh preserves dismissal");
+        await item.listeners.get("click")();
+        assert.equal(presentation.get(widget), "closed", layer);
+        await item.listeners.get("click")();
         assert.equal(presentation.get(widget), "expanded", layer);
         presentation.set(widget, "minimized");
+        context.refreshLayerAccessUi();
+        assert.ok(enabled.has(layer));
+        assert.equal(presentation.get(widget), "minimized", layer);
         await item.listeners.get("click")();
-        assert.equal(presentation.get(widget), "minimized", layer);
+        assert.equal(presentation.get(widget), "closed", layer);
         assert.ok(!enabled.has(layer));
-        button.listeners.get("click")();
-        assert.equal(presentation.get(widget), "minimized", layer);
     }
     assert.equal(opens.length, Object.keys(mappings).length * 2);
+    const notam = items.get("aviation-notam").listeners.get("click");
+    const tfr = items.get("airspace-tfr").listeners.get("click");
+    await notam();
+    await tfr();
+    await notam();
+    assert.equal(presentation.get("notices"), "expanded", "the remaining notice layer keeps the list visible");
+    presentation.set("notices", "closed");
+    await notam();
+    assert.equal(presentation.get("notices"), "expanded", "explicitly enabling another notice layer opens the list");
+    presentation.set("notices", "minimized");
+    await notam();
+    assert.equal(presentation.get("notices"), "minimized", "disabling one notice layer preserves the remaining list mode");
+    await tfr();
+    assert.equal(presentation.get("notices"), "closed", "disabling the last notice layer hides the list");
+
+    Object.assign(context, {
+        __layerState: { gnss: false, cyber: false },
+        getSectionLayerIds: () => ["gnss", "cyber"], canUseLayer: () => true,
+        reconcileTrackerPriority() {}, enforceBasemapBorders() {}, saveState() {},
+        notifyStateTransition() {
+            for (const [id, value] of Object.entries(context.__layerState)) setLayer(id, value);
+        },
+    });
+    installFunctions(context, source, ["setSectionLayers"]);
+    context.setSectionLayers("infrastructure-disruptions", true, {});
+    assert.equal(presentation.get("gnss"), "expanded");
+    assert.equal(presentation.get("cyber"), "expanded");
+    presentation.set("gnss", "closed");
+    context.setSectionLayers("infrastructure-disruptions", true, {});
+    assert.equal(presentation.get("gnss"), "closed", "unchanged layers don't reopen dismissed widgets");
+    context.setSectionLayers("infrastructure-disruptions", false, {});
+    assert.equal(presentation.get("cyber"), "closed");
 });
 
 test("registered widgets retain dismissal through visibility renders and reopen through the shared controller", () => {

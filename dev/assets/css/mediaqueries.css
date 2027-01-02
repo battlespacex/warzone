@@ -932,8 +932,7 @@
 @media (pointer: coarse) {
 
     .wz-dock :is(.wz-dock__btn, .wz-widget-dock-status button),
-    .warzone-ui-layer :is(.panel-actions, .wz-widget-header-actions)>button,
-    .wz-layer-row [data-open-layer-widget] {
+    .warzone-ui-layer :is(.panel-actions, .wz-widget-header-actions)>button {
         min-height: var(--wz-touch-target-size);
         min-width: var(--wz-touch-target-size);
     }

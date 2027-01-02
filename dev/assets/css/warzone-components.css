@@ -3073,26 +3073,6 @@ body.is-map-layers-open .wz-map-layers-pane {
     user-select: none;
 }
 
-.wz-layer-row {
-    display: flex;
-    align-items: center;
-    gap: var(--wz-size-10);
-}
-
-.wz-layer-row .wz-layer-item {
-    flex: 1;
-    min-width: 0;
-}
-
-.wz-layer-row [data-open-layer-widget][hidden] {
-    display: none;
-}
-
-.wz-layer-row [data-open-layer-widget]:focus-visible {
-    outline: 2px solid currentColor;
-    outline-offset: 2px;
-}
-
 .wz-layer-copy {
     display: flex;
     flex: 1;
@@ -6792,9 +6772,9 @@ body.wz-intel-wire-detail-open {
     font-family: var(--heading-font), sans-serif;
     font-size: var(--text-lg);
     line-height: calc(18px * var(--wz-ui-scale));
-    ;
     letter-spacing: var(--wz-size-1);
     text-overflow: ellipsis;
+    text-transform: uppercase;
 }
 
 .wz-siren-meta {
@@ -6805,6 +6785,7 @@ body.wz-intel-wire-detail-open {
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--color-text-dim);
+     text-transform: none;
 }
 
 .wz-siren-close {

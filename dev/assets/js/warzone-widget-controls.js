@@ -14,13 +14,15 @@ export function containDialogTab(dialog, event) {
 }
 
 export function focusWidgetTrigger(id) {
-    const controls = [...document.querySelectorAll("[data-minimized-widget], [data-dock-widget], [data-dock-proxy], [data-open-layer-widget]")];
+    const controls = [...document.querySelectorAll("[data-minimized-widget], [data-dock-widget], [data-dock-proxy]")];
     const available = button => !button.closest("[hidden], [inert], [aria-hidden='true']") && button.getClientRects().length;
     const target = controls.find(button => [
-        button.dataset.minimizedWidget, button.dataset.dockWidget, button.dataset.dockProxy, button.dataset.openLayerWidget,
+        button.dataset.minimizedWidget, button.dataset.dockWidget, button.dataset.dockProxy,
     ].includes(id) && available(button));
     const fallback = controls.find(button => (button.dataset.dockWidget === "layers" || button.dataset.dockProxy === "layers") && available(button));
-    (target || fallback || document.getElementById("wz-mobile-dock-menu-open"))?.focus({ preventScroll: true });
+    const layersPane = document.getElementById("wz-map-layers-pane");
+    (target || fallback || (layersPane && available(layersPane) ? layersPane : null) ||
+        document.getElementById("wz-mobile-dock-menu-open"))?.focus({ preventScroll: true });
 }
 
 export function bindWidgetControls({ presentation, isAvailable, isLayerEnabled, onLayerChange }) {

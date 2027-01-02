@@ -1,24 +1,24 @@
 // File Path: /assets/js/warzone-layers.js
 import { cloneComponentTemplate } from "./warzone-component-templates.js";
+import { widgetPresentation } from "./warzone-widget-presentation.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import {
     getStratOpsLayerFeaturePath,
-    getStratOpsWidgetFeaturePath,
     isStratOpsFeatureEnabled,
 } from "./stratops-feature-config.js";
 
 const LAYER_WIDGETS = {
-    aircraft: ["aircraft", "Air Tracker"],
-    naval: ["naval", "Naval Tracker"],
-    "orbital-assets": ["orbital", "Orbital Satellite Intel"],
-    airspace: ["airspace", "Airspace Status"],
-    cyber: ["cyber", "Cyber Status"],
-    gnss: ["gnss", "GNSS Interference"],
-    aoi: ["aoi", "AOI Intelligence"],
-    "aviation-notam": ["notices", "Published Notices"],
-    "airspace-tfr": ["notices", "Published Notices"],
-    "naval-warnings": ["notices", "Published Notices"],
-    "military-exercises": ["notices", "Published Notices"],
+    aircraft: "aircraft",
+    naval: "naval",
+    "orbital-assets": "orbital",
+    airspace: "airspace",
+    cyber: "cyber",
+    gnss: "gnss",
+    aoi: "aoi",
+    "aviation-notam": "notices",
+    "airspace-tfr": "notices",
+    "naval-warnings": "notices",
+    "military-exercises": "notices",
 };
 
 const ALL_LAYER_DEFS = [
@@ -858,11 +858,6 @@ function syncLayerItemState(item, id) {
     item.setAttribute("aria-disabled", locked ? "true" : "false");
     item.setAttribute("aria-pressed", String(enabled));
     item.setAttribute("data-locked", locked ? "true" : "false");
-    const open = item.nextElementSibling;
-    if (open?.dataset.openLayerWidget) {
-        const feature = getStratOpsWidgetFeaturePath(open.dataset.openLayerWidget);
-        open.hidden = !enabled || locked || Boolean(feature && !isStratOpsFeatureEnabled(feature));
-    }
 
     const toggle = item.querySelector(".wz-layer-toggle, .wz-layer-section-toggle");
     if (toggle) {
@@ -948,8 +943,8 @@ function syncAllSectionToggleStates(container) {
 function setSectionLayers(sectionId, enabled, container) {
     const previousState = { ...__layerState };
     const previousTrackerState = { ...__layerState };
-    getSectionLayerIds(sectionId).forEach((id) => {
-        if (!canUseLayer(id)) return;
+    const layerIds = getSectionLayerIds(sectionId).filter(canUseLayer);
+    layerIds.forEach((id) => {
         __layerState[id] = !!enabled;
     });
     reconcileTrackerPriority(previousTrackerState);
@@ -958,6 +953,7 @@ function setSectionLayers(sectionId, enabled, container) {
     syncAllLayerItemStates(container);
     notifyStateTransition(previousState, "*", !!enabled);
     updateBulkToggleState(container);
+    syncToggledLayerWidgets(layerIds.filter(id => previousState[id] !== __layerState[id]));
 }
 
 export function refreshLayerAccessUi(changedIds = null) {
@@ -979,8 +975,7 @@ function getLayerIconClass(layer) {
 }
 
 function renderLayerRow(layer) {
-    const wrapper = cloneComponentTemplate("tpl-wz-layer-row");
-    const row = wrapper.querySelector(".wz-layer-item");
+    const row = cloneComponentTemplate("tpl-wz-layer-row");
     const blocked = isTrackerBlockedLayer(layer.id);
     const locked = (layer.premium && !canUseLayer(layer.id)) || blocked;
     row.classList.toggle("is-on", Boolean(getEffectiveLayerState(layer.id)));
@@ -998,13 +993,7 @@ function renderLayerRow(layer) {
     if (!shouldShowLayerBadge(layer)) row.querySelector(".wz-layer-badge").remove();
     row.querySelector(".wz-layer-desc").textContent = layer.description || "";
     row.querySelector(".wz-layer-toggle").classList.toggle("is-locked", Boolean(locked));
-    const widget = LAYER_WIDGETS[layer.id];
-    if (widget) {
-        const open = wrapper.querySelector("[data-open-layer-widget]");
-        open.dataset.openLayerWidget = widget[0];
-        open.setAttribute("aria-label", `Open ${widget[1]} from ${layer.label}`);
-    }
-    return wrapper;
+    return row;
 }
 
 function getRenderedSections() {
@@ -1034,6 +1023,23 @@ function getRenderedSections() {
     }
 
     return sections;
+}
+
+// Presentation changes belong to explicit Map Layers actions. Layer refreshes
+// also publish state notifications and must respect an independently closed widget.
+function syncToggledLayerWidgets(layerIds, { focus = false } = {}) {
+    const affected = new Map();
+    for (const id of layerIds) {
+        const widget = LAYER_WIDGETS[id];
+        if (widget) affected.set(widget, affected.get(widget) || getEffectiveLayerState(id));
+    }
+    for (const [widget, enabled] of affected) {
+        if (enabled) {
+            window.__showWarzoneWidget?.(widget, { focus });
+        } else if (!Object.keys(LAYER_WIDGETS).some(id => LAYER_WIDGETS[id] === widget && getEffectiveLayerState(id))) {
+            widgetPresentation.set(widget, "closed");
+        }
+    }
 }
 
 function bindLayerItem(container, item) {
@@ -1116,15 +1122,13 @@ function bindLayerItem(container, item) {
         return newVal;
     };
 
-    const open = item.nextElementSibling;
-    const openFeature = () => {
-        if (open?.dataset.openLayerWidget && !open.hidden && getEffectiveLayerState(item.dataset.layer)) {
-            window.__showWarzoneWidget?.(open.dataset.openLayerWidget, { focus: true });
-        }
-    };
-    if (open?.dataset.openLayerWidget) open.addEventListener("click", openFeature);
     const toggleFromControl = async () => {
-        if (await handleToggle()) openFeature();
+        const id = item.dataset.layer;
+        const previous = getEffectiveLayerState(id);
+        const enabled = await handleToggle();
+        if (typeof enabled === "boolean" && previous !== enabled && getEffectiveLayerState(id) === enabled) {
+            syncToggledLayerWidgets([id], { focus: true });
+        }
     };
     item.addEventListener("click", toggleFromControl);
     item.addEventListener("keydown", (event) => {
