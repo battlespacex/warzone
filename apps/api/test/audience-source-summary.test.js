@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAudienceSourceSummary } from "../src/audience-source-summary.js";
+import { createAudienceSourceSummary, sanitizeTrackerDiagnostics } from "../src/audience-source-summary.js";
+
+test("tracker diagnostics return only sanitized collection and delivery metadata", () => {
+    const result = sanitizeTrackerDiagnostics({ aircraft: { enabled: true, providers: [
+        { id: "empty", enabled: true, status: "DEGRADED", last_status_code: 200, last_observation_count: 0 },
+        { id: "denied", enabled: true, status: "BACKOFF", last_status_code: 403, last_failure_reason: "access_denied",
+            scope: "https://private.invalid/?key=secret", token: "secret", last_error: "secret" },
+        { id: "rate_limit", enabled: true, status: "BACKOFF", last_status_code: 429 },
+    ], last_cycle: { completed_at: "2026-08-08T12:00:00Z", raw: 5, accepted: 2, upserted_tracks: 0 } } });
+    assert.equal(result.aircraft.providers[0].observations, 0);
+    assert.equal(result.aircraft.providers[1].auth, "Access denied");
+    assert.equal(result.aircraft.providers[1].lastFailureReason, "access_denied");
+    assert.equal(result.aircraft.providers[2].rateLimited, true);
+    assert.equal(result.aircraft.cycle.delivered, 0);
+    assert.doesNotMatch(JSON.stringify(result), /secret|private.invalid/);
+});
 
 test("reviewed candidates are disabled inventory and publisher reuse links are safe", async () => {
     const read = createAudienceSourceSummary({

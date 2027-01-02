@@ -76,7 +76,8 @@ async function saveRawItem({
         return null;
     }
 }
-import { runAdsbWorker } from "./adsb-worker.js";
+import { getAircraftProviderStates, runAdsbWorker } from "./adsb-worker.js";
+import { providerPipelineSnapshot } from "./tracking/provider-health.js";
 import {
     createAircraftLivePoller,
     readAircraftLivePollConfig,
@@ -343,6 +344,7 @@ http.createServer((req, res) => {
             jobs: { conflictFeed: isConflictFeedRunning, statusFeed: isStatusFeedRunning, copernicus: isCopernicusRunning, reporting: isReportingRunning },
             statusFeed: { enabled: STATUS_FEED_ENABLED, ...getStatusFeedHealth() },
             service: workerHealth.snapshot(),
+            trackers: readTrackerDiagnostics(),
             sourceInventory: sourceDiagnosticsInventory(),
             sourceRegistry: sourceRegistryCache.metrics,
             sourceRegistrySync: {
@@ -4747,13 +4749,13 @@ async function runWorkerCycle() {
             livePollEnabled: AIRCRAFT_LIVE_POLL_CONFIG.enabled,
             feedEnabled: adsbFeed?.enabled !== false,
         })
-            ? runLockedWorkerJob("aircraft-fallback", () => runAdsbWorker())
+            ? runLockedWorkerJob("aircraft-fallback", runDiagnosedAircraftCycle)
             : Promise.resolve(),
         shouldRunNavalInGeneralCycle({
             livePollEnabled: NAVAL_LIVE_POLL_CONFIG.enabled,
             feedEnabled: aisFeed?.enabled !== false,
         })
-            ? runLockedWorkerJob("naval-fallback", () => runAisWorker({ providers: navalProviders }))
+            ? runLockedWorkerJob("naval-fallback", runDiagnosedNavalCycle)
             : Promise.resolve(),
         runFeedGroup("status", statusFeeds, { concurrency: 2 }),
         runFeedGroup("gdelt", gdeltFeeds, { concurrency: 1, timeoutMs: 30_000 }),
@@ -5069,14 +5071,32 @@ cron.schedule("*/5 * * * *", () => {
     runWorker();
 });
 const aircraftFeedEnabled = sources.feeds.find((feed) => feed.type === "adsb-opensky")?.enabled !== false;
+let lastAircraftCycle = null;
+async function runDiagnosedAircraftCycle() {
+    try {
+        const result = await runAdsbWorker();
+        lastAircraftCycle = { completed_at: new Date().toISOString(), raw: result.raw,
+            accepted: result.canonical, upserted_tracks: result.upserted, failed: false };
+        return result;
+    } catch (error) {
+        lastAircraftCycle = { completed_at: new Date().toISOString(), failed: true };
+        throw error;
+    }
+}
 const aircraftLivePoller = createAircraftLivePoller({
     enabled: AIRCRAFT_LIVE_POLL_CONFIG.enabled && aircraftFeedEnabled,
     intervalMs: AIRCRAFT_LIVE_POLL_CONFIG.intervalMs,
-    runCycle: runAdsbWorker,
+    runCycle: runDiagnosedAircraftCycle,
 });
 const navalFeedEnabled = sources.feeds.find((feed) => feed.type === "ais-stream")?.enabled !== false;
 const navalProviders = createNavalProviders();
 let lastNavalCycle = null;
+function readTrackerDiagnostics() {
+    return {
+        aircraft: { enabled: aircraftFeedEnabled, providers: getAircraftProviderStates(), last_cycle: lastAircraftCycle },
+        naval: { enabled: navalFeedEnabled, providers: providerPipelineSnapshot("ais", navalProviders), last_cycle: lastNavalCycle },
+    };
+}
 readNavalDiagnostics = () => ({ captured_at: new Date().toISOString(), providers: navalProviderDiagnostics(navalProviders), last_cycle: lastNavalCycle });
 async function runDiagnosedNavalCycle() {
     try {

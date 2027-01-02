@@ -687,8 +687,6 @@
     --wzhs-activity-glow-color: currentColor;
     --wzhs-activity-glow-opacity: 42%;
     --wzhs-activity-opacity: 0.85;
-    --wzhs-activity-pulse-opacity: var(--wzhs-activity-opacity);
-    --wzhs-activity-pulse-scale: 1.04;
     --hotspot-border-width: 4px;
     --hotspot-glow: 12;
     --hotspot-render-padding: 24px;
@@ -742,14 +740,22 @@
 
     --hotspot-dominance-threshold: 0.48;
     --hotspot-dominance-margin: 0.12;
+    /* Decorative report recency. Activity colors are defined with the --activity-* tokens. */
+    --warzone-event-ring-pulse-enabled: 1;
+    --warzone-event-ring-pulse-fps: 36;
+    --warzone-event-marker-pulse-max-height: 12000000;
     --hotspot-pulse-cap: 12;
-    --hotspot-pulse-duration: 5200;
-    --hotspot-pulse-css-duration: 3200ms;
-    --hotspot-pulse-subtle-css-duration: 4000ms;
-    --hotspot-pulse-strong-scale: 0.38;
-    --hotspot-pulse-subtle-scale: 0.28;
+    --hotspot-pulse-duration: 3600;
+    --hotspot-pulse-css-duration: calc(var(--hotspot-pulse-duration) * 1ms);
+    --hotspot-pulse-strong-duration-scale: 0.72;
+    --hotspot-pulse-strong-scale: 0.24;
+    --hotspot-pulse-subtle-scale: 0.14;
     --hotspot-pulse-strong-alpha: 0.70;
     --hotspot-pulse-subtle-alpha: 0.35;
+    --hotspot-pulse-size: 24px;
+    --hotspot-pulse-max-size: 72px;
+    --hotspot-pulse-thickness: 1.25px;
+    --hotspot-pulse-opacity: 0.85;
     --hotspot-cluster-distance-world-km: 900;
     --hotspot-cluster-distance-theater-km: 220;
     --hotspot-cluster-distance-regional-km: 90;
@@ -815,9 +821,6 @@
     --warzone-event-marker-border-color: currentColor;
     --warzone-event-marker-dot-color: currentColor;
     --warzone-event-marker-dot-scale: 0.45;
-    --warzone-event-marker-breath-enabled: 1;
-    --warzone-event-marker-breath-scale: 0.08;
-    --warzone-event-marker-breath-duration: 4000;
 
     /* Legacy circle size control (not center dot). Kept for existing tuner compatibility. */
     --warzone-event-marker-dot-size-scale: 1.35;
@@ -876,35 +879,6 @@
     --warzone-event-hotspot-color-default: var(--warzone-event-hotspot-line-color);
 
     --warzone-event-marker-perspective-squash: 0.72;
-    /* 04. EVENT PULSING RING — continuous map-only animation; independent of replay. */
-    --warzone-event-pulse-radius: 22000;
-    --warzone-event-pulse-fill-alpha: 0.6;
-    --warzone-event-pulse-outline-alpha: 0;
-    --warzone-event-pulse-line-width: 12;
-    /* Canvas texture stroke width, independent of static disc */
-    --warzone-event-pulse-line-color: currentColor;
-    --warzone-event-pulse-alpha-max: 0.96;
-    --warzone-event-pulse-start-scale: 1.02;
-    --warzone-event-pulse-ring-inner-scale: 0.40;
-    --warzone-event-pulse-color-strike: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-recon: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-military: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-air-activity: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-naval-activity: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-alert: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-airspace: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-cyber: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-thermal: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-signal: var(--warzone-event-pulse-line-color);
-    --warzone-event-pulse-color-default: var(--warzone-event-pulse-line-color);
-    --warzone-event-ring-pulse-enabled: 1;
-    --warzone-event-ring-pulse-duration-a: 1500;
-    --warzone-event-ring-pulse-duration-b: 2100;
-    --warzone-event-ring-pulse-duration-c: 2800;
-    --warzone-event-marker-pulse-max-height: 12000000;
-    --warzone-event-ring-pulse-scale: 0.16;
-    --warzone-event-ring-pulse-alpha-scale: 1;
-    --warzone-event-ring-pulse-fps: 36;
     --warzone-event-cluster-transition-ms: 400;
     --wzhs-perspective-depth: 900px;
     --wzhs-perspective-max-tilt: 46;

@@ -200,7 +200,7 @@ function classifyEventDomain(event = {}) {
 }
 
 function getRecencyWeight(event = {}, nowMs = Date.now()) {
-    const occurredMs = Date.parse(event.occurred_at || event.published_at || event.updated_at || "");
+    const occurredMs = getReportRecencyTime(event);
     if (!Number.isFinite(occurredMs)) return 0.35;
     const ageHours = Math.max(0, (nowMs - occurredMs) / 3600000);
     if (ageHours <= 3) return 1;
@@ -384,21 +384,40 @@ function getClusterSeverity(events = []) {
     }, "low");
 }
 
-function getPulseMode(events = [], score = 0, nowMs = Date.now()) {
-    let hasMeaningfulThreeHourEvent = false;
+function getReportRecencyTime(event = {}) {
+    const timeline = event.metadata?.timeline;
+    if (timeline?.timestamp_basis === "source_occurrence") {
+        return Date.parse(timeline.occurred_at || event.occurred_at || timeline.published_at || event.published_at || "");
+    }
+    if (isReportedConflictMapEvent(event) || timeline?.timestamp_basis) {
+        return Date.parse(timeline?.published_at || event.published_at || "");
+    }
+    return Date.parse(event.occurred_at || event.published_at || "");
+}
+
+function getPulseWindows(events = [], score = 0, nowMs = Date.now()) {
+    let strongUntil = 0;
+    let subtleUntil = 0;
     for (const event of events) {
-        const occurredMs = Date.parse(event.occurred_at || event.published_at || "");
-        if (!Number.isFinite(occurredMs)) continue;
-        const ageMinutes = Math.max(0, (nowMs - occurredMs) / 60000);
+        const time = getReportRecencyTime(event);
+        if (!Number.isFinite(time) || time > nowMs) continue;
         const severity = String(event.severity || "medium").toLowerCase();
-        if (ageMinutes <= 30 && (severity === "critical" || severity === "high")) return "strong";
+        if (severity === "critical" || severity === "high") strongUntil = Math.max(strongUntil, time + 30 * 60_000);
         const quality = getEventQuality(event);
         const state = String(event.corroboration_state || quality.corroboration_state || "REPORTED").toUpperCase();
-        if (ageMinutes <= 180 && (SEVERITY_RANK[severity] >= 2 || ["CONFIRMED", "CORROBORATED"].includes(state))) {
-            hasMeaningfulThreeHourEvent = true;
+        if (score >= 1 && (SEVERITY_RANK[severity] >= 2 || ["CONFIRMED", "CORROBORATED"].includes(state))) {
+            subtleUntil = Math.max(subtleUntil, time + 180 * 60_000);
         }
     }
-    return hasMeaningfulThreeHourEvent && score >= 1 ? "subtle" : "none";
+    return { strongUntil, subtleUntil };
+}
+
+function getPulseModeAt({ strongUntil, subtleUntil } = {}, now = Date.now()) {
+    return strongUntil > now ? "strong" : subtleUntil > now ? "subtle" : "none";
+}
+
+function getPulseMode(events = [], score = 0, nowMs = Date.now()) {
+    return getPulseModeAt(getPulseWindows(events, score, nowMs), nowMs);
 }
 
 function hashString(value = "") {
@@ -476,7 +495,8 @@ function buildSpatialEventClusters(events = [], options = {}) {
         const eventIds = groupEvents.map((event) => event.__clusterEventKey).sort();
         const eventCount = eventIds.length;
         const severity = getClusterSeverity(groupEvents);
-        const pulseMode = getPulseMode(groupEvents, activityScore, nowMs);
+        const pulseWindows = getPulseWindows(groupEvents, activityScore, nowMs);
+        const pulseMode = getPulseModeAt(pulseWindows, nowMs);
         const latestTime = latest.occurred_at || latest.published_at || null;
         const recentThreeHours = groupEvents.filter((event) => {
             const time = Date.parse(event.occurred_at || event.published_at || "");
@@ -519,12 +539,14 @@ function buildSpatialEventClusters(events = [], options = {}) {
                 prior_3h_to_24h_count: priorDay,
             },
             pulse_mode: pulseMode,
+            pulse_windows: pulseWindows,
             pulse_eligible: false,
             _dominantDomain: dominance.domain,
             _activityScore: Number(activityScore.toFixed(3)),
         };
     });
     const pulseCap = Math.max(0, Math.round(Number(options.pulseCap ?? 12)));
+    const pulseAnchors = new Set();
     const pulseIds = new Set(clusters
         .filter((cluster) => cluster.pulse_mode !== "none")
         .sort((a, b) => (
@@ -532,6 +554,12 @@ function buildSpatialEventClusters(events = [], options = {}) {
             || b.weighted_activity_score - a.weighted_activity_score
             || String(a.id).localeCompare(String(b.id))
         ))
+        .filter((cluster) => {
+            const anchor = `${cluster.lat},${normalizeLongitude(cluster.lon)}`;
+            if (pulseAnchors.has(anchor)) return false;
+            pulseAnchors.add(anchor);
+            return true;
+        })
         .slice(0, pulseCap)
         .map((cluster) => cluster.id));
     return clusters
@@ -549,6 +577,8 @@ export {
     getClusterDistanceKm,
     getLocationPrecision,
     getPulseMode,
+    getPulseModeAt,
+    getReportRecencyTime,
     haversineDistanceKm,
     isPointClusterEligible,
     scoreToRadius,

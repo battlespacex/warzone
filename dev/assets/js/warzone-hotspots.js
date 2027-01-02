@@ -13,6 +13,8 @@ import {
 import {
     buildSpatialEventClusters,
     getClusterDistanceKm,
+    getPulseModeAt,
+    getReportRecencyTime,
     scoreToRadius,
 } from "./warzone-event-cluster-model.js";
 import {
@@ -636,6 +638,7 @@ function makeHotspotEventSignature(events = []) {
             event?.dedupe_key,
             event?.event_fingerprint || event?.event_quality?.event_fingerprint || event?.metadata?.event_quality?.event_fingerprint,
             event?.report_type,
+            getReportRecencyTime(event),
             event?.display_title || event?.title,
             event?.event_country,
             event?.event_region,
@@ -801,7 +804,7 @@ function geoCluster(events, zoomBucket, minCount, maxCards) {
         distanceKm,
         dominanceThreshold: cssNumber("--hotspot-dominance-threshold", 0.48),
         dominanceMargin: cssNumber("--hotspot-dominance-margin", 0.12),
-        pulseCap: cssNumber("--hotspot-pulse-cap", 12),
+        pulseCap: cssNumber("--warzone-event-ring-pulse-enabled", 1) ? cssNumber("--hotspot-pulse-cap", 12) : 0,
     })
         .filter((cluster) => cluster.event_count >= minCount)
         .slice(0, maxCards)
@@ -848,15 +851,18 @@ export function createDevActivityCircle(domain, severity) {
     circle.classList.add("wz-dev-visual-sample-ring");
     return circle;
 }
-function applyHotspotRadiusModel(el, cluster) {
+function applyHotspotRadiusModel(el, cluster, allowPulse = true) {
     if (!el) return;
     const domain = String(cluster?.cat || cluster?.dominant_domain || "mixed").toLowerCase();
     const severity = getPlatformSeverityClass(cluster?.sev || cluster?.severity || "medium");
+    const pulseMode = allowPulse && cluster?.pulse_eligible && cssNumber("--warzone-event-ring-pulse-enabled", 1)
+        ? cluster.pulse_windows ? getPulseModeAt(cluster.pulse_windows) : cluster.pulse_mode
+        : "none";
     const className = [
         "wzhs-radius",
         `wzhs-radius--${domain}`,
         `wzhs-radius--sev-${severity}`,
-        cluster?.pulse_eligible && cluster.pulse_mode === "strong" ? "wzhs-radius--pulse-strong" : "wzhs-radius--pulse-subtle",
+        ["strong", "subtle"].includes(pulseMode) ? `wzhs-radius--pulse-${pulseMode}` : "",
     ].filter(Boolean).join(" ");
     if (el.className !== className) el.className = className;
     if (el.dataset.category !== domain) el.dataset.category = domain;
@@ -875,6 +881,7 @@ function removeHotspotNode(node) {
     hideSatelliteHoverPreview(node.satelliteEl);
     node.el?.classList.add("wzhs--leaving");
     node.radiusEl?.classList.add("wzhs-radius--leaving");
+    node.radiusEl?.classList.remove("wzhs-radius--pulse-strong", "wzhs-radius--pulse-subtle");
     node.satelliteEl?.classList.add("wzhs-satellite-observation--leaving");
     node.uxLabelEl?.classList.add("wzhs-cluster-label--leaving");
     const el = node.el;
@@ -1419,6 +1426,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
     let rafPending = false;
     let renderRafId = 0;
     let renderTimerId = 0;
+    let pulseExpiryTimer = 0;
     let lastRenderMs = 0;
     let lastMoveProjectionMs = 0;
     let lastMoveSemanticCheckMs = 0;
@@ -1598,6 +1606,17 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             diagnostics.maxClusterDurationMs = Math.max(diagnostics.maxClusterDurationMs, clusterDurationMs);
             clustersDirty = false;
             lastZoomConfigKey = clusterCacheKey;
+            clearTimeout(pulseExpiryTimer);
+            const now = Date.now();
+            const nextExpiry = Math.min(...cachedClusters.filter((cluster) => cluster.pulse_eligible)
+                .flatMap(({ pulse_windows }) => [pulse_windows.strongUntil, pulse_windows.subtleUntil])
+                .filter((time) => time > now));
+            if (Number.isFinite(nextExpiry)) {
+                pulseExpiryTimer = setTimeout(() => {
+                    clustersDirty = true;
+                    scheduleRender();
+                }, nextExpiry - now);
+            }
         }
         const projected = [];
         for (const c of cachedClusters) {
@@ -1610,6 +1629,11 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             projected.push({ ...c, screen: { x, y } });
         }
         const visible = stackVisible(projected, zoomCfg.stackDistancePx, zoomCfg.maxVisiblePerHotspot);
+        const pulseSize = cssLengthToPx("--hotspot-pulse-size", 24) * (1 + cssNumber("--hotspot-pulse-strong-scale", 0.24));
+        const visiblePulseIds = selectCollisionSafeLabels(visible.filter((cluster) => cluster.pulse_eligible &&
+            !isHotspotRadiusSplitHidden(viewer, zoomCfg, cluster))
+            .map((cluster) => ({ id: cluster.id, screen: cluster.screen, width: pulseSize, height: pulseSize,
+                priority: Number(cluster.weighted_activity_score || 0) })), { gapPx: 2 });
         const activeGroup = selectActiveClusterGroup(visible, {
                 viewportWidth: overlayRect.width,
                 viewportHeight: overlayRect.height,
@@ -1698,7 +1722,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 node.satelliteLayerVisible = viewer.__warzoneSatelliteImageryLayerVisible !== false;
                 node.uxLabelEligible = localityLabelIds ? localityLabelIds.has(String(cluster.id)) : true;
                 syncNodeWorldAnchor(node, cluster);
-                applyHotspotRadiusModel(node.radiusEl, cluster);
+                applyHotspotRadiusModel(node.radiusEl, cluster, visiblePulseIds.has(cluster.id));
                 syncHotspotRadiusSplitState(node.radiusEl, radiusSplitHidden);
                 renderClusterUxLabel(node.uxLabelEl, cluster, zoomState, clusterNumbers.get(cluster.id) || "");
                 mountClusterReplay(node.uxLabelEl, cluster, rootEl);
@@ -1730,6 +1754,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
                 }
             } else {
                 const radiusEl = createHotspotRadiusEl(cluster);
+                applyHotspotRadiusModel(radiusEl, cluster, visiblePulseIds.has(cluster.id));
                 syncHotspotRadiusSplitState(radiusEl, radiusSplitHidden);
                 radiusEl.style.cssText = `position:absolute;left:0;top:0;${stackStyle}--radius-stack-z:${radiusStack};width:${hotspotRenderSize}px;height:${hotspotRenderSize}px;`;
                 rootEl.appendChild(radiusEl);
@@ -1968,6 +1993,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             scheduleRender(0);
         },
         clear() {
+            clearTimeout(pulseExpiryTimer);
             for (const [, node] of nodeMap) {
                 node.el?.remove?.();
                 node.radiusEl?.remove?.();
@@ -1986,6 +2012,7 @@ export function createWarzoneHotspotLayer(viewer, rootEl, options = {}) {
             }
             independentSatelliteNodes.clear();
             clearTimeout(moveEndTimer);
+            clearTimeout(pulseExpiryTimer);
             if (renderTimerId) clearTimeout(renderTimerId);
             if (renderRafId) cancelAnimationFrame(renderRafId);
             renderTimerId = 0;

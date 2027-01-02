@@ -34,6 +34,9 @@ export function getReportCollectionMessage() {
         default: return "";
     }
 }
+export function getReportCollectionState() {
+    return reportSummaryFailed ? (reportSummary ? "delayed" : "unknown") : reportSummary?.collectionState || "unknown";
+}
 export function initTheaterPanel() {
     containerEl = document.getElementById("wz-theater-panel");
     if (!containerEl) return;
@@ -44,9 +47,9 @@ export function initTheaterPanel() {
     }
     renderEmpty("Loading regional data");
 }
-export function updateTheaterPanel(events = [], availabilityMessage = "", region) {
+export function updateTheaterPanel(events = [], availabilityMessage = "", region, assessment) {
     if (!containerEl) return;
-    lastUpdate = [events, availabilityMessage, region];
+    lastUpdate = [events, availabilityMessage, region, assessment];
     const hours = Number(periodEl?.value) || 72;
     const history = selectTheaterHistory(events, hours);
     const historical = new Set(history);
@@ -67,7 +70,7 @@ export function updateTheaterPanel(events = [], availabilityMessage = "", region
             reports,
         };
     });
-    render(stats, availabilityMessage, region, history.filter(isReportedConflictMapEvent).length, hours);
+    render(stats, availabilityMessage, region, history.filter(isReportedConflictMapEvent).length, hours, assessment);
 }
 export function selectTheaterHistory(events, hours, now = Date.now()) {
     const period = [24, 72, 168].includes(hours) ? hours : 72;
@@ -82,7 +85,7 @@ function renderEmpty(message) {
     containerEl.innerHTML = '<div class="wz-theater-empty"></div>';
     containerEl.firstElementChild.textContent = message;
 }
-function render(stats, availabilityMessage, region, historicalCount, hours) {
+function render(stats, availabilityMessage, region, historicalCount, hours, assessment) {
     const scope = region?.id === "global" ? "Global summary" : region?.label;
     const historicalStatus = historicalCount
         ? `${historicalCount} mapped ${historicalCount === 1 ? "report" : "reports"} in the selected period`
@@ -104,11 +107,12 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
             : usableSummary ? "No regional reports in this sample. Coverage is unverified." : "";
     const reportStatus = [getReportCollectionMessage(), totalsStatus].filter(Boolean).join(" · ");
     const periodNote = hours > 72 ? "Conflict intelligence is retained for 72 hours." : "";
+    const assessmentNote = assessment ? `72-hour assessment: ${assessment.counts.reported} unique reported incidents, ${assessment.counts.eligible} eligible for scoring. Regional report totals include context and reports without a map location.` : "";
     const sorted = stats
         .filter(s => s.score > 0 || s.reports > 0)
         .sort((a, b) => b.score - a.score || b.reports - a.reports);
     if (!sorted.length) {
-        renderEmpty([scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · "));
+        renderEmpty([scope, availabilityMessage, reportStatus, historicalStatus, periodNote, assessmentNote].filter(Boolean).join(" · "));
         return;
     }
     containerEl.innerHTML = sorted.map(t => {
@@ -128,7 +132,7 @@ function render(stats, availabilityMessage, region, historicalCount, hours) {
     if (scope || availabilityMessage || historicalStatus) {
         const status = document.createElement("div");
         status.className = "wz-theater-empty";
-        status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote].filter(Boolean).join(" · ");
+        status.textContent = [scope, availabilityMessage, reportStatus, historicalStatus, periodNote, assessmentNote].filter(Boolean).join(" · ");
         containerEl.prepend(status);
     }
 }

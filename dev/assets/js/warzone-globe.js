@@ -24,6 +24,7 @@ import {
     buildSpatialEventClusters,
     classifyEventDomain,
     getClusterDistanceKm,
+    getPulseModeAt,
     scoreToRadius,
 } from "./warzone-event-cluster-model.js";
 import {
@@ -120,7 +121,6 @@ const SATELLITE_BADGE_CACHE_KEY = "event-satellite-badge";
 const SATELLITE_IMAGERY_MARKER_CACHE_KEY = "satellite-imagery-marker";
 const __eventEntityIds = new Set();
 const __eventPulseEntities = new Set();
-const __eventDiscEntities = new Set();
 const EVENT_DISC_TEXTURE_DIAMETER = 0.92;
 const EVENT_PULSE_ANIMATION_TASK_KEY = "overlay:event-pulses";
 const __eventPulseDiagnosticsStartedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -1610,6 +1610,18 @@ function applyEventLod(viewer) {
     __EVENT_LOD_STATE.cameraHeight = cameraHeight;
     const entities = getEventLodEntities(viewer);
     const canvas = viewer.scene?.canvas;
+    const pulseDistanceScale = getEventMarkerScaleByDistance();
+    const visiblePulseIds = showIndividualEvents && allowMarkers && !suppressMarkers && mode !== "heatmap" &&
+        shouldShowEventMarkerPulseAtCurrentZoom(viewer)
+        ? selectCollisionSafeLabels(entities.filter((entity) => canShowEventPulse(entity) && !isEventPresentationFocused(viewer, entity))
+            .map((entity) => {
+                const lat = getEntityPropertyValue(entity, "lat", null);
+                const lon = getEntityPropertyValue(entity, "lon", null);
+                const size = Math.min(entity.__wzPulseSettings.maxSizePx, entity.__wzPulseBaseSizePx *
+                    (1 + entity.__wzPulseSettings.radiusScale) * Math.max(1, pulseDistanceScale.nearValue, pulseDistanceScale.farValue));
+                return { id: entity.id, screen: getScreenPointForEvent(viewer, { lat, lon }), width: size, height: size,
+                    priority: Number(getEntityPropertyValue(entity, "activity_score", 0)) };
+            }), { gapPx: 2, viewportWidth: canvas?.clientWidth, viewportHeight: canvas?.clientHeight }) : new Set();
     const labelMaxVisible = (canvas?.clientWidth || 0) <= 720
         ? numberVar("--event-marker-label-max-visible-small", 18)
         : numberVar("--event-marker-label-max-visible", 36);
@@ -1657,6 +1669,12 @@ function applyEventLod(viewer) {
             const showMarker = allowMarkers && !suppressMarkers;
             if (entity.ellipse) entity.ellipse.show = showMarker;
             if (entity.label) entity.label.show = showMarker;
+            if (isEventPulse && entity.billboard) {
+                const visible = visiblePulseIds.has(String(entity.id));
+                entity.billboard.show = visible;
+                if (visible) registerEventPulseEntity(entity);
+                else unregisterEventPulseEntity(entity);
+            }
             continue;
         }
         const isEventClusterParentRing = !!entity.properties?.isEventClusterParentRing?.getValue?.();
@@ -1749,14 +1767,6 @@ function applyEventLod(viewer) {
             ? Math.min(numberVar("--warzone-event-ring-fill-alpha", 0.14) * 1.6, 0.38)
             : numberVar("--warzone-event-ring-fill-alpha", 0.14);
         if (isEventOutline || isEventFill || isEventPulse) {
-            if (entity.__wzStrikePulseRadius) {
-                const showPulse = mode !== "heatmap" && allowMarkers && !suppressMarkers &&
-                    showIndividualEvents && !isCluster && shouldShowEventMarkerPulseAtCurrentZoom(viewer);
-                entity.ellipse.show = showPulse;
-                if (showPulse && entity.__wzPulseSettings?.enabled) registerEventPulseEntity(entity);
-                else unregisterEventPulseEntity(entity);
-                continue;
-            }
             if (isEventMarkerFill) {
                 const showMarkerFill = isReportClusterSummary || (mode !== "heatmap"
                     && !suppressMarkers
@@ -1766,7 +1776,6 @@ function applyEventLod(viewer) {
                 const markerSizePx = getEventMarkerSizePx(clusterCount, activityScore);
                 if (isReportClusterSummary) {
                     // Report summaries retain their existing, independent graphics.
-                    __eventDiscEntities.delete(entity);
                     if (entity.point) entity.point.show = false;
                     if (entity.billboard) {
                         if (entity.__wzOriginalMarkerImage) entity.billboard.image = entity.__wzOriginalMarkerImage;
@@ -1790,43 +1799,22 @@ function applyEventLod(viewer) {
                         showMarkerFill
                     );
                 }
-                clearEventEllipsePulse(entity);
                 continue;
             }
             if (entity.billboard) {
-                if (entity.__wzImmersiveHeat) {
-                    entity.billboard.show = immersiveMapEnabled() && mode !== "heatmap" && !suppressMarkers
-                        && ((allowRings && showRingsByZoom) || (allowMarkers && showIndividualEvents));
-                    continue;
-                }
                 const showBillboard = isEventPulse
-                    ? mode !== "heatmap" && allowMarkers && !suppressMarkers && showIndividualEvents && !isCluster && shouldShowEventMarkerPulseAtCurrentZoom(viewer)
+                    ? visiblePulseIds.has(String(entity.id))
                     : mode !== "heatmap" && allowRings && showRingsByZoom;
                 entity.billboard.show = showBillboard;
                 // Billboard pulses retain their animation settings across zoom and detail views.
                 if (isEventPulse && !entity.ellipse) {
                     if (showBillboard && entity.__wzPulseSettings?.enabled) registerEventPulseEntity(entity);
                     else unregisterEventPulseEntity(entity);
-                } else if (!showBillboard) clearEventEllipsePulse(entity);
+                }
             }
             if (entity.ellipse) {
                 const showPulse = mode !== "heatmap" && allowRings && showRingsByZoom && showIndividualEvents && !isCluster;
                 entity.ellipse.show = showPulse;
-                if (showPulse && isEventPulse) {
-                    const pulseRadius = Math.max(2000, numberVar("--warzone-event-pulse-radius", 22000));
-                    const pulseAlpha = numberVar("--warzone-event-pulse-fill-alpha", 0.18);
-                    applyEventEllipsePulse(entity, pulseRadius, color, pulseAlpha, {
-                        id: entity.id,
-                        event_id: entity.properties?.event_id?.getValue?.(),
-                        category,
-                        severity,
-                        cluster_count: clusterCount,
-                        lat: entity.properties?.lat?.getValue?.(),
-                        lon: entity.properties?.lon?.getValue?.(),
-                    });
-                } else {
-                    clearEventEllipsePulse(entity);
-                }
             }
             continue;
         }
@@ -1841,19 +1829,16 @@ function applyEventLod(viewer) {
         }
         if (entity.ellipse) {
             if (!allowRings || !showRingsByZoom) {
-                clearEventEllipsePulse(entity);
                 entity.ellipse.show = false;
                 continue;
             }
             entity.ellipse.show = true;
             if (mode === "heatmap") {
-                clearEventEllipsePulse(entity);
                 entity.ellipse.semiMinorAxis = heatRadius;
                 entity.ellipse.semiMajorAxis = heatRadius;
                 entity.ellipse.material = color.withAlpha(0.24);
                 entity.ellipse.outline = false;
             } else {
-                clearEventEllipsePulse(entity);
                 entity.ellipse.semiMinorAxis = baseRadius;
                 entity.ellipse.semiMajorAxis = baseRadius;
                 entity.ellipse.material = color.withAlpha(fillAlpha);
@@ -1978,7 +1963,6 @@ function removeExistingEventEntity(viewer, entityId) {
 
             if (existing) {
                 unregisterEventPulseEntity(existing);
-                __eventDiscEntities.delete(existing);
                 viewer.entities.remove(existing);
             }
         } catch { }
@@ -2019,7 +2003,7 @@ function buildEventRenderSignature(event = {}) {
     const clusterKey = Number.isFinite(clusterCount) ? String(clusterCount) : "1";
     const parentRingKey = Number.isFinite(parentRingRadius) ? parentRingRadius.toFixed(0) : "0";
     const civilianMembers = event._civilianObservation ? event.event_ids.join(",") : "";
-    return `${id}|${occurredAt}|${category}|${severity}|${clusterKey}|${activityScore.toFixed(3)}|${dominantDomain}|${pulseMode}|${latKey}|${lonKey}|${isParentRing}|${parentRingKey}|${satelliteStatus}|${satelliteImageUrl}|${civilianMembers}`;
+    return `${id}|${occurredAt}|${category}|${severity}|${clusterKey}|${activityScore.toFixed(3)}|${dominantDomain}|${pulseMode}|${event.pulse_windows?.strongUntil}|${event.pulse_windows?.subtleUntil}|${event._civilianPulseUntil}|${latKey}|${lonKey}|${isParentRing}|${parentRingKey}|${satelliteStatus}|${satelliteImageUrl}|${civilianMembers}`;
 }
 function reconcileEventEntities(viewer, events = [], options = {}) {
     if (!viewer) return;
@@ -2109,7 +2093,6 @@ function clearTrackedEventEntities(viewer) {
     if (viewer?.entities?.resumeEvents) viewer.entities.resumeEvents();
     __eventEntityIds.clear();
     __eventPulseEntities.clear();
-    __eventDiscEntities.clear();
     if (viewer) {
         viewer.__warzoneEventRenderState = new Map();
     }
@@ -2276,40 +2259,6 @@ function getEventMarkerPerspectiveSquash(viewer) {
     const maxSquash = Math.max(0, Math.min(0.86, numberVar("--warzone-event-marker-perspective-squash", 0.72)));
     return 1 - horizonRatio * maxSquash;
 }
-function getEventMarkerMetersPerPixel(entity, viewer = window.__warzoneViewer) {
-    const scene = viewer?.scene;
-    const camera = viewer?.camera;
-    const position = entity?.position?.getValue?.(Cesium.JulianDate.now()) || null;
-    if (!scene || !camera || !position) {
-        return Math.max(40, numberVar("--warzone-event-marker-meters-per-pixel-fallback", 120));
-    }
-    try {
-        const metersPerPixel = camera.getPixelSize(
-            new Cesium.BoundingSphere(position, 1),
-            Math.max(1, Number(scene.drawingBufferWidth || scene.canvas?.width || 1)),
-            Math.max(1, Number(scene.drawingBufferHeight || scene.canvas?.height || 1))
-        );
-        if (Number.isFinite(metersPerPixel) && metersPerPixel > 0) return metersPerPixel;
-    } catch { }
-    return Math.max(40, numberVar("--warzone-event-marker-meters-per-pixel-fallback", 120));
-}
-function getEventDiscBreathingScale(now, amplitude, duration) {
-    return 1 + amplitude * (0.5 - 0.5 * Math.cos(now * 2 * Math.PI / duration));
-}
-function isVisibleEventDisc(viewer, entity) {
-    return entity?.show !== false && isEntityGraphicVisible(entity?.billboard) &&
-        !isEventPresentationFocused(viewer, entity);
-}
-function updateEventDiscBreathing(viewer, now) {
-    const reducedMotion = prefersImmersiveReducedMotion();
-    const squash = getEventMarkerPerspectiveSquash(viewer);
-    for (const entity of __eventDiscEntities) {
-        if (!isVisibleEventDisc(viewer, entity)) continue;
-        const amplitude = reducedMotion ? 0 : entity.__wzDiscBreathAmplitude;
-        entity.billboard.scale = getEventDiscBreathingScale(now, amplitude, entity.__wzDiscBreathDuration);
-        entity.billboard.height = entity.__wzDiscTextureSizePx * squash;
-    }
-}
 function syncEventDiscBillboard(entity, viewer, sizePx, color, colorCss, fillAlpha, severity, show) {
     const billboard = entity?.billboard;
     if (!billboard) return;
@@ -2317,7 +2266,6 @@ function syncEventDiscBillboard(entity, viewer, sizePx, color, colorCss, fillAlp
     // Decorative screen marker, not a geographic area. Cached antialiased
     // texture avoids ground-ellipse tessellation and zoom snapping.
     if (entity.ellipse) entity.ellipse.show = false;
-    __eventDiscEntities.delete(entity);
     billboard.show = false;
 
     const showCenterDot = show === true && boolVar("--warzone-event-center-dot-visible", false);
@@ -2350,17 +2298,12 @@ function syncEventDiscBillboard(entity, viewer, sizePx, color, colorCss, fillAlp
     if (!entity.__wzOriginalMarkerImage) entity.__wzOriginalMarkerImage = billboard.image;
     billboard.image = createSmoothEventDiscCanvas(colorCss, alpha, borderColor, borderAlpha, borderWidth, diameterPx);
     const textureSizePx = diameterPx / EVENT_DISC_TEXTURE_DIAMETER;
-    entity.__wzDiscTextureSizePx = textureSizePx;
-    entity.__wzDiscBreathAmplitude = boolVar("--warzone-event-marker-breath-enabled", true) && !prefersImmersiveReducedMotion()
-        ? Cesium.Math.clamp(numberVar("--warzone-event-marker-breath-scale", 0.06), 0, 0.15) : 0;
-    entity.__wzDiscBreathDuration = Math.max(500, numberVar("--warzone-event-marker-breath-duration", 3000));
     billboard.width = textureSizePx;
     billboard.height = textureSizePx * getEventMarkerPerspectiveSquash(viewer);
     billboard.scaleByDistance = getEventMarkerScaleByDistance();
-    billboard.scale = getEventDiscBreathingScale(getNowMs(), entity.__wzDiscBreathAmplitude, entity.__wzDiscBreathDuration);
+    billboard.scale = 1;
     billboard.color = Cesium.Color.WHITE;
     billboard.show = true;
-    if (entity.__wzDiscBreathAmplitude > 0) __eventDiscEntities.add(entity);
 }
 function getEventRingBillboardScale(event = {}) {
     const base = Math.max(1, numberVar("--warzone-event-ring-size", 70000));
@@ -2405,21 +2348,20 @@ function hashEventPulseSeed(event = {}) {
 function getEventPulseSettings(event = {}) {
     const globalEnabled = boolVar("--warzone-event-ring-pulse-enabled", true);
     const pulseMode = event?.pulse_eligible === true ? String(event?.pulse_mode || "subtle") : "none";
-    const reducedMotion = (event._civilianObservation || event._immersiveHeat) && prefersImmersiveReducedMotion();
+    const reducedMotion = prefersImmersiveReducedMotion();
     const enabled = globalEnabled && pulseMode !== "none" && !reducedMotion;
     const hash = hashEventPulseSeed(event);
-    const group = hash % 3;
-    const durationVars = [
-        "--warzone-event-ring-pulse-duration-a",
-        "--warzone-event-ring-pulse-duration-b",
-        "--warzone-event-ring-pulse-duration-c",
-    ];
-    const fallbackDurations = [2200, 3000, 3900];
-    const baseDuration = numberVar("--hotspot-pulse-duration", numberVar(durationVars[group], fallbackDurations[group]));
-    const durationMs = Math.max(1400, baseDuration * (pulseMode === "strong" ? 0.72 : 1));
+    const baseDuration = numberVar("--hotspot-pulse-duration", 3600);
+    const durationMs = Math.max(1400, baseDuration * (pulseMode === "strong"
+        ? numberVar("--hotspot-pulse-strong-duration-scale", 0.72) : 1));
     return {
         enabled,
-        expiresAt: event._civilianPulseUntil || null,
+        expiresAt: event._civilianPulseUntil || Math.max(event.pulse_windows?.strongUntil || 0, event.pulse_windows?.subtleUntil || 0) || null,
+        windows: event.pulse_windows,
+        maxSizePx: Math.max(1, cssPixelNumberVar("--hotspot-pulse-max-size", 72)),
+        subtleScale: Math.max(0, numberVar("--hotspot-pulse-subtle-scale", 0.14)),
+        subtleAlpha: Math.max(0, numberVar("--hotspot-pulse-subtle-alpha", 0.35)),
+        opacity: numberVar("--hotspot-pulse-opacity", 0.85),
         pulseMode,
         durationMs,
         offsetMs: ((hash >>> 3) % 1000) / 1000 * durationMs,
@@ -2433,35 +2375,17 @@ function getEventPulseSettings(event = {}) {
         )),
     };
 }
+function canShowEventPulse(entity) {
+    const settings = entity.__wzPulseSettings;
+    return settings?.enabled === true && boolVar("--warzone-event-ring-pulse-enabled", true) &&
+        !prefersImmersiveReducedMotion() && (!settings.expiresAt || settings.expiresAt > Date.now());
+}
 function getEventPulseValue(settings) {
     if (!settings?.enabled) return 0;
     const now = typeof performance !== "undefined" && typeof performance.now === "function"
         ? performance.now()
         : Date.now();
     return ((now + settings.offsetMs) % settings.durationMs) / settings.durationMs;
-}
-function getEventPulsedRadius(radius, settings) {
-    if (!settings?.enabled) return radius;
-    const progress = getEventPulseValue(settings);
-    const release = 1 - Math.pow(1 - progress, 2.2);
-    return radius * (1 + release * settings.radiusScale);
-}
-function getEventPulsedFillAlpha(fillAlpha, settings) {
-    if (!settings?.enabled) return fillAlpha;
-    const progress = getEventPulseValue(settings);
-    const fade = Math.pow(1 - progress, 1.35);
-    const alpha = fillAlpha * Math.max(0, fade) * Math.max(0.10, settings.alphaScale);
-    return Math.max(0.01, Math.min(alpha, 0.42));
-}
-function clearEventEllipsePulse(entity) {
-    if (!entity) return;
-    unregisterEventPulseEntity(entity);
-    delete entity.__wzPulseBaseRadius;
-    delete entity.__wzPulseBaseScale;
-    delete entity.__wzMarkerBaseSizePx;
-    delete entity.__wzPulseSettings;
-    delete entity.__wzPulseColor;
-    delete entity.__wzPulseFillAlpha;
 }
 function ensureEventEllipse(entity, radius, color, fillAlpha) {
     if (!entity || entity.ellipse) return;
@@ -2475,100 +2399,19 @@ function ensureEventEllipse(entity, radius, color, fillAlpha) {
         show: true,
     });
 }
-function applyEventPulseFrame(entity) {
-    const settings = entity.__wzPulseSettings || {};
-    if (settings.expiresAt && settings.expiresAt <= Date.now()) {
-        if (entity.billboard) entity.billboard.show = false;
-        clearEventEllipsePulse(entity);
-        return;
-    }
-    const ellipse = entity?.ellipse;
-    if (entity.__wzStrikePulseRadius) {
-        const phase = getEventPulseValue(settings);
-        const wave = 0.5 - 0.5 * Math.cos(phase * 2 * Math.PI);
-        const radius = entity.__wzStrikePulseRadius * (0.92 + settings.radiusScale * wave);
-        const opacity = clamp01(numberVar("--warzone-event-pulse-alpha-max", 0.96)) * (1 - wave * 0.65);
-        ellipse.material.setRing(radius, entity.__wzPulseColor, opacity, entity.__wzStrikePulseWidth);
-        return;
-    }
-    const markerBaseSizePx = Number(entity?.__wzMarkerBaseSizePx);
-    if (ellipse && Number.isFinite(markerBaseSizePx) && markerBaseSizePx > 0) {
-        const metersPerPixel = getEventMarkerMetersPerPixel(entity);
-        if (!settings?.enabled) {
-            const radiusMeters = Math.max(1, metersPerPixel * markerBaseSizePx * 0.5);
-            ellipse.semiMinorAxis = radiusMeters;
-            ellipse.semiMajorAxis = radiusMeters;
-            if (entity.__wzPulseColor && Number.isFinite(entity.__wzPulseFillAlpha)) {
-                const maxAlpha = Math.max(0, Math.min(0.70, entity.__wzPulseFillAlpha));
-                ellipse.material = entity.__wzPulseColor.withAlpha(maxAlpha);
-            }
-        } else {
-            const progress = getEventPulseValue(settings);
-            const release = 1 - Math.pow(1 - progress, 2.2);
-            const fade = Math.pow(1 - progress, 1.35);
-            const pulseDiameterPx = markerBaseSizePx * (0.78 + release * 0.32);
-            const radiusMeters = Math.max(1, metersPerPixel * pulseDiameterPx * 0.5);
-            ellipse.semiMinorAxis = radiusMeters;
-            ellipse.semiMajorAxis = radiusMeters;
-            if (entity.__wzPulseColor && Number.isFinite(entity.__wzPulseFillAlpha)) {
-                const maxAlpha = Math.max(0, Math.min(0.70, entity.__wzPulseFillAlpha));
-                const alpha = Math.max(0, Math.min(maxAlpha, maxAlpha * fade));
-                ellipse.material = entity.__wzPulseColor.withAlpha(alpha);
-            }
-        }
-    }
-    const baseRadius = Number(entity?.__wzPulseBaseRadius);
-    if (ellipse && Number.isFinite(baseRadius) && baseRadius > 0) {
-        const nextRadius = getEventPulsedRadius(baseRadius, settings);
-        ellipse.semiMinorAxis = nextRadius;
-        ellipse.semiMajorAxis = nextRadius;
-        if (entity.__wzPulseColor && Number.isFinite(entity.__wzPulseFillAlpha)) {
-            ellipse.material = entity.__wzPulseColor.withAlpha(
-                getEventPulsedFillAlpha(entity.__wzPulseFillAlpha, settings)
-            );
-        }
-    }
-    const billboard = entity?.billboard;
-    const baseSizePx = Number(entity?.__wzPulseBaseSizePx);
-    if (billboard && Number.isFinite(baseSizePx) && baseSizePx > 0) {
-        const squash = getEventMarkerPerspectiveSquash(window.__warzoneViewer);
-        if (entity.__wzImmersiveHeat) {
-            const viewer = window.__warzoneViewer;
-            const selected = viewer?.__warzoneImmersiveSelectedEventId === entity.__wzImmersiveEventId;
-            const zoom = getEventZoomState(viewer) === ZOOM_UX_STATES.EVENT ? 1 : 0;
-            const phase = settings.enabled ? getEventPulseValue(settings) : 0;
-            const wave = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
-            billboard.width = baseSizePx;
-            billboard.height = baseSizePx * squash;
-            billboard.scale = 1 + wave * 0.14 + (selected ? 0.16 : 0);
-            billboard.color = Cesium.Color.WHITE.withAlpha(Math.min(0.8,
-                entity.__wzPulseFillAlpha * (0.72 + wave * 0.28 + zoom * 0.24 + (selected ? 0.42 : 0))));
-            return;
-        }
-        if (!settings?.enabled) {
-            billboard.width = baseSizePx;
-            billboard.height = baseSizePx * squash;
-            billboard.scale = 1;
-            billboard.color = Cesium.Color.WHITE.withAlpha(1);
-            return;
-        }
-        const progress = getEventPulseValue(settings);
-        const release = 1 - Math.pow(1 - progress, 2.2);
-        const fade = Math.pow(1 - progress, 1.45);
-        const pulseSize = baseSizePx * (0.92 + release * settings.radiusScale);
-        billboard.width = pulseSize;
-        billboard.height = pulseSize * squash;
-        billboard.scale = 1;
-        const maxAlpha = Math.max(0.1, Math.min(1, numberVar("--warzone-event-pulse-alpha-max", 0.96)));
-        const alpha = Math.max(0, Math.min(maxAlpha, fade * maxAlpha))
-            * (settings.expiresAt ? entity.__wzPulseFillAlpha : 1);
-        billboard.color = Cesium.Color.WHITE.withAlpha(alpha);
-    }
-    if (entity?.__wzTransitionOnly && getTransitionProgress(entity.__wzTransitionEvent || {}) >= 1) {
-        unregisterEventPulseEntity(entity);
-        delete entity.__wzTransitionOnly;
-        delete entity.__wzTransitionEvent;
-    }
+function applyEventPulseFrame(entity, viewer) {
+    const billboard = entity.billboard;
+    const settings = entity.__wzPulseSettings;
+    const subtle = settings.pulseMode === "strong" && settings.windows && getPulseModeAt(settings.windows) === "subtle";
+    const intensity = subtle ? settings.subtleScale : settings.radiusScale;
+    const opacity = subtle ? settings.subtleAlpha : settings.alphaScale;
+    const progress = getEventPulseValue(settings);
+    const release = 1 - Math.pow(1 - progress, 2.2);
+    const fade = Math.pow(1 - progress, 1.45);
+    const size = Math.min(settings.maxSizePx, entity.__wzPulseBaseSizePx * (1 + release * intensity));
+    billboard.width = size;
+    billboard.height = size * getEventMarkerPerspectiveSquash(viewer);
+    billboard.color = Cesium.Color.WHITE.withAlpha(clamp01(fade * settings.opacity * opacity));
 }
 function getCategoryCssKey(category) {
     switch (String(category || "").toLowerCase()) {
@@ -2602,61 +2445,22 @@ function getEventDomainColorCss(eventOrCategory) {
 function getEventMarkerColorCss(eventOrCategory) {
     return getEventDomainColorCss(eventOrCategory);
 }
-function getEventPulseColorCss(eventOrCategory) {
-    const override = cssVar("--warzone-event-pulse-line-color", "currentColor");
-    return override !== "currentColor" && Cesium.Color.fromCssColorString(override)
-        ? override : getEventDomainColorCss(eventOrCategory);
-}
 function getEventHotspotColorCss(eventOrCategory) {
     return getEventDomainColorCss(eventOrCategory);
 }
 function updateEventPulseFrame(viewer) {
     if (!viewer) return;
+    const visibleAtZoom = getEventZoomState(viewer) === ZOOM_UX_STATES.EVENT &&
+        shouldShowEventMarkerPulseAtCurrentZoom(viewer);
+    const enabled = boolVar("--warzone-event-ring-pulse-enabled", true) && !prefersImmersiveReducedMotion();
     for (const entity of __eventPulseEntities) {
-        if (!isEventPresentationFocused(viewer, entity)) applyEventPulseFrame(entity);
+        if (!visibleAtZoom || !enabled || (entity.__wzPulseSettings.expiresAt ?? Infinity) <= Date.now()) {
+            entity.billboard.show = false;
+            unregisterEventPulseEntity(entity);
+        } else if (!isEventPresentationFocused(viewer, entity)) {
+            applyEventPulseFrame(entity, viewer);
+        }
     }
-}
-function applyEventEllipsePulse(entity, radius, color, fillAlpha, event = {}) {
-    const ellipse = entity?.ellipse;
-    if (!ellipse) return;
-    const settings = getEventPulseSettings(event);
-    entity.__wzPulseBaseRadius = radius;
-    entity.__wzPulseSettings = settings;
-    entity.__wzPulseColor = color;
-    entity.__wzPulseFillAlpha = fillAlpha;
-    registerEventPulseEntity(entity);
-    ellipse.show = true;
-    ellipse.outline = false;
-    ellipse.outlineWidth = 0;
-    ellipse.material = color.withAlpha(fillAlpha);
-    applyEventPulseFrame(entity);
-}
-function applyEventBillboardPulse(entity, baseScale, fillAlpha, event = {}) {
-    const billboard = entity?.billboard;
-    if (!billboard) return;
-    const settings = getEventPulseSettings(event);
-    entity.__wzPulseBaseSizePx = baseScale;
-    entity.__wzPulseSettings = settings;
-    entity.__wzPulseFillAlpha = fillAlpha;
-    registerEventPulseEntity(entity);
-    if (!entity.__wzImmersiveHeat) billboard.show = true;
-    applyEventPulseFrame(entity);
-}
-function applyEventMarkerEllipsePulse(entity, baseSizePx, color, fillAlpha, event = {}) {
-    const ellipse = entity?.ellipse;
-    if (!ellipse) return;
-    const settings = getEventPulseSettings(event);
-    entity.__wzMarkerBaseSizePx = baseSizePx;
-    entity.__wzPulseBaseSizePx = baseSizePx;
-    entity.__wzPulseSettings = settings;
-    entity.__wzPulseColor = color;
-    entity.__wzPulseFillAlpha = fillAlpha;
-    registerEventPulseEntity(entity);
-    ellipse.show = true;
-    ellipse.outline = false;
-    ellipse.outlineWidth = 0;
-    ellipse.heightReference = Cesium.HeightReference.CLAMP_TO_GROUND;
-    applyEventPulseFrame(entity);
 }
 function isEntityGraphicVisible(graphic) {
     if (!graphic) return false;
@@ -2671,26 +2475,22 @@ function isEntityGraphicVisible(graphic) {
 }
 function shouldRunEventPulseRenderLoop(viewer) {
     if (document.hidden || viewer?.__warzoneSuppressEventMarkers === true) return false;
-    const hasVisibleDisc = !prefersImmersiveReducedMotion() && Array.from(__eventDiscEntities).some((entity) => isVisibleEventDisc(viewer, entity));
     const hasVisiblePulse = Array.from(__eventPulseEntities).some((entity) => (
         entity?.__wzPulseSettings?.enabled === true &&
         (!entity.__wzPulseSettings.expiresAt || entity.show !== false) &&
         (isEntityGraphicVisible(entity.ellipse) || isEntityGraphicVisible(entity.billboard))
     ));
-    return Boolean(
-        viewer && (hasVisibleDisc || (boolVar("--warzone-event-ring-pulse-enabled", true) && hasVisiblePulse))
-    );
+    return Boolean(viewer && hasVisiblePulse);
 }
 function startEventPulseRenderLoop(viewer) {
     if (!viewer || viewer.__warzoneEventPulseRaf) return;
     const fps = Math.max(1, numberVar("--warzone-event-ring-pulse-fps", 36));
-    viewer.__warzoneEventPulseRaf = registerAnimationTask(EVENT_PULSE_ANIMATION_TASK_KEY, (now) => {
+    viewer.__warzoneEventPulseRaf = registerAnimationTask(EVENT_PULSE_ANIMATION_TASK_KEY, () => {
         if (!shouldRunEventPulseRenderLoop(viewer)) {
             viewer.__warzoneEventPulseRaf = 0;
             return false;
         }
-        if (boolVar("--warzone-event-ring-pulse-enabled", true)) updateEventPulseFrame(viewer);
-        if (__eventDiscEntities.size) updateEventDiscBreathing(viewer, now);
+        updateEventPulseFrame(viewer);
         __eventPulseUpdateCount += 1;
         if (!shouldRunEventPulseRenderLoop(viewer)) {
             viewer.__warzoneEventPulseRaf = 0;
@@ -2936,10 +2736,10 @@ function createClusterMarkerCanvas(colorCss, count, severity = "medium") {
     setLimitedCache(markerCache, key, dataUrl, MARKER_CACHE_MAX_ITEMS);
     return dataUrl;
 }
-function createEventPulseRingCanvas(colorCss = "#f51e58", size = 512, heat = false) {
-    const lineWidth = Math.max(1, Math.min(32, numberVar("--warzone-event-pulse-line-width", 8)));
-    const innerScale = Math.max(0.20, Math.min(0.48, numberVar("--warzone-event-pulse-ring-inner-scale", 0.40)));
-    const key = `event-pulse-ring|${colorCss}|${size}|${lineWidth}|${innerScale}|${heat}`;
+function createEventPulseRingCanvas(colorCss = "#f51e58", size = 128) {
+    const lineWidth = Math.max(1, numberVar("--hotspot-pulse-thickness", 1.25) * size / 48);
+    const innerScale = 0.47;
+    const key = `event-pulse-ring|${colorCss}|${size}|${lineWidth}|${innerScale}`;
     if (ringCanvasCache.has(key)) return ringCanvasCache.get(key);
     const canvas = document.createElement("canvas");
     canvas.width = size;
@@ -2948,17 +2748,6 @@ function createEventPulseRingCanvas(colorCss = "#f51e58", size = 512, heat = fal
     const cx = size / 2;
     const cy = size / 2;
     ctx.clearRect(0, 0, size, size);
-    if (heat) {
-        const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, size / 2);
-        glow.addColorStop(0, colorCssWithAlpha(colorCss, 0.95));
-        glow.addColorStop(0.32, colorCssWithAlpha(colorCss, 0.44));
-        glow.addColorStop(1, colorCssWithAlpha(colorCss, 0));
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, size, size);
-        const image = canvas.toDataURL("image/png");
-        setLimitedCache(ringCanvasCache, key, image, RING_CACHE_MAX_ITEMS);
-        return image;
-    }
     ctx.strokeStyle = colorCssWithAlpha(colorCss, 1);
     ctx.lineCap = "round";
     ctx.lineWidth = lineWidth;
@@ -3791,46 +3580,32 @@ function createEventMarkerFillEntity(event, options = {}) {
         },
     };
 }
-function isImmersiveEventHeat(event) {
-    return immersiveMapEnabled() && event.pulse_eligible === true && !event._civilianObservation &&
-        !event._isClusterParentRing && getEventClusterCount(event) > 1;
-}
-function createEventMarkerPulseEntity(event, options = {}) {
-    if (event.category === "strike" && event.location_level === "city" && Number(event.cluster_count || 1) === 1) return null;
-    const heat = isImmersiveEventHeat(event);
-    const settings = getEventPulseSettings(heat ? { ...event, _immersiveHeat: true } : event);
-    if (!settings.enabled && !(heat && prefersImmersiveReducedMotion() &&
-        boolVar("--warzone-event-ring-pulse-enabled", true))) return null;
-    const colorCss = heat ? (getClusterSeverityRank(event.severity) >= 3 ? "#ff553f" : "#ff9a40")
-        : getEventPulseColorCss(event);
-    const count = Number(event?.cluster_count || 1);
-    const strikePulse = event.category === "strike" && count === 1 && !event._civilianObservation;
+function createEventMarkerPulseEntity(event, settings = getEventPulseSettings(event)) {
+    const count = Number(event.cluster_count || 1);
+    if (count > 1 && !event._civilianObservation) return null;
+    if (!settings.enabled || (settings.expiresAt && settings.expiresAt <= Date.now())) return null;
     const markerSizePx = getEventMarkerSizePx(count, event.weighted_activity_score || event._activityScore);
-    const startScale = Math.max(0.8, Math.min(1.6, numberVar("--warzone-event-pulse-start-scale", 1.08)));
-    const pulseSizePx = Math.max(markerSizePx * startScale, markerSizePx + 6);
-    const suppressMarkers = options?.suppressMarkers === true;
+    const markerScale = numberVar("--warzone-event-circle-size-scale", numberVar("--warzone-event-marker-dot-size-scale", 1));
+    const distanceScale = getEventMarkerScaleByDistance();
+    const maxExpansion = 1 + Math.max(settings.radiusScale, settings.subtleScale);
+    const pulseSizePx = Math.min(settings.maxSizePx / (Math.max(1, distanceScale.nearValue, distanceScale.farValue) * maxExpansion),
+        Math.max(1, markerSizePx * markerScale + 3));
     return {
         id: `${event.id}-pulse`,
-        position: strikePulse ? Cesium.Cartesian3.fromDegrees(event.lon, event.lat) : createEventPositionProperty(event),
-        ...(strikePulse ? { ellipse: {
-            ...createImpactSurface(Math.max(1, numberVar("--warzone-event-pulse-radius", 22000)) *
-                (1 + settings.radiusScale), "--layer-event-pulse-ground"),
-            show: false,
-        } } : { billboard: {
-            image: createEventPulseRingCanvas(colorCss, heat ? 128 : 512, heat),
+        position: createEventPositionProperty(event),
+        billboard: {
+            image: createEventPulseRingCanvas(getEventMarkerColorCss(event), 128),
             eyeOffset: new Cesium.Cartesian3(0, 0, -readRenderPriority("--layer-event-pulse-eye-priority")),
             width: pulseSizePx,
             height: pulseSizePx * getEventMarkerPerspectiveSquash(window.__warzoneViewer),
-            color: Cesium.Color.WHITE.withAlpha(numberVar("--warzone-event-pulse-alpha-max", 0.96)),
+            color: Cesium.Color.TRANSPARENT,
+            scaleByDistance: distanceScale,
             horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
             verticalOrigin: Cesium.VerticalOrigin.CENTER,
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
             disableDepthTestDistance: Math.max(0, numberVar("--warzone-event-marker-depth-test-distance", 0)),
-            show: !suppressMarkers
-                && (count === 1 || event._civilianObservation)
-                && getEventZoomState(window.__warzoneViewer) === ZOOM_UX_STATES.EVENT
-                && shouldShowEventMarkerPulseAtCurrentZoom(window.__warzoneViewer),
-        } }),
+            show: false,
+        },
         properties: {
             event_id: event.id,
             isEventPulse: true,
@@ -3876,6 +3651,9 @@ function createEventEntity(event, options = {}) {
                 display_summary: item?.display_summary || "",
                 display_source_name: item?.display_source_name || item?.source_name || "",
                 category: item?.category || "",
+                activity_domain: classifyEventDomain(item),
+                report_type: item.report_type,
+                metadata: { timeline: item.metadata?.timeline },
                 severity: item?.severity || "",
                 location_label: item?.location_label || item?.impact_label || item?.country || "",
                 display_location_label: item?.display_location_label || "",
@@ -4028,7 +3806,8 @@ function addEventEntity(viewer, event, options = {}) {
     const fillEntity = viewer.entities.add(createEventMarkerFillEntity(event, options));
     const countEntityConfig = createEventCountEntity(event);
     const countEntity = countEntityConfig ? viewer.entities.add(countEntityConfig) : null;
-    const pulseEntityConfig = createEventMarkerPulseEntity(event, options);
+    const pulseSettings = getEventPulseSettings(event);
+    const pulseEntityConfig = createEventMarkerPulseEntity(event, pulseSettings);
     const pulseEntity = pulseEntityConfig ? viewer.entities.add(pulseEntityConfig) : null;
     const satelliteOptions = {
         ...options,
@@ -4064,38 +3843,9 @@ function addEventEntity(viewer, event, options = {}) {
     if (fillEntity?.billboard && window.__stratopsReportCaptureMode !== true) {
         fillEntity.billboard.show = false;
     }
-    if (
-        fillEntity &&
-        (
-            Number.isFinite(Number(event?._fromLat)) ||
-            Number.isFinite(Number(event?._fromLon)) ||
-            Number(event?._fromCount || 0) > 0
-        )
-    ) {
-        fillEntity.__wzTransitionOnly = true;
-        fillEntity.__wzTransitionEvent = event;
-        registerEventPulseEntity(fillEntity);
-    }
     if (pulseEntity) {
-        if (pulseEntity.ellipse) {
-            pulseEntity.__wzStrikePulseRadius = Math.max(1, numberVar("--warzone-event-pulse-radius", 22000));
-            pulseEntity.__wzStrikePulseWidth = Math.max(1, numberVar("--warzone-event-pulse-line-width", 8) / 4);
-            pulseEntity.__wzPulseSettings = getEventPulseSettings(event);
-            pulseEntity.__wzPulseColor = Cesium.Color.fromCssColorString(getEventPulseColorCss(event));
-            applyEventPulseFrame(pulseEntity);
-        } else if (isImmersiveEventHeat(event)) {
-            pulseEntity.__wzImmersiveHeat = true;
-            pulseEntity.__wzImmersiveEventId = String(event.id);
-            const density = Math.min(1, Math.log2(Math.max(2, count)) / 6);
-            const severity = getClusterSeverityRank(event.severity) / 4;
-            applyEventBillboardPulse(pulseEntity, Math.min(118, markerSizePx * 2.2), 0.21 + density * 0.14 + severity * 0.16,
-                { ...event, _immersiveHeat: true });
-        } else applyEventBillboardPulse(
-            pulseEntity,
-            Math.max(markerSizePx * Math.max(0.8, Math.min(1.6, numberVar("--warzone-event-pulse-start-scale", 1.08))), markerSizePx + 6),
-            0.72,
-            event
-        );
+        pulseEntity.__wzPulseSettings = pulseSettings;
+        pulseEntity.__wzPulseBaseSizePx = pulseEntityConfig.billboard.width;
     }
     rememberEventEntity(entity);
     rememberEventEntity(fillEntity);
@@ -4140,9 +3890,8 @@ function resolvePickedEventMarkerEntity(viewer, picked) {
         const parentEntity = parentId ? viewer?.entities?.getById?.(parentId) : null;
         return isEventMarkerEntity(parentEntity) ? parentEntity : null;
     }
-    const civilianPulse = getEntityPropertyValue(pickedEntity, "civilian_observation", false) &&
-        getEntityPropertyValue(pickedEntity, "isEventPulse", false);
-    if (isEventSatelliteBadgeEntity(pickedEntity) || civilianPulse) {
+    const pulse = getEntityPropertyValue(pickedEntity, "isEventPulse", false);
+    if (isEventSatelliteBadgeEntity(pickedEntity) || pulse) {
         const parentId = String(getEntityPropertyValue(pickedEntity, "event_id", "") || "");
         const parentEntity = parentId ? viewer?.entities?.getById?.(parentId) : null;
         return isEventMarkerEntity(parentEntity) ? parentEntity : null;

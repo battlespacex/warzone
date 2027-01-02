@@ -678,7 +678,7 @@ function buildAdsbTrackHistoryRow(track) {
         speed_kts: track.speed_kts,
         heading_deg: track.heading_deg,
         status: track.status || "active",
-        last_seen_at: track.updated_at || new Date().toISOString(),
+        last_seen_at: track.occurred_at || track.updated_at,
         ended_at: null,
     };
 }
@@ -701,7 +701,7 @@ async function upsertAdsbTracks(tracks) {
         .upsert(tracks, { onConflict: "track_key", ignoreDuplicates: false });
     if (error) {
         console.error("[adsb] Tracks upsert error:", error.message);
-        return 0;
+        throw error;
     }
     console.log(`[adsb] Upserted ${tracks.length} military aircraft tracks`);
     return tracks.length;
@@ -725,6 +725,10 @@ const defaultPersistence = Object.freeze({
 });
 const reportedDisabledProviders = new Set();
 let defaultProviders = null;
+
+export function getAircraftProviderStates() {
+    return providerPipelineSnapshot("adsb", (defaultProviders ||= createAircraftProviders()));
+}
 
 export async function runAdsbWorker(options = {}) {
     const label = "[adsb]";
@@ -885,8 +889,12 @@ export async function runAdsbWorker(options = {}) {
     const historyRows = tracks.map(buildAdsbTrackHistoryRow);
 
     await persistence.upsertEvents(events);
-    const upserted = await persistence.upsertTracks(tracks);
-    await persistence.upsertHistory(historyRows);
+    let upserted;
+    try {
+        upserted = await persistence.upsertTracks(tracks);
+    } finally {
+        await persistence.upsertHistory(historyRows);
+    }
     logger.log?.(`${label} candidates=${militaryCandidates.length} canonical=${tracks.length} corroborated=${corroborated} upserted=${upserted}`);
 
     logger.log?.(`${label} Role breakdown:`, roleCounts);
