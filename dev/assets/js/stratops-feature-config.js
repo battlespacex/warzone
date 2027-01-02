@@ -84,7 +84,7 @@ const DEFAULT_STRATOPS_FEATURES = {
     alerts: {
         stickyAlerts: true,
         sirenBroadcasts: true,
-        audibleSirens: false,
+        audibleSirens: true,
         defconStatus: true,
         cyberStatus: true,
         airspaceStatus: true,

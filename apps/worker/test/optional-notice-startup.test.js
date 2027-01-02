@@ -10,7 +10,7 @@ function harness(){
     const enabled=new Set(),listeners=new Set(),events=new Map(),moves=new Set(),timers=new Map();let ready=false,loads=0,inits=0,seq=0,finish,lastOptions;
     const viewer={camera:{moveEnd:{addEventListener(fn){moves.add(fn);return ()=>moves.delete(fn);}}}};
     const c=vm.createContext({bindFloatingPanel(){},console:{warn(){}},isLayerEnabled:id=>enabled.has(id),onLayerChange(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
-        document:{addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}},
+        document:{getElementById:()=>null,addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}},
         setTimeout(fn){timers.set(++seq,fn);return seq;},clearTimeout:id=>timers.delete(id)});
     vm.runInContext(bootstrap.replace('export function','function'),c);
     const presentation=createWidgetPresentation();
@@ -50,6 +50,8 @@ test('disabling while import is pending cannot allocate notice resources',async(
 test('failed optional import remains isolated without automatic retry loop',async()=>{
     const h=harness();let calls=0;h.options.load=()=>{calls++;return Promise.reject(Error('fixture unavailable'));};h.enabled.add('aviation-notam');h.setReady(true);h.init();h.tick();await new Promise(resolve=>setImmediate(resolve));
     for(let i=0;i<100;i++){h.event('wz:region-camera-settled');h.tick();}assert.equal(calls,1);assert.equal(h.inits,0);assert.equal(h.timers.size,0);
+    h.event('wz:notice-widget-request');h.tick();await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,2,'the existing Open button can retry a failed import');
 });
 test('wheel bursts reuse the imagery update sampler and retain immediate first input and settlement',()=>{
     const text=fs.readFileSync(new URL('../../../dev/assets/js/warzone-imagery-refinement.js',import.meta.url),'utf8');

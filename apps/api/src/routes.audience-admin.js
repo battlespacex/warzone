@@ -9,6 +9,7 @@ import { sendStratOpsMail } from "./stratops-mail.js";
 import { createAudienceSourceSummary } from "./audience-source-summary.js";
 import { createAudienceSourceAdmin } from "./audience-source-admin.js";
 import { createAudienceSourceRegistry } from "./audience-source-registry.js";
+import { createAudienceXNews } from "./audience-x-news.js";
 import { isLocalAdminRequest, localAdminOrigin } from "./local-audience-admin.js";
 import { sourceDuplicateIndex } from "../../shared/managed-source-registry.js";
 import { audienceTemplates, hasMailingDetails, isCampaignTemplate, readAudienceMessage, renderAudienceMail, requiresMailingAddress } from "./stratops-audience-mail.js";
@@ -52,6 +53,7 @@ export function audienceAdminRouter({
     sourceSummary = createAudienceSourceSummary({ clock }),
     sourceAdmin = createAudienceSourceAdmin(),
     sourceRegistry = createAudienceSourceRegistry({ sourceSummary, clock }),
+    xNews = createAudienceXNews({ clock }),
 } = {}) {
     const router = express.Router({ caseSensitive: true, strict: true });
     const local = settings.localDev === true;
@@ -98,6 +100,15 @@ export function audienceAdminRouter({
             }
             res.sendFile(fileURLToPath(new URL(`./audience-admin/${pages.get(req.path)}`, import.meta.url)), { cacheControl: false });
         } catch { res.sendStatus(503); }
+    });
+
+    router.post("/x-news", express.json({ limit: "8kb", inflate: false }), async (req, res) => {
+        const session = res.locals.sessionDigest;
+        try {
+            if (!(await authorized(session))) return res.sendStatus(403);
+            const result = await xNews(db, session, req.body || {});
+            return result.body ? res.status(result.status).json(result.body) : res.sendStatus(result.status);
+        } catch { return res.sendStatus(503); }
     });
 
     router.post("/source-registry", express.json({ limit: "3mb", inflate: false }), async (req, res) => {

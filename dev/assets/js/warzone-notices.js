@@ -1,3 +1,4 @@
+import { focusWidgetTrigger } from "./warzone-widget-controls.js";
 import { cloneNoticeTemplate, noticeField, noticeAction, setNoticeButtonLabel } from './warzone-notice-templates.js';
 import * as Cesium from 'cesium';
 import { groundPriority, readRenderPriority } from './warzone-render-priority.js';
@@ -434,7 +435,7 @@ export function initNoticeLayers(viewer, { bindFloatingPanel, canRefresh = () =>
                 fixed: true,
                 covered: () => Boolean(listTrigger && detailOpen && desktopWorkspace.isConstrainedLayout?.()),
                 defaultPosition: () => positionDefaultPanel(listPanel),
-                returnFocus: () => document.querySelector?.('[data-widget-manager-toggle]')?.focus(),
+                returnFocus: focusWidgetTrigger,
             });
             disposeListDrag = bindFloatingPanel?.(listPanel, { headerSelector: '.wz-widget-header', fixed: true });
         } else {

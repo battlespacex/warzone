@@ -134,7 +134,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
             const button = event.target.closest("[data-panel-collapse], [data-widget-close], [data-map-layers-close]");
             if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
             set(id, button.hasAttribute("data-panel-collapse") ? "minimized" : "closed");
-            options.returnFocus?.();
+            options.returnFocus?.(id);
         };
         panel.addEventListener("pointerdown", raise, true);
         panel.addEventListener("focusin", raise);
@@ -159,7 +159,6 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 
     function savePosition(id, position) {
         if (workspace?.getCompactLayout?.() || !get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
-        workspace?.pinDesktopPeers?.(panels.get(id)?.panel);
         entries.get(id).position = { left: position.left, top: position.top };
         persist();
         workspace?.schedule();
@@ -167,7 +166,6 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 
     function resetPositions() {
         initialize();
-        workspace?.resetDesktopPeers?.();
         for (const [id, entry] of entries) {
             const hadPosition = Boolean(entry.position);
             entry.position = null;

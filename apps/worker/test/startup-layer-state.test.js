@@ -22,7 +22,7 @@ function freshApplication(saved) {
     },
     getStratOpsLayerFeaturePath: () => "", isStratOpsFeatureEnabled: () => true,
   });
-  vm.runInContext(source.replace(/^import[\s\S]*?from "[^"]+";\r?\n/m, "")
+  vm.runInContext(source.replace(/^import[\s\S]*?from "[^"]+";\r?\n/gm, "")
     .replace(/import\.meta\.env\?\.DEV/g, "false").replace(/export \{[^}]+\};/g, "").replace(/\bexport /g, ""), context);
   return { context, storage, writes, reads, auth };
 }
@@ -66,7 +66,7 @@ test("boot establishes default layers before widgets and the operational applica
   const boot = readFileSync(new URL("../../../dev/assets/js/warzone-boot.js", import.meta.url), "utf8");
   const entry = readFileSync(new URL("../../../dev/assets/js/index.js", import.meta.url), "utf8");
   const restoreLayers = boot.indexOf("restoreLayerStateForStartup();");
-  const bindWidgets = boot.indexOf("const returnFocus = bindWidgetManager(");
+  const bindWidgets = boot.indexOf("bindWidgetControls({");
   assert.ok(restoreLayers >= 0 && restoreLayers < bindWidgets);
   assert.ok(entry.indexOf('import "./warzone-boot.js"') < entry.indexOf('document.addEventListener("DOMContentLoaded", async'));
   assert.doesNotMatch(source.slice(source.indexOf("export function restoreLayerStateForStartup"),

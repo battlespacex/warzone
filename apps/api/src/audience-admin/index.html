@@ -21,10 +21,66 @@
     <button type="button" data-view="campaign" aria-pressed="false">Campaigns</button>
     <button type="button" data-view="audit" aria-pressed="false">Audit</button>
     <button type="button" data-view="sources" aria-pressed="false">Sources</button>
+    <button type="button" data-view="x-news" aria-pressed="false">X Intelligence Sources</button>
   </nav>
   <main>
     <p id="status" class="notification" role="status" aria-live="polite"></p>
     <section id="overview" class="metrics" aria-label="Audience and email budget"></section>
+    <section id="x-news" hidden aria-labelledby="x-heading">
+      <h2 id="x-heading">X Intelligence Sources</h2>
+      <p id="x-readiness" role="status"></p>
+      <p id="x-budget" role="status"></p>
+      <form id="x-settings" class="controls">
+        <label><input name="enabled" type="checkbox"> Enable X ingestion</label>
+        <label>Default interval in minutes <input name="interval" type="number" list="x-intervals" min="5" max="1440" step="1" required></label>
+        <label><input name="applyAll" type="checkbox"> Apply the default to all sources</label>
+        <button type="submit" class="primary">Save settings</button>
+      </form>
+      <datalist id="x-intervals">
+        <option value="5"><option value="10"><option value="15"><option value="20"><option value="30"><option value="45">
+        <option value="60" label="1 hour"><option value="120" label="2 hours"><option value="180" label="3 hours">
+        <option value="240" label="4 hours"><option value="300" label="5 hours"><option value="360" label="6 hours">
+        <option value="720" label="12 hours"><option value="1440" label="24 hours">
+      </datalist>
+      <div class="controls">
+        <button type="button" id="x-add">Add X source</button>
+        <button type="button" id="x-refresh">Refresh</button>
+        <label>Search sources <input id="x-search" type="search"></label>
+        <label>Show <select id="x-filter"><option value="all">All sources</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+        <span id="x-counts" role="status"></span>
+      </div>
+      <div class="table-wrap"><table aria-label="Registered X sources">
+        <thead><tr><th scope="col">Source</th><th scope="col">X account</th><th scope="col">Category and region</th>
+          <th scope="col">Interval</th><th scope="col">Status</th><th scope="col">Last successful scan</th><th scope="col">Next eligible scan</th>
+          <th scope="col">Last retrieved post</th><th scope="col">Retrieved posts</th><th scope="col">Actions</th></tr></thead>
+        <tbody id="x-rows"></tbody>
+      </table></div>
+      <template id="x-row-template"><tr>
+        <td data-field="name"></td><td data-field="handle"></td><td data-field="scope"></td><td data-field="interval"></td>
+        <td data-field="status"></td><td data-field="success"></td><td data-field="next"></td>
+        <td><span data-field="post"></span> <a data-field="reference" target="_blank" rel="noopener noreferrer" hidden>Unverified X reference</a></td>
+        <td data-field="count"></td>
+        <td><div class="controls"><button type="button" data-action="edit">Edit</button>
+          <button type="button" data-action="toggle"></button><button type="button" data-action="delete">Delete</button></div></td>
+      </tr></template>
+      <dialog id="x-source-dialog" aria-labelledby="x-editor-title">
+        <header><h2 id="x-editor-title">X source</h2><button type="button" data-close-dialog>Close</button></header>
+        <form id="x-source-editor">
+          <div class="dialog-body form-grid">
+            <label>Source name <input name="name" maxlength="100" required></label>
+            <label>X username <input name="handle" maxlength="15" pattern="[A-Za-z0-9_]{1,15}" required></label>
+            <label>Category <input name="category" maxlength="100"></label>
+            <label>Geographic region <input name="region" maxlength="100"></label>
+            <label>Interval in minutes <input name="interval" type="number" list="x-intervals" min="5" max="1440" step="1" placeholder="Use default"></label>
+            <label>Public X account ID (optional) <input name="authorId" inputmode="numeric" maxlength="19" pattern="[1-9][0-9]{0,18}"></label>
+            <label class="full-field">Approved context RSS source ID (optional) <input name="rssSourceId" maxlength="100"></label>
+            <label><input name="enabled" type="checkbox"> Activate source</label>
+          </div>
+          <p class="dialog-feedback" role="status"></p>
+          <footer><button type="submit" class="primary">Save source</button></footer>
+        </form>
+      </dialog>
+    </section>
     <section id="sources" hidden aria-label="Source diagnostics">
       <p id="source-totals"></p>
       <p id="source-snapshot"></p>

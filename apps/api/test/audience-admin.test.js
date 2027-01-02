@@ -7,6 +7,9 @@ import { runInNewContext } from "node:vm";
 import express from "express";
 import { mountAudienceAdmin } from "../src/routes.audience-admin.js";
 import { createAudienceSourceAdmin } from "../src/audience-source-admin.js";
+import { createAudienceXNews } from "../src/audience-x-news.js";
+import { fingerprint } from "../../shared/provider-quota-store.js";
+import { X_NEWS_KEY } from "../../shared/x-news-state.js";
 import { newsletterUnsubscribeUrl, sendConfirmation } from "../src/routes.newsletter.js";
 import { sendStratOpsMail } from "../src/stratops-mail.js";
 
@@ -231,6 +234,70 @@ test("guest, direct origin, cross-origin POST and ordinary member cannot read ad
         assert.equal((await request({ action, content, id, confirm: true })).status, 403, action);
     }
     assert.deepEqual(mail, []);
+});
+
+test("X administration requires the same administrator session and POST origin as the existing dashboard", async t => {
+    let calls = 0;
+    const xNews = async (_db, digest, body) => {
+        assert.equal(digest, session);
+        assert.equal(body.action, "snapshot");
+        calls++;
+        return { status: 200, body: { ok: true } };
+    };
+    const denied = await fixture(t, () => null, { xNews });
+    assert.equal((await denied.request({ action: "snapshot" }, { Cookie: "" }, "/x-news")).status, 401);
+    assert.equal((await denied.request({ action: "snapshot" }, { Origin: "https://stratops.space" }, "/x-news")).status, 403);
+    assert.equal((await denied.request({ action: "snapshot" }, {}, "/x-news")).status, 403);
+    assert.equal(calls, 0);
+    const allowed = await fixture(t, () => ({ authorized: true }), { xNews });
+    const response = await allowed.request({ action: "snapshot" }, {}, "/x-news");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.equal(calls, 1);
+});
+
+test("X settings use revision-checked storage, notify the local worker and expose only approved admin references", async () => {
+    const source = { id, handle: "publisher", name: "Publisher", category: "", region: "", interval: null,
+        enabled: true, authorId: "", rssSourceId: "", generation: 1, startAt: 1 };
+    const config = { revision: 2, enabled: true, interval: 5, sources: [source] };
+    const calls = [];
+    const requests = [];
+    const service = createAudienceXNews({ port: 9000, clock: () => 60_000,
+        fetchImpl: async (url, options) => {
+            assert.equal(url, "http://127.0.0.1:9000/diagnostics/x-news");
+            assert.equal(options.headers["X-StratOps-Admin-Session"], session);
+            requests.push(options.method);
+            return options.method === "POST" ? new Response(null, { status: 204 }) : Response.json({
+                configured: true, posts: [{ id, generation: 1, postId: "1234", time: 50000 },
+                    { id, generation: 0, postId: "5678", time: 30000 }],
+            });
+        } });
+    const db = { rpc(name, args) { return { async abortSignal() {
+        calls.push(name);
+        if (name === "stratops_quota_read") return { data: { state: { config } } };
+        assert.equal(name, "stratops_x_news_configure");
+        assert.equal(args.p_revision, 2);
+        assert.equal(args.p_session, session);
+        assert.equal(args.p_config.interval, 45);
+        return { data: { ok: true } };
+    } }; } };
+    assert.equal((await service(db, session, { action: "settings", revision: 1 })).status, 409);
+    assert.equal((await service(db, session, { action: "settings", revision: 2, interval: 45,
+        enabled: true, applyAll: false })).body.notified, true);
+    const result = await service(db, session, { action: "snapshot" });
+    assert.deepEqual(result.body.references, [{ id, url: "https://x.com/publisher/status/1234", time: 50000,
+        verification: "Unverified X reference" }]);
+    assert.deepEqual(requests, ["POST", "GET"]);
+    assert.deepEqual(calls, ["stratops_quota_read", "stratops_quota_read", "stratops_x_news_configure", "stratops_quota_read"]);
+});
+
+test("X migration targets the worker ledger and pairs the locked update with administrator audit", () => {
+    const sql = readFileSync(new URL("../../../docs/04-development/stratops-x-news-admin.sql", import.meta.url), "utf8");
+    assert.ok(sql.includes(fingerprint(X_NEWS_KEY)));
+    assert.match(sql, /s\.digest = p_session[\s\S]*actor is null/);
+    assert.match(sql, /\) > 6[\s\S]*from public\.stratops_provider_quota where key = ledger_key for update[\s\S]*p_revision is distinct from/);
+    assert.match(sql, /update public\.stratops_provider_quota[\s\S]*insert into public\.stratops_audience_audit/);
+    assert.match(sql, /revoke all on function .* from public, anon, authenticated/);
 });
 
 test("authorized dashboard, scoped member/subscriber queries and sanitized previews stay uncached", async (t) => {

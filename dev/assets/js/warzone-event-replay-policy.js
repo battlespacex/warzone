@@ -106,8 +106,10 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
     const animationKind = !eligible || disputed || contextual ? null :
         ['drone', 'kamikaze', 'cruise', 'airstrike'].includes(method) ? method :
             ['missile', 'ballistic', 'supersonic', 'subsonic', 'hypersonic', 'rocket'].includes(method) ? 'missile' : null;
+    const illustrationKind = !located && eligible && incident && !disputed && !contextual
+        ? animationKind || 'neutral' : null;
     return {
-        id: String(event.id || ""), eligible, available: located, kind, animationKind,
+        id: String(event.id || ""), eligible, available: located, kind, animationKind, illustrationKind,
         category: event.category || null, weapon: weapon || null, date,
         impact: located ? location.reportedPosition : null,
         reportedLocationLabel: location.reportedLocationLabel,
@@ -117,6 +119,7 @@ export function classifyEventReplay(event = {}, now = Date.now(), { allowInciden
         sources, verification: event.verification_state || event.verificationState || "Unverified",
         illustrativeCountry:country,
         reportedOrigin:origin,arcCategory:strikeArcCategory(event),intelligence,
-        classification: located ? "Illustrative effect at the reported location — no verified impact point or flight path" : "Summary only — insufficient documented location",
+        classification: located ? "Illustrative effect at the reported location — no verified impact point or flight path" :
+            illustrationKind ? "Non-geographic illustration — incident location unknown" : "Summary only — insufficient documented location",
     };
 }

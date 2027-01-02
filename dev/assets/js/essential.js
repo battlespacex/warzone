@@ -1,6 +1,6 @@
 import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
 import { widgetPresentation } from "./warzone-widget-presentation.js";
-import { containDialogTab } from "./warzone-widget-manager.js";
+import { containDialogTab } from "./warzone-widget-controls.js";
 import { desktopWorkspace, popupPosition } from "./warzone-workspace-layout.js";
 import { cloneComponentTemplate, cloneComponentFragment, componentField } from "./warzone-component-templates.js";
 import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-trainer-exclusions.js";
@@ -24,7 +24,7 @@ import { updateNewsTicker, updateDefcon } from "./warzone-ui.js";
 import { assessRegionalActivity } from "./warzone-regional-assessment.js";
 import { classifyEventDomain, getReportRecencyTime } from "./warzone-event-cluster-model.js";
 import { createWarzoneHotspotLayer } from "./warzone-hotspots.js";
-import { showSirenAlert, sirenAlertFromEvent, isSirenEvent } from "./warzone-siren-alert.js";
+import { showSirenAlert, sirenAlertFromEvent, isSirenEvent, bindAlertSoundControl } from "./warzone-siren-alert.js";
 import { initMilitaryTracks, isMilitaryTrackEvent } from "./warzone-military-tracks.js";
 import { onRegionChange, filterEventsByRegion, getActiveRegion, getActiveLens, getRegionEventRequestBounds, getRegionRequestBounds, isRegionTransitionInFlight } from "./warzone-region-selector.js";
 import { initLayerPanel, onLayerChange, isEventVisible, isLayerEnabled, getEventLayerId, LAYER_DEFS, hydrateLayerStateFromStorage, requestLayerToggle } from "./warzone-layers.js";
@@ -9738,6 +9738,12 @@ export function initDeferredNoticeLayers(viewer, {
     const ids = ['aviation-notam', 'airspace-tfr', 'naval-warnings', 'military-exercises'];
     const active = () => ids.some(isLayerEnabled);
     const needed = () => active() || presentation.get("notices") === "expanded";
+    const showModuleStatus = message => {
+        const status = document.getElementById("wz-notice-module-status");
+        if (!status) return;
+        status.textContent = message;
+        status.hidden = !message;
+    };
     const detach = () => {
         clearTimeout(timer);
         timer = 0;
@@ -9745,6 +9751,7 @@ export function initDeferredNoticeLayers(viewer, {
         unsubscribePresentation();
         document.removeEventListener('wz:app-entered', schedule);
         document.removeEventListener('wz:region-camera-settled', schedule);
+        document.removeEventListener("wz:notice-widget-request", requestOpen);
         removeMoveEnd?.();
     };
     function initialize() {
@@ -9752,17 +9759,23 @@ export function initDeferredNoticeLayers(viewer, {
         if (disposed || failed || !needed() || !ready()) return;
         if (module) {
             module.initNoticeLayers(viewer, { bindFloatingPanel, canRefresh: ready, presentation });
+            showModuleStatus("");
             detach();
         } else if (!pending) {
             pending = load().then(result => { module = result; pending = null; initialize(); }).catch(error => {
                 pending = null;
                 failed = true;
+                showModuleStatus("Published Notices could not load. Select Open next to an enabled notice layer to retry.");
                 console.warn("Optional notices unavailable:", error?.name || "Error");
             });
         }
     }
     function schedule() {
         if (!disposed && !failed && !timer && needed() && ready()) timer = setTimeout(initialize, 0);
+    }
+    function requestOpen() {
+        failed = false;
+        schedule();
     }
     const unsubscribe = onLayerChange(id => {
         if (id !== "*" && !ids.includes(id)) return;
@@ -9774,6 +9787,7 @@ export function initDeferredNoticeLayers(viewer, {
     });
     document.addEventListener('wz:app-entered',schedule);
     document.addEventListener('wz:region-camera-settled',schedule);
+    document.addEventListener("wz:notice-widget-request", requestOpen);
     const removeMoveEnd=viewer.camera?.moveEnd?.addEventListener?.(schedule);
     __noticeBootstraps.set(viewer,()=>{disposed=true;detach();module?.disposeNoticeLayers?.();});
     schedule();
@@ -10261,14 +10275,16 @@ async function initializeWarzoneAppOnce() {
                     return;
                 }
             }
-            if (id === "gnss") {
+            if (layerChanged("gnss")) {
                 if (isLayerEnabled("gnss")) {
                     void refreshGnssInterferenceCells();
                 } else {
                     syncGnssInterferenceLayer();
                 }
-                window.__warzoneViewer?.scene?.requestRender?.();
-                return;
+                if (id === "gnss") {
+                    window.__warzoneViewer?.scene?.requestRender?.();
+                    return;
+                }
             }
             if (layerChanged("hotspots")) {
                 const hotspotEnabled = isLayerEnabled("hotspots");
@@ -10377,6 +10393,7 @@ async function initializeWarzoneAppOnce() {
         if (__militaryTracks) {
             __militaryTracks.setTracks(applyAllFilters(__eventsCache).filter(isMilitaryTrackEvent));
         }
+        filterEventsToActiveRegion(events).forEach(event => sirenAlertFromEvent(event));
         const newestInitialEvent = sortEvents(events)[0];
         if (newestInitialEvent?.occurred_at) {
             __lastSeenOccurredAt = newestInitialEvent.occurred_at;
@@ -10543,172 +10560,6 @@ function stopEventPollingFallback() {
     clearInterval(__pollTimer);
     __pollTimer = null;
 }
-// Global known aggressor origin points per theater
-// These are the known or most likely launch zones per active conflict theater
-const THEATER_ORIGIN_MAP = {
-    // Levant — Gaza rockets, Hezbollah from Lebanon, Iran ballistic
-    "levant": [
-        {
-            match: (t) => t.includes("ballistic") || t.includes("iran") || t.includes("unconventional"),
-            origin: { lat: 32.42, lon: 53.69, label: "Iran" }
-        },
-        {
-            match: (t) => t.includes("hezbollah") || t.includes("lebanon") || t.includes("northern"),
-            origin: { lat: 33.55, lon: 35.55, label: "Southern Lebanon" }
-        },
-        {
-            match: () => true, // default → Gaza
-            origin: { lat: 31.40, lon: 34.32, label: "Gaza Strip" }
-        }
-    ],
-    // Gulf — Yemen Houthis, Iran IRGC
-    "gulf": [
-        {
-            match: (t) => t.includes("houthi") || t.includes("yemen") || t.includes("red sea"),
-            origin: { lat: 15.55, lon: 44.20, label: "Yemen" }
-        },
-        {
-            match: (t) => t.includes("iran") || t.includes("irgc") || t.includes("ballistic"),
-            origin: { lat: 32.42, lon: 53.69, label: "Iran" }
-        },
-        {
-            match: () => true,
-            origin: { lat: 15.55, lon: 44.20, label: "Yemen" }
-        }
-    ],
-    // Ukraine — Russia launches from multiple directions
-    "ukraine-front": [
-        {
-            match: (t) => t.includes("shahed") || t.includes("drone") || t.includes("uav"),
-            origin: { lat: 46.47, lon: 30.73, label: "Russian-occupied Territory" }
-        },
-        {
-            match: (t) => t.includes("ballistic") || t.includes("iskander") || t.includes("kinzhal"),
-            origin: { lat: 55.75, lon: 37.61, label: "Russia" }
-        },
-        {
-            match: (t) => t.includes("kalibr") || t.includes("cruise") || t.includes("caspian"),
-            origin: { lat: 42.50, lon: 50.50, label: "Caspian Sea" }
-        },
-        {
-            match: () => true,
-            origin: { lat: 51.67, lon: 39.20, label: "Russia" }
-        }
-    ],
-    // Kashmir — Pakistan / India cross-border
-    "kashmir-corridor": [
-        {
-            match: (t) => t.includes("pakistan") || t.includes("loc") || t.includes("cross-border"),
-            origin: { lat: 33.72, lon: 73.04, label: "Pakistan" }
-        },
-        {
-            match: (t) => t.includes("india") || t.includes("iaf"),
-            origin: { lat: 28.61, lon: 77.20, label: "India" }
-        },
-        {
-            match: () => true,
-            origin: { lat: 33.72, lon: 73.04, label: "Pakistan" }
-        }
-    ],
-    // Taiwan Strait — China PLA
-    "taiwan-strait": [
-        {
-            match: () => true,
-            origin: { lat: 26.07, lon: 119.30, label: "Fujian, China" }
-        }
-    ],
-    // Korean Peninsula — North Korea
-    "korean-peninsula": [
-        {
-            match: () => true,
-            origin: { lat: 39.03, lon: 125.75, label: "North Korea" }
-        }
-    ],
-    // Sahel / Horn of Africa — militant groups
-    "sahel-horn": [
-        {
-            match: (t) => t.includes("somalia") || t.includes("al-shabaab"),
-            origin: { lat: 2.04, lon: 45.34, label: "Somalia" }
-        },
-        {
-            match: (t) => t.includes("sudan") || t.includes("rsf"),
-            origin: { lat: 13.51, lon: 30.21, label: "Sudan" }
-        },
-        {
-            match: () => true,
-            origin: { lat: 12.36, lon: 1.53, label: "Sahel Region" }
-        }
-    ],
-    // Western Pacific — China PLAN / PLA
-    "western-pacific": [
-        {
-            match: () => true,
-            origin: { lat: 22.30, lon: 114.16, label: "China" }
-        }
-    ],
-};
-
-function estimateSirenOrigin(event) {
-    const lat = Number(event.lat || event.impact_lat || event.display_lat);
-    const lon = Number(event.lon || event.impact_lon || event.display_lon);
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-
-    // Resolve which global theater this event belongs to
-    const theater = resolveEventTheater(event);
-    const theaterId = theater?.id || null;
-
-    // Build searchable text from event
-    const combined = [
-        event.title,
-        event.summary,
-        event.weapon_type,
-        event.location_label,
-        event.country,
-        event.actor_side,
-    ].filter(Boolean).join(" ").toLowerCase();
-
-    // Look up theater origin rules
-    const rules = THEATER_ORIGIN_MAP[theaterId];
-    if (rules) {
-        for (const rule of rules) {
-            if (rule.match(combined)) {
-                return {
-                    origin_lat: rule.origin.lat,
-                    origin_lon: rule.origin.lon,
-                    origin_label: rule.origin.label,
-                };
-            }
-        }
-    }
-
-    // No theater matched — use geographic fallback
-    // Estimate origin as offset from impact point based on known conflict direction
-    // This covers any region not in the theater map
-    const offsetKm = 400;
-    const offsetDeg = offsetKm / 111;
-
-    // Try to use actor_side or weapon clues for direction
-    if (combined.includes("russia") || combined.includes("russian")) {
-        return { origin_lat: lat + offsetDeg, origin_lon: lon + offsetDeg * 0.5, origin_label: "Russia" };
-    }
-    if (combined.includes("china") || combined.includes("pla")) {
-        return { origin_lat: lat + offsetDeg * 0.3, origin_lon: lon - offsetDeg, origin_label: "China" };
-    }
-    if (combined.includes("iran") || combined.includes("irgc")) {
-        return { origin_lat: lat - offsetDeg * 0.3, origin_lon: lon + offsetDeg, origin_label: "Iran" };
-    }
-    if (combined.includes("north korea") || combined.includes("dprk")) {
-        return { origin_lat: lat + offsetDeg * 0.5, origin_lon: lon - offsetDeg * 0.3, origin_label: "North Korea" };
-    }
-
-    // Absolute last fallback — arc from roughly north-east
-    // (most aggressor states are relatively east/north of their targets)
-    return {
-        origin_lat: lat + offsetDeg * 0.6,
-        origin_lon: lon + offsetDeg * 0.8,
-        origin_label: "Unknown Origin",
-    };
-}
 function requestIncomingEventUiRefresh(eventId) {
     if (eventId != null) __incomingEventUiIds.add(eventId);
     if (__incomingEventUiBatchDepth || __incomingEventUiFrame || !__incomingEventUiIds.size) return;
@@ -10766,6 +10617,7 @@ async function applyIncomingEventBatch(events, shouldContinue = () => true) {
 export function handleIncomingEvent(event) {
     let normalized = normalizeEvent(event);
     if (!retainReportedConflictMapEvent(normalized)) return;
+    if (isEventInsideActiveRegion(normalized)) sirenAlertFromEvent(normalized);
     const civilian = Boolean(civilianObservationLayer(normalized));
     if (civilian ? !isOperationalMapEvent(normalized) : !isMilitaryRelevant(normalized)) return;
     if (!civilian) normalized = resolveStrikeGeometry(normalized);
@@ -10826,26 +10678,8 @@ export function handleIncomingEvent(event) {
         selectHotspotActivityEvents([normalized], getHotspotActivityWindow()).length) {
         __hotspotLayer?.addEvent?.(normalized);
     }
-    if (!civilian && isSirenEvent(normalized)) {
-        sirenAlertFromEvent(normalized);
-        if (inRegion && layerOk && !isAircraftFocusModeActive()) {
-            globe?.highlightAlertRegion?.(normalized);
-            // Fire missile arc with estimated origin if no real origin exists
-            if (!isTrackLikeEvent(normalized)) {
-                const estimated = estimateSirenOrigin(normalized);
-                if (estimated) {
-                    globe?.animateMissileTrack?.({
-                        ...normalized,
-                        origin_lat: estimated.origin_lat,
-                        origin_lon: estimated.origin_lon,
-                        origin_label: estimated.origin_label,
-                        impact_lat: Number(normalized.lat),
-                        impact_lon: Number(normalized.lon),
-                        impact_label: normalized.location_label || normalized.impact_label || "",
-                    });
-                }
-            }
-        }
+    if (!civilian && isSirenEvent(normalized) && layerOk && !isAircraftFocusModeActive()) {
+        globe?.highlightAlertRegion?.(normalized);
     }
 }
 function initFloatingPanels() {
@@ -13206,6 +13040,7 @@ export function schedulePostEntryActions(viewer) {
         injectNavLoginButton();
     }
     if (viewer) attachWarzoneAppViewer(viewer);
+    bindAlertSoundControl();
     if (isStratOpsFeatureEnabled("header.support")) {
         initDonatePopup();
     }

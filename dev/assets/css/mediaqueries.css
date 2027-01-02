@@ -884,7 +884,7 @@
         white-space: nowrap;
     }
 
-    .wz-dock:has(.wz-widget-manager) {
+    .wz-dock {
         max-width: min(var(--wz-workspace-width), calc(var(--wz-viewport-width) - var(--wz-dock-tooltip-width) - var(--wz-safe-left) - var(--wz-safe-right)));
     }
 
@@ -901,12 +901,6 @@
         text-align: center;
         overflow-wrap: normal;
         word-break: normal
-    }
-
-    .wz-widget-manager__panel>.panel-head {
-        position: sticky;
-        top: 0;
-        z-index: 1;
     }
 
     .warzone-ui-layer .warzone-widget[data-widget-id] {
@@ -934,11 +928,12 @@
     }
 }
 
-/* Coarse input at any width. The widget manager remains outside the dock strip. */
+/* Keep dock and widget actions touch-sized at any width. */
 @media (pointer: coarse) {
 
-    .wz-dock :is(.wz-dock__btn, .wz-widget-manager button, .wz-widget-dock-status button),
-    .warzone-ui-layer :is(.panel-actions, .wz-widget-header-actions)>button {
+    .wz-dock :is(.wz-dock__btn, .wz-widget-dock-status button),
+    .warzone-ui-layer :is(.panel-actions, .wz-widget-header-actions)>button,
+    .wz-layer-row [data-open-layer-widget] {
         min-height: var(--wz-touch-target-size);
         min-width: var(--wz-touch-target-size);
     }
@@ -1021,7 +1016,7 @@ body:is([data-tablet-layout], [data-mobile-layout]) .wz-tablet-parked {
 }
 
 body:is([data-tablet-layout], [data-mobile-layout]) :is(.panel-content, .wz-widget-body, .wz-popup__content, .wz-map-layers-pane__body, .wz-modal-body,
-    .wz-mobile-dock-menu__items, .wz-widget-manager__panel, .wz-satellite-imagery-viewer__body) {
+    .wz-mobile-dock-menu__items, .wz-satellite-imagery-viewer__body) {
     min-inline-size: 0;
     min-block-size: 0;
     overscroll-behavior: contain;
@@ -1083,19 +1078,8 @@ body:is([data-tablet-layout], [data-mobile-layout]) :is(.wz-dock__desktop-action
     overscroll-behavior-inline: contain;
 }
 
-body:is([data-tablet-layout], [data-mobile-layout]) .wz-widget-manager {
-    flex-shrink: 0;
-}
-
-body:is([data-tablet-layout], [data-mobile-layout]) :is(.wz-widget-manager__panel, .wz-widget-dock-status) {
+body:is([data-tablet-layout], [data-mobile-layout]) .wz-widget-dock-status {
     max-block-size: var(--wz-desktop-panel-room, var(--wz-tablet-dialog-height));
-}
-
-body:is([data-tablet-layout], [data-mobile-layout]) .wz-widget-manager__panel>.panel-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--color-bg-header);
 }
 
 body:is([data-tablet-layout], [data-mobile-layout]) .wz-mobile-dock-menu {
@@ -1280,11 +1264,11 @@ body[data-mobile-layout] :is(.wz-mobile-dock-menu__item, .wz-intel-wire-mobile-b
     display: none;
 }
 
-body[data-mobile-layout] .wz-dock:has(.wz-widget-manager) {
+body[data-mobile-layout] .wz-dock {
     display: contents;
 }
 
-body[data-mobile-layout] :is(.wz-dock__mobile-actions, .wz-widget-manager) {
+body[data-mobile-layout] .wz-dock__mobile-actions {
     position: fixed;
     top: calc(var(--wz-safe-top) + 4px);
     z-index: var(--z-navigation-dock);
@@ -1293,14 +1277,6 @@ body[data-mobile-layout] :is(.wz-dock__mobile-actions, .wz-widget-manager) {
 body[data-mobile-layout] .wz-dock__mobile-actions {
     left: calc(var(--wz-safe-left) + 52px);
     overflow: visible;
-}
-
-body[data-mobile-layout] .wz-widget-manager {
-    right: calc(var(--wz-safe-right) + 8px);
-}
-
-body[data-mobile-layout="portrait"] .wz-widget-manager {
-    top: calc(var(--wz-safe-top) + 52px);
 }
 
 body[data-mobile-layout] .wz-mobile-unfocus:not([hidden]) {
@@ -1312,20 +1288,30 @@ body[data-mobile-layout] .wz-mobile-unfocus:not([hidden]) {
     min-height: var(--wz-touch-target-size);
 }
 
-body[data-mobile-layout] .wz-mobile-minimized-dock:not([hidden]) {
+body:is([data-tablet-layout], [data-mobile-layout]) .wz-mobile-minimized-dock:not([hidden]) {
     display: flex;
-    position: fixed;
+    position: absolute;
     left: 50%;
-    bottom: calc(var(--wz-safe-bottom) + var(--wz-mobile-attribution-height) + var(--wz-mobile-minimized-gap) + var(--wz-tablet-keyboard-gap, 0px));
+    bottom: calc(100% + var(--wz-mobile-minimized-gap));
     transform: translateX(-50%);
     z-index: var(--z-navigation-dock);
     gap: var(--wz-mobile-minimized-gap);
+    width: max-content;
     max-width: var(--wz-workspace-width);
     overflow-x: auto;
     scrollbar-width: none;
 }
 
-body[data-mobile-layout] .wz-mobile-minimized-dock button:not([hidden]) {
+body[data-mobile-layout] .wz-mobile-minimized-dock:not([hidden]) {
+    position: fixed;
+    bottom: calc(var(--wz-safe-bottom) + var(--wz-mobile-attribution-height) + var(--wz-mobile-minimized-gap) + var(--wz-tablet-keyboard-gap, 0px));
+}
+
+body[data-tablet-layout] .wz-mobile-minimized-dock:not([hidden]) ~ .wz-widget-dock-status {
+    bottom: calc(100% + var(--wz-dock-status-gap) + var(--wz-touch-target-size) + var(--wz-mobile-minimized-gap));
+}
+
+body:is([data-tablet-layout], [data-mobile-layout]) .wz-mobile-minimized-dock button:not([hidden]) {
     flex: 0 0 var(--wz-touch-target-size);
     min-height: var(--wz-touch-target-size);
     color: var(--color-text-heading);
@@ -1375,26 +1361,18 @@ body[data-mobile-layout] .wz-reset-orientation {
     z-index: var(--z-navigation-dock);
 }
 
-body[data-mobile-layout]:is(.show-loader, .is-ui-modal-open, .is-dashboard-booting:not(.is-dashboard-dock-visible)) :is(.wz-dock__mobile-actions, .wz-widget-manager, .wz-mobile-minimized-dock, .wz-mobile-unfocus, .wz-reset-orientation, .wz-widget-dock-status) {
+body[data-mobile-layout]:is(.show-loader, .is-ui-modal-open, .is-dashboard-booting:not(.is-dashboard-dock-visible)) :is(.wz-dock__mobile-actions, .wz-mobile-minimized-dock, .wz-mobile-unfocus, .wz-reset-orientation, .wz-widget-dock-status) {
     visibility: hidden;
     pointer-events: none;
 }
 
-body[data-mobile-layout] :is(.wz-dock__mobile-actions, .wz-widget-manager) .wz-dock__btn:not(.wz-dock--gone) {
+body[data-mobile-layout] .wz-dock__mobile-actions .wz-dock__btn:not(.wz-dock--gone) {
     box-sizing: border-box;
     flex: 0 0 var(--wz-touch-target-size);
 }
 
 body[data-mobile-layout] .wz-dock__btn .wz-dock__label {
     display: none;
-}
-
-body[data-mobile-layout] .wz-widget-manager__panel {
-    position: fixed;
-    top: calc(var(--wz-safe-top) + 100px);
-    bottom: auto;
-    inline-size: min(374px, var(--wz-workspace-width));
-    max-block-size: min(72dvh, var(--wz-desktop-panel-room, var(--wz-tablet-dialog-height)));
 }
 
 body[data-mobile-layout] .wz-widget-dock-status {

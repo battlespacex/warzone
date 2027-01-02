@@ -201,7 +201,7 @@ test('public actions use the existing viewer and only frame playback inside the 
     }
     const source = fs.readFileSync(new URL('../../../dev/assets/js/warzone-event-replay.js', import.meta.url), 'utf8');
     const ast = parse(source, { sourceType: 'module' }), node = ast.program.body.find(n => n.declaration?.id?.name === 'mountEventReplayAction').declaration;
-    const loads = [], order = [], panels = [];
+    const loads = [], order = [], panels = [], illustrations = [];
     let replayState, placement, untracked = 0;
     let region = { id: 'external', bounds: { minLat: 0, maxLat: 10, minLon: 0, maxLon: 10 } };
     const focused = [];
@@ -216,6 +216,8 @@ test('public actions use the existing viewer and only frame playback inside the 
         getAssetFocusController: () => ({ getState: () => ({ assetId: '' }) }), mountReplayInformation() { },
         REPLAY_MODELS: { drone: 'Drone-Kamikazi.glb' }, replayRegionCenter: () => null, currentReplayStage: () => null, isWithinReplayRegion: (point, region) => point.lat >= region.bounds.minLat && point.lat <= region.bounds.maxLat, readReplayStyle: () => ({ areaRadius: 18000 }),
         createReplayReportContext: () => new Element(),
+        stopIllustration: null, highlightIllustrationReportedArea: () => () => {},
+        playGlobeIllustration: (activeViewer, kind) => { assert.equal(activeViewer, viewer); illustrations.push(kind); return () => {}; },
         createReportedAreaPanel: options => { panels.push(options); return new Element(); },
         trackReportedAreaPanel: (trackedViewer, widget, position, options) => { assert.equal(trackedViewer, viewer); assert.equal(typeof position === 'function' ? position() : position, 'area anchor'); placement = options?.placement; return () => { untracked++; }; },
         createEventReplay: actualViewer => {
@@ -275,8 +277,10 @@ test('public actions use the existing viewer and only frame playback inside the 
     assert.deepEqual({ ...loads[2][1] }, { lat: 31, lon: 44 });
     panels[1].onClose();
     const missing = context.mountEventReplayAction(new Element(), { ...report, id: 'missing', lat: null, lon: null });
+    assert.equal(missing.children[0].children[1].textContent, 'Play illustration');
+    missing.children[0].events.click();
+    assert.deepEqual(illustrations, ['drone']);
     assert.equal(loads.length, 3);
-    assert.equal(missing, null);
 });
 test('report text cannot override a specific structured weapon or infer launch country from a destination/manufacturer', () => {
     assert.equal(classifyEventReplay({ ...event, title: 'Iranian suicide drones intercepted in Kuwait' }).kind, 'cruise');

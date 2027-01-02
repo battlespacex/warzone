@@ -392,7 +392,6 @@ function onCanvasClick(event) {
 
 function onKeyDown(event) {
     if (event.key !== "Escape") return;
-    if (event.target?.closest?.(".wz-widget-manager")) return;
     if (!state.active && !state.polygon.length) return;
     event.preventDefault();
     event.stopPropagation();

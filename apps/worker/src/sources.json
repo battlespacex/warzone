@@ -113,40 +113,15 @@
       ]
     },
     {
-      "name": "X OSINT High Signal",
+      "id": "x-publisher-discovery",
+      "name": "X Publisher Discovery",
       "parser": "x-search",
-      "enabled": true,
-      "usernames": [
-        "OSINTdefender",
-        "OSINT_defender",
-        "sentdefender"
-      ],
-      "keywords": [
-        "missile",
-        "drone",
-        "airstrike",
-        "air strike",
-        "explosion",
-        "refinery",
-        "warship",
-        "frigate",
-        "destroyer",
-        "submarine",
-        "fighter jet",
-        "intercept",
-        "siren",
-        "notam"
-      ],
-      "max_results": 15,
-      "initial_lookback_minutes": 180,
-      "category": "military",
-      "tags": [
-        "x",
-        "twitter",
-        "osint",
-        "military",
-        "high-signal"
-      ]
+      "enabled": false,
+      "disabled_reason": "Scheduled independently through X Intelligence Sources in the administration dashboard.",
+      "context_only": true,
+      "map_eligible": false,
+      "category": "public-information",
+      "tags": ["x", "publisher-discovery"]
     },
     {
       "name": "GDELT Conflict Signals",

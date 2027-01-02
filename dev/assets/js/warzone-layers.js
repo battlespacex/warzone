@@ -3,8 +3,23 @@ import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import { civilianObservationLayer } from "../../../apps/shared/civilian-map-observations.js";
 import {
     getStratOpsLayerFeaturePath,
+    getStratOpsWidgetFeaturePath,
     isStratOpsFeatureEnabled,
 } from "./stratops-feature-config.js";
+
+const LAYER_WIDGETS = {
+    aircraft: ["aircraft", "Air Tracker"],
+    naval: ["naval", "Naval Tracker"],
+    "orbital-assets": ["orbital", "Orbital Satellite Intel"],
+    airspace: ["airspace", "Airspace Status"],
+    cyber: ["cyber", "Cyber Status"],
+    gnss: ["gnss", "GNSS Interference"],
+    aoi: ["aoi", "AOI Intelligence"],
+    "aviation-notam": ["notices", "Published Notices"],
+    "airspace-tfr": ["notices", "Published Notices"],
+    "naval-warnings": ["notices", "Published Notices"],
+    "military-exercises": ["notices", "Published Notices"],
+};
 
 const ALL_LAYER_DEFS = [
     ...['aviation-notam','airspace-tfr','naval-warnings','military-exercises'].map((id,i)=>({id,label:['Aviation NOTAM','Airspace / TFR','Naval Warnings','Military Exercise Areas'][i],description:'Published notices; coverage depends on approved sources',icon:'AREA',color:'#ff7820',uiOnly:true})),
@@ -841,7 +856,13 @@ function syncLayerItemState(item, id) {
     item.classList.toggle("is-locked", locked);
     item.classList.toggle("is-premium", !!def?.premium && !isStratOpsFeatureEnabled("access.public"));
     item.setAttribute("aria-disabled", locked ? "true" : "false");
+    item.setAttribute("aria-pressed", String(enabled));
     item.setAttribute("data-locked", locked ? "true" : "false");
+    const open = item.nextElementSibling;
+    if (open?.dataset.openLayerWidget) {
+        const feature = getStratOpsWidgetFeaturePath(open.dataset.openLayerWidget);
+        open.hidden = !enabled || locked || Boolean(feature && !isStratOpsFeatureEnabled(feature));
+    }
 
     const toggle = item.querySelector(".wz-layer-toggle, .wz-layer-section-toggle");
     if (toggle) {
@@ -958,7 +979,8 @@ function getLayerIconClass(layer) {
 }
 
 function renderLayerRow(layer) {
-    const row = cloneComponentTemplate("tpl-wz-layer-row");
+    const wrapper = cloneComponentTemplate("tpl-wz-layer-row");
+    const row = wrapper.querySelector(".wz-layer-item");
     const blocked = isTrackerBlockedLayer(layer.id);
     const locked = (layer.premium && !canUseLayer(layer.id)) || blocked;
     row.classList.toggle("is-on", Boolean(getEffectiveLayerState(layer.id)));
@@ -976,7 +998,13 @@ function renderLayerRow(layer) {
     if (!shouldShowLayerBadge(layer)) row.querySelector(".wz-layer-badge").remove();
     row.querySelector(".wz-layer-desc").textContent = layer.description || "";
     row.querySelector(".wz-layer-toggle").classList.toggle("is-locked", Boolean(locked));
-    return row;
+    const widget = LAYER_WIDGETS[layer.id];
+    if (widget) {
+        const open = wrapper.querySelector("[data-open-layer-widget]");
+        open.dataset.openLayerWidget = widget[0];
+        open.setAttribute("aria-label", `Open ${widget[1]} from ${layer.label}`);
+    }
+    return wrapper;
 }
 
 function getRenderedSections() {
@@ -1013,10 +1041,10 @@ function bindLayerItem(container, item) {
         const id = item.dataset.layer;
         if (__layerWarningPending) return;
         if (id === "aircraft" || id === "naval" || id === "orbital-assets") {
-            await requestLayerToggle(id);
+            const enabled = await requestLayerToggle(id);
             syncAllLayerItemStates(container);
             updateBulkToggleState(container);
-            return;
+            return enabled;
         }
         if (isTrackerBlockedLayer(id)) return;
         const currentlyEnabled = getEffectiveLayerState(id);
@@ -1050,7 +1078,7 @@ function bindLayerItem(container, item) {
                         dependencyState.missingLayers,
                         container
                     );
-                    return;
+                    return newVal;
                 }
             }
 
@@ -1085,13 +1113,24 @@ function bindLayerItem(container, item) {
         if (!newVal && isPremiumLayer(id) && !canUseLayer(id)) {
             openPremiumAccessFlow();
         }
+        return newVal;
     };
 
-    item.addEventListener("click", handleToggle);
+    const open = item.nextElementSibling;
+    const openFeature = () => {
+        if (open?.dataset.openLayerWidget && !open.hidden && getEffectiveLayerState(item.dataset.layer)) {
+            window.__showWarzoneWidget?.(open.dataset.openLayerWidget, { focus: true });
+        }
+    };
+    if (open?.dataset.openLayerWidget) open.addEventListener("click", openFeature);
+    const toggleFromControl = async () => {
+        if (await handleToggle()) openFeature();
+    };
+    item.addEventListener("click", toggleFromControl);
     item.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        void handleToggle();
+        void toggleFromControl();
     });
 }
 

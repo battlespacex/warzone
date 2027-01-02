@@ -3,7 +3,7 @@ import { groundPriority, readRenderPriority } from "./warzone-render-priority.js
 import { registerAnimationTask, unregisterAnimationTask } from "./warzone-animation-scheduler.js";
 import { classifyEventReplay } from "./warzone-event-replay-policy.js";
 import { CALIBRATION_PREVIEW_ANCHOR, replayPresentationPoint, replayPresentationAttitude } from "./warzone-replay-geography.js";
-import { createReplayOrientation } from './warzone-replay-orientation.js';
+import { applyReplayModelOrientation, createReplayOrientation } from './warzone-replay-orientation.js';
 import { strikeArcHeight, strikeArcDistance } from './warzone-strike-arc-profile.js';
 import { getAssetFocusController } from './warzone-asset-focus-controller.js';
 import { readEventLocation, isUnsafeLocationMethod } from '../../../apps/shared/event-location-policy.js';
@@ -780,6 +780,154 @@ export function createEventReplay(viewer, key, { cssScope = document.documentEle
     return renderer;
 }
 
+let stopIllustration;
+
+export function playGlobeIllustration(viewer, kind, onFinish = () => {}) {
+    const { camera, canvas, entities, scene } = viewer;
+    const style = readReplayStyle(kind);
+    const css = getComputedStyle(document.documentElement);
+    const read = name => parseFloat(css.getPropertyValue(`--warzone-replay-overlay-${name}`));
+    const duration = read('duration');
+    const impactDuration = read('impact-duration');
+    const impactSize = read('impact-size');
+    const impactOpacity = read('impact-opacity');
+    const impactWidth = read('impact-stroke');
+    const impactColor = Cesium.Color.fromCssColorString(css.getPropertyValue('--warzone-replay-overlay-impact-color').trim());
+    const material = createReplayTrailMaterial();
+    const trailColor = Cesium.Color.fromCssColorString(css.getPropertyValue('--warzone-replay-overlay-trail-color').trim());
+    material.color = trailColor.withAlpha(read('trail-opacity'));
+    material.tailFade = read('trail-tail-fade');
+    const impact = createImpactSurface(1).material;
+    const asset = REPLAY_MODELS[kind];
+    const label = entities.add({ show: false, label: {
+        text: 'SIMULATION · NO MAPPED PATH OR IMPACT',
+        font: style.labelFont, showBackground: true, pixelOffset: new Cesium.Cartesian2(0, 34),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+    } });
+    const actor = asset ? entities.add({ show: false, model: {
+        uri: `/assets/images/models/air/${asset}`,
+        scale: style.scale, minimumPixelSize: style['min-pixel-size'], maximumScale: style['scale-max'],
+    } }) : null;
+    const trail = entities.add({ show: false, polyline: {
+        width: read('trail-width'), arcType: Cesium.ArcType.NONE, material,
+    } });
+    const effect = entities.add({ show: false, plane: {
+        plane: new Cesium.Plane(Cesium.Cartesian3.UNIT_Z, 0),
+        material: impact,
+    } });
+    const task = 'event-replay:globe-illustration';
+    const screen = new Cesium.Cartesian2();
+    const ray = new Cesium.Ray();
+    const reverse = new Cesium.Cartesian3();
+    const basis = new Cesium.Matrix3();
+    const rotation = new Cesium.Quaternion();
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    let elapsed = 0, last, loadingSince, modelReady = false, stopped = false;
+    const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        unregisterAnimationTask(task);
+        for (const entity of [label, actor, trail, effect]) if (entity) entities.remove(entity);
+        scene.requestRender();
+        onFinish();
+    };
+    // Only viewport fractions enter this presentation. The rays place graphics in
+    // camera space and never intersect the globe or use the report's geometry.
+    const at = (x, y, depth) => {
+        screen.x = x * canvas.clientWidth;
+        screen.y = y * canvas.clientHeight;
+        camera.getPickRay(screen, ray);
+        return Cesium.Ray.getPoint(ray, depth / Cesium.Cartesian3.dot(ray.direction, camera.directionWC));
+    };
+    const sample = (t, depth) => at(0.36 + 0.28 * t, 0.46 - 0.06 * Math.sin(Math.PI * t), depth);
+    const back = () => Cesium.Cartesian3.negate(camera.directionWC, reverse);
+    const orient = (x, y, z) => {
+        Cesium.Matrix3.setColumn(basis, 0, x, basis);
+        Cesium.Matrix3.setColumn(basis, 1, y, basis);
+        Cesium.Matrix3.setColumn(basis, 2, z, basis);
+        return Cesium.Quaternion.fromRotationMatrix(basis, rotation);
+    };
+    const frame = now => {
+        if (!canvas.clientWidth || !canvas.clientHeight || scene.mode !== Cesium.SceneMode.SCENE3D) {
+            stop();
+            return false;
+        }
+        const depth = Math.max(camera.frustum.near * 4, Math.min(16000, camera.positionCartographic.height / 4));
+        label.position = at(0.5, 0.54, depth);
+        label.show = true;
+        if (actor && !reducedMotion && !modelReady) {
+            actor.position = sample(0, depth);
+            actor.show = true;
+            loadingSince ??= now;
+            const collection = scene.primitives;
+            for (let i = 0; i < collection.length; i++) {
+                const primitive = collection.get(i);
+                if (primitive.id === actor && primitive.ready) { modelReady = true; break; }
+            }
+            if (!modelReady && now - loadingSince < 5000) return true;
+        }
+        if (last !== undefined) elapsed += Math.min(100, Math.max(0, now - last));
+        last = now;
+        if (elapsed >= duration + impactDuration) { stop(); return false; }
+
+        const flight = Math.min(1, elapsed / duration);
+        const flying = flight < 1;
+        if (actor) actor.show = flying && modelReady && !reducedMotion;
+        trail.show = flying && flight > 0 && Boolean(asset) && !reducedMotion;
+        if (trail.show) {
+            const tail = Math.max(0, flight - 0.44);
+            const samples = Array.from({ length: 17 }, (_, i) => sample(tail + (flight - tail) * i / 16, depth));
+            trail.polyline.positions = samples;
+            if (actor.show) {
+                actor.position = samples[16];
+                const forward = Cesium.Cartesian3.normalize(Cesium.Cartesian3.subtract(samples[16], samples[15], new Cesium.Cartesian3()), new Cesium.Cartesian3());
+                const left = Cesium.Cartesian3.cross(back(), forward, new Cesium.Cartesian3());
+                actor.orientation = applyReplayModelOrientation(orient(forward, left, reverse), style, kind);
+            }
+        }
+        effect.show = !flying && !reducedMotion;
+        if (effect.show) {
+            const phase = (elapsed - duration) / impactDuration;
+            const x = asset ? 0.64 : 0.5;
+            const radius = Cesium.Cartesian3.distance(at(x + impactSize / canvas.clientWidth / 2, 0.46, depth), at(x, 0.46, depth));
+            effect.position = at(x, 0.46, depth);
+            effect.orientation = orient(camera.rightWC, camera.upWC, back());
+            effect.plane.dimensions = new Cesium.Cartesian2(radius * 2, radius * 2);
+            const fade = (1 - phase) * impactOpacity;
+            impact.setRing(0.18 + 0.82 * (1 - (1 - phase) ** 2), impactColor, fade, impactWidth, fade * 0.2);
+        }
+        return true;
+    };
+    registerAnimationTask(task, now => {
+        try { return frame(now); }
+        catch (error) {
+            stop();
+            console.warn('[replay] Globe illustration stopped:', error);
+            return false;
+        }
+    });
+    return stop;
+}
+
+function highlightIllustrationReportedArea(viewer, id) {
+    if (!id) return () => {};
+    const cards = Array.from(document.querySelectorAll('#warzone-hotspot-layer [data-cluster-id]'))
+        .filter(card => card.dataset.clusterId === id || card.__clusterItems?.some(event => String(event.id) === id));
+    for (const card of cards) card.classList.add('is-illustration-reported-area');
+    const marker = viewer.entities.getById(`${id}-fill`)?.billboard;
+    const originalColor = marker?.color;
+    const time = viewer.clock.currentTime;
+    if (marker?.show?.getValue(time)) {
+        const glow = getComputedStyle(document.documentElement).getPropertyValue('--color-teal-glow').trim();
+        marker.color = Cesium.Color.fromCssColorString(glow);
+    }
+    const highlightColor = marker?.color;
+    return () => {
+        for (const card of cards) card.classList.remove('is-illustration-reported-area');
+        if (marker && highlightColor !== originalColor && marker.color === highlightColor) marker.color = originalColor;
+    };
+}
+
 let historical, playbackNotice, replayReportCard;
 let playGeneration = 0, activeEventId = '';
 let unsubscribeAreaRegion, unsubscribeAreaPosition;
@@ -837,7 +985,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     if (event.clusterEvents?.length === 1) event = event.clusterEvents[0];
     const info = classifyEventReplay(event, Date.now(), { allowIncidentArea: true });
     const animationKind = info.animationKind;
-    if (!info.eligible || (compact && !animationKind)) { controls.delete(host); return; }
+    if (!info.eligible || (compact && !animationKind && !info.illustrationKind)) { controls.delete(host); return; }
     const geography = readEventLocation(event);
     const level = getLocationLevel(geography);
     const bounds = !info.available && !isUnsafeLocationMethod(geography.method) ? getReportedAreaBounds(geography) : null;
@@ -849,8 +997,8 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     const canShowArea = () => Boolean((info.available || region) &&
         isWithinReplayRegion(info.impact || replayRegionCenter(region), getActiveRegion()));
     const canPlay = () => Boolean(info.available && animationKind && canShowArea());
-    const canVisualize = canPlay();
-    const canReportArea = !compact && canShowArea();
+    const canVisualize = canPlay() || Boolean(info.illustrationKind);
+    const canReportArea = !compact && (canShowArea() || Boolean(info.illustrationKind && info.reportedLocationLabel));
     if (!canVisualize && !canReportArea) { controls.delete(host); return null; }
     const row = document.createElement('div'); row.className = 'wz-event-replay';
     host.hidden = false;
@@ -864,7 +1012,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     icon.className = 'stratops-ico-next-1';
     icon.setAttribute('aria-hidden', 'true');
     button.append(icon);
-    if (!compact) button.append(document.createTextNode('Play'));
+    if (!compact) button.append(document.createTextNode(info.illustrationKind ? 'Play illustration' : 'Play'));
     status.hidden = compact;
 
     if (compact) { row.addEventListener('click', e => e.stopPropagation()); row.addEventListener('keydown', e => e.stopPropagation()); }
@@ -885,6 +1033,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
             return;
         }
         playGeneration++;
+        stopIllustration?.();
         historical ||= createEventReplay(viewer, 'reported-area');
         const radius = reportedAreaRadius(geography, level, region?.bounds, readReplayStyle('neutral').areaRadius);
         historical.load('neutral', info.impact, {
@@ -913,6 +1062,17 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         const viewer = window.__warzoneViewer;
         if (!viewer || activeEventId) return;
         const warn = message => { status.hidden = false; status.textContent = message; };
+        if (info.illustrationKind) {
+            const kind = info.illustrationKind === "kamikaze" ? "drone" : info.illustrationKind;
+            stopIllustration?.();
+            const clearHighlight = highlightIllustrationReportedArea(viewer, info.id);
+            warn('Simulation only. The report does not establish a flight path or impact location.');
+            stopIllustration = playGlobeIllustration(viewer, kind, () => {
+                clearHighlight();
+                stopIllustration = null;
+            });
+            return;
+        }
         if (viewer.trackedEntity || isRegionTransitionInFlight() || getAssetFocusController().getState().assetId) {
             warn('Finish the current camera focus or region transition to start playback.');
             return;
@@ -926,6 +1086,7 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
         }
         const kind = animationKind === 'kamikaze' ? 'drone' : animationKind === 'airstrike' ? 'neutral' : animationKind;
         const illustrationModel = animationKind === 'drone' ? 'Drone-MQ9.glb' : REPLAY_MODELS[kind] || null;
+        stopIllustration?.();
         const generation = ++playGeneration;
         historical ||= createEventReplay(viewer, 'historical');
         historical.load(kind, point, { effect: 'illustrative-impact', managed: true, illustrationModel });
@@ -991,5 +1152,9 @@ export function mountEventReplayAction(host, event, { compact = false } = {}) {
     host.append(row); controls.set(host, row);
     return row;
 }
-globalThis.window?.addEventListener?.('pagehide', () => { playGeneration++; if (activeEventId) finishHistoricalReplay(activeEventId); historical?.dispose(); historical = null; });
-globalThis.document?.addEventListener?.('keydown', event => { if (event.key === 'Escape' && activeEventId) { event.preventDefault(); playGeneration++; finishHistoricalReplay(activeEventId); } });
+globalThis.window?.addEventListener?.('pagehide', () => { stopIllustration?.(); playGeneration++; if (activeEventId) finishHistoricalReplay(activeEventId); historical?.dispose(); historical = null; });
+globalThis.document?.addEventListener?.('keydown', event => {
+    if (event.key !== 'Escape') return;
+    stopIllustration?.();
+    if (activeEventId) { event.preventDefault(); playGeneration++; finishHistoricalReplay(activeEventId); }
+});

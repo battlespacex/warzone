@@ -46,6 +46,11 @@
     text-align: left;
 }
 
+.wzhs.is-illustration-reported-area .wzhs__top {
+    outline: 2px solid var(--color-teal-glow);
+    outline-offset: -2px;
+}
+
 .wzhs__title {
     display: flex;
     gap: var(--wz-size-10);
@@ -577,6 +582,7 @@
         transform: scale(1);
         opacity: calc(var(--hotspot-pulse-opacity) * var(--wzhs-pulse-opacity));
     }
+
     to {
         transform: scale(calc(1 + var(--wzhs-pulse-scale)));
         opacity: 0;
@@ -1462,7 +1468,8 @@
     align-items: center;
 }
 
-.wz-event-popup__action, .wz-event-popup__source {
+.wz-event-popup__action,
+.wz-event-popup__source {
 
     display: inline-flex;
     align-items: center;
@@ -3066,6 +3073,25 @@ body.is-map-layers-open .wz-map-layers-pane {
     user-select: none;
 }
 
+.wz-layer-row {
+    display: flex;
+    align-items: center;
+    gap: var(--wz-size-10);
+}
+
+.wz-layer-row .wz-layer-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.wz-layer-row [data-open-layer-widget][hidden] {
+    display: none;
+}
+
+.wz-layer-row [data-open-layer-widget]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
 
 .wz-layer-copy {
     display: flex;
@@ -4729,7 +4755,7 @@ body.is-app-active #wz-intro-modal[data-account-only] .wz-modal-inner {
     max-height: var(--wz-widget-height);
 }
 
-.warzone-widget.warzone-panel--floating > .panel-container {
+.warzone-widget.warzone-panel--floating>.panel-container {
     min-height: 0;
     min-width: 0;
 }
@@ -4890,6 +4916,7 @@ UNUSED CANDIDATE END */
     gap: var(--wz-size-10);
     display: flex;
     flex-direction: column;
+    padding: var(--wz-size-15);
 }
 
 .escalation-meter {
@@ -4906,7 +4933,7 @@ UNUSED CANDIDATE END */
     flex: 0 0 auto;
     height: var(--wz-size-30);
     width: var(--wz-size-30);
-    font-size: var(--icon-lg);
+    font-size: var(--icon-xl);
     color: var(--color-magenta-glow);
 }
 
@@ -4914,26 +4941,38 @@ UNUSED CANDIDATE END */
     color: var(--criticality-level-lo-cl);
 }
 
-.escalation-meter:is([data-assessment="unavailable"], [data-assessment="limited"], [data-assessment="loading"], [data-assessment="partial"], [data-assessment="stale"]) .static-icon {
+/* .escalation-meter:is([data-assessment="unavailable"], [data-assessment="limited"], [data-assessment="loading"], [data-assessment="partial"], [data-assessment="stale"]) .static-icon {
     color: var(--color-text);
-}
+} */
 
 .escalation-status {
     min-inline-size: 0;
 }
 
-.escalation-status :is(h3, p) {
+.escalation-status :is(h3) {
     margin: 0;
     overflow-wrap: anywhere;
+    letter-spacing: var(--wz-size-2);
 }
 
-#escalation-label {
-    color: var(--color-text);
-    font-size: var(--wz-supporting-text-size);
+.escalation-status small {
+    font-size: var(--text-xs);
+    color: var(--color-text-dim);
+    line-height: 1.35;
+    text-transform: uppercase;
+    display: block;
+    margin-top: var(--wz-size-5);
 }
 
-.escalation-list {
+.escalation-list.wz-list-view {
     margin: 0;
+    gap: var(--wz-size-5);
+}
+
+.escalation-list li {
+    clip-path: var(--clippath-shape-3);
+    background: var(--color-bg-row);
+    padding: var(--wz-size-10) var(--wz-size-10) var(--wz-size-7);
 }
 
 /* #endregion =========== */
@@ -5121,11 +5160,10 @@ body[data-desktop-workspace] .wzhs--open {
     --wz-cluster-card-left: calc(var(--wzhs-anchor-x, 0px) - 50%);
     --wz-cluster-card-top: calc(var(--wzhs-anchor-y, 0px) - 50%);
     translate:
-        calc(clamp(var(--wz-desktop-left), var(--wz-cluster-card-left), var(--wz-desktop-right) - 100%) - var(--wz-cluster-card-left))
-        calc(clamp(var(--wz-desktop-top), var(--wz-cluster-card-top), var(--wz-desktop-bottom) - 100%) - var(--wz-cluster-card-top));
+        calc(clamp(var(--wz-desktop-left), var(--wz-cluster-card-left), var(--wz-desktop-right) - 100%) - var(--wz-cluster-card-left)) calc(clamp(var(--wz-desktop-top), var(--wz-cluster-card-top), var(--wz-desktop-bottom) - 100%) - var(--wz-cluster-card-top));
 }
 
-body[data-desktop-workspace] :is(.wz-military-base, .wz-gnss-detail, .wz-replay-report-context, .wz-reported-area-widget, .wz-satellite-hover-preview) > :is(.wz-widget-milbase, .panel-container) {
+body[data-desktop-workspace] :is(.wz-military-base, .wz-gnss-detail, .wz-replay-report-context, .wz-reported-area-widget, .wz-satellite-hover-preview)> :is(.wz-widget-milbase, .panel-container) {
     max-height: min(var(--wz-desktop-panel-room), var(--wz-popup-available-height));
 }
 
@@ -7805,7 +7843,7 @@ body:not(.is-authenticated):not(.is-public-access) [data-dock-proxy="naval"] .st
     transition: opacity 160ms ease;
 }
 
-:is(.wz-military-base, .wz-gnss-detail) > .wz-widget-milbase {
+:is(.wz-military-base, .wz-gnss-detail)>.wz-widget-milbase {
     min-height: 0;
     max-height: inherit;
 }
@@ -8369,6 +8407,8 @@ body:not(.is-operational-report-open) .warzone-view {
 }
 
 #warzone-notice-panel {
+    right: var(--wz-notice-panel-inline-inset);
+    top: var(--wz-notice-panel-top);
     max-width: min(var(--wz-widget-max-width), var(--wz-widget-width-limit, var(--wz-widget-max-width)));
     max-height: min(var(--wz-notice-panel-max-height), var(--wz-desktop-panel-room, var(--wz-widget-max-height)), var(--wz-position-height-limit, var(--wz-widget-max-height)));
 }
@@ -8395,7 +8435,7 @@ body:not(.is-operational-report-open) .warzone-view {
     gap: var(--wz-size-10);
 }
 
-#warzone-notice-popup .wz-notice-actions > button {
+#warzone-notice-popup .wz-notice-actions>button {
     width: 100%;
     min-width: 0 !important;
     max-width: none;
@@ -8870,30 +8910,99 @@ body:not(.is-operational-report-open) .warzone-view {
 .wz-orbital-hover-card__note {
     /* Disclaimer */
 }
+
 /* Stack roles for shared map and dialog presentations. */
-.warzone-panel--floating[data-widget-id="counter"] { --widget-stack-z: var(--z-widget-theater-intelligence); }
-.warzone-panel--floating[data-widget-id="airspace"] { --widget-stack-z: var(--z-widget-airspace); }
-.warzone-panel--floating[data-widget-id="feed"] { --widget-stack-z: var(--z-widget-intel-wire); }
-.warzone-panel--floating[data-widget-id="escalation"] { --widget-stack-z: var(--z-widget-escalation); }
-.warzone-panel--floating[data-widget-id="cyber"] { --widget-stack-z: var(--z-widget-cyber); }
-.warzone-panel--floating[data-widget-id="aircraft"] { --widget-stack-z: var(--z-widget-air-tracker); }
-.warzone-panel--floating[data-widget-id="naval"] { --widget-stack-z: var(--z-widget-naval-tracker); }
-.warzone-panel--floating[data-widget-id="orbital"] { --widget-stack-z: var(--z-widget-orbital-intel); }
-.wzhs-radius { z-index: calc(var(--radius-stack-z, var(--warzone-hotspot-radius-z-base)) - var(--wz-stack-index, 0)); }
-.wzhs-satellite-observation { z-index: calc(var(--warzone-satellite-observation-z-base) - var(--wz-stack-index, 0)); }
-.wzhs-satellite-observation::before { z-index: var(--layer-satellite-observation-ring-z); }
-.wzhs-cluster-label { z-index: calc(var(--warzone-hotspot-label-z-base) - var(--wz-stack-index, 0)); }
-.wzhs-cluster-label--number { z-index: calc(var(--layer-cluster-number-z) - var(--wz-stack-index, 0)); }
-.wzhs { z-index: calc(var(--layer-hotspot-card-z) - var(--wz-stack-index, 0)); }
-.wz-replay-report-context { z-index: var(--z-popup-replay-context); }
-.wz-reported-area-widget { z-index: var(--z-popup-reported-area); }
-.wz-event-popup[data-stack-kind="cluster"] { --event-popup-stack-z: var(--z-popup-event-cluster); }
-.wz-event-popup[data-stack-kind="cyber"] { --event-popup-stack-z: var(--z-popup-cyber); }
-.wz-satellite-imagery-viewer[data-stack-kind="focus"] { z-index: var(--z-popup-satellite-focus); }
-.wz-orbital-focus-card { z-index: var(--z-popup-orbital-focus); }
-.wz-naval-focus-panel { z-index: var(--z-popup-naval); }
-.wz-naval-country__menu { z-index: var(--z-menu-naval-country); }
-#warzone-notice-panel { z-index: var(--z-panel-notices); }
+.warzone-panel--floating[data-widget-id="counter"] {
+    --widget-stack-z: var(--z-widget-theater-intelligence);
+}
+
+.warzone-panel--floating[data-widget-id="airspace"] {
+    --widget-stack-z: var(--z-widget-airspace);
+}
+
+.warzone-panel--floating[data-widget-id="feed"] {
+    --widget-stack-z: var(--z-widget-intel-wire);
+}
+
+.warzone-panel--floating[data-widget-id="escalation"] {
+    --widget-stack-z: var(--z-widget-escalation);
+}
+
+.warzone-panel--floating[data-widget-id="cyber"] {
+    --widget-stack-z: var(--z-widget-cyber);
+}
+
+.warzone-panel--floating[data-widget-id="aircraft"] {
+    --widget-stack-z: var(--z-widget-air-tracker);
+}
+
+.warzone-panel--floating[data-widget-id="naval"] {
+    --widget-stack-z: var(--z-widget-naval-tracker);
+}
+
+.warzone-panel--floating[data-widget-id="orbital"] {
+    --widget-stack-z: var(--z-widget-orbital-intel);
+}
+
+.wzhs-radius {
+    z-index: calc(var(--radius-stack-z, var(--warzone-hotspot-radius-z-base)) - var(--wz-stack-index, 0));
+}
+
+.wzhs-satellite-observation {
+    z-index: calc(var(--warzone-satellite-observation-z-base) - var(--wz-stack-index, 0));
+}
+
+.wzhs-satellite-observation::before {
+    z-index: var(--layer-satellite-observation-ring-z);
+}
+
+.wzhs-cluster-label {
+    z-index: calc(var(--warzone-hotspot-label-z-base) - var(--wz-stack-index, 0));
+}
+
+.wzhs-cluster-label--number {
+    z-index: calc(var(--layer-cluster-number-z) - var(--wz-stack-index, 0));
+}
+
+.wzhs {
+    z-index: calc(var(--layer-hotspot-card-z) - var(--wz-stack-index, 0));
+}
+
+.wz-replay-report-context {
+    z-index: var(--z-popup-replay-context);
+}
+
+.wz-reported-area-widget {
+    z-index: var(--z-popup-reported-area);
+}
+
+.wz-event-popup[data-stack-kind="cluster"] {
+    --event-popup-stack-z: var(--z-popup-event-cluster);
+}
+
+.wz-event-popup[data-stack-kind="cyber"] {
+    --event-popup-stack-z: var(--z-popup-cyber);
+}
+
+.wz-satellite-imagery-viewer[data-stack-kind="focus"] {
+    z-index: var(--z-popup-satellite-focus);
+}
+
+.wz-orbital-focus-card {
+    z-index: var(--z-popup-orbital-focus);
+}
+
+.wz-naval-focus-panel {
+    z-index: var(--z-popup-naval);
+}
+
+.wz-naval-country__menu {
+    z-index: var(--z-menu-naval-country);
+}
+
+#warzone-notice-panel {
+    z-index: var(--z-panel-notices);
+}
 
 .warzone-ui-layer :is(.warzone-panel, #warzone-notice-panel).wz-widget--front {
     z-index: var(--z-widget-front);
@@ -8918,21 +9027,57 @@ body:not(.is-operational-report-open) .warzone-view {
 }
 
 .wz-orbital-widget__layer-off {
-    margin: var(--wz-widget-manager-gap);
+    margin: var(--wz-dock-status-gap);
 }
 
-#wz-orbital-panel:not(:empty) + .wz-orbital-widget__layer-off {
+#wz-orbital-panel:not(:empty)+.wz-orbital-widget__layer-off {
     display: none;
 }
-#wz-intro-modal { --modal-stack-z: var(--z-modal-entry); }
-#wz-login-modal { --modal-stack-z: var(--z-modal-authentication); }
-#wz-region-modal { --modal-stack-z: var(--z-modal-region); }
-#wz-mobile-warning-modal { --modal-stack-z: var(--z-modal-mobile-warning); }
-#wz-support-return-modal { --modal-stack-z: var(--z-modal-support-return); }
-#wz-focus-warning-modal { --modal-stack-z: var(--z-modal-focus-warning); }
-#wz-layer-warning-modal { --modal-stack-z: var(--z-modal-layer-warning); }
-#wz-layer-dependency-warning-modal { --modal-stack-z: var(--z-modal-layer-dependency); }
-#wz-region-outside-prompt { --modal-stack-z: var(--z-modal-region-warning); }
-#wz-performance-warning-modal { --modal-stack-z: var(--z-modal-performance-warning); }
-#wz-pricing-modal { --modal-stack-z: var(--z-modal-pricing); }
-#wz-donate-modal { --modal-stack-z: var(--z-modal-support); }
+
+#wz-intro-modal {
+    --modal-stack-z: var(--z-modal-entry);
+}
+
+#wz-login-modal {
+    --modal-stack-z: var(--z-modal-authentication);
+}
+
+#wz-region-modal {
+    --modal-stack-z: var(--z-modal-region);
+}
+
+#wz-mobile-warning-modal {
+    --modal-stack-z: var(--z-modal-mobile-warning);
+}
+
+#wz-support-return-modal {
+    --modal-stack-z: var(--z-modal-support-return);
+}
+
+#wz-focus-warning-modal {
+    --modal-stack-z: var(--z-modal-focus-warning);
+}
+
+#wz-layer-warning-modal {
+    --modal-stack-z: var(--z-modal-layer-warning);
+}
+
+#wz-layer-dependency-warning-modal {
+    --modal-stack-z: var(--z-modal-layer-dependency);
+}
+
+#wz-region-outside-prompt {
+    --modal-stack-z: var(--z-modal-region-warning);
+}
+
+#wz-performance-warning-modal {
+    --modal-stack-z: var(--z-modal-performance-warning);
+}
+
+#wz-pricing-modal {
+    --modal-stack-z: var(--z-modal-pricing);
+}
+
+#wz-donate-modal {
+    --modal-stack-z: var(--z-modal-support);
+}

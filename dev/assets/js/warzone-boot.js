@@ -7,7 +7,7 @@ import {
 } from "./stratops-feature-config.js";
 import { isLayerEnabled, onLayerChange, restoreLayerStateForStartup } from "./warzone-layers.js";
 import { widgetPresentation } from "./warzone-widget-presentation.js";
-import { bindWidgetManager, containDialogTab } from "./warzone-widget-manager.js";
+import { bindWidgetControls, containDialogTab, focusWidgetTrigger } from "./warzone-widget-controls.js";
 
 let __siteLoaderHideTimer = 0;
 let __siteLoaderHardStopTimer = 0;
@@ -289,7 +289,7 @@ if (!isPosterGeneratorPage) {
                 if (event.key !== "Escape" || !isMapLayersOpen() || !pane.contains(document.activeElement)) return;
                 event.preventDefault();
                 widgetPresentation.set("layers", "closed");
-                returnFocus();
+                returnFocus("layers");
             });
             const globeEl = document.getElementById("warzone-globe");
             if (globeEl && typeof ResizeObserver === "function") {
@@ -1037,11 +1037,15 @@ if (!isPosterGeneratorPage) {
             });
         }
         window.__syncWarzoneDock = syncWidgetChrome;
-        window.__showWarzoneWidget = (id) => isWidgetAvailable(id) && widgetPresentation.set(id, "expanded");
+        window.__showWarzoneWidget = (id, options) => {
+            if (!isWidgetFeatureEnabled(id) || !widgetPresentation.set(id, "expanded", options)) return false;
+            if (id === "notices") document.dispatchEvent(new Event("wz:notice-widget-request"));
+            return true;
+        };
         document.documentElement.classList.add("wz-no-transitions");
         applyStratOpsFeatureVisibility();
         restoreLayerStateForStartup();
-        const returnFocus = bindWidgetManager({ presentation: widgetPresentation, isAvailable: isWidgetAvailable, isLayerEnabled, onLayerChange });
+        bindWidgetControls({ presentation: widgetPresentation, isAvailable: isWidgetFeatureEnabled, isLayerEnabled, onLayerChange });
         let phoneDock = widgetPresentation.isMobile();
         widgetPresentation.bindWorkspace(() => {
             const isPhone = widgetPresentation.isMobile();
@@ -1053,9 +1057,9 @@ if (!isPosterGeneratorPage) {
         });
         document.querySelectorAll(".warzone-widget[data-widget-id]").forEach((widget) => {
             const id = widget.dataset.widgetId;
-            widgetPresentation.register(id, widget, { blocked: () => !isWidgetFeatureEnabled(id), returnFocus });
+            widgetPresentation.register(id, widget, { blocked: () => !isWidgetFeatureEnabled(id), returnFocus: focusWidgetTrigger });
         });
-        bindMapLayersPane(returnFocus);
+        bindMapLayersPane(focusWidgetTrigger);
         widgetPresentation.subscribe(syncWidgetChrome);
         widgetPresentation.subscribeVisibility(syncWidgetChrome);
         syncWidgetChrome();

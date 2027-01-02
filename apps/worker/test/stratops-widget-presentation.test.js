@@ -7,7 +7,7 @@ import { createComponentDocument } from "./component-template-fixture.js";
 
 const read = name => readFileSync(new URL(`../../../dev/${name}`, import.meta.url), "utf8");
 const essential = read("assets/js/essential.js");
-const managerSource = read("assets/js/warzone-widget-manager.js");
+const controlsSource = read("assets/js/warzone-widget-controls.js");
 const navigation = read("partials/nav.html");
 const widgets = read("partials/widgets.html");
 
@@ -63,10 +63,9 @@ test("the first compact layout starts with closed widgets and resize preserves e
     assert.equal(create().get("aircraft"), "expanded");
 });
 
-test("the manager exposes all shared widgets, independent layers, and focus actions for hidden trackers", () => {
+test("widget dock restores shared widgets and preserves independently enabled layers without a manager", () => {
     const document = createComponentDocument(navigation + widgets);
-    const nav = document.body.querySelector(".wz-widget-manager");
-    const trigger = nav.querySelector("[data-widget-manager-toggle]");
+    assert.equal(document.body.querySelector(".wz-widget-manager"), null);
     const focus = document.body.querySelector(".wz-widget-focus-status");
     const minimizedDock = document.body.querySelector(".wz-mobile-minimized-dock");
     const mobileUnfocus = document.body.querySelector("[data-mobile-unfocus]");
@@ -80,15 +79,12 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     document.querySelectorAll = selector => document.body.querySelectorAll(selector);
     document.addEventListener = (type, listener) => events.set(type, listener);
     document.dispatchEvent = event => seen.push(event);
-    document.activeElement = trigger;
-    trigger.focus = () => { document.activeElement = trigger; };
     const context = vm.createContext({ document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
-    vm.runInContext(managerSource.replaceAll("export function", "function"), context);
-    const returnFocus = context.bindWidgetManager({
+    vm.runInContext(controlsSource.replaceAll("export function", "function"), context);
+    context.bindWidgetControls({
         presentation: store, isAvailable: () => true, isLayerEnabled: id => layers.has(id),
         onLayerChange: listener => layerListeners.add(listener),
     });
-    assert.equal(nav.querySelectorAll("[data-manage-widget]").length, 12);
     assert.equal(minimizedDock.hidden, true);
     const panel = document.querySelector('[data-widget-id="aircraft"]');
     const naval = document.querySelector('[data-widget-id="naval"]');
@@ -98,8 +94,8 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     list.scrollTop = 123;
     panel.focus = () => { document.activeElement = panel; };
     naval.focus = () => { document.activeElement = naval; };
-    store.register("aircraft", panel, { returnFocus });
-    store.register("naval", naval, { returnFocus });
+    store.register("aircraft", panel);
+    store.register("naval", naval);
     store.set("aircraft", "expanded");
     store.set("naval", "expanded");
     assert.equal(naval.classList.contains("wz-widget--front"), true);
@@ -140,12 +136,8 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     layers.delete("aircraft");
     for (const listener of layerListeners) listener();
     assert.equal(store.get("aircraft"), "closed");
-    assert.equal(nav.querySelector('[data-managed-layer="aircraft"] [data-managed-layer-state]').textContent, "Off");
-    assert.equal(nav.querySelector('[data-managed-layer="aviation-notam"] [data-managed-layer-state]').textContent, "On");
     assert.equal(document.querySelector(".wz-widget-aoi-status").hidden, false);
-    nav.listeners.get("click")({ target: nav.querySelector("[data-widget-minimize-all]") });
-    assert.equal(store.get("naval"), "minimized");
-    assert.equal(store.get("aircraft"), "closed");
+    assert.equal(store.get("naval"), "expanded");
     assert.equal(layers.has("aoi"), true);
     store.set("naval", "closed");
     for (const icon of minimizedDock.querySelectorAll("[data-minimized-widget]")) {
@@ -159,6 +151,99 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     }
     assert.equal(minimizedDock.hidden, true);
     assert.equal(layers.has("aviation-notam"), true);
+});
+
+test("each Map Layers feature opens on explicit activation and can reopen independently", async () => {
+    const source = read("assets/js/warzone-layers.js");
+    const template = createComponentDocument(read("partials/component-templates.html"));
+    const rowTemplate = template.getElementById("tpl-wz-layer-row").content;
+    assert.ok(rowTemplate.querySelector("[data-open-layer-widget]"));
+    assert.equal(rowTemplate.querySelector("[data-layer]").querySelector("[data-open-layer-widget]"), null);
+    const enabled = new Set();
+    const presentation = createWidgetPresentation({ getStorage: () => storage() });
+    const opens = [];
+    let trackerApproved = false;
+    const setLayer = (id, on) => {
+        if (on) enabled.add(id);
+        else enabled.delete(id);
+        return on;
+    };
+    const context = vm.createContext({
+        __layerWarningPending: false, isTrackerBlockedLayer: () => false,
+        getEffectiveLayerState: id => enabled.has(id), setLayer,
+        requestLayerToggle: async id => trackerApproved && setLayer(id, !enabled.has(id)),
+        DERIVED_LAYER_DEPENDENCY_IDS: new Set(),
+        buildSingleToggleState: () => ({}), getTrackerIncompatibleActiveLayerIds: () => [],
+        shouldWarnForLayerTransition: () => false,
+        updateBulkToggleState() {}, isPremiumLayer: () => false,
+        syncLayerItemState: (item, id) => { item.nextElementSibling.hidden = !enabled.has(id); },
+        syncAllLayerItemStates: item => { item.nextElementSibling.hidden = !enabled.has(item.dataset.layer); },
+        window: { __showWarzoneWidget: (id, options) => {
+            assert.equal(options.focus, true);
+            opens.push(id);
+            presentation.set(id, "expanded");
+        } },
+    });
+    vm.runInContext(source.slice(source.indexOf("const LAYER_WIDGETS ="), source.indexOf("const ALL_LAYER_DEFS =")), context);
+    installFunctions(context, source, ["bindLayerItem"]);
+    const mappings = vm.runInContext("LAYER_WIDGETS", context);
+    assert.deepEqual(Object.keys(mappings), [
+        "aircraft", "naval", "orbital-assets", "airspace", "cyber", "gnss", "aoi",
+        "aviation-notam", "airspace-tfr", "naval-warnings", "military-exercises",
+    ]);
+    for (const [layer, [widget]] of Object.entries(mappings)) {
+        presentation.set(widget, "closed");
+        const button = {
+            hidden: true, dataset: { openLayerWidget: widget }, listeners: new Map(),
+            addEventListener(type, fn) { this.listeners.set(type, fn); },
+        };
+        const item = {
+            dataset: { layer }, nextElementSibling: button, listeners: new Map(),
+            addEventListener(type, fn) { this.listeners.set(type, fn); },
+        };
+        context.bindLayerItem(item, item);
+        if (layer === "aircraft") {
+            await item.listeners.get("click")();
+            assert.equal(presentation.get(widget), "closed", "cancelled activation keeps its widget closed");
+            assert.ok(!enabled.has(layer));
+            trackerApproved = true;
+        }
+        await item.listeners.get("click")();
+        assert.equal(presentation.get(widget), "expanded", layer);
+        presentation.set(widget, "closed");
+        assert.ok(enabled.has(layer));
+        button.listeners.get("click")();
+        assert.equal(presentation.get(widget), "expanded", layer);
+        presentation.set(widget, "minimized");
+        await item.listeners.get("click")();
+        assert.equal(presentation.get(widget), "minimized", layer);
+        assert.ok(!enabled.has(layer));
+        button.listeners.get("click")();
+        assert.equal(presentation.get(widget), "minimized", layer);
+    }
+    assert.equal(opens.length, Object.keys(mappings).length * 2);
+});
+
+test("registered widgets retain dismissal through visibility renders and reopen through the shared controller", () => {
+    const document = createComponentDocument(widgets);
+    const presentation = createWidgetPresentation();
+    const ids = document.body.querySelectorAll("[data-widget-id]").map(panel => panel.dataset.widgetId);
+    assert.deepEqual(new Set(ids), new Set([
+        "layers", "counter", "escalation", "aircraft", "naval", "orbital", "airspace", "cyber", "gnss", "aoi", "feed",
+    ]));
+    for (const id of [...ids, "notices"]) {
+        const panel = document.body.querySelector(`[data-widget-id="${id}"]`) || document.createElement("aside");
+        presentation.register(id, panel);
+        presentation.set(id, "expanded");
+        assert.equal(panel.inert, false, id);
+        presentation.set(id, "closed");
+        presentation.render(id);
+        presentation.reflowPositions();
+        assert.equal(panel.inert, true, id);
+        assert.equal(presentation.get(id), "closed", id);
+        presentation.set(id, "expanded");
+        assert.equal(panel.inert, false, id);
+    }
 });
 
 test("AOI results complete while the widget stays dismissed and the drawing remains available", async () => {

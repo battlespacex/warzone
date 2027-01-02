@@ -426,9 +426,8 @@
     --wz-dock-icon-size: var(--icon-xl);
     --wz-dock-gap: var(--wz-size-20);
     --wz-dock-tooltip-width: calc(120px * var(--wz-ui-scale));
-    --wz-widget-manager-width: calc(360px * var(--wz-ui-scale));
-    --wz-widget-manager-height: 60dvh;
-    --wz-widget-manager-gap: calc(7.5px * var(--wz-ui-scale));
+    --wz-dock-status-width: calc(360px * var(--wz-ui-scale));
+    --wz-dock-status-gap: calc(7.5px * var(--wz-ui-scale));
 }
 
 /* #endregion =========== */
@@ -578,6 +577,16 @@
     --warzone-replay-demo-trail-length: 1;
     --warzone-replay-demo-label-suffix: DEMO;
     --warzone-replay-demo-trail-opacity: 0.85;
+    --warzone-replay-overlay-duration: 6500ms;
+    --warzone-replay-overlay-trail-color: var(--color-red-glow);
+    --warzone-replay-overlay-trail-width: 3px;
+    --warzone-replay-overlay-trail-opacity: 0.85;
+    --warzone-replay-overlay-trail-tail-fade: 0.92;
+    --warzone-replay-overlay-impact-duration: 3000ms;
+    --warzone-replay-overlay-impact-color: var(--color-red-glow);
+    --warzone-replay-overlay-impact-size: 84px;
+    --warzone-replay-overlay-impact-opacity: 0.75;
+    --warzone-replay-overlay-impact-stroke: 2px;
     --warzone-replay-demo-flight-ms: 7000;
     --warzone-replay-demo-hold-ms: 5000;
     --warzone-replay-demo-fade-ms: 750;
@@ -2712,6 +2721,8 @@
     --wz-notice-show-radius: 0;
     /* 1 opts into approximate source radius circles. */
     --wz-notice-panel-width: var(--wz-widget-pane-width);
+    --wz-notice-panel-inline-inset: 16px;
+    --wz-notice-panel-top: 100px;
     --wz-notice-popup-width: var(--wz-popup-standard-width);
     --wz-notice-panel-max-height: min(var(--wz-widget-standard-height), var(--wz-widget-max-height));
     --wz-cyber-icon-size: calc(18px * var(--wz-ui-scale));
@@ -2960,7 +2971,6 @@
     --z-map-orientation-control: 210; /* Map orientation control */
     --z-map-orientation-control-raised: 220; /* Map orientation control raised */
     --z-notification-alert: 420; /* Notification alert */
-    --z-siren-stack: 430; /* Siren stack */
 
     /* 08. APPLICATION WIDGETS | CSS 500-699 */
     --z-widget-floating: 500; /* Widget floating */
@@ -2986,6 +2996,7 @@
     --z-overlay-dev-inspection: 640; /* Overlay dev inspection */
     --z-dev-tuner-readout: 650; /* Developer measurement readout */
     --z-dev-tuner-overlay: 660; /* Developer measurement overlay */
+    --z-siren-stack: 690; /* Keep automatic alerts above active and dragged widgets. */
 
     /* 09. APP NAVIGATION | above widget containers, below details */
     --z-navigation-header: 700;

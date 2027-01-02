@@ -20,6 +20,10 @@ function correction(kind){
 export function createReplayOrientation(position,attitude,offsets,kind){
     // Cesium HPR's zero heading points +X east; geographic bearings start north.
     const path=Cesium.Transforms.headingPitchRollQuaternion(position,new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(attitude.heading-90),Cesium.Math.toRadians(attitude.pitch),0));
+    return applyReplayModelOrientation(path, offsets, kind);
+}
+
+export function applyReplayModelOrientation(path, offsets, kind) {
     const visual=Cesium.Quaternion.fromHeadingPitchRoll(new Cesium.HeadingPitchRoll(...['heading','pitch','roll'].map(k=>Cesium.Math.toRadians(offsets[k] || 0))));
     return Cesium.Quaternion.multiply(Cesium.Quaternion.multiply(path,visual,new Cesium.Quaternion()),correction(kind),new Cesium.Quaternion());
 }

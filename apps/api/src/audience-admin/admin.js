@@ -957,6 +957,169 @@ function renderSourceSummary(data) {
     renderSourceRows();
 }
 
+let xNews;
+let xEditing;
+let xSettingsRevision;
+let xSettingsDirty = false;
+let xLoading = false;
+const xDate = at => at ? new Date(at).toLocaleString() : "—";
+const xCosts = micros => (micros / 1_000_000).toFixed(3);
+
+async function xRequest(action, data = {}) {
+    const response = await fetch("x-news", {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...data }),
+    });
+    const body = response.headers.get("Content-Type")?.includes("application/json") ? await response.json() : null;
+    if (response.ok) return body;
+    throw new Error({
+        x_revision_changed: "X source settings changed. Refresh before saving.",
+        x_active_limit: "Disable an active source before activating another. The limit is six.",
+        x_duplicate_handle: "That X username is already registered.",
+        x_invalid_configuration: "Check the source fields and use an interval from 5 to 1,440 minutes.",
+        x_source_missing: "This source was removed. Refresh the list.",
+    }[body?.error] || "X source administration is unavailable.");
+}
+
+function renderXNews() {
+    if (!xNews) return;
+    const { config, status: scheduled, usage, references, ready } = xNews;
+    const active = config.sources.filter(source => source.enabled).length;
+    const stateById = new Map(scheduled.map(source => [source.id, source]));
+    const refs = new Map(references.map(source => [source.id, source]));
+    $("x-counts").textContent = `${active} active of 6 allowed · ${config.sources.length - active} inactive`;
+    $("x-readiness").textContent = !config.enabled ? "X ingestion is off." : ready === true ? "Worker is ready."
+        : ready === false ? "Worker is held. Confirm approved use, credentials and billing cycle on the server."
+            : "Worker readiness is unavailable.";
+    $("x-budget").textContent = `UTC day ${usage.day}/110 reads (estimated USD $${xCosts(usage.dayMicros)}) · Billing cycle ${usage.reads}/3,400 reads (estimated USD $${xCosts(usage.micros)} of $17) · Cycle ends ${xDate(usage.reset)}` +
+        (usage.warning ? ` · ${usage.warning}% budget threshold reached` : "") +
+        (usage.held ? " · Insufficient allowance for another full page" : "") + ". Actual charges are in the X Developer Console.";
+    const search = $("x-search").value.trim().toLowerCase();
+    const filter = $("x-filter").value;
+    const rows = document.createDocumentFragment();
+    for (const source of config.sources) {
+        if (filter !== "all" && (filter === "active") !== source.enabled) continue;
+        if (![source.name, source.handle, source.category, source.region].join(" ").toLowerCase().includes(search)) continue;
+        const row = $("x-row-template").content.firstElementChild.cloneNode(true);
+        row.dataset.id = source.id;
+        const scan = stateById.get(source.id);
+        for (const [field, value] of Object.entries({
+            name: source.name, handle: `@${source.handle}`,
+            scope: [source.category, source.region].filter(Boolean).join(" · ") || "—",
+            interval: `${source.interval ?? config.interval} min${source.interval === null ? " (default)" : ""}`,
+            status: !source.enabled ? "Inactive" : !config.enabled ? "Paused" : ready !== true ? "Worker held" : scan?.error || "Active",
+            success: xDate(scan?.lastSuccessAt), next: ready === true ? xDate(scan?.nextAt) : "—",
+            post: xDate(scan?.lastPostAt), count: scan?.retrieved ?? "—",
+        })) row.querySelector(`[data-field="${field}"]`).textContent = value;
+        const reference = refs.get(source.id);
+        if (reference && /^https:\/\/x\.com\/[a-z0-9_]{1,15}\/status\/\d{1,19}$/i.test(reference.url)) {
+            const link = row.querySelector('[data-field="reference"]');
+            link.href = reference.url;
+            link.hidden = false;
+        }
+        const toggle = row.querySelector('[data-action="toggle"]');
+        toggle.textContent = source.enabled ? "Deactivate" : "Activate";
+        toggle.disabled = !source.enabled && active >= 6;
+        rows.append(row);
+    }
+    $("x-rows").replaceChildren(rows);
+}
+
+async function loadXNews(version = viewVersion) {
+    if (xLoading) return;
+    xLoading = true;
+    try {
+        const data = await xRequest("snapshot");
+        if (view !== "x-news" || version !== viewVersion) return;
+        xNews = data;
+        if (!xSettingsDirty) {
+            const form = $("x-settings");
+            form.elements.enabled.checked = data.config.enabled;
+            form.elements.interval.value = data.config.interval;
+            form.elements.applyAll.checked = false;
+            xSettingsRevision = data.config.revision;
+        }
+        renderXNews();
+    } finally { xLoading = false; }
+}
+
+function editXSource(source) {
+    if (!xNews) return;
+    const form = $("x-source-editor");
+    form.reset();
+    xEditing = { id: source?.id || "", revision: xNews.config.revision };
+    $("x-editor-title").textContent = source ? "Edit X source" : "Add X source";
+    for (const name of ["name", "handle", "category", "region", "authorId", "rssSourceId", "interval"]) {
+        form.elements[name].value = source?.[name] ?? "";
+    }
+    form.elements.enabled.checked = source?.enabled === true;
+    form.elements.enabled.disabled = !source?.enabled && xNews.config.sources.filter(item => item.enabled).length >= 6;
+    openDialog("x-source-dialog");
+}
+
+async function saveXNews(action, data) {
+    while (xLoading) await new Promise(resolve => setTimeout(resolve, 25));
+    const receipt = await xRequest(action, data);
+    return receipt.notified ? "X settings saved. Worker notified." : "X settings saved. The worker will pick them up on its next configuration check.";
+}
+
+$("x-settings").addEventListener("input", () => { xSettingsDirty = true; });
+$("x-settings").addEventListener("submit", event => {
+    event.preventDefault();
+    const { enabled, interval, applyAll } = event.currentTarget.elements;
+    run(async () => {
+        const result = await saveXNews("settings", { revision: xSettingsRevision, enabled: enabled.checked,
+            interval: Number(interval.value), applyAll: applyAll.checked });
+        xSettingsDirty = false;
+        await loadXNews();
+        notify(result);
+    });
+});
+$("x-source-editor").addEventListener("input", () => dirtyDialogs.add("x-source-dialog"));
+$("x-source-editor").addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+    run(async () => {
+        const result = await saveXNews("save", { revision: xEditing.revision, source: {
+            ...data, id: xEditing.id, enabled: form.elements.enabled.checked, interval: data.interval ? Number(data.interval) : null,
+        } });
+        dirtyDialogs.delete("x-source-dialog");
+        $("x-source-dialog").close();
+        await loadXNews();
+        notify(result);
+    });
+});
+$("x-rows").addEventListener("click", event => {
+    const button = event.target.closest("[data-action]");
+    if (!button || !xNews) return;
+    const source = xNews.config.sources.find(item => item.id === button.closest("tr")?.dataset.id);
+    if (!source) return;
+    if (button.dataset.action === "edit") { editXSource(source); return; }
+    const revision = xNews.config.revision;
+    run(async () => {
+        const removing = button.dataset.action === "delete";
+        if (removing && !(await confirmAction(`Delete @${source.handle} from X sources?`))) return;
+        const result = removing ? await saveXNews("delete", { revision, id: source.id })
+            : await saveXNews("save", { revision, source: { ...source, enabled: !source.enabled } });
+        await loadXNews();
+        notify(result);
+    });
+});
+$("x-add").addEventListener("click", () => editXSource());
+$("x-refresh").addEventListener("click", () => run(async () => {
+    if (xSettingsDirty && !(await confirmAction("Discard unsaved X settings?"))) return;
+    xSettingsDirty = false;
+    await loadXNews();
+}));
+$("x-search").addEventListener("input", renderXNews);
+$("x-filter").addEventListener("change", renderXNews);
+setInterval(() => {
+    if (view === "x-news" && !document.hidden && !$("x-rows").contains(document.activeElement)) {
+        void loadXNews().catch(() => {});
+    }
+}, 15_000);
+
 async function loadView() {
     const selected = view;
     const version = ++viewVersion;
@@ -964,6 +1127,7 @@ async function loadView() {
     confirmationControls = [];
     $("overview").hidden = selected !== "overview";
     $("sources").hidden = selected !== "sources";
+    $("x-news").hidden = selected !== "x-news";
     $("directory").hidden = !headings[selected];
     $("search").hidden = !isPeopleView(selected);
     $("review-directory").hidden = true;
@@ -977,6 +1141,10 @@ async function loadView() {
     if (selected === "sources") {
         const data = await request("sources");
         if (version === viewVersion) renderSourceSummary(data);
+        return;
+    }
+    if (selected === "x-news") {
+        await loadXNews(version);
         return;
     }
     if (selected === "campaign") {

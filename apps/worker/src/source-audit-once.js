@@ -136,9 +136,7 @@ async function services() {
                 if (!token.access_token) return record({ ...row, result: "AUTH_FAILED" });
                 data = await requestJson("https://api.acleddata.com/acled/read?limit=50", { headers: { ...headers, Authorization: `Bearer ${token.access_token}` } });
             } else if (source.parser === "x-search") {
-                if (!(env.X_BEARER_TOKEN || env.TWITTER_BEARER_TOKEN)) return record({ ...row, result: "MISSING_CONFIGURATION", missing: ["X_BEARER_TOKEN"] });
-                url = "https://api.x.com/2/tweets/search/recent?max_results=10&query=from%3AOSINTdefender";
-                headers.Authorization = `Bearer ${env.X_BEARER_TOKEN || env.TWITTER_BEARER_TOKEN}`;
+                return record({ ...row, result: "NOT_ATTEMPTED_PAID_API" });
             } else if (source.parser === "gdelt") {
                 const parsed = new URL(url);
                 for (const k of ["query", "mode", "format", "maxrecords", "sort", "timespan"]) if (source[k] != null) parsed.searchParams.set(k, source[k]);

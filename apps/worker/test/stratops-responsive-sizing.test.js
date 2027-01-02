@@ -36,7 +36,7 @@ test("operational panels consume CSS viewport and safe-area bounds through the s
     assert.match(declarations(panels, ".wz-modal-box")["max-height"], /--wz-modal-available-height/);
     assert.match(declarations(panels, ".wz-intel-wire-detail__box")["max-height"], /--wz-viewer-height.*--wz-modal-available-height/);
     assert.match(declarations(panels, ".wz-satellite-imagery-viewer")["--wz-imagery-panel-height"], /--wz-viewport-height.*--wz-safe-top.*--wz-safe-bottom/);
-    assert.match(declarations(css("navigation"), ".wz-widget-manager__panel")["max-height"], /--wz-workspace-height/);
+    assert.match(declarations(css("navigation"), ".wz-widget-dock-status")["max-height"], /--wz-workspace-height/);
 });
 
 test("compact rules keep inline drag coordinates and shared pixel density profiles", () => {
@@ -173,7 +173,7 @@ test("tablet navigation traps Tab in the visible dialog controls and keeps overf
     assert.match(menu, /id="wz-mobile-dock-menu"[^>]*aria-hidden="true" inert/);
     assert.match(menu, /data-mobile-action="fullscreen" data-tablet-only/);
     const vmContext = vm.createContext({ getComputedStyle: () => ({ visibility: "visible" }) });
-    vm.runInContext(read("assets/js/warzone-widget-manager.js").replaceAll("export function", "function"), vmContext);
+    vm.runInContext(read("assets/js/warzone-widget-controls.js").replaceAll("export function", "function"), vmContext);
     let focused;
     const control = name => ({
         tabIndex: 0, closest: () => null, matches: () => false, getClientRects: () => [1],
@@ -197,7 +197,7 @@ test("tablet navigation traps Tab in the visible dialog controls and keeps overf
 
 test("phone navigation and reading reuse existing editable controls and the CSS safe area", () => {
     const menu = read("partials/nav.html");
-    assert.match(menu, /data-widget-manager-toggle/);
+    assert.doesNotMatch(menu, /data-widget-manager-toggle|data-manage-widget/);
     assert.match(menu, /data-mobile-action="account" data-mobile-only/);
     assert.match(menu, /data-mobile-action="settings" data-mobile-only\s+aria-controls="warzone-mobile-settings-panel"/);
     assert.match(menu, /id="warzone-mobile-settings-panel" hidden role="dialog"/);
@@ -214,7 +214,8 @@ test("phone navigation and reading reuse existing editable controls and the CSS 
     assert.equal(root["--wz-mobile-widget-bottom-clearance"], "100px");
     assert.equal(root["--wz-mobile-widget-max-height"], ".4");
     assert.equal(root["--wz-mobile-widget-header-height"], "34px");
-    assert.equal(declarations(rules, "body[data-mobile-layout] .wz-dock:has(.wz-widget-manager)").display, "contents");
+    assert.equal(declarations(rules, "body[data-mobile-layout] .wz-dock").display, "contents");
+    assert.equal(declarations(rules, "body:is([data-tablet-layout], [data-mobile-layout]) .wz-mobile-minimized-dock:not([hidden])").display, "flex");
     assert.equal(declarations(rules, "body[data-mobile-layout] .wz-mobile-region-trigger").left,
         "calc(var(--wz-safe-left) + 6px)");
     assert.match(declarations(rules, "body[data-mobile-layout] .wz-replay-playback-notice")["inset-block-end"],

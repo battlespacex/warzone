@@ -1,4 +1,5 @@
 const FOCUSED_WIDGETS = { aircraft: "aircraft", naval: "naval", satellite: "orbital" };
+const FOCUSED_WIDGET_NAMES = { aircraft: "Air Tracker", naval: "Naval Tracker", orbital: "Orbital Satellite Intel" };
 const FOCUS_LABELS = { entering: "focusing", temporarily_suspended: "focus suspended", asset_unavailable: "focused asset unavailable" };
 
 export function containDialogTab(dialog, event) {
@@ -12,13 +13,17 @@ export function containDialogTab(dialog, event) {
     (event.shiftKey ? controls.at(-1) : controls.at(0))?.focus();
 }
 
-export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, onLayerChange }) {
-    const manager = document.querySelector(".wz-widget-manager");
-    if (!manager) return () => {};
-    const trigger = manager.querySelector("[data-widget-manager-toggle]");
-    const dialog = manager.querySelector("[data-widget-manager-panel]");
-    const rows = [...dialog.querySelectorAll("[data-manage-widget]")];
-    const layerStatuses = [...dialog.querySelectorAll("[data-managed-layer]")];
+export function focusWidgetTrigger(id) {
+    const controls = [...document.querySelectorAll("[data-minimized-widget], [data-dock-widget], [data-dock-proxy], [data-open-layer-widget]")];
+    const available = button => !button.closest("[hidden], [inert], [aria-hidden='true']") && button.getClientRects().length;
+    const target = controls.find(button => [
+        button.dataset.minimizedWidget, button.dataset.dockWidget, button.dataset.dockProxy, button.dataset.openLayerWidget,
+    ].includes(id) && available(button));
+    const fallback = controls.find(button => (button.dataset.dockWidget === "layers" || button.dataset.dockProxy === "layers") && available(button));
+    (target || fallback || document.getElementById("wz-mobile-dock-menu-open"))?.focus({ preventScroll: true });
+}
+
+export function bindWidgetControls({ presentation, isAvailable, isLayerEnabled, onLayerChange }) {
     const focusControls = document.querySelector(".wz-widget-focus-status");
     const mobileUnfocus = document.querySelector("[data-mobile-unfocus]");
     const minimizedDock = document.querySelector(".wz-mobile-minimized-dock");
@@ -33,13 +38,6 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
         if (focused) document.dispatchEvent(new CustomEvent("wz:widget-unfocus", { detail: { widgetId: focused } }));
     }
 
-    function setOpen(open, restoreFocus = false) {
-        dialog.hidden = !open;
-        trigger.setAttribute("aria-expanded", String(open));
-        if (restoreFocus) trigger.focus();
-        else if (open && presentation.isMobile()) dialog.querySelector("[data-widget-manager-close]")?.focus();
-    }
-
     function render() {
         for (const button of minimized) {
             const id = button.dataset.minimizedWidget;
@@ -47,32 +45,18 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
         }
         if (minimizedDock) minimizedDock.hidden = minimized.every(button => button.hidden);
         if (mobileUnfocus) {
-            if (!focused && mobileUnfocus === document.activeElement) trigger.focus();
+            if (!focused && mobileUnfocus === document.activeElement) focusWidgetTrigger("layers");
             mobileUnfocus.hidden = !focused;
-            const name = rows.find(row => row.dataset.manageWidget === focused)?.querySelector("[data-managed-name]").textContent;
+            const name = FOCUSED_WIDGET_NAMES[focused];
             if (name) mobileUnfocus.setAttribute("aria-label", `Unfocus ${name}`);
-        }
-        for (const row of rows) {
-            const id = row.dataset.manageWidget;
-            const mode = presentation.get(id);
-            row.hidden = !isAvailable(id);
-            row.querySelector("[data-managed-mode]").textContent = presentation.isParked(id)
-                ? "Expanded · in background" : mode[0].toUpperCase() + mode.slice(1);
-            const action = mode === "expanded" ? "Bring forward" : mode === "minimized" ? "Restore" : "Open";
-            const button = row.querySelector("[data-widget-restore]");
-            button.textContent = action;
-            button.setAttribute("aria-label", `${action} ${row.querySelector("[data-managed-name]").textContent}`);
-        }
-        for (const status of layerStatuses) {
-            status.querySelector("[data-managed-layer-state]").textContent = isLayerEnabled(status.dataset.managedLayer) ? "On" : "Off";
         }
         const transferringFocus = focusControls.contains(document.activeElement);
         focusControls.hidden = !focused || presentation.isVisible(focused);
         if (!focusControls.hidden) {
-            const name = rows.find(row => row.dataset.manageWidget === focused)?.querySelector("[data-managed-name]").textContent;
+            const name = FOCUSED_WIDGET_NAMES[focused];
             focusControls.querySelector("[data-focus-status-label]").textContent = `${name} ${FOCUS_LABELS[focusState] || "focused"}`;
         } else if (transferringFocus) {
-            trigger.focus();
+            focusWidgetTrigger(focused || "layers");
         }
         const aoiFocused = aoiControls.contains(document.activeElement);
         const aoiVisible = isAvailable("aoi") && presentation.isVisible("aoi");
@@ -81,37 +65,13 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
             button.classList.toggle("wz-dock--gone", aoiVisible);
             button.setAttribute("aria-hidden", String(aoiVisible));
         }
-        if (aoiControls.hidden && aoiFocused) trigger.focus();
+        if (aoiControls.hidden && aoiFocused) focusWidgetTrigger("aoi");
     }
 
-    manager.addEventListener("click", (event) => {
-        const button = event.target.closest("button");
-        if (!button) return;
-        if (button === trigger) setOpen(dialog.hidden);
-        else if (button.hasAttribute("data-widget-manager-close")) setOpen(false, true);
-        else if (button.hasAttribute("data-widget-minimize-all")) presentation.minimizeAll(isAvailable);
-        else if (button.hasAttribute("data-widget-reset-positions")) presentation.resetPositions();
-        else if (button.hasAttribute("data-widget-restore")) {
-            const id = button.closest("[data-manage-widget]").dataset.manageWidget;
-            if (!isAvailable(id)) return;
-            setOpen(false, true);
-            presentation.set(id, "expanded", { focus: true });
-        }
-    });
-    document.addEventListener("keydown", (event) => {
-        if (event.key !== "Escape" || dialog.hidden || !manager.contains(event.target)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false, true);
-    });
-    document.addEventListener("pointerdown", (event) => {
-        if (!dialog.hidden && !manager.contains(event.target)) setOpen(false);
-    }, true);
     for (const button of minimized) {
         button.addEventListener("click", () => {
             const id = button.dataset.minimizedWidget;
             if (!isAvailable(id) || presentation.get(id) !== "minimized") return;
-            trigger.focus({ preventScroll: true });
             presentation.set(id, "expanded", { focus: true });
         });
     }
@@ -139,5 +99,4 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
     presentation.subscribeVisibility(render);
     onLayerChange(render);
     render();
-    return () => trigger.focus();
 }

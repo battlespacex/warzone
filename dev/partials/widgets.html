@@ -41,6 +41,8 @@
                         <small id="wz-hotspot-activity-status" role="status"></small>
                     </div>
                     <div id="wz-layer-panel" class="wz-layer-panel" aria-live="polite"></div>
+                    <p id="wz-notice-module-status" role="status" hidden></p>
+                    <button type="button" class="btn-secondary" id="wz-alert-sound-toggle" aria-pressed="false">Alert sound</button>
                 </div>
             </div>
         </aside>
@@ -197,7 +199,7 @@
                             </span>
                             <div class="escalation-status">
                                 <h3 id="escalation-score" class="text-lg">Loading</h3>
-                                <p id="escalation-label">Loading regional data</p>
+                                <small id="escalation-label">Loading regional data</small>
                             </div>
                         </div>
                         <ul id="escalation-breakdown" class="escalation-list wz-list-view"></ul>

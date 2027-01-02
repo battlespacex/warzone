@@ -6,6 +6,8 @@ import http from "http";
 import {pollingDelay, ExpiringCache} from "./runtime-bounds.js";
 import cron from "node-cron";
 import axiosBase from "axios";
+import { getQuotaStore } from "../../shared/provider-quota-store.js";
+import { createXNewsScheduler, ingestXPublisherLeads } from "./x-news.js";
 import { createQuotaAxios } from "../../shared/provider-quota-axios.js";
 const axios = createQuotaAxios(axiosBase);
 import fs from "fs";
@@ -15,7 +17,7 @@ import { configuredConflictSources, conflictSourceControls, probeConfiguredConfl
 import { canManageExistingFeed, createManagedRegistrySync, managedRssDefinition, mergeManagedConflictSources } from "./managed-conflict-sources.js";
 import { publicSourceUrl } from "../../shared/managed-source-registry.js";
 import { publicSourceFetch } from "./public-source-fetch.js";
-import { probeConflictRssSource } from "./conflict-rss-fetcher.js";
+import { fetchAllRssConflictItems, probeConflictRssSource } from "./conflict-rss-fetcher.js";
 import { readSharedRss, registerSharedRssUrls } from "./shared-rss-download.js";
 import { getStatusSources } from "./status-sources.js";
 import { getOptionalStatusSources, readRadarToken } from "./official-status-adapters.js";
@@ -173,6 +175,22 @@ let readNavalDiagnostics = () => ({ status: "starting" });
 let conflictSourceOverrides = new Map();
 let conflictControlsReady = false;
 const managedRegistry = createManagedRegistrySync({ db: supabase, snapshotPath: process.env.STRATOPS_SOURCE_REGISTRY_SNAPSHOT });
+const xNewsScheduler = createXNewsScheduler({
+    getStore: () => getQuotaStore({ PROVIDER_QUOTA_STORE: "supabase" }),
+    publisherSource: async id => {
+        if (!CONFLICT_FEED_ENABLED || !conflictControlsReady) return null;
+        const registry = await managedRegistry.refresh();
+        if (registry.status !== "current") return null;
+        return activeConflictSourceDefinitions(registry).find(source => source.id === id &&
+            source.type === "rss" && source.enabled === true && source.context_only === true &&
+            !source.context_reuse_hold && (!source.disabled_reason || source.sourceControl?.manageable && source.sourceControl.override));
+    },
+    ingest: groups => ingestXPublisherLeads(groups, {
+        db: supabase, fetchSources: fetchAllRssConflictItems,
+        storeItems: async items => (await import("./conflict-supabase-writer.js")).upsertConflictFeedItems(items),
+    }),
+    reportError: message => console.warn(message),
+});
 const recentSourceProbes = new Map();
 let sourceProbeInFlight = false;
 let lastSourceProbeAt = 0;
@@ -330,7 +348,30 @@ async function testManagedSourcePreview(req, res) {
         } finally { sourceProbeInFlight = false; }
     } catch { reply(503, { error: "source_control_unavailable" }); }
 }
+async function handleXNewsDiagnostics(req, res) {
+    if (!["GET", "POST"].includes(req.method) || !isLocalSourceDiagnostics(req, req.method)) {
+        res.writeHead(404).end(); return;
+    }
+    const session = req.headers["x-stratops-admin-session"];
+    if (typeof session !== "string" || !/^[a-f0-9]{64}$/.test(session)) {
+        res.writeHead(403).end(); return;
+    }
+    try {
+        const authorization = await supabase.rpc("stratops_audience_admin",
+            { p_session: session, p_action: "authorize", p_data: {} }).abortSignal(AbortSignal.timeout(3500));
+        if (authorization.error || authorization.data?.authorized !== true) {
+            res.writeHead(403).end(); return;
+        }
+        if (req.method === "POST") {
+            await xNewsScheduler.wake();
+            res.writeHead(204).end(); return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(xNewsScheduler.references()));
+    } catch { res.writeHead(503).end(); }
+}
 http.createServer((req, res) => {
+    if (req.url === "/diagnostics/x-news") { void handleXNewsDiagnostics(req, res); return; }
     const probe = /^\/diagnostics\/source-test\/([a-z0-9][a-z0-9._-]{0,99})$/.exec(req.url || "");
     if (probe) { void testConfiguredConflictSource(req, res, probe[1]); return; }
     if (req.url === "/diagnostics/source-preview") { void testManagedSourcePreview(req, res); return; }
@@ -611,7 +652,6 @@ const REPORTING_CONFIG = readReportingConfig();
 const TELEGRAM_API_ID = Number(process.env.TELEGRAM_API_ID || 0);
 const TELEGRAM_API_HASH = process.env.TELEGRAM_API_HASH || "";
 const TELEGRAM_SESSION = process.env.TELEGRAM_SESSION || "";
-const X_BEARER_TOKEN = process.env.X_BEARER_TOKEN || process.env.TWITTER_BEARER_TOKEN || "";
 const TELEGRAM_DEFAULT_CHANNELS = String(process.env.TELEGRAM_CHANNELS || "")
     .split(",")
     .map((s) => s.trim())
@@ -2992,47 +3032,6 @@ function getTelegramChannels(feed) {
     const channels = feedChannels.length ? feedChannels : TELEGRAM_DEFAULT_CHANNELS;
     return [...new Set(channels)];
 }
-function toXUsernameKey(value = "") {
-    return String(value || "")
-        .trim()
-        .replace(/^@/, "")
-        .replace(/^https?:\/\/(?:www\.)?x\.com\//i, "")
-        .replace(/^https?:\/\/(?:www\.)?twitter\.com\//i, "")
-        .replace(/\/+$/, "")
-        .split("/")[0]
-        .trim();
-}
-function getXUsernames(feed = {}) {
-    return [...new Set(
-        toArray(feed.usernames)
-            .map(toXUsernameKey)
-            .filter(Boolean)
-    )];
-}
-function makeXStateKey(feed = {}) {
-    return `x-search:${sanitizeTag(feed.name || "default")}`;
-}
-function buildXSearchQuery(feed = {}) {
-    if (String(feed.query || "").trim()) {
-        return String(feed.query || "").trim();
-    }
-    const usernames = getXUsernames(feed);
-    const keywords = toArray(feed.keywords)
-        .map((value) => String(value || "").trim())
-        .filter(Boolean);
-    const accountClause = usernames.length
-        ? (usernames.length === 1
-            ? `from:${usernames[0]}`
-            : `(${usernames.map((username) => `from:${username}`).join(" OR ")})`)
-        : "";
-    const keywordClause = keywords.length
-        ? `(${keywords.map((keyword) => /\s/.test(keyword) ? `"${keyword}"` : keyword).join(" OR ")})`
-        : "";
-    return [accountClause, keywordClause, "-is:retweet"]
-        .filter(Boolean)
-        .join(" ")
-        .trim();
-}
 function extractTelegramText(msg) {
     return String(msg?.message || msg?.rawText || msg?.text || "").trim();
 }
@@ -3374,194 +3373,6 @@ async function processTelegramFeed(feed) {
 /* ----------------------------------------
  * X / Twitter
  * -------------------------------------- */
-function extractXText(post = {}) {
-    return String(
-        post?.note_tweet?.text ||
-        post?.note_tweet?.note_tweet_results?.result?.text ||
-        post?.text ||
-        ""
-    ).trim();
-}
-function buildXAuthorMap(includes = {}) {
-    const users = toArray(includes?.users);
-    const map = new Map();
-    users.forEach((user) => {
-        const id = String(user?.id || "").trim();
-        if (id) map.set(id, user);
-    });
-    return map;
-}
-function buildXPlaceMap(includes = {}) {
-    const places = toArray(includes?.places);
-    const map = new Map();
-    places.forEach((place) => {
-        const id = String(place?.id || "").trim();
-        if (id) map.set(id, place);
-    });
-    return map;
-}
-function getXPlaceLocation(place = null) {
-    if (!place || typeof place !== "object") return null;
-    const bbox = toArray(place?.geo?.bbox).map(Number);
-    if (bbox.length === 4 && bbox.every(Number.isFinite)) {
-        const [west, south, east, north] = bbox;
-        return {
-            lat: (south + north) / 2,
-            lon: (west + east) / 2,
-            label: place.full_name || place.name || place.country || null
-        };
-    }
-    const label = [place.full_name, place.name, place.country].filter(Boolean).join(", ");
-    return label ? { lat: NaN, lon: NaN, label } : null;
-}
-async function resolveXLocation(post = {}, placeMap = new Map()) {
-    // A post's geotag describes where the publisher posted, not necessarily where the incident occurred.
-    // Incident placement is derived from the report text only.
-    return resolveLocationFromText(extractXText(post), { requireBBox: false, conflictIntelligence: true });
-}
-async function normalizeXPost(post, feed, authorMap = new Map(), placeMap = new Map()) {
-    const rawText = extractXText(post);
-    if (!rawText) return null;
-    if (!isRelevantTelegramText(rawText, feed)) return null;
-    const location = await resolveXLocation(post, placeMap) || {
-        lat: null,
-        lon: null,
-        label: null,
-        precision: "UNKNOWN",
-        confidence: 0,
-        method: "not_found",
-        mapEligible: false
-    };
-    const mapEligible = location.mapEligible === true;
-    const author = authorMap.get(String(post?.author_id || "").trim()) || {};
-    const normalizedText = normalizeText(rawText);
-    const category = detectTelegramCategory(rawText);
-    const severity = detectTelegramSeverity(rawText);
-    const weaponType = detectTelegramWeaponType(rawText);
-    const targetType = detectTelegramTargetType(rawText);
-    const impactType = detectTelegramImpactType(targetType);
-    const actorSide = detectTelegramActorSide(rawText);
-    const confidence = detectTelegramConfidence(rawText);
-    const username = String(author?.username || "").trim();
-    const title = normalizedText.slice(0, 160) || "X OSINT event";
-    return {
-        category,
-        title,
-        summary: normalizedText.slice(0, 1500),
-        source_name: cleanSourceName(`X / ${username || feed.name || "feed"}`),
-        source_url: username
-            ? `https://x.com/${username}/status/${post.id}`
-            : `https://x.com/i/web/status/${post.id}`,
-        occurred_at: earliestConflictDate(post?.created_at),
-        lat: mapEligible ? Number(location.lat) : null,
-        lon: mapEligible ? Number(location.lon) : null,
-        location_label: location.label || null,
-        confidence,
-        actor_side: actorSide,
-        target_side: "unknown",
-        weapon_type: weaponType,
-        target_type: targetType,
-        impact_type: impactType,
-        report_type: "osint",
-        severity,
-        country_code: "",
-        tags: uniqueTags([
-            "x",
-            "twitter",
-            ...(feed.tags || []),
-            username ? `x-${sanitizeTag(username)}` : ""
-        ]),
-        airspace_status: category === "airspace" ? "restricted" : "unknown",
-        cyber_status: category === "cyber" ? "elevated" : "unknown",
-        fir_code: "",
-        metadata: buildWorkerLocationMetadata(location, {
-            country: feed.source_country || feed.publisher_country || null,
-            region: feed.source_region || feed.region || null
-        }),
-        dedupe_key: [
-            "X",
-            post?.id || "",
-            post?.created_at || ""
-        ].join("|")
-    };
-}
-async function processXFeed(feed) {
-    if (!X_BEARER_TOKEN) {
-        console.log(`X feed skipped (${feed.name}): X_BEARER_TOKEN missing`);
-        return;
-    }
-    const query = buildXSearchQuery(feed);
-    if (!query) {
-        console.log(`X feed skipped (${feed.name}): no query/usernames configured`);
-        return;
-    }
-    const stateKey = makeXStateKey(feed);
-    const state = await getWorkerState(stateKey);
-    const lastSeenAtMs = Number(state?.last_message_id || 0);
-    const initialLookbackMinutes = Math.max(5, Number(feed.initial_lookback_minutes || 180));
-    const overlapMs = 2 * 60 * 1000;
-    const startTime = new Date(
-        lastSeenAtMs > 0
-            ? Math.max(0, lastSeenAtMs - overlapMs)
-            : Date.now() - (initialLookbackMinutes * 60 * 1000)
-    ).toISOString();
-    const response = await axios.get("https://api.x.com/2/tweets/search/recent", {
-        params: {
-            query,
-            start_time: startTime,
-            max_results: Math.min(100, Math.max(10, Number(feed.max_results || 15))),
-            sort_order: "recency",
-            "tweet.fields": "author_id,created_at,geo,lang,public_metrics,text",
-            expansions: "author_id,geo.place_id",
-            "user.fields": "id,name,username,verified",
-            "place.fields": "id,full_name,name,country,geo"
-        },
-        timeout: 25000,
-        headers: {
-            Authorization: `Bearer ${X_BEARER_TOKEN}`,
-            Accept: "application/json",
-            "User-Agent": "warzone-worker/1.0"
-        }
-    });
-    const posts = toArray(response.data?.data);
-    const authorMap = buildXAuthorMap(response.data?.includes || {});
-    const placeMap = buildXPlaceMap(response.data?.includes || {});
-    let newestSeenAtMs = lastSeenAtMs;
-    for (const post of posts) {
-        try {
-            const event = await normalizeXPost(post, feed, authorMap, placeMap);
-            if (!event) continue;
-            let rawEvidence;
-            if (event.lat == null || event.lon == null) {
-                rawEvidence = await saveRawItem({
-                    source_name: event.source_name,
-                    source_type: "x",
-                    parser: "x-search",
-                    external_id: event.dedupe_key,
-                    url: event.source_url,
-                    title: event.title,
-                    text: event.summary,
-                    payload: attachLocationToRawPayload(post, event.metadata || {}, {
-                        country: feed.source_country || feed.publisher_country || null,
-                        region: feed.source_region || feed.region || null
-                    }),
-                    published_at: event.occurred_at,
-                    location_hint: event.location_label
-                });
-            }
-            await insertEventIfValid(event, { rawEvidence });
-            const createdAtMs = new Date(post?.created_at || 0).getTime();
-            if (Number.isFinite(createdAtMs) && createdAtMs > newestSeenAtMs) {
-                newestSeenAtMs = createdAtMs;
-            }
-        } catch (error) {
-            console.error("X parse error:", feed.name, post?.id, error.message);
-        }
-    }
-    if (newestSeenAtMs > lastSeenAtMs) {
-        await setWorkerState(stateKey, newestSeenAtMs);
-    }
-}
 /* ----------------------------------------
  * Reddit
  * -------------------------------------- */
@@ -4538,10 +4349,6 @@ async function processFeed(feed, progress) {
         await processTelegramFeed(feed);
         return;
     }
-    if (feed.parser === "x-search") {
-        await processXFeed(feed);
-        return;
-    }
     if (feed.parser === "reddit") {
         await processRedditFeed(feed);
         return;
@@ -4711,6 +4518,7 @@ async function runWorkerCycle() {
         typeof feed === "object" &&
         feed.enabled !== false &&
         (feed.parser || feed.type) &&
+        feed.parser !== "x-search" &&
         feed.type !== "adsb-opensky" &&
         feed.type !== "ais-stream"
     );
@@ -5120,6 +4928,7 @@ const navalLivePoller = createNavalLivePoller({
 // ── Pikud HaOref real-time siren poller (1.5s interval) ──────────────────────
 // Runs independently of the 5-min cron — sidetracks into warzone-siren-poller.js
 workerHealth.start();
+xNewsScheduler.start();
 startOrefPoller();
 aircraftLivePoller.start();
 navalLivePoller.start();
@@ -5130,6 +4939,7 @@ let navalShutdownStarted = false;
 function shutdownNavalSources(signal) {
     if (navalShutdownStarted) return;
     navalShutdownStarted = true;
+    xNewsScheduler.stop();
     navalLivePoller.stop();
     navalIntelSchedule.stop();
     for (const provider of navalProviders) provider.shutdown?.();

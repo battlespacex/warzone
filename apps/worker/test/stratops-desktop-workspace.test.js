@@ -6,33 +6,18 @@ import { createDesktopWorkspace, mobileLayoutForViewport, planDesktopWidgets, pl
 const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const within = (a, b) => a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom;
-const widget = (id, width = 280, height = 205, saved) => ({ id, width, height, header: 40, saved });
+const widget = (id, width = 280, height = 205, saved) => ({ id, width, height, header: 40, saved, preferred: { left: 30, top: 140 } });
 
-test("desktop defaults avoid more than one visible widget and the Layers pane when space permits", () => {
-    const normal = ["counter", "escalation", "cyber", "airspace"].map(id => widget(id));
-    const extra = [widget("aircraft", 320, 310), widget("naval", 320, 300), widget("gnss"),
-        widget("aoi", 340, 300), widget("orbital", 420, 350), widget("notices", 340, 350), widget("feed", 580, 360)];
-    const viewports = [
-        [1024, 768], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1536, 864],
-        [1600, 900], [1600, 1000], [1600, 1200], [1680, 1050], [1920, 1080], [1920, 1200],
-        [2560, 1080], [2560, 1440], [2560, 1600], [3000, 2000], [3400, 1440],
-        [3440, 1440], [3840, 1600], [3840, 2160], [5120, 1440],
-    ];
-    for (const [width, height] of viewports) {
-        const requested = width >= 2560 ? [...normal, ...extra] : normal;
-        const bounds = workspaceBounds(box(20, 120, width - 40, height - 200));
-        const layers = box(0, 90, 325, height - 175);
-        const placements = planDesktopWidgets(bounds, requested, [layers]);
-        assert.equal(placements.size, requested.length);
-        const used = [layers];
-        for (const { id, width: requestedWidth } of requested) {
-            const rect = placements.get(id);
-            assert.ok(within(rect, bounds), `${width}×${height} ${id} stays within the workspace`);
-            assert.equal(rect.width, requestedWidth);
-            assert.ok(!used.some(other => overlaps(rect, other)), `${width}×${height} ${id} has free space`);
-            used.push(rect);
-        }
-    }
+test("CSS defaults stay fixed as peers open or close and allow intentional overlap", () => {
+    const counter = widget("counter");
+    const gnss = widget("gnss");
+    gnss.preferred = { left: 30, top: 260 };
+    const bounds = box(20, 120, 1260, 510);
+    const counterOnly = planDesktopWidgets(bounds, [counter]).get("counter");
+    const both = planDesktopWidgets(bounds, [counter, gnss]);
+    assert.deepEqual(both.get("counter"), counterOnly);
+    assert.equal(both.get("gnss").top, 260);
+    assert.ok(overlaps(counterOnly, both.get("gnss")));
 });
 
 test("saved overlap is retained and temporary clamping never changes either saved coordinate", () => {
@@ -42,7 +27,7 @@ test("saved overlap is retained and temporary clamping never changes either save
     const narrowPlacement = planDesktopWidgets(narrow, panels);
     assert.deepEqual(narrowPlacement.get("aircraft"), narrowPlacement.get("naval"));
     assert.ok(within(narrowPlacement.get("aircraft"), narrow));
-    assert.ok(!overlaps(narrowPlacement.get("gnss"), narrowPlacement.get("aircraft")));
+    assert.equal(narrowPlacement.get("gnss").left, panels[2].preferred.left);
     assert.deepEqual(saved, { left: 1400, top: 620 });
     const largePlacement = planDesktopWidgets(box(20, 120, 1880, 880), panels);
     assert.equal(largePlacement.get("aircraft").left, saved.left);

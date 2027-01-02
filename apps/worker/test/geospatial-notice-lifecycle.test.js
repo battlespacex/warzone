@@ -33,7 +33,7 @@ function harness(fetchImpl){
     class Handler{constructor(){handlers.push(this);}setInputAction(fn,type){if(type===1)this.hover=fn;else this.click=fn;}destroy(){const index=handlers.indexOf(this);if(index>=0)handlers.splice(index,1);}}
     const restores=[];
     const viewer={camera:{positionWC:new Cartesian3(7e6,1,2),directionWC:new Cartesian3(-1,0,0),upWC:new Cartesian3(0,0,1),cancelFlight(){},flyToBoundingSphere(){flights++;},flyTo(view){restores.push(view);}},dataSources:{async add(s){sources.push(s);return s;},remove(s){const index=sources.indexOf(s);if(index>=0)sources.splice(index,1);}},scene:{canvas:{},requestRender(){},pick:()=>({id:sources[0]?.entities.values[0]})},flyTo(){flights++;}};
-    const context=vm.createContext({widgetPresentation,desktopWorkspace,Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
+    const context=vm.createContext({widgetPresentation,desktopWorkspace,focusWidgetTrigger(){},Cesium:{...RealCesium,ScreenSpaceEventHandler:Handler,ScreenSpaceEventType:{LEFT_CLICK:0}},groundPriority,readRenderPriority,
         NOTICE_LAYERS,matchesNoticeLayers,correlateObservation,noticeGeometryParts,noticeGeometryPoints,noticeStatus,nextNoticeBoundary,noticeGeometryClassification,getAllLiveTrackSnapshots:()=>[],getAllNavalSnapshots:()=>[],
         onLayerChange(fn){layerListeners.add(fn);return ()=>layerListeners.delete(fn);},onRegionChange(fn){regionListeners.add(fn);return ()=>regionListeners.delete(fn);},
         isLayerEnabled:id=>enabled.has(id),getActiveRegion:()=>({bounds:{minLat:20,maxLat:30,minLon:60,maxLon:70}}),getAssetFocusController:()=>({getState:()=>focus}),
@@ -341,7 +341,7 @@ test('disabling one notice category unloads it before a slow refresh while other
 test('notice toggles coexist with operational trackers, GNSS, orbital assets and basemap rules',()=>{
     const text=fs.readFileSync(new URL('../../../dev/assets/js/warzone-layers.js',import.meta.url),'utf8');
     const c=vm.createContext({isStratOpsFeatureEnabled:()=>true,getStratOpsLayerFeaturePath:()=>'',window:{__stratopsAuthState:{isAuthenticated:true}},document:{body:{classList:{contains:()=>false}},querySelector:()=>null,getElementById:()=>null},localStorage:{setItem(){},getItem:()=>null}});
-    vm.runInContext(text.replace(/^import[\s\S]*?from "[^"]+";\r?\n/m,'').replace(/import\.meta\.env\?\.DEV/g,'false').replace(/export \{[^}]+\};/g,'').replace(/\bexport /g,''),c);
+    vm.runInContext(text.replace(/^import[\s\S]*?from "[^"]+";\r?\n/gm,'').replace(/import\.meta\.env\?\.DEV/g,'false').replace(/export \{[^}]+\};/g,'').replace(/\bexport /g,''),c);
     for(const id of NOTICE_LAYERS)c.setLayer(id,true);
     for(let i=0;i<15;i++){for(const id of ['aircraft','naval','gnss','orbital-assets'])c.setLayer(id,true);
         for(const id of NOTICE_LAYERS)assert.equal(c.isLayerEnabled(id),true);

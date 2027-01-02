@@ -1,8 +1,3 @@
-const PREFERRED_ORIGINS = {
-    counter: [0, 0], escalation: [1, 0], cyber: [1, 1], airspace: [0, 1],
-    aircraft: [0.15, 0], naval: [0.85, 0], gnss: [0, 0.65],
-    orbital: [0.2, 1], aoi: [1, 0.4], feed: [1, 0.55], notices: [1, 0.8],
-};
 const COMPACT_QUERY = "(max-width: 1024px) and (orientation: portrait), (max-width: 768px)";
 const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
 
@@ -19,70 +14,15 @@ function areaOverlapping(a, b, gap = 0) {
         Math.max(0, Math.min(a.bottom, b.bottom + gap) - Math.max(a.top, b.top - gap));
 }
 
-function positionDefault(widget, bounds, occupied, gap) {
-    const [x, y] = PREFERRED_ORIGINS[widget.id];
-    const width = Math.min(widget.width, bounds.right - bounds.left);
-    const height = Math.min(widget.height, bounds.bottom - bounds.top);
-    const right = bounds.right - width;
-    const bottom = bounds.bottom - height;
-    const preferredLeft = bounds.left + (right - bounds.left) * x;
-    const preferredTop = bounds.top + (bottom - bounds.top) * y;
-    const xs = new Set([preferredLeft, bounds.left, right]);
-    const ys = new Set([preferredTop, bounds.top, bottom]);
-    for (const rect of occupied) {
-        xs.add(clamp(rect.right + gap, bounds.left, right));
-        xs.add(clamp(rect.left - width - gap, bounds.left, right));
-        ys.add(clamp(rect.bottom + gap, bounds.top, bottom));
-        ys.add(clamp(rect.top - height - gap, bounds.top, bottom));
-    }
-    let best;
-    let bestScore = Infinity;
-    for (const left of xs) for (const top of ys) {
-        const rect = { left, top, right: left + width, bottom: top + height, width, height };
-        const header = { ...rect, bottom: top + Math.min(widget.header, height) };
-        let overlap = 0;
-        let coveredHeaders = 0;
-        for (const other of occupied) {
-            overlap += areaOverlapping(rect, other, gap);
-            const otherHeader = { ...other, bottom: Math.min(other.bottom, other.top + (other.header ?? other.height)) };
-            coveredHeaders += areaOverlapping(header, other) + areaOverlapping(rect, otherHeader);
-        }
-        const distance = Math.abs(left - preferredLeft) + Math.abs(top - preferredTop);
-        const score = (overlap > 0 ? 1 : 0) * 1e12 + coveredHeaders * 1e5 + overlap * 10 + distance;
-        if (score >= bestScore) continue;
-        bestScore = score;
-        best = rect;
-    }
-    return best;
-}
-
-export function planDesktopWidgets(bounds, widgets, obstacles = [], gap = 12) {
-    const placed = new Map();
-    const occupied = [...obstacles];
-    // Saved coordinates belong to the user. Reserve the visible part without moving it to avoid other panels.
-    for (const widget of widgets) {
-        if (widget.pinned) {
-            const rect = { ...constrainWorkspaceBox({ ...widget.pinned, width: widget.width, height: widget.height }, bounds), header: widget.header };
-            placed.set(widget.id, rect);
-            occupied.push(rect);
-            continue;
-        }
-        if (!widget.saved) continue;
-        const position = constrainWorkspaceBox({ ...widget.saved, width: widget.width, height: widget.header + 96 }, bounds);
+export function planDesktopWidgets(bounds, widgets) {
+    return new Map(widgets.map(widget => {
+        const desired = widget.saved || widget.preferred;
+        const position = constrainWorkspaceBox({
+            ...desired, width: widget.width, height: widget.header,
+        }, bounds);
         const bottom = Math.min(bounds.bottom, position.top + widget.height);
-        const rect = { ...position, bottom, height: bottom - position.top, header: widget.header };
-        placed.set(widget.id, rect);
-        occupied.push(rect);
-    }
-    const defaults = new Map(widgets.map(widget => [widget.id, widget]));
-    for (const id of Object.keys(PREFERRED_ORIGINS)) {
-        const widget = defaults.get(id);
-        if (!widget || placed.has(id)) continue;
-        const rect = { ...positionDefault(widget, bounds, occupied, gap), header: widget.header };
-        placed.set(id, rect);
-        occupied.push(rect);
-    }
-    return placed;
+        return [widget.id, { ...position, bottom, height: bottom - position.top, header: widget.header }];
+    }));
 }
 
 export function popupPosition(bounds, { x, y, width, height, gap, top }, obstacles = []) {
@@ -152,7 +92,6 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
     let dock;
     let layers;
     let status;
-    let manager;
     let minimizedDock;
     let mobileUtilities;
     let frameRequest = 0;
@@ -163,7 +102,6 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
     let appliedHeight;
     let gap = 12;
     let navigation = [];
-    let blockers = [];
     let compactPanels = new Map();
     let version = 0;
     let compactRegion;
@@ -171,8 +109,6 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
     let compactViewport;
     const laidOut = new WeakSet();
     const compactPlaced = new Set();
-    const pinnedPeers = new Map();
-    let desktopPositions = new Map();
     const hasCoarseInput = () => {
         coarseInput ??= host.matchMedia?.("(any-pointer: coarse)");
         return coarseInput?.matches;
@@ -190,8 +126,6 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
 
     function clear(panel) {
         compactPlaced.delete(panel);
-        desktopPositions.delete(panel);
-        pinnedPeers.delete(panel);
         if (!laidOut.delete(panel)) return;
         for (const property of ["left", "top", "right", "bottom"]) panel.style[property] = "";
         panel.style.removeProperty("--wz-position-height-limit");
@@ -248,24 +182,21 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             } : frameRect;
             const dockRect = visibleRect(dock);
             const statusRect = layout && visibleRect(status);
+            const restoreRect = layout && visibleRect(minimizedDock);
             const next = usableFrame && workspaceBounds(usableFrame, {
                 headers: [...headers, layout && compactRegion].map(visibleRect).filter(Boolean),
-                dock: phone ? null : (isConstrainedTablet() && statusRect) || dockRect, gap,
+                dock: phone ? null : (isConstrainedTablet() && statusRect) || restoreRect || dockRect, gap,
             });
             bounds = next && next.bottom > next.top ? next : null;
-            if (layout || !bounds || ["left", "right", "top", "bottom"].some(edge => bounds[edge] !== previous?.[edge])) {
-                pinnedPeers.clear();
-                desktopPositions.clear();
-            }
             const layersRect = !phone && doc.body.classList.contains("is-map-layers-open") && visibleRect(layers);
             const layersLeft = layersRect && (parseFloat(host.getComputedStyle(layers).left) || 0);
             const layersFootprint = layersRect && {
                 left: layersLeft, right: layersLeft + layersRect.width, top: layersRect.top, bottom: layersRect.bottom,
                 width: layersRect.width, height: layersRect.height,
             };
-            blockers = bounds ? [tablet ? visibleRect(layers) : layersFootprint, visibleRect(status)].filter(Boolean) : [];
-            navigation = bounds ? [...blockers, visibleRect(manager),
-                ...(phone ? [visibleRect(minimizedDock), ...mobileUtilities.map(visibleRect)] : [])].filter(Boolean) : [];
+            const blockers = bounds ? [tablet ? visibleRect(layers) : layersFootprint, visibleRect(status)].filter(Boolean) : [];
+            navigation = bounds ? [...blockers, restoreRect,
+                ...(phone ? mobileUtilities.map(visibleRect) : [])].filter(Boolean) : [];
             const height = bounds ? `${bounds.bottom - bounds.top}px` : "";
             if (height !== appliedHeight) {
                 appliedHeight = height;
@@ -314,12 +245,11 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             dock = doc.querySelector(".wz-dock");
             layers = doc.querySelector("#wz-map-layers-pane");
             status = doc.querySelector(".wz-widget-dock-status");
-            manager = doc.querySelector(".wz-widget-manager__panel");
             minimizedDock = doc.querySelector(".wz-mobile-minimized-dock");
             mobileUtilities = [...doc.querySelectorAll("[data-mobile-layer-trigger], #wz-reset-orientation, [data-mobile-unfocus]")];
             if (host.ResizeObserver) {
                 observer = new host.ResizeObserver(schedule);
-                for (const node of [frame, ...headers, compactRegion, dock, layers, status, manager, minimizedDock, ...mobileUtilities]) if (node) observer.observe(node);
+                for (const node of [frame, ...headers, compactRegion, dock, layers, status, minimizedDock, ...mobileUtilities]) if (node) observer.observe(node);
             }
             host.addEventListener("resize", schedule, { passive: true });
             host.visualViewport?.addEventListener("resize", schedule, { passive: true });
@@ -348,13 +278,6 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
         getVersion() { return version; },
         getPopupObstacles() { return active() ? [...navigation, ...compactPanels.values()] : []; },
         owns(panel) { return laidOut.has(panel); },
-        pinDesktopPeers(panel) {
-            if (!panel?.classList.contains("is-dragging")) return;
-            for (const [peer, rect] of desktopPositions) {
-                if (peer !== panel) pinnedPeers.set(peer, rect);
-            }
-        },
-        resetDesktopPeers() { pinnedPeers.clear(); },
         clear,
         place(bindings, front) {
             const phone = getMobileLayout();
@@ -362,38 +285,38 @@ export function createDesktopWorkspace(host = globalThis, doc = host.document) {
             if (!bounds) return layout ? { parked: new Set(bindings.filter(binding => binding.eligible).map(binding => binding.id)) } : false;
             const boxes = [];
             for (const { id, panel, position, fixed, eligible = !panel.inert } of bindings) {
-                if ((!layout && !PREFERRED_ORIGINS[id]) || !eligible || panel.hidden || !panel.offsetWidth) continue;
+                if (!eligible || panel.hidden || !panel.offsetWidth || (!layout && id === "layers")) continue;
                 const parent = panel.offsetParent || panel.parentElement;
                 const origin = fixed ? { left: 0, top: 0 } : parent.getBoundingClientRect();
                 const dragging = panel.classList.contains("is-dragging");
-                const rect = dragging ? panel.getBoundingClientRect() : null;
-                boxes.push({ id, panel, origin, dragging, width: panel.offsetWidth, height: panel.offsetHeight,
+                if (!layout && dragging) continue;
+                if (!layout && !position) clear(panel);
+                const preferred = !layout && !position ? panel.getBoundingClientRect() : null;
+                boxes.push({ id, panel, origin, preferred, width: panel.offsetWidth, height: panel.offsetHeight,
                     header: panel.querySelector(".panel-head, .wz-widget-header")?.offsetHeight || 40,
-                    pinned: !layout && !position && pinnedPeers.get(panel),
-                    saved: rect || (position && { left: origin.left + position.left, top: origin.top + position.top }) });
+                    saved: position && { left: origin.left + position.left, top: origin.top + position.top } });
             }
-            if (!layout && boxes.some(box => box.dragging)) return true;
             const readingNotice = isConstrainedLayout() && doc.body.hasAttribute?.("data-tablet-notice-reader");
             const compact = readingNotice ? { positions: new Map(), parked: new Set(boxes.map(box => box.id)) }
                 : layout && planTabletWidgets(bounds, boxes, front,
                     !phone && isConstrainedTablet() ? "portrait" : layout, gap, !phone);
-            const positions = compact ? compact.positions : planDesktopWidgets(bounds, boxes, blockers, gap);
+            const positions = compact ? compact.positions : planDesktopWidgets(bounds, boxes);
             if (compact) compactPanels = phone
                 ? new Map([...positions].filter(([id]) => id !== "layers"))
                 : positions;
-            else desktopPositions = new Map(boxes.flatMap(({ id, panel }) => positions.has(id) ? [[panel, positions.get(id)]] : []));
-            for (const { id, panel, origin, dragging, saved } of boxes) {
+            for (const { id, panel, origin, preferred, saved } of boxes) {
                 // Phone Layers participates in parking, with its position owned by CSS.
                 if (phone && id === "layers") continue;
                 const rect = positions.get(id);
-                if (!rect || dragging && !compact) continue;
+                if (!rect) continue;
+                if (!compact && !saved && preferred.left === rect.left && preferred.top === rect.top && preferred.bottom <= bounds.bottom) continue;
                 laidOut.add(panel);
                 if (compact) compactPlaced.add(panel);
                 panel.style.left = `${rect.left - origin.left}px`;
                 panel.style.top = `${rect.top - origin.top}px`;
                 panel.style.right = "auto";
                 panel.style.bottom = "auto";
-                const height = !compact && saved ? `${bounds.bottom - rect.top}px` : "";
+                const height = !compact ? `${bounds.bottom - rect.top}px` : "";
                 if (panel.style.getPropertyValue("--wz-position-height-limit") !== height) {
                     panel.style.setProperty("--wz-position-height-limit", height);
                 }

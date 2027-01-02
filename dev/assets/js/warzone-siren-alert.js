@@ -2,6 +2,7 @@
 // ── Config ─────────────────────────────────────────────────────────────────────
 import { isStratOpsFeatureEnabled } from "./stratops-feature-config.js";
 import { isLayerEnabled, onLayerChange } from "./warzone-layers.js";
+import { isUnverifiedSirenReport } from "../../../apps/shared/event-location-policy.js";
 
 const MAX_VISIBLE = 8; 
 const AUTO_DISMISS = {
@@ -17,6 +18,9 @@ let __seq = 0;
 let __sirenLoopTimer = null;
 let __sirenAudioEl = null;
 let __devAlertPreviewActive = false;
+let alertSoundEnabled = false;
+const seenNotifications = new Map();
+const notificationWindow = 15 * 60_000;
 const SIREN_STYLE_MODE = false;
 const ALERT_EMOJI_RE = /(?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u{1F1E6}-\u{1F1FF}]|[\uFE0E\uFE0F\u200D\u20E3])/gu;
 function getStack() {
@@ -63,47 +67,6 @@ export function classifyAlertLevel(event) {
     // Orange — default confirmed siren report
     return "orange";
 }
-// ── Label prefix by level ──────────────────────────────────────────────────────
-function getLabelPrefix(level) {
-    switch (level) {
-        case "red": return "SIRENS GOING OFF IN:";
-        case "yellow": return "INCOMING THREAT —";
-        default: return "SIRENS REPORTED IN:";
-    }
-}
-// ── Format title ──────────────────────────────────────────────────────────────
-// Extract location — remove noise words, keep clean place names
-function formatAlertTitle(event, level) {
-    const prefix = getLabelPrefix(level);
-    // Try to extract location from title
-    let location = "";
-    const title = String(event?.title || "");
-    // If title already looks like a clean siren — use location_label
-    if (
-        title.toLowerCase().includes("siren") ||
-        title.toLowerCase().includes("air raid") ||
-        title.toLowerCase().includes("red alert") ||
-        title.toLowerCase().includes("take shelter")
-    ) {
-        location = String(event?.location_label || "").toUpperCase();
-    } else {
-        location = String(event?.location_label || title).toUpperCase();
-    }
-    // Clean up noise
-    location = location
-        .replace(/SIRENS?/gi, "")
-        .replace(/REPORTED IN/gi, "")
-        .replace(/GOING OFF IN/gi, "")
-        .replace(/AIR RAID/gi, "")
-        .replace(/RED ALERT/gi, "")
-        .replace(/TAKE SHELTER/gi, "")
-        .replace(/INCOMING/gi, "")
-        .replace(/WARNING/gi, "")
-        .replace(/^\W+/, "")
-        .trim();
-    if (!location) location = "ACTIVE ZONE";
-    return `${prefix} ${location}`;
-}
 // ── Source + time meta line ────────────────────────────────────────────────────
 function formatMeta(event) {
     const parts = [];
@@ -140,7 +103,7 @@ function dismiss(id) {
     // Fallback remove
     setTimeout(() => { try { item.el.remove(); } catch { } }, 400);
     __stack.splice(idx, 1);
-    if (__stack.length === 0) {
+    if (!__stack.some(entry => entry.sound)) {
         stopSirenLoop();
     }
 }
@@ -152,19 +115,15 @@ function enforceCap() {
 }
 function startSirenLoop() {
     if (
-        !isStratOpsFeatureEnabled("system.audio") ||
+        !alertSoundEnabled ||
         !isStratOpsFeatureEnabled("alerts.audibleSirens")
     ) return;
     if (__sirenLoopTimer) return;
-    if (!__sirenAudioEl) {
-        __sirenAudioEl = new Audio("/assets/audio/stratops-siren.mp3");
-        __sirenAudioEl.preload = "auto";
-        __sirenAudioEl.volume = 0.7;
-    }
+    if (!__sirenAudioEl) return;
     const play = () => {
         try {
             __sirenAudioEl.currentTime = 0;
-            __sirenAudioEl.play().catch(() => { });
+            __sirenAudioEl.play().catch(stopSirenLoop);
         } catch { }
     };
     // play once immediately
@@ -178,6 +137,34 @@ function stopSirenLoop() {
     if (__sirenLoopTimer) {
         clearInterval(__sirenLoopTimer);
         __sirenLoopTimer = null;
+    }
+    try { __sirenAudioEl?.pause(); } catch { }
+}
+export function bindAlertSoundControl(button = document.getElementById("wz-alert-sound-toggle")) {
+    if (!button || button.dataset.bound) return;
+    button.dataset.bound = "true";
+    button.hidden = !isStratOpsFeatureEnabled("alerts.audibleSirens");
+    try { alertSoundEnabled = localStorage.getItem("wz_alert_sound") === "on"; } catch { }
+    const sync = () => button.setAttribute("aria-pressed", String(alertSoundEnabled));
+    sync();
+    button.addEventListener("click", () => {
+        alertSoundEnabled = !alertSoundEnabled;
+        try { localStorage.setItem("wz_alert_sound", alertSoundEnabled ? "on" : "off"); } catch { }
+        sync();
+        if (!alertSoundEnabled) { stopSirenLoop(); return; }
+        try {
+            __sirenAudioEl ||= new Audio("/assets/audio/stratops-siren.mp3");
+            __sirenAudioEl.volume = 0.7;
+            // The opt-in click previews the alert sound and supplies a user gesture.
+            if (__stack.some(item => item.sound)) startSirenLoop();
+            else __sirenAudioEl.play().catch(() => {});
+        } catch { }
+    });
+    if (alertSoundEnabled) {
+        try {
+            __sirenAudioEl = new Audio("/assets/audio/stratops-siren.mp3");
+            __sirenAudioEl.volume = 0.7;
+        } catch { }
     }
 }
 function clearSirenStackImmediately() {
@@ -219,6 +206,7 @@ export function showSirenAlert({ title, meta = "", category = "", level = "orang
     const tpl = document.getElementById("tpl-siren-banner");
     if (!tpl) return null;
     const banner = tpl.content.cloneNode(true).firstElementChild;
+    if (!Object.hasOwn(AUTO_DISMISS, level)) level = "orange";
     banner.className = `wz-siren-banner wz-siren-banner--${level}`;
     banner.classList.toggle("wz-siren-banner--steady", pulse === false);
     banner.dataset.alertId = id;
@@ -240,22 +228,44 @@ export function showSirenAlert({ title, meta = "", category = "", level = "orang
         dismiss(id);
     });
     stack.appendChild(banner);
-    if (!isDevPreview && __stack.length === 0 && sound) {
+    if (!isDevPreview && sound) {
         startSirenLoop();
     }
     const timer = isDevPreview || SIREN_STYLE_MODE
         ? null
         : setTimeout(() => dismiss(id), AUTO_DISMISS[level] || 10000);
-    __stack.push({ id, el: banner, timer, devPreview: isDevPreview });
+    __stack.push({ id, el: banner, timer, sound, devPreview: isDevPreview });
     return banner;
 }
 // ── From normalized event ──────────────────────────────────────────────────────
 export function sirenAlertFromEvent(event) {
-    if (!event) return;
+    if (!isStratOpsFeatureEnabled("alerts.sirenBroadcasts")) return;
+    const eligible = automaticAlertEligibility(event);
+    if (!eligible) return;
+    const { warning, key, time } = eligible;
+    if (seenNotifications.has(key)) return;
+    for (const [id, timestamp] of seenNotifications) {
+        if (timestamp < Date.now() - notificationWindow || seenNotifications.size >= 256) seenNotifications.delete(id);
+    }
     const level = classifyAlertLevel(event);
-    const title = formatAlertTitle(event, level);
+    const title = event.display_title || event.title;
     const meta = formatMeta(event);
-    showSirenAlert({ title, meta, level, sound: true });
+    const shown = showSirenAlert({ title, meta, level, sound: warning,
+        category: warning ? "PUBLIC SAFETY WARNING" : "REPORTED DEVELOPMENT" });
+    if (shown) seenNotifications.set(key, time);
+}
+export function automaticAlertEligibility(event = {}, now = Date.now()) {
+    if (event.raw?._context_only || event.isSimulation || event.is_simulation || event.disputed ||
+        isUnverifiedSirenReport(event) || /disputed/i.test(event.verification_state || event.metadata?.event_quality?.corroboration_state || "")) return null;
+    const disposition = event.metadata?.incident_disposition || event.metadata?.normalization?.incident_disposition;
+    if (disposition && disposition !== "reported_incident") return null;
+    const title = event.display_title || event.title;
+    const key = event.alert_key || event.dedupe_key || event.id;
+    const time = Date.parse(event.metadata?.timeline?.published_at || event.published_at || event.occurred_at || "");
+    if (!key || !title || !Number.isFinite(time) || time > now || time < now - notificationWindow) return null;
+    const warning = event.category === "alert" && /\b(?:warning|sirens?|air raid|shelter|evacuat\w*|all clear)\b/i.test(title);
+    const significant = ["high", "critical"].includes(event.severity) && ["strike", "alert", "airspace"].includes(event.category);
+    return warning || significant ? { key: String(key), time, warning } : null;
 }
 // ── isSirenEvent — tighter check than before ──────────────────────────────────
 // Only real siren/air-raid events, NOT news articles that mention sirens
