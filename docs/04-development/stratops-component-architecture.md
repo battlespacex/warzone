@@ -355,3 +355,50 @@ The production build and compiled-page HTTP smoke passed. The REM regression pas
 4. Open each map popup near an edge, then read a long notice, an Intel Wire article, satellite imagery and a PDF. Check that clipping, scroll, zoom, return focus, source links and attribution remain usable. Return from notices and articles to the same filters, loaded items and scroll position.
 5. Repeat entry, acknowledgement, guest access, sign-in, registration, reset, verification and region selection while rotating and using the virtual keyboard. Check viewer and satellite lifecycle, camera continuity, and provider requests. Repeat the desktop and tablet checks on the same build before any release decision.
 
+## Phase 7.1 phone refinements and model sizing
+
+The fixed phone dock previously placed general navigation in the bottom attribution area. The phone layout now keeps More and the widget manager in the header and uses the existing Map Layers and Reset controls on the middle-right. The bottom dock appears only for minimized widgets. All twelve managed widgets have an editable icon in the existing navigation template. Restore uses the presentation controller, including for widgets without a layer switch. A single phone Unfocus control dispatches the existing per-feature action. The asset information cards retain their existing Unlock controls.
+
+The phone widget frame reserves at least 35px at each side and 100px at the bottom, including protection for safe areas and the visual viewport. Ordinary widgets and compact details are capped at 40% of the visible height. The compact headers target 34px while keeping expanded hit areas on their existing actions. The bottom band keeps branding, provider attribution and altitude separate and places minimized icons above them. The Region Selector and full readers keep their own modal limits. Desktop defaults stay at their current positions when a peer is dragged, and viewport changes can still recalculate the workspace.
+
+### Centralized controls
+
+| Group | Root variables |
+| --- | --- |
+| Widget frame | `--wz-mobile-widget-inset` (35px), `--wz-mobile-widget-bottom-clearance` (100px), `--wz-mobile-widget-max-height` (.4) |
+| Header and scroll | `--wz-mobile-widget-header-height` (34px), `--wz-mobile-widget-header-padding`, `--wz-mobile-widget-content-padding`, `--wz-mobile-widget-content-gap`, `--wz-mobile-scrollbar-width` |
+| Rail and footer | `--wz-mobile-utility-inset`, `--wz-mobile-utility-position`, `--wz-mobile-utility-icon-size`, `--wz-mobile-utility-target`, `--wz-mobile-utility-gap`, `--wz-mobile-attribution-height`, `--wz-mobile-minimized-gap` |
+| Visual model sizing | `--aircraft-responsive-scale`, `--naval-responsive-scale`, `--satellite-responsive-scale` |
+
+| Profile | Aircraft | Naval | Satellite |
+| --- | --- | --- | --- |
+| Compact desktop and laptop | .96 | .94 | .98 |
+| Standard desktop, including 1920 × 1080 | 1 | 1 | 1 |
+| Large desktop | 1.03 | 1.02 | 1.03 |
+| Ultrawide | 1.05 | 1.04 | 1.04 |
+| Tablet portrait | .94 | .92 | .96 |
+| Tablet landscape | .90 | .88 | .92 |
+| Phone portrait | .86 | .84 | .88 |
+| Phone landscape | .76 | .74 | .78 |
+
+`mediaqueries.css` supplies the viewport overrides. The profile values use the existing desktop appearance as their reference. For example, the existing aircraft close-up goal of 80 CSS pixels becomes about 69px in phone portrait and 61px in phone landscape. The shared GLB curve multiplies its evaluated model scale and pixel floor once, after calculating the original distance response. Aircraft and naval fallback sizing applies the same category multiplier to the authored base and preserves its existing caps. The satellite graphics use the multiplier at the operational style boundary and keep the configured model bounds. Resize refreshes use existing entities. Decorative pre-entry satellites and fixed report captures keep their existing scales. Physical-device visual calibration is still open.
+
+### Changed files and integration
+
+| Files | Changes |
+| --- | --- |
+| `dev/assets/css/root.css`, `dev/assets/css/mediaqueries.css` | Phone dimensions and modal, card, attribution and control styling. Three model multipliers and the viewport profiles. |
+| `dev/partials/nav.html`, `dev/assets/js/warzone-widget-manager.js`, `dev/assets/js/warzone-widget-presentation.js`, `dev/assets/js/warzone-boot.js` | Minimized icons and restore actions, phone Unfocus, and the existing Layers and overflow bindings. |
+| `dev/assets/js/warzone-workspace-layout.js` | Phone bounds and navigation obstacles in `createDesktopWorkspace`. `planDesktopWidgets` respects peers pinned by a committed drag. |
+| `dev/assets/js/warzone-glb-distance-sizing.js`, `dev/assets/js/warzone-live-airforce.js`, `dev/assets/js/warzone-live-naval.js`, `dev/assets/js/warzone-satellite-models.js` | The shared sizing evaluator, the aircraft and naval visual sizing boundaries, and the operational satellite style cache apply the category multiplier to base values. |
+| `apps/worker/test/stratops-desktop-workspace.test.js`, `stratops-responsive-sizing.test.js`, `stratops-widget-presentation.test.js`, `tracker-responsive-css.test.js`, `aircraft-model-responsive-sizing.test.js`, `naval-glb-runtime.test.js`, `model-controls-request.test.mjs` | Frame and drag checks, minimized dock and focus transitions, and independent, non-cumulative model sizing. |
+
+### Verification and visual checklist
+
+The production build and compiled-page HTTP smoke passed. The source guard found zero first-party REM sizing declarations. The comparable suite passed 150 of 167 with the same 17 failures as Phase 7. The focused suite passed 99 of 105. Its six failures matched Phase 7 with the same naval fixture bindings. Automated Chrome was excluded following the prior Windows `spawn EPERM` failure.
+
+1. In the loopback preview, check 320 × 568 and 390 × 844 and their landscape reversals. Measure the widget frame, scroll an active widget, and confirm the header remains compact and its actions remain reachable.
+2. Minimize and restore multiple widgets, including a widget without a map-layer switch. Then restore the last icon. Check that the dock disappears, attribution and altitude stay legible, and Map Layers and Reset remain available above the map.
+3. Focus and exit an aircraft, vessel and satellite. Use the compact Unfocus control and the existing Unlock controls. Check the Region Selector and long aircraft and vessel titles, metadata, and row actions in both orientations.
+4. Compare near, far and focused models at 1920 × 1080, a compact laptop size, tablet in both orientations, phone in both orientations, and an ultrawide size. Adjust one category at a time and verify the other categories and pre-entry satellites keep their sizes. Repeat resize and rotation and check that the camera state and entities remain continuous. Drag a desktop widget past its peers and verify they stay put.
+

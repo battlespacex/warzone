@@ -159,6 +159,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 
     function savePosition(id, position) {
         if (workspace?.getCompactLayout?.() || !get(id) || !Number.isFinite(position?.left) || !Number.isFinite(position?.top)) return;
+        workspace?.pinDesktopPeers?.(panels.get(id)?.panel);
         entries.get(id).position = { left: position.left, top: position.top };
         persist();
         workspace?.schedule();
@@ -166,6 +167,7 @@ export function createWidgetPresentation({ getStorage = () => globalThis.localSt
 
     function resetPositions() {
         initialize();
+        workspace?.resetDesktopPeers?.();
         for (const [id, entry] of entries) {
             const hadPosition = Boolean(entry.position);
             entry.position = null;

@@ -206,9 +206,16 @@ test("phone navigation and reading reuse existing editable controls and the CSS 
     const rules = css("mediaqueries");
     const landscape = declarations(rules, 'body[data-mobile-layout="landscape"]');
     assert.match(landscape["--wz-compact-pane-width"], /44dvw/);
-    assert.match(landscape["--wz-compact-pane-height"], /--wz-desktop-panel-room/);
+    const mobile = declarations(rules, "body[data-mobile-layout]");
+    assert.match(mobile["--wz-compact-pane-height"], /--wz-mobile-widget-height-limit.*--wz-desktop-panel-room/);
+    const root = declarations(css("root"), ":root");
+    assert.equal(root["--wz-mobile-widget-inset"], "35px");
+    assert.equal(root["--wz-mobile-widget-bottom-clearance"], "100px");
+    assert.equal(root["--wz-mobile-widget-max-height"], ".4");
+    assert.equal(root["--wz-mobile-widget-header-height"], "34px");
+    assert.equal(declarations(rules, "body[data-mobile-layout] .wz-dock:has(.wz-widget-manager)").display, "contents");
     assert.equal(declarations(rules, "body[data-mobile-layout] .wz-mobile-region-trigger").left,
         "calc(var(--wz-safe-left) + 6px)");
     assert.match(declarations(rules, "body[data-mobile-layout] .wz-replay-playback-notice")["inset-block-end"],
-        /--wz-safe-bottom.*--wz-tablet-keyboard-gap/);
+        /--wz-mobile-widget-bottom-clearance.*--wz-safe-bottom.*--wz-tablet-keyboard-gap/);
 });

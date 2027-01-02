@@ -8,6 +8,7 @@ export function readGlbSizing(read, domain, category, physicalRatio = 1) {
     const farSize = Math.max(.01, value("scale-min", value("scale", 3)));
     return {
         farSize, nearSize: Math.max(.01, value("scale-max", 7)),
+        responsiveScale: readResponsiveModelScale(read, domain),
         near: Math.max(1, read("--warzone-live-glb-zoom-near-distance", 2500)),
         far: Math.max(2, read("--warzone-live-glb-zoom-far-distance", 160000)),
         exponent: Math.max(.1, read("--warzone-live-glb-zoom-exponent", .7)),
@@ -18,12 +19,19 @@ export function readGlbSizing(read, domain, category, physicalRatio = 1) {
     };
 }
 
+export function readResponsiveModelScale(read, domain) {
+    if (globalThis.document?.body?.classList?.contains("wz-report-capture-mode")) return 1;
+    const value = read(`--${domain}-responsive-scale`, 1);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
 export function evaluateGlbSizing(config, distance, result = {}) {
     const t = Math.max(0, Math.min(1, (config.far - distance) / Math.max(1, config.far - config.near)));
     const smooth = t * t * (3 - 2 * t);
     const size = config.farSize + (config.nearSize - config.farSize) * smooth ** config.exponent;
-    result.scale = size / 3 * config.physicalRatio;
-    result.minimumPixelSize = Math.max(config.minimum, size * config.pixelUnit);
+    const responsive = config.responsiveScale ?? 1;
+    result.scale = size / 3 * config.physicalRatio * responsive;
+    result.minimumPixelSize = Math.max(config.minimum, size * config.pixelUnit) * responsive;
     // A finite world-scale ceiling defeats the pixel floor at regional/global
     // distances. The bounded CSS pixel goal controls enlargement instead.
     result.maximumScale = undefined;

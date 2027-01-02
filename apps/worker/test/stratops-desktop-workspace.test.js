@@ -100,7 +100,9 @@ function workspaceFixture() {
     } };
     doc.querySelector = selector => ({ ".warzone-ui-layer": frame, ".wz-dock": dock })[selector];
     doc.querySelectorAll = () => [header];
-    viewport.getComputedStyle = () => ({ visibility: "visible", getPropertyValue: () => "12px" });
+    viewport.getComputedStyle = () => ({ visibility: "visible",
+        getPropertyValue: name => name === "--wz-mobile-widget-bottom-clearance" ? "100px" : "12px",
+    });
     viewport.matchMedia = () => ({ matches: false });
     viewport.requestAnimationFrame = fn => frames.push(fn);
     const workspace = createDesktopWorkspace(viewport, doc);
@@ -122,13 +124,9 @@ test("all requested phone viewport pairs fit one primary widget with room for th
             const layout = mobileLayoutForViewport(width, height, true);
             assert.equal(layout, width < height ? "portrait" : "landscape");
             assert.equal(mobileLayoutForViewport(width, height, false), layout, "keyboard and mouse viewports also fit");
-            const bounds = workspaceBounds(box(28, 56, width - 42, height - 69), {
-                headers: [box(28, 15, 60, 32)],
-                dock: box(28, height - 58, width - 42, 44),
-                gap: 8,
-            });
+            const bounds = workspaceBounds(box(35, 56, width - 70, height - 156));
             const panelWidth = layout === "portrait" ? bounds.right - bounds.left : Math.floor(width * .44);
-            const panelHeight = layout === "portrait" ? Math.floor(height * .52) : bounds.bottom - bounds.top;
+            const panelHeight = Math.min(Math.floor(height * .4), bounds.bottom - bounds.top);
             const { positions, parked } = planTabletWidgets(bounds, [
                 widget("notices", panelWidth, panelHeight), widget("layers", panelWidth, panelHeight),
                 widget("feed", panelWidth, panelHeight),
@@ -137,12 +135,14 @@ test("all requested phone viewport pairs fit one primary widget with room for th
             assert.equal(positions.size, 1);
             assert.deepEqual(parked, new Set(["notices", "feed"]));
             assert.ok(within(panel, bounds));
+            assert.ok(panel.left >= 35 && width - panel.right >= 35);
+            assert.ok(height - panel.bottom >= 100 && panel.height <= height * .4);
             if (layout === "portrait") {
                 assert.equal(panel.bottom, bounds.bottom);
                 assert.ok(panel.top > bounds.top);
             } else {
                 assert.equal(panel.left, bounds.left);
-                assert.ok(bounds.right - panel.right > panel.width);
+                assert.ok(bounds.right - panel.right >= panel.width);
             }
             const popup = popupPosition(bounds, { x: width - 10, y: height - 12, width: 312, height: 220, gap: 8 }, [panel]);
             assert.ok(within(popup, bounds), "mapped popups stay in the safe frame");
@@ -196,7 +196,7 @@ test("phone rotation and keyboard reflow preserve temporary and persisted widget
     assert.equal(h.frames.length, 1);
     h.flush();
     assert.equal(h.css.get("--wz-tablet-keyboard-gap"), "110px");
-    assert.equal(h.workspace.getBounds().bottom, 280);
+    assert.equal(h.workspace.getBounds().bottom, 180);
     visual.height = h.viewport.innerHeight;
     visual.dispatchEvent(new Event("resize"));
     h.flush();
@@ -258,6 +258,33 @@ test("resize and fullscreen schedule one layout, restore saved coordinates and r
     presentation.resetPositions();
     h.flush();
     assert.notEqual(aircraft.style.left, "1000px");
+});
+
+test("dragging a desktop panel does not move its existing peers when the new position is saved", () => {
+    const h = workspaceFixture();
+    const presentation = h.create();
+    presentation.bindWorkspace();
+    const aircraft = h.panel([320, 240]);
+    const feed = h.panel([320, 240]);
+    let dragging = false;
+    aircraft.classList.contains = name => dragging && name === "is-dragging";
+    presentation.register("aircraft", aircraft);
+    presentation.register("feed", feed);
+    presentation.set("aircraft", "expanded");
+    presentation.set("feed", "expanded");
+    h.flush();
+    const originalFeed = { left: feed.style.left, top: feed.style.top };
+    dragging = true;
+    aircraft.style.left = originalFeed.left;
+    aircraft.style.top = originalFeed.top;
+    presentation.reflowPositions();
+    assert.equal(feed.style.left, originalFeed.left);
+    assert.equal(feed.style.top, originalFeed.top);
+    presentation.savePosition("aircraft", { left: parseFloat(originalFeed.left), top: parseFloat(originalFeed.top) });
+    dragging = false;
+    h.flush();
+    assert.equal(feed.style.left, originalFeed.left);
+    assert.equal(feed.style.top, originalFeed.top);
 });
 
 test("each requested tablet viewport fits its panels and leaves central globe space", () => {

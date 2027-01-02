@@ -1,3 +1,5 @@
+import { readResponsiveModelScale } from "./warzone-glb-distance-sizing.js";
+
 const SAT_MODEL_BASE = "/assets/images/models/space/";
 
 const SATELLITE_MODEL_PROFILES = Object.freeze({
@@ -206,9 +208,11 @@ export function getOperationalSatelliteModelStyle(record = {}, focused = false) 
         return text && Number.isFinite(Number(text)) ? Number(text) : fallback;
     };
     const legacyScale = legacy("--warzone-satellite-model-scale", 170000);
+    const responsive = readResponsiveModelScale(legacy, "satellite");
+    const base = Math.max(min, Math.min(max, read(focused ? "focused-size" : "scale", legacyScale)));
     const style = {
-        scale: Math.max(min, Math.min(max, read(focused ? "focused-size" : "scale", legacyScale))),
-        minimumPixelSize: Math.max(0, read(focused ? "focused-min-pixel-size" : "min-pixel-size", 18, "px")),
+        scale: Math.max(min, Math.min(max, base * responsive)),
+        minimumPixelSize: Math.max(0, read(focused ? "focused-min-pixel-size" : "min-pixel-size", 18, "px")) * responsive,
         maximumScale: max,
         heading: read("heading", legacy("--warzone-satellite-model-rotate-z-deg", legacy("--warzone-satellite-model-heading-deg", 0)), "deg"),
         pitch: read("pitch", legacy("--warzone-satellite-model-rotate-y-deg", -150), "deg"),

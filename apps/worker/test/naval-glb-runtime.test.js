@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import * as Cesium from "cesium";
-import { readGlbSizing, applyGlbDistanceSizing } from "../../../dev/assets/js/warzone-glb-distance-sizing.js";
+import { readGlbSizing, applyGlbDistanceSizing, readResponsiveModelScale } from "../../../dev/assets/js/warzone-glb-distance-sizing.js";
 import { resolveNavalIdentity, selectVerifiedNavalModel } from "../../shared/naval-identity.js";
 import { getNavalContactStatus } from "../../shared/naval-contact-lifecycle.js";
 
@@ -54,12 +54,15 @@ function harness() {
         canEnterFocus: () => true, isActiveAsset: (id, type) => selected === id && type === "naval",
         enterFocus({ assetId }) { selected = assetId; generation++; return true; },
         exitFocus() { selected = ""; generation++; }, requestFrame() {},
+        startMouseHint() { return null; }, recordEntryCameraPitch() {},
         registerTask(name, fn) { tasks.set(name, fn); }, removeTask(name) { tasks.delete(name); } };
-    const context = vm.createContext({ Cesium, readGlbSizing, applyGlbDistanceSizing, resolveNavalIdentity, selectVerifiedNavalModel, getNavalContactStatus,
+    const context = vm.createContext({ Cesium, readGlbSizing, applyGlbDistanceSizing, readResponsiveModelScale, resolveNavalIdentity, selectVerifiedNavalModel, getNavalContactStatus,
         window, document, getComputedStyle: () => style, performance,
         CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
         getActiveRegion: () => region, flyToRegion: (_viewer, target) => { flights.push({ region: target.id }); return Promise.resolve(true); },
-        getAssetFocusController: () => controller, closeFocusDriftWarningModal() {},
+        getAssetFocusController: () => controller,
+        getAssetFocusEntryPitch: (min, max, override) => Cesium.Math.clamp(override ?? -60, min, max),
+        immersiveMapEnabled: () => false, readRenderPriority: () => 0, closeFocusDriftWarningModal() {},
         requestSharedSceneRender: () => viewer.scene.requestRender(),
         registerAnimationTask: (key, fn) => animations.set(key, fn), unregisterAnimationTask: (key) => animations.delete(key),
         requestAnimationFrame: (fn) => { frames.set(++frameId, fn); return frameId; },
@@ -238,6 +241,14 @@ test("zoom, pan and CSS resize update without map clicks, duplicate listeners or
     h.window.fire("resize"); h.drain();
     for (const entity of h.viewer.entities.values) {
         assert.equal(entity.model.scale.getValue(), 2.3); assert.equal(entity.model.minimumPixelSize.getValue(), 96);
+    }
+    h.css.set("--naval-responsive-scale", "0.75");
+    h.window.fire("resize"); h.drain();
+    h.window.fire("resize"); h.drain();
+    assert.deepEqual(h.viewer.entities.values, original);
+    for (const entity of original) {
+        assert.equal(entity.model.scale.getValue(), 2.3 * .75);
+        assert.equal(entity.model.minimumPixelSize.getValue(), 72);
     }
     h.viewer.camera.positionWC = Cesium.Cartesian3.fromDegrees(48, 30, 10000);
     h.viewer.camera.moveStart.fire(); h.viewer.camera.changed.fire(); h.viewer.camera.moveEnd.fire(); h.drain();

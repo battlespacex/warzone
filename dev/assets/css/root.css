@@ -1,6 +1,9 @@
 /* Pixel lengths use the viewport profile in mediaqueries.css. Unchanged fixed pixels stay unscaled. */
 :root {
     --wz-ui-scale: 1.6;
+    --aircraft-responsive-scale: 1;
+    --naval-responsive-scale: 1;
+    --satellite-responsive-scale: 1;
     --wz-size-1: calc(1px * var(--wz-ui-scale));
     --wz-size-2: calc(2px * var(--wz-ui-scale));
     --wz-size-5: calc(5px * var(--wz-ui-scale));
@@ -15,6 +18,25 @@
     --wz-size-24: calc(24px * var(--wz-ui-scale));
     --wz-size-30: calc(30px * var(--wz-ui-scale));
     --wz-size-40: calc(40px * var(--wz-ui-scale));
+}
+
+/* Phone widget frame, utility rail and reserved map footer. */
+:root {
+    --wz-mobile-widget-inset: 35px;
+    --wz-mobile-widget-bottom-clearance: 100px;
+    --wz-mobile-widget-max-height: .4; /* 40% of the visible viewport */
+    --wz-mobile-widget-header-height: 34px;
+    --wz-mobile-widget-header-padding: 0 8px 0 10px;
+    --wz-mobile-widget-content-padding: 8px 10px;
+    --wz-mobile-widget-content-gap: 6px;
+    --wz-mobile-scrollbar-width: 4px;
+    --wz-mobile-utility-inset: 10px;
+    --wz-mobile-utility-position: 50%;
+    --wz-mobile-utility-icon-size: 40px;
+    --wz-mobile-utility-target: var(--wz-touch-target-size);
+    --wz-mobile-utility-gap: 10px;
+    --wz-mobile-attribution-height: 48px;
+    --wz-mobile-minimized-gap: 4px;
 }
 
 /* These lengths cross into canvas drawing, screen-space placement or developer controls.
@@ -382,7 +404,7 @@
     --wz-icon-control-size: calc(34px * var(--wz-ui-scale));
     --wz-toggle-size: var(--wz-size-20);
     --wz-toggle-track-width: var(--wz-size-30);
-    --wz-touch-target-size: 44px;
+    --wz-touch-target-size: 34px;
     --wz-scrollbar-width: var(--wz-size-8);
     --wz-header-control-offset: var(--wz-size-30);
     --wz-header-control-gap: var(--wz-size-5);

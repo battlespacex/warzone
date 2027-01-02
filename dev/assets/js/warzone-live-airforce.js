@@ -4,7 +4,7 @@ import { isExcludedTrainerAircraftText } from "../../../apps/shared/aircraft-tra
 import * as Cesium from "cesium";
 import { readRenderPriority } from "./warzone-render-priority.js";
 import { curveObservedAircraftTrail } from "./warzone-aircraft-trail-geometry.js";
-import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
+import { readGlbSizing, applyGlbDistanceSizing, readResponsiveModelScale } from "./warzone-glb-distance-sizing.js";
 import { getAircraftTelemetry, renderAircraftTelemetry } from "./warzone-aircraft-telemetry.js";
 import { recordRealtimeWork, measureRealtimeStage } from "./warzone-realtime-performance.js";
 import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asset-focus-controller.js";
@@ -1804,20 +1804,10 @@ function getFocusedAircraftModelScale(track = {}, computedStyle = null) {
     );
 }
 function refreshFocusedAircraftModelScale() {
-    if (Number.isFinite(getCssNumber("--warzone-live-aircraft-model-scale-min", NaN))) {
-        __liveTrackRegistry.forEach((track, key) => {
-            const entity = window.__warzoneViewer?.entities?.getById(`track-${key}`);
-            if (entity?.model) applyLiveTrackModelSizing(entity, track);
-        });
-        requestWarzoneRenderBatched();
-        return;
-    }
-    const key = getFocusedTrackKey();
-    if (!isFocusedTrackKey(key)) return;
-    const entity = window.__warzoneViewer?.entities?.getById(`track-${key}`);
-    const track = __liveTrackRegistry.get(key);
-    if (!key || !track || !entity?.model) return;
-    entity.model.scale = getFocusedAircraftModelScale(track);
+    __liveTrackRegistry.forEach((track, key) => {
+        const entity = window.__warzoneViewer?.entities?.getById(`track-${key}`);
+        if (entity?.model) applyLiveTrackModelSizing(entity, track);
+    });
     requestWarzoneRenderBatched();
 }
 function getFormationDevGroupKey(track = {}) {
@@ -2454,11 +2444,12 @@ function shouldUseLiveTrackBillboards() {
 function buildLiveTrackModelGraphics(modelUri, subtypeScale, subtypeMinPixelSize, subtypeMaxScale, track = {}) {
     const visibility = getLiveAircraftModelVisibilityConfig(track);
     const modelQuality = getLiveGlbModelQualityConfig(track);
+    const responsive = readResponsiveModelScale(getCssNumber, "aircraft");
     return {
         uri: modelUri,
         enableVerticalExaggeration: false,
-        scale: subtypeScale,
-        minimumPixelSize: subtypeMinPixelSize,
+        scale: capAircraftResponsiveScale(subtypeScale, subtypeMaxScale, responsive),
+        minimumPixelSize: subtypeMinPixelSize * responsive,
         maximumScale: subtypeMaxScale,
         color: Cesium.Color.WHITE.withAlpha(visibility.alpha),
         colorBlendMode: Cesium.ColorBlendMode.MIX,
@@ -2524,8 +2515,9 @@ function applyLiveTrackModel(entity, track, modelUri, subtypeScale, subtypeMinPi
         );
     } else {
         entity.model.uri = modelUri;
-        entity.model.scale = subtypeScale;
-        entity.model.minimumPixelSize = Math.max(subtypeMinPixelSize, entity.__reportCaptureMinimumPixels || 0);
+        const responsive = readResponsiveModelScale(getCssNumber, "aircraft");
+        entity.model.scale = capAircraftResponsiveScale(subtypeScale, subtypeMaxScale, responsive);
+        entity.model.minimumPixelSize = Math.max(subtypeMinPixelSize * responsive, entity.__reportCaptureMinimumPixels || 0);
         entity.model.maximumScale = entity.__reportCaptureMinimumPixels ? undefined : subtypeMaxScale;
     }
     entity.model.color = Cesium.Color.WHITE.withAlpha(visibility.alpha);
@@ -2552,10 +2544,15 @@ function applyLiveTrackModel(entity, track, modelUri, subtypeScale, subtypeMinPi
 function applyLiveTrackModelSizing(entity, track = {}) {
     if (!entity?.model) return;
     const style = getLiveTrackStyleConfig(track);
-    entity.model.scale = getLiveTrackSubtypeScale(track, style.scale);
-    entity.model.minimumPixelSize = Math.max(getLiveTrackSubtypeMinPixelSize(track, style.minimumPixelSize), entity.__reportCaptureMinimumPixels || 0);
-    entity.model.maximumScale = entity.__reportCaptureMinimumPixels ? undefined : getLiveTrackSubtypeMaxScale(track, style.maximumScale);
+    const responsive = readResponsiveModelScale(getCssNumber, "aircraft");
+    const maximum = getLiveTrackSubtypeMaxScale(track, style.maximumScale);
+    entity.model.scale = capAircraftResponsiveScale(getLiveTrackSubtypeScale(track, style.scale), maximum, responsive);
+    entity.model.minimumPixelSize = Math.max(getLiveTrackSubtypeMinPixelSize(track, style.minimumPixelSize) * responsive, entity.__reportCaptureMinimumPixels || 0);
+    entity.model.maximumScale = entity.__reportCaptureMinimumPixels ? undefined : maximum;
     applyAircraftDistanceSizing(entity, track);
+}
+function capAircraftResponsiveScale(base, maximum, responsive) {
+    return Math.min(base * responsive, Math.max(base, maximum));
 }
 function applyAircraftDistanceSizing(entity, track) {
     if (!entity?.model || entity.__reportCaptureMinimumPixels || !Number.isFinite(getCssNumber("--warzone-live-aircraft-model-scale-min", NaN))) return;

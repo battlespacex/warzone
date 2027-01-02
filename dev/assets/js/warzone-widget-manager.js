@@ -20,11 +20,18 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
     const rows = [...dialog.querySelectorAll("[data-manage-widget]")];
     const layerStatuses = [...dialog.querySelectorAll("[data-managed-layer]")];
     const focusControls = document.querySelector(".wz-widget-focus-status");
+    const mobileUnfocus = document.querySelector("[data-mobile-unfocus]");
+    const minimizedDock = document.querySelector(".wz-mobile-minimized-dock");
+    const minimized = [...(minimizedDock?.querySelectorAll("[data-minimized-widget]") ?? [])];
     const aoiControls = document.querySelector(".wz-widget-aoi-status");
     const aoiDockButtons = document.querySelectorAll("#dock-aoi-lens, #wz-mobile-aoi-lens");
     let focused = "";
     let focusState = "";
     let activeAsset = "";
+
+    function unfocus() {
+        if (focused) document.dispatchEvent(new CustomEvent("wz:widget-unfocus", { detail: { widgetId: focused } }));
+    }
 
     function setOpen(open, restoreFocus = false) {
         dialog.hidden = !open;
@@ -34,6 +41,17 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
     }
 
     function render() {
+        for (const button of minimized) {
+            const id = button.dataset.minimizedWidget;
+            button.hidden = !isAvailable(id) || presentation.get(id) !== "minimized";
+        }
+        if (minimizedDock) minimizedDock.hidden = minimized.every(button => button.hidden);
+        if (mobileUnfocus) {
+            if (!focused && mobileUnfocus === document.activeElement) trigger.focus();
+            mobileUnfocus.hidden = !focused;
+            const name = rows.find(row => row.dataset.manageWidget === focused)?.querySelector("[data-managed-name]").textContent;
+            if (name) mobileUnfocus.setAttribute("aria-label", `Unfocus ${name}`);
+        }
         for (const row of rows) {
             const id = row.dataset.manageWidget;
             const mode = presentation.get(id);
@@ -89,9 +107,16 @@ export function bindWidgetManager({ presentation, isAvailable, isLayerEnabled, o
     document.addEventListener("pointerdown", (event) => {
         if (!dialog.hidden && !manager.contains(event.target)) setOpen(false);
     }, true);
-    focusControls.querySelector("[data-focus-unfocus]").addEventListener("click", () => {
-        if (focused) document.dispatchEvent(new CustomEvent("wz:widget-unfocus", { detail: { widgetId: focused } }));
-    });
+    for (const button of minimized) {
+        button.addEventListener("click", () => {
+            const id = button.dataset.minimizedWidget;
+            if (!isAvailable(id) || presentation.get(id) !== "minimized") return;
+            trigger.focus({ preventScroll: true });
+            presentation.set(id, "expanded", { focus: true });
+        });
+    }
+    mobileUnfocus?.addEventListener("click", unfocus);
+    focusControls.querySelector("[data-focus-unfocus]").addEventListener("click", unfocus);
     focusControls.querySelector("[data-focus-restore]").addEventListener("click", () => {
         if (focused && isAvailable(focused)) presentation.set(focused, "expanded", { focus: true });
     });

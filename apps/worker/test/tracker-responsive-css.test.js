@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import postcss from 'postcss';
 import * as C from 'cesium';
-import { readGlbSizing, applyGlbDistanceSizing } from '../../../dev/assets/js/warzone-glb-distance-sizing.js';
+import { readGlbSizing, applyGlbDistanceSizing, evaluateGlbSizing } from '../../../dev/assets/js/warzone-glb-distance-sizing.js';
 
 const css=postcss.parse(fs.readFileSync(new URL('../../../dev/assets/css/root.css',import.meta.url),'utf8'));
 const categories={aircraft:['fighter','transport','bomber','tanker','recon','awacs','helicopter','vip','drone'],naval:['carrier','amphibious','cruiser','destroyer','frigate','corvette','intelligence','ssbn','ssn','ssk','aip_submarine','submarine','missile_boat','patrol','logistics','minesweeper','naval']};
@@ -51,5 +51,23 @@ test('QHD gets only a larger far visibility floor; base and category CSS edits r
   const changed=cascade(3000,{[prefix+'scale']:2,[prefix+'scale-max']:12,[prefix+'min-pixel-size']:44}).read;
   const config=readGlbSizing(changed,domain,category);assert.equal(config.farSize,2);assert.equal(config.nearSize,12);assert.equal(config.minimum,44);
   assert.equal(readGlbSizing(cascade(3000,{[prefix+'scale-min-'+category]:3}).read,domain,category).farSize,3);
+ }
+});
+
+test('independent responsive categories scale the final model and pixel floor from their stable bases', () => {
+ const base = cascade(1920).read;
+ const read = cascade(1920, {"--aircraft-responsive-scale": .8, "--naval-responsive-scale": .6}).read;
+ for (const [domain, category, factor] of [["aircraft", "awacs", .8], ["aircraft", "fighter", .8], ["naval", "carrier", .6]]) {
+  const original = readGlbSizing(base, domain, category, .7);
+  const scaled = readGlbSizing(read, domain, category, .7);
+  assert.equal(scaled.nearSize, original.nearSize);
+  assert.equal(scaled.farSize, original.farSize);
+  for (const range of [2500, 45000, 160000]) {
+   const expected = evaluateGlbSizing(original, range);
+   const measured = evaluateGlbSizing(scaled, range);
+   assert.equal(measured.scale, expected.scale * factor);
+   assert.equal(measured.minimumPixelSize, expected.minimumPixelSize * factor);
+   assert.deepEqual(evaluateGlbSizing(scaled, range), measured);
+  }
  }
 });

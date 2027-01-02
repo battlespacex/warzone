@@ -10,7 +10,7 @@ import { cloneComponentTemplate } from "./warzone-component-templates.js";
 import { createTrackerRow, ensureTrackerRowParts } from "./warzone-track-row.js";
 import * as Cesium from "cesium";
 import { readRenderPriority } from "./warzone-render-priority.js";
-import { readGlbSizing, applyGlbDistanceSizing } from "./warzone-glb-distance-sizing.js";
+import { readGlbSizing, applyGlbDistanceSizing, readResponsiveModelScale } from "./warzone-glb-distance-sizing.js";
 import { getNavalContactStatus } from "../../../apps/shared/naval-contact-lifecycle.js";
 import { resolveNavalIdentity, selectVerifiedNavalModel } from "../../../apps/shared/naval-identity.js";
 import { getAssetFocusController, getAssetFocusEntryPitch } from "./warzone-asset-focus-controller.js";
@@ -1431,7 +1431,10 @@ function refreshFocusedNavalModelScale() {
     // CSS/media changes require reconfiguration; camera distance is already
     // evaluated by the model properties and never needs a full visual rebuild.
     if (!__navalState.renderEnabled) return;
-    scheduleNavalRenderReconcile();
+    for (const { entity, data } of __navalState.vessels.values()) {
+        if (entity?.model && data) applyNavalModelSizing(entity, data);
+    }
+    requestNavalRenderBatched();
 }
 function getNavalModelScale(vessel = {}) {
     const configured = isFocusedNavalVessel(vessel) ? getFocusedNavalModelScale(vessel)
@@ -1671,9 +1674,6 @@ function applyNavalModelVisual(entity, vessel = {}) {
     if (!entity.model) {
         entity.model = {
             uri: getNavalModelResource(modelUri),
-            scale: getNavalModelScale(vessel),
-            minimumPixelSize: getNavalModelMinPixelSize(vessel),
-            maximumScale: getNavalModelMaxScale(vessel),
             color: undefined,
             colorBlendMode: Cesium.ColorBlendMode.HIGHLIGHT,
             colorBlendAmount: 0,
@@ -1687,17 +1687,10 @@ function applyNavalModelVisual(entity, vessel = {}) {
         };
     } else {
         if (entity.__navalModelUri !== modelUri) entity.model.uri = getNavalModelResource(modelUri);
-        entity.model.scale = getNavalModelScale(vessel);
-        entity.model.minimumPixelSize = getNavalModelMinPixelSize(vessel);
-        entity.model.maximumScale = getNavalModelMaxScale(vessel);
         entity.model.heightReference = Cesium.HeightReference.NONE;
     }
     applyLiveGlbModelQuality(entity.model, vessel);
-    if (Number.isFinite(getCssNumber("--warzone-live-naval-model-scale-min", NaN))) {
-        // Existing verified-length/native-length bound is retained as the
-        // physical baseline; unknown identity never gains invented dimensions.
-        applyGlbDistanceSizing(entity, readGlbSizing(getCssNumber, "naval", getNavalFocusedSizingCategory(vessel), getNavalPhysicalScale(vessel)), window.__warzoneViewer);
-    }
+    applyNavalModelSizing(entity, vessel);
     entity.__navalModelUri = modelUri;
     entity.model.show = true;
     entity.model.runAnimations = false;
@@ -1726,6 +1719,19 @@ function applyNavalModelVisual(entity, vessel = {}) {
     } else {
         entity.orientation = buildNavalOrientation(vessel.lon, vessel.lat, vessel.heading_deg, vessel);
     }
+}
+
+function applyNavalModelSizing(entity, vessel) {
+    const physicalScale = getNavalPhysicalScale(vessel);
+    if (Number.isFinite(getCssNumber("--warzone-live-naval-model-scale-min", NaN))) {
+        applyGlbDistanceSizing(entity, readGlbSizing(getCssNumber, "naval", getNavalFocusedSizingCategory(vessel), physicalScale), window.__warzoneViewer);
+        return;
+    }
+    const responsive = readResponsiveModelScale(getCssNumber, "naval");
+    const maximum = getNavalModelMaxScale(vessel);
+    entity.model.scale = Math.min(getNavalModelScale(vessel) * responsive, maximum, physicalScale);
+    entity.model.minimumPixelSize = getNavalModelMinPixelSize(vessel) * responsive;
+    entity.model.maximumScale = maximum;
 }
 function applyNavalBillboardVisual(entity, vessel = {}, mode = NAVAL_RENDER_MODE.PNG) {
     const visual = buildNavalBillboardVisual(vessel, mode);

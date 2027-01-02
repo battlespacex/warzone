@@ -4,7 +4,7 @@ import test from 'node:test';
 import postcss from 'postcss';
 import * as C from 'cesium';
 import vm from 'node:vm';
-import { readGlbSizing, applyGlbDistanceSizing } from '../../../dev/assets/js/warzone-glb-distance-sizing.js';
+import { readGlbSizing, applyGlbDistanceSizing, readResponsiveModelScale } from '../../../dev/assets/js/warzone-glb-distance-sizing.js';
 const css = postcss.parse(fs.readFileSync(new URL('../../../dev/assets/css/root.css', import.meta.url), 'utf8'));
 
 test('nearby focused/unfocused GLBs have equal distance sizing across regional views and camera angles', () => {
@@ -162,6 +162,7 @@ test('aircraft styling installs the distance properties after legacy sizing and 
     },
     readGlbSizing,
     applyGlbDistanceSizing,
+    readResponsiveModelScale,
     getCssNumber: styleAt(1920),
     getAircraftFocusedSizingCategory: () => 'fighter',
     isFocusedTrackKey: () => false,
@@ -170,7 +171,7 @@ test('aircraft styling installs the distance properties after legacy sizing and 
     getLiveTrackSubtypeMinPixelSize: () => 999,
     getLiveTrackSubtypeMaxScale: () => 999
   });
-  for (const name of ['applyAircraftDistanceSizing', 'applyLiveTrackModelSizing']) {
+  for (const name of ['capAircraftResponsiveScale', 'applyAircraftDistanceSizing', 'applyLiveTrackModelSizing']) {
     const start = source.indexOf(`function ${name}(`);
     vm.runInContext(source.slice(start, source.indexOf('\n}', start) + 2), context);
   }

@@ -132,7 +132,8 @@
         </button>
     </div>
     <div class="wz-btn-container wz-dock__mobile-actions" role="toolbar" aria-label="Primary map controls">
-        <button class="wz-dock__btn" type="button" data-dock-proxy="layers" aria-label="Toggle map layers panel">
+        <button class="wz-dock__btn" type="button" data-dock-proxy="layers" data-mobile-layer-trigger
+                title="Map Layers" aria-label="Toggle map layers panel">
             <span class="wz-dock__icon"><span class="static-icon stratops-ico-dock-map-layers-1" aria-hidden="true"></span></span>
         </button>
         <button class="wz-dock__btn" type="button" data-dock-proxy="aircraft" aria-label="Toggle air tracker widget">
@@ -248,6 +249,33 @@
                 </li>
             </ul>
         </section>
+    </div>
+    <button type="button" class="btn-secondary wz-mobile-unfocus" data-mobile-unfocus hidden>Unfocus</button>
+    <div class="wz-mobile-minimized-dock" role="group" aria-label="Minimized widgets" hidden>
+        <button type="button" class="static-icon stratops-ico-dock-map-layers-1" data-minimized-widget="layers"
+                aria-label="Restore Map Layers" title="Restore Map Layers" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-air-tracker-1" data-minimized-widget="aircraft"
+                aria-label="Restore Aircraft Tracker" title="Restore Aircraft Tracker" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-naval-tracker-1" data-minimized-widget="naval"
+                aria-label="Restore Naval Tracker" title="Restore Naval Tracker" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-orbital-intel-1" data-minimized-widget="orbital"
+                aria-label="Restore Orbital Satellite Intel" title="Restore Orbital Satellite Intel" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-cyberspace-1" data-minimized-widget="cyber"
+                aria-label="Restore Cyber Status" title="Restore Cyber Status" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-airspace-1" data-minimized-widget="airspace"
+                aria-label="Restore Airspace Status" title="Restore Airspace Status" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-gnss-1" data-minimized-widget="gnss"
+                aria-label="Restore GNSS Interference" title="Restore GNSS Interference" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-aoi-1" data-minimized-widget="aoi"
+                aria-label="Restore AOI Intelligence" title="Restore AOI Intelligence" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-strike-counter-1" data-minimized-widget="counter"
+                aria-label="Restore Theater Intelligence" title="Restore Theater Intelligence" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-esclation-meter-1" data-minimized-widget="escalation"
+                aria-label="Restore Escalation Meter" title="Restore Escalation Meter" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-news-1" data-minimized-widget="feed"
+                aria-label="Restore Intel Wire" title="Restore Intel Wire" hidden></button>
+        <button type="button" class="static-icon stratops-ico-dock-notam-1" data-minimized-widget="notices"
+                aria-label="Restore Published Notices" title="Restore Published Notices" hidden></button>
     </div>
     <div class="wz-widget-dock-status">
         <section class="wz-widget-focus-status" aria-label="Current asset focus" hidden>

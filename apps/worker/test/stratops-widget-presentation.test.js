@@ -68,6 +68,8 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     const nav = document.body.querySelector(".wz-widget-manager");
     const trigger = nav.querySelector("[data-widget-manager-toggle]");
     const focus = document.body.querySelector(".wz-widget-focus-status");
+    const minimizedDock = document.body.querySelector(".wz-mobile-minimized-dock");
+    const mobileUnfocus = document.body.querySelector("[data-mobile-unfocus]");
     const events = new Map();
     const layerListeners = new Set();
     const layers = new Set(["aircraft", "aviation-notam", "aoi"]);
@@ -87,6 +89,7 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
         onLayerChange: listener => layerListeners.add(listener),
     });
     assert.equal(nav.querySelectorAll("[data-manage-widget]").length, 12);
+    assert.equal(minimizedDock.hidden, true);
     const panel = document.querySelector('[data-widget-id="aircraft"]');
     const naval = document.querySelector('[data-widget-id="naval"]');
     const input = panel.querySelector("select");
@@ -94,6 +97,7 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     input.value = "preserved-filter";
     list.scrollTop = 123;
     panel.focus = () => { document.activeElement = panel; };
+    naval.focus = () => { document.activeElement = naval; };
     store.register("aircraft", panel, { returnFocus });
     store.register("naval", naval, { returnFocus });
     store.set("aircraft", "expanded");
@@ -107,6 +111,8 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     assert.equal(store.get("aircraft"), "minimized");
     assert.equal(panel.inert, true);
     assert.equal(panel.getAttribute("aria-hidden"), "true");
+    assert.equal(minimizedDock.hidden, false);
+    assert.equal(minimizedDock.querySelector('[data-minimized-widget="aircraft"]').hidden, false);
     events.get("wz:asset-focus-changed")({ detail: { assetId: "fixture", assetType: "aircraft", state: "active" } });
     assert.equal(focus.hidden, false);
     focus.querySelector("[data-focus-unfocus]").listeners.get("click")();
@@ -114,6 +120,7 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     assert.equal(seen.at(-1).detail.widgetId, "aircraft");
     focus.querySelector("[data-focus-restore]").listeners.get("click")();
     assert.equal(document.activeElement, panel);
+    assert.equal(minimizedDock.hidden, true);
     assert.equal(panel.inert, false);
     assert.equal(input.value, "preserved-filter");
     assert.equal(list.scrollTop, 123);
@@ -122,9 +129,9 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     events.get("wz:asset-focus-changed")({ detail: { assetId: "next-fixture", assetType: "aircraft", state: "active" } });
     assert.equal(store.get("aircraft"), "minimized");
     assert.equal(focus.hidden, false);
-    focus.querySelector("[data-focus-unfocus]").listeners.get("click")();
+    mobileUnfocus.listeners.get("click")();
     assert.equal(seen.at(-1).detail.widgetId, "aircraft");
-    focus.querySelector("[data-focus-restore]").listeners.get("click")();
+    minimizedDock.querySelector('[data-minimized-widget="aircraft"]').listeners.get("click")();
     events.get("wz:asset-focus-changed")({ detail: { assetId: "next-fixture", assetType: "aircraft", state: "active" } });
     assert.equal(store.get("aircraft"), "expanded", "restoration while focused remains available");
     assert.equal(layers.has("aircraft"), true);
@@ -140,6 +147,18 @@ test("the manager exposes all shared widgets, independent layers, and focus acti
     assert.equal(store.get("naval"), "minimized");
     assert.equal(store.get("aircraft"), "closed");
     assert.equal(layers.has("aoi"), true);
+    store.set("naval", "closed");
+    for (const icon of minimizedDock.querySelectorAll("[data-minimized-widget]")) {
+        const id = icon.dataset.minimizedWidget;
+        store.set(id, "minimized");
+        assert.equal(icon.hidden, false, id);
+        icon.listeners.get("click")();
+        assert.equal(store.get(id), "expanded", id);
+        assert.equal(icon.hidden, true, id);
+        store.set(id, "closed");
+    }
+    assert.equal(minimizedDock.hidden, true);
+    assert.equal(layers.has("aviation-notam"), true);
 });
 
 test("AOI results complete while the widget stays dismissed and the drawing remains available", async () => {
